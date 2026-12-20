@@ -1,0 +1,92 @@
+.dependencies {
+  --connector: color-mix(in srgb, var(--accent) 62%, var(--panel-fill));
+  --branch-gap: clamp(82px, 11cqi, 150px);
+  padding-bottom: var(--space-2);
+}
+.dependency-head,
+.dependency-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  column-gap: var(--branch-gap);
+  align-items: center;
+}
+.dependency-group {
+  padding-block: var(--space-2);
+}
+.dependency-group + .dependency-group {
+  border-top: 1px solid var(--divider);
+}
+.release-checks,
+.dependency-row {
+  min-height: clamp(84px, 10cqi, 120px);
+  gap: 12px;
+}
+.release-checks {
+  display: flex;
+  align-items: center;
+}
+.release-checks svg {
+  color: var(--soft);
+}
+.task-branch,
+.waiting-tasks {
+  position: relative;
+}
+.waiting-tasks::before,
+.task-branch::before,
+.task-branch::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.waiting-tasks::before {
+  height: 2px;
+  background: var(--connector);
+  top: calc(50% - 1px);
+  left: calc(14px - var(--branch-gap));
+  width: calc(var(--branch-gap) / 2 - 14px);
+}
+.task-branch::before {
+  right: calc(100% + 15px);
+  top: 0;
+  width: calc(var(--branch-gap) / 2 - 17px);
+  height: 100%;
+  border-left: 2px solid var(--connector);
+}
+.task-branch:first-child::before {
+  top: calc(50% - 1px);
+  height: calc(50% - 1px);
+  border-top: 2px solid var(--connector);
+  border-top-left-radius: 12px;
+}
+.task-branch:last-child::before {
+  height: calc(50% - 1px);
+  border-bottom: 2px solid var(--connector);
+  border-bottom-left-radius: 12px;
+}
+.task-branch:only-child::before {
+  height: 0;
+  border-bottom: 0;
+  border-radius: 0;
+}
+.branch-stem {
+  position: absolute;
+  right: calc(100% + 15px);
+  top: calc(50% - 1px);
+  height: 2px;
+  width: calc(var(--branch-gap) / 2 - 15px);
+  background: var(--connector);
+}
+.task-branch:first-child .branch-stem,
+.task-branch:last-child .branch-stem {
+  display: none;
+}
+.task-branch::after {
+  top: calc(50% - 4px);
+  right: calc(100% + 15px);
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid var(--connector);
+  border-right: 2px solid var(--connector);
+  transform: rotate(45deg);
+}

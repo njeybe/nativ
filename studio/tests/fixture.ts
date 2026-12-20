@@ -1,0 +1,201 @@
+import { createServer, type Server } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { Core } from '../host/core.ts'
+import { Pairing } from '../host/pairing.ts'
+import { studioHost } from '../host/server.ts'
+
+async function listen(server: Server) {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('Cannot bind fixture')
+  return address.port
+}
+
+export async function fixture(origin?: string) {
+  const key = randomBytes(32).toString('hex')
+  const expectedCookie = 'nativ_studio_key=' + key
+  const at = new Date().toISOString()
+  const current = { provider: 'codex-cli', model: 'gpt-5.2', effort: 'high' }
+  const tasks = [
+    {
+      id: 'task-87',
+      assignedSubagent: 'backend',
+      status: 'in_progress',
+      title: 'Validate worktree IDs',
+    },
+    {
+      id: 'task-88',
+      assignedSubagent: 'frontend',
+      status: 'in_progress',
+      title: 'Show escalation notes',
+    },
+    {
+      id: 'task-89',
+      assignedSubagent: 'qa',
+      status: 'blocked',
+      title: 'Stabilize worker tests',
+      notes: 'Three checks timed out under full load.',
+    },
+    {
+      id: 'task-90',
+      assignedSubagent: 'backend',
+      status: 'pending',
+      title: 'Add dev link CLI',
+      dependencies: ['task-87'],
+      isAvailable: false,
+    },
+    { id: 'task-86', assignedSubagent: 'documenter', status: 'completed', title: 'Write the changelog' },
+  ]
+  const state = {
+    project: 'nativ',
+    current,
+    tasks,
+    offline: false,
+    human: true,
+    writes: 0,
+    unauthorizedWrites: 0,
+    lostResponse: false,
+    escalations: [
+      {
+        id: 'esc-1',
+        taskId: 'task-89',
+        type: 'schema_flaw',
+        classification: 'AUTO_RESOLVE',
+        status: 'pending_review',
+        timestamp: at,
+        summary: 'The proposed change needs owner review.',
+      },
+    ],
+  }
+  const roles = () => ({
+    worker: state.current,
+    documenter: { provider: 'claude-cli', model: 'sonnet', effort: null },
+  })
+  const source = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json')
+    if (state.offline) {
+      res.writeHead(503).end('{}')
+      return
+    }
+    const human = state.human && req.headers.cookie === expectedCookie
+    const path = new URL(req.url!, 'http://127.0.0.1').pathname.replace('/api/pipeline/', '')
+    if (req.method === 'PUT' && path === 'settings' && human) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const patch = JSON.parse(Buffer.concat(buffers).toString()).settings
+      state.writes++
+      state.current = patch.roles.worker
+      if (state.lostResponse) {
+        res.destroy()
+        return
+      }
+      res.end(JSON.stringify({ ok: true, settings: { roles: roles() } }))
+      return
+    }
+    if (req.method !== 'GET') state.unauthorizedWrites++
+    const routes: Record<string, unknown> = {
+      session: { human },
+      tasks: {
+        projectName: state.project,
+        activeMilestoneId: 'm2',
+        milestones: [
+          { id: 'm1', name: 'Planning', status: 'completed', archived: {}, tasks: [] },
+          {
+            id: 'm2',
+            name: 'Private project access',
+            status: 'in_progress',
+            tasks: tasks.map((t) => ({
+              ...t,
+              recommendedModel: state.current.model,
+              verificationCommand: 'do-not-publish',
+              targetFiles: ['private/path'],
+              description: 'internal-only',
+            })),
+          },
+        ],
+      },
+      attention: { cards: [] },
+      escalations: { escalations: state.escalations },
+      activity: {
+        lanes: tasks
+          .filter((t) => t.status === 'in_progress')
+          .map((t) => ({
+            id: 'sensitive-session/' + t.id,
+            kind: 'subagent',
+            status: 'active',
+            role: t.assignedSubagent,
+            task: { id: t.id },
+            model: 'gpt-5.2',
+            effort: 'high',
+            startedAt: at,
+            lastAt: at,
+            last: { text: 'raw tool output' },
+          })),
+        events: [
+          { kind: 'task', task: { id: 'task-87' }, data: { action: 'start' } },
+          { kind: 'verify', task: { id: 'task-89' }, data: { pass: false } },
+          { kind: 'queue', task: { id: 'task-89' }, data: { action: 'retry' } },
+          { kind: 'tool', task: { id: 'task-87' }, data: { name: 'Edit', path: 'private/path' } },
+        ].map((e) => ({ ...e, at, lane: { id: 'sensitive-session/' + e.task.id, role: 'backend' } })),
+      },
+      settings: { settings: { roles: roles(), unrelated: 'internal-only' } },
+      providers: {
+        providers: [
+          {
+            id: 'codex-cli',
+            state: 'connected',
+            models: [
+              { id: 'gpt-5.2', efforts: ['low', 'high'], locked: false },
+              { id: 'private-locked', efforts: ['low'], locked: true },
+            ],
+          },
+          {
+            id: 'claude-cli',
+            state: 'connected',
+            models: [{ id: 'sonnet', efforts: ['medium', 'high'], locked: false }],
+          },
+        ],
+      },
+    }
+    if (!routes[path]) {
+      res.writeHead(404).end('{}')
+      return
+    }
+    res.end(JSON.stringify({ ok: true, ...(routes[path] as object) }))
+  })
+  const port = await listen(source)
+  const core = new Core(port, state.project)
+  const grant = await core.authorize('http://127.0.0.1:' + port + '/?key=' + key)
+  const pairing = new Pairing()
+  const push = {
+    publicKey: 'test-key',
+    send: async () => {
+      /* All notifications stay local to the test. */
+    },
+  }
+  const server = studioHost({
+    core,
+    pairing,
+    push,
+    origin,
+    dist: fileURLToPath(new URL('../dist/', import.meta.url)),
+  })
+  const address = 'http://127.0.0.1:' + (await listen(server))
+  return {
+    state,
+    address,
+    pairing,
+    core,
+    issue: (owner = false) => pairing.issue(owner ? grant : undefined),
+    close: () => {
+      for (const s of [server, source]) {
+        s.close()
+        s.closeAllConnections()
+      }
+    },
+  }
+}

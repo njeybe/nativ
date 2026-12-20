@@ -1,0 +1,186 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { z } from 'zod'
+import { Core, HostError } from './core.ts'
+import { Pairing } from './pairing.ts'
+import { notify, subscribe, type pushService } from './alerts.ts'
+
+type Options = {
+  core: Core
+  pairing: Pairing
+  dist: string
+  origin?: string
+  push?: ReturnType<typeof pushService>
+}
+
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
+}
+
+async function asset(res: ServerResponse, dist: string, path: string) {
+  const file = path === '/' || path === '/live' ? 'index.html' : path.slice(1)
+  const type = types[extname(file)]
+  if (!type || !/^(assets\/)?[\w.-]+$/.test(file)) throw new HostError(404, 'Not found.')
+  const data = await readFile(join(dist, file)).catch(() => {
+    throw new HostError(404, 'Asset unavailable.')
+  })
+  res.setHeader('Content-Type', type)
+  res.end(file === 'index.html' ? data.toString().replace('<html ', '<html data-live="true" ') : data)
+}
+
+function json(res: ServerResponse, data: unknown, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(data))
+}
+
+async function body(req: IncomingMessage) {
+  if (req.headers['content-type'] !== 'application/json') throw new HostError(415, 'JSON required.')
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 8192) throw new HostError(413, 'Request too large.')
+    chunks.push(chunk)
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString()) as unknown
+  } catch {
+    throw new HostError(400, 'Invalid request.')
+  }
+}
+
+function sessionId(req: IncomingMessage, name: string) {
+  const part = req.headers.cookie
+    ?.split(';')
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(name + '='))
+  return part?.slice(name.length + 1) ?? ''
+}
+
+export function studioHost({ core, pairing, origin, dist, push }: Options) {
+  const external = origin ? new URL(origin) : null
+  if (external && (external.protocol !== 'https:' || external.origin !== origin))
+    throw Error('Set the exact private HTTPS origin without a path.')
+  const name = external ? '__Host-studio' : 'studio_session'
+  const cookie = (id: string) =>
+    name +
+    '=' +
+    id +
+    '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
+    (id ? 43200 : 0) +
+    (external ? '; Secure' : '')
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
+    const expected = external ?? new URL('http://127.0.0.1:' + address.port)
+    if (
+      req.headers.host !== expected.host ||
+      (req.headers.origin && req.headers.origin !== expected.origin)
+    )
+      throw new HostError(403, 'Request origin refused.')
+    const path = req.url?.split('?')[0] ?? ''
+    if (req.method === 'GET' && !path.startsWith('/api/')) return asset(res, dist, path)
+    if (
+      req.headers['x-studio'] !== '1' ||
+      (req.method !== 'GET' && req.headers.origin !== expected.origin)
+    )
+      throw new HostError(403, 'Use Studio on this host.')
+    const route = req.method + ' ' + path
+    if (route === 'POST /api/pair') {
+      const input = z.strictObject({ code: z.string() }).safeParse(await body(req))
+      if (!input.success) throw new HostError(400, 'Enter the host code.')
+      res.setHeader('Set-Cookie', cookie(pairing.accept(input.data.code)))
+      return json(res, { ok: true })
+    }
+    const id = sessionId(req, name)
+    const device = pairing.lookup(id)
+    if (!device) throw new HostError(401, 'Pair with your computer to continue.')
+    const paired = () => pairing.lookup(id) === device
+    if (route === 'POST /api/forget') {
+      pairing.revoke(device.id)
+      res.setHeader('Set-Cookie', cookie(''))
+      return json(res, { ok: true })
+    }
+    const auth = device.ownerCookie
+    if (route === 'GET /api/snapshot') {
+      const snapshot = await core.snapshot()
+      const authorized = !!auth && (await core.human(auth))
+      const models = authorized && snapshot.roles.length ? await core.availableModels() : []
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, {
+        device: device.id,
+        expires: device.expires,
+        owner: authorized,
+        canEdit: authorized && models.length > 0,
+        snapshot: { ...snapshot, models },
+        pushKey: authorized && push ? push.publicKey : null,
+        subscribed: authorized && !!device.subscription,
+      })
+    }
+    if (!['PUT /api/model', 'POST /api/subscribe', 'POST /api/unsubscribe'].includes(route))
+      throw new HostError(404, 'Not found.')
+    if (!auth) throw new HostError(403, 'Owner access is required.')
+    if (route === 'PUT /api/model') {
+      await core.change(auth, await body(req), paired)
+      return json(res, { ok: true })
+    }
+    if (route === 'POST /api/subscribe' && push) {
+      const input = await body(req)
+      const current = await core.snapshot()
+      if (!(await core.human(auth)) || !paired()) throw new HostError(403, 'Owner access expired.')
+      subscribe(device, input, current.requests)
+      return json(res, { ok: true })
+    }
+    if (route === 'POST /api/unsubscribe') {
+      device.subscription = undefined
+      return json(res, { ok: true })
+    }
+    throw new HostError(404, 'Not found.')
+  }
+
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    )
+    handle(req, res).catch((err) => {
+      if (err instanceof HostError) json(res, { error: err.message }, err.status)
+      else json(res, { error: 'Cannot read the current project from Core.' }, 503)
+    })
+  })
+
+  let checking = false
+  const timer = setInterval(async () => {
+    const devices = pairing.active()
+    if (!push || checking) return
+    const subscribers = devices.filter((device) => device.subscription && device.ownerCookie)
+    if (!subscribers.length) return
+    checking = true
+    try {
+      const { requests } = await core.snapshot()
+      for (const device of subscribers) {
+        if (device.ownerCookie && (await core.human(device.ownerCookie)))
+          await notify(device, requests, push.send)
+      }
+    } catch {
+      console.warn('Core is unavailable. Checking for requests again shortly.')
+    } finally {
+      checking = false
+    }
+  }, 15000)
+  timer.unref()
+  server.once('close', () => clearInterval(timer))
+  return server
+}

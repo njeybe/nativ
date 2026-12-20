@@ -1,0 +1,283 @@
+import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
+import { readFile } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
+import assert from 'node:assert/strict'
+import { fixture } from './fixture.ts'
+import { Pairing } from '../host/pairing.ts'
+import { ownerRequests, projectData } from '../host/project.ts'
+import { notify, subscribe } from '../host/alerts.ts'
+import { changes } from '../src/live/summary.ts'
+
+async function host(t) {
+  const f = await fixture()
+  t.after(f.close)
+  let cookie = ''
+  const request = (path, payload, headers = {}) =>
+    fetch(f.address + '/api/' + path, {
+      method: payload ? (path === 'model' ? 'PUT' : 'POST') : 'GET',
+      headers: {
+        origin: f.address,
+        'Content-Type': 'application/json',
+        'X-Studio': '1',
+        cookie,
+        ...headers,
+      },
+      body: payload ? JSON.stringify(payload) : undefined,
+    })
+  async function pair(owner) {
+    const response = await request('pair', { code: f.issue(owner) })
+    const setCookie = response.headers.get('set-cookie')
+    assert.match(setCookie, /HttpOnly; SameSite=Strict/)
+    cookie = setCookie.split(';')[0]
+  }
+  return { ...f, request, pair }
+}
+
+test('pairing codes are short-lived, single use, attempt-limited and revocable', (t) => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const pairing = new Pairing()
+  const code = pairing.issue()
+  t.mock.timers.tick(121000)
+  assert.throws(() => pairing.accept(code))
+  const other = pairing.issue()
+  for (let i = 0; i < 5; i++) assert.throws(() => pairing.accept('invalid'))
+  assert.throws(() => pairing.accept(other))
+  const active = pairing.issue()
+  const session = pairing.accept(active)
+  assert.throws(() => pairing.accept(active))
+  assert.equal(pairing.active().length, 1)
+  pairing.revoke(pairing.lookup(session).id)
+  assert.equal(pairing.lookup(session), undefined)
+  const expiring = pairing.accept(pairing.issue())
+  t.mock.timers.tick(12 * 60 * 60 * 1000)
+  assert.equal(pairing.lookup(expiring), undefined)
+})
+
+test('the host restricts origins, endpoints and credentials, including after revocation', async (t) => {
+  const { pairing, request, pair } = await host(t)
+  assert.equal((await request('snapshot')).status, 401)
+  assert.equal(
+    (await request('pair', { code: '00000000' }, { origin: 'https://wrong.example' })).status,
+    403,
+  )
+  await pair(false)
+  assert.equal((await request('snapshot', undefined, { 'X-Studio': '' })).status, 403)
+  assert.equal((await request('model', {})).status, 403)
+  assert.equal((await request('pipeline/tasks')).status, 404)
+  const response = await request('snapshot')
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  const payload = await response.json()
+  assert.equal(payload.canEdit, false)
+  assert.equal(payload.snapshot.models.length, 0)
+  assert.equal(payload.snapshot.requests.length, 0)
+  assert.equal(payload.snapshot.events[0].task, 'task-87')
+  assert.equal(payload.snapshot.lanes[0].step, 'Editing files')
+  assert.doesNotMatch(
+    JSON.stringify(payload),
+    /internal-only|private\/path|raw tool|sensitive-session|do-not-publish|nativ_studio_key/,
+  )
+  pairing.revoke(payload.device)
+  assert.equal((await request('snapshot')).status, 401)
+})
+
+test('only an authenticated owner can make narrow, fresh, supported model changes', async (t) => {
+  const { state, request, pair } = await host(t)
+  await pair(true)
+  const before = await (await request('snapshot')).json()
+  const expected = { role: 'worker', ...state.current }
+  const next = { role: 'worker', provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
+  assert.equal(before.canEdit, true)
+  assert.equal(before.snapshot.models.length, 2)
+  assert.equal((await request('model', { expected, next, settings: {} })).status, 400)
+  assert.equal(
+    (await request('model', { expected, next: { ...expected, model: 'private-locked' } })).status,
+    422,
+  )
+  assert.equal((await request('model', { expected, next: { ...next, effort: 'max' } })).status, 422)
+  assert.equal((await request('model', { expected, next })).status, 200)
+  assert.equal((await request('model', { expected, next })).status, 409)
+  const after = await (await request('snapshot')).json()
+  assert.equal(after.snapshot.lanes[0].model, 'gpt-5.2')
+  assert.equal(after.snapshot.tasks.find((t) => t.id === 'task-90').planned, 'sonnet')
+  assert.match(changes(before.snapshot, after.snapshot), /1 model change/)
+  state.human = false
+  assert.equal((await request('model', { expected: next, next: expected })).status, 403)
+  state.human = true
+  state.project = 'another project'
+  assert.equal((await request('model', { expected: next, next: expected })).status, 409)
+  assert.equal(state.writes, 1)
+  assert.equal(state.unauthorizedWrites, 0)
+})
+
+test('only open human requests trigger opt-in notifications, once per device', async (t) => {
+  const { state, pairing, pair, core } = await host(t)
+  await pair(true)
+  const [owner] = pairing.active()
+  const push = {
+    endpoint: 'https://web.push.apple.com/test',
+    keys: { auth: 'a'.repeat(22), p256dh: 'a'.repeat(87) },
+  }
+  assert.throws(() => subscribe(owner, { ...push, endpoint: 'http://127.0.0.1/' }, []))
+  assert.throws(() => subscribe(owner, { ...push, endpoint: 'https://other.example/' }, []))
+  const before = await core.snapshot()
+  assert.equal(before.requests.length, 0)
+  subscribe(owner, push, before.requests)
+  state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  const after = await core.snapshot()
+  assert.equal(after.requests.length, 1)
+  const sent = []
+  const send = async (sub) => sent.push(sub)
+  await notify(owner, after.requests, send)
+  await notify(owner, after.requests, send)
+  assert.deepEqual(sent, [push])
+  assert.match(changes(before, after), /1 new request/)
+  const answered = { ...state.escalations[0], humanDecision: { optionId: 'ok' } }
+  assert.deepEqual(ownerRequests({ ok: true, cards: [] }, { ok: true, escalations: [answered] }), [])
+})
+
+test('malformed projects fail closed and sensitive details stay on the host', () => {
+  assert.throws(() => projectData({ ok: true }))
+  const task = {
+    id: 'task-1',
+    title: 'Deploy changes',
+    notes: 'See https://example.com/private',
+    status: 'blocked',
+  }
+  const result = projectData({
+    ok: true,
+    projectName: 'Project',
+    milestones: [{ id: 'm1', name: 'Launch', status: 'in_progress', tasks: [task] }],
+  })
+  assert.doesNotMatch(result.tasks[0].reason, /example.com/)
+})
+
+test('the lock screen remains generic and a tap routes to new or existing Studio windows', async () => {
+  const handlers = {}
+  const windows = []
+  const actions = []
+  const self = {
+    location: { origin: 'https://private.example' },
+    addEventListener: (name, handler) => {
+      handlers[name] = handler
+    },
+    registration: { showNotification: async (title, options) => actions.push([title, options.body]) },
+    clients: { matchAll: async () => windows, openWindow: async (path) => actions.push(path) },
+  }
+  const code = await readFile(new URL('../public/notifications.js', import.meta.url), 'utf8')
+  runInNewContext(code, { self, URL })
+  async function fire(name) {
+    let result
+    handlers[name]({
+      notification: { close: () => actions.push('close') },
+      waitUntil: (promise) => {
+        result = promise
+      },
+    })
+    await result
+  }
+  await fire('push')
+  await fire('notificationclick')
+  windows.push({
+    url: 'https://private.example/',
+    focus: async () => actions.push('focus'),
+    postMessage: (msg) => actions.push(msg.type),
+  })
+  await fire('notificationclick')
+  assert.deepEqual(actions, [
+    ['nativ Studio', 'A decision needs your attention.'],
+    'close',
+    '/?review=requests',
+    'close',
+    'focus',
+    'review-requests',
+  ])
+})
+
+test('provider access prompts carry only the task reference and generic advice', () => {
+  const at = new Date().toISOString()
+  const requests = ownerRequests(
+    {
+      ok: true,
+      cards: [
+        {
+          id: 'access-1',
+          kind: 'provider_auth',
+          taskIds: ['task-1'],
+          raisedAt: at,
+          message: 'internal-only',
+        },
+        { id: 'access-2', kind: 'locked_model', taskIds: ['task-2'], raisedAt: at, resolvedAt: at },
+      ],
+    },
+    {
+      ok: true,
+      escalations: [
+        {
+          id: 'esc-1',
+          taskId: 'task-1',
+          type: 'missing_credential',
+          status: 'pending_review',
+          timestamp: at,
+          summary: 'internal-only',
+        },
+      ],
+    },
+  )
+  assert.equal(requests.length, 2)
+  assert.doesNotMatch(JSON.stringify(requests), /internal-only|task-2/)
+})
+
+test('the private proxy must present the configured HTTPS host and origin', async (t) => {
+  const origin = 'https://studio.example.internal'
+  const f = await fixture(origin)
+  t.after(f.close)
+  const code = f.issue()
+  function pair(host, source) {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(
+        f.address + '/api/pair',
+        {
+          method: 'POST',
+          headers: {
+            host,
+            origin: source,
+            'X-Studio': '1',
+            'Content-Type': 'application/json',
+          },
+        },
+        (res) => {
+          res.resume()
+          resolve(res)
+        },
+      )
+      req.on('error', reject)
+      req.end(JSON.stringify({ code }))
+    })
+  }
+  assert.equal((await pair('127.0.0.1', origin)).statusCode, 403)
+  assert.equal((await pair('studio.example.internal', 'https://wrong.example')).statusCode, 403)
+  const allowed = await pair('studio.example.internal', origin)
+  assert.equal(allowed.statusCode, 200)
+  const [cookie] = allowed.headers['set-cookie']
+  assert.match(
+    cookie,
+    /^__Host-studio=[a-f0-9]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure$/,
+  )
+  assert.equal(allowed.headers['access-control-allow-origin'], undefined)
+})
+
+test('an expired grant or revocation during owner authorization stops a write', async (t) => {
+  const { state, core, pairing, pair, request } = await host(t)
+  await pair(true)
+  const expected = { role: 'worker', ...state.current }
+  const next = { role: 'worker', provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
+  const human = core.human.bind(core)
+  core.human = async (cookie) => {
+    const authorized = await human(cookie)
+    pairing.revoke('all')
+    return authorized
+  }
+  assert.equal((await request('model', { expected, next })).status, 403)
+  assert.equal(state.writes, 0)
+})

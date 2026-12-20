@@ -1,0 +1,234 @@
+import { test, expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { fixture } from './fixture.ts'
+
+let host: Awaited<ReturnType<typeof fixture>>
+
+test.beforeEach(async () => {
+  host = await fixture()
+})
+test.afterEach(() => host.close())
+
+async function connect(page: Page, owner = false) {
+  await page.goto(host.address)
+  await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible()
+  await page.getByLabel('One-time code').fill(host.issue(owner))
+  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+}
+
+function nav(page: Page, name: string) {
+  return page.getByRole('navigation').getByRole('button', { name })
+}
+
+test('live progress refreshes, reports changes since the last visit and separates retries from owner requests', async ({
+  page,
+}) => {
+  await connect(page)
+  await expect(page.locator('.check-in')).toContainText('No decisions waiting')
+  await expect(page.locator('.progress')).toContainText('1 of 5 tasks complete')
+  await expect(page.locator('.work-queue')).toContainText('Three checks timed out')
+  host.state.tasks[1].status = 'completed'
+  host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await page.reload()
+  await expect(page.locator('.since')).toContainText('1 completed · 1 new request')
+  await page.getByRole('button', { name: 'Review request' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Review on host')
+  await expect(page.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0)
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Stabilize worker tests/ })
+    .click()
+  await expect(page.getByRole('dialog')).toContainText('Why it’s blocked')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
+  await page.keyboard.press('Escape')
+  host.state.escalations[0].status = 'resolved'
+  await expect(page.locator('.check-in')).toContainText('No decisions waiting', { timeout: 10000 })
+  await nav(page, 'Activity').click()
+  await expect(page.locator('.activity')).toContainText('Retrying')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  await page.getByRole('searchbox').fill('90')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.tasks .line')).toContainText('Waiting on task-87')
+})
+
+test('owner saves through Core and the current run keeps its original model', async ({ page }) => {
+  await connect(page, true)
+  await nav(page, 'Models').click()
+  await page
+    .locator('.models')
+    .getByRole('button', { name: /Backend/ })
+    .click()
+  await expect(page.getByRole('dialog')).toContainText('Also affects Backend')
+  const models = page.getByLabel('Provider and model')
+  await expect(models.locator('option')).toHaveCount(2)
+  await models.selectOption({ label: 'claude-cli · sonnet' })
+  await page.getByLabel('Reasoning effort').selectOption('medium')
+  await page.getByRole('button', { name: 'Save for future runs' }).click()
+  await expect(page.getByRole('status')).toContainText('Worker will use sonnet')
+  await nav(page, 'Agents').click()
+  await page.getByRole('button', { name: /Backend/ }).click()
+  await expect(page.locator('dd')).toHaveText(['gpt-5.2 · high', 'sonnet'])
+  await page.keyboard.press('Escape')
+  await nav(page, 'Tasks').click()
+  await page.getByRole('searchbox').fill('sonnet')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.tasks .line')).toContainText('task-90')
+  await page.getByRole('searchbox').fill('gpt-5.2')
+  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  expect(host.state.writes).toBe(1)
+  expect(host.state.current.effort).toBe('medium')
+  expect(host.state.unauthorizedWrites).toBe(0)
+})
+
+test('a lost reply is reconciled without a second save', async ({ page }) => {
+  await connect(page, true)
+  await nav(page, 'Models').click()
+  await page
+    .locator('.models')
+    .getByRole('button', { name: /Backend/ })
+    .click()
+  await page.getByLabel('Provider and model').selectOption({ label: 'claude-cli · sonnet' })
+  host.state.lostResponse = true
+  await page.getByRole('button', { name: 'Save for future runs' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save for future runs' })).toBeDisabled()
+  expect(host.state.writes).toBe(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /Backend/ })).toContainText('sonnet')
+})
+
+test('when Core is asleep snapshots stay readable, writes stop and revocation clears the device', async ({
+  page,
+}) => {
+  await connect(page, true)
+  host.state.offline = true
+  await page.getByRole('button', { name: 'Refresh project' }).click()
+  await expect(page.getByRole('status')).toContainText('Host unavailable')
+  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await nav(page, 'Models').click()
+  await page.getByRole('button', { name: /Backend/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('Reconnect to change models')
+  await expect(page.getByRole('button', { name: 'Save for future runs' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  host.state.offline = false
+  host.pairing.revoke('all')
+  await page.getByRole('button', { name: 'Refresh project' }).click()
+  await expect(page.locator('h1')).toHaveText('Pair this device')
+  expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
+})
+
+test('an installed offline reload stays in the paired project and never shows demo data', async ({
+  page,
+  context,
+}) => {
+  await connect(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.reload()
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
+  await expect(page.locator('.progress')).toContainText('Private project access')
+  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await nav(page, 'Models').click()
+  await expect(page.locator('.models')).toContainText('View only')
+  await context.setOffline(false)
+  await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 10000 })
+})
+
+test('live layouts stay in bounds and expose labeled controls', async ({ page }) => {
+  await connect(page)
+  for (const width of [1440, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 860 })
+    for (const name of ['Overview', 'Agents', 'Tasks', 'Activity', 'Models']) {
+      await nav(page, name).click()
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        name + ' at ' + width,
+      ).toBe(true)
+      if (width === 390) {
+        const { violations } = await new AxeBuilder({ page }).analyze()
+        expect
+          .soft(
+            violations
+              .filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))
+              .map((v) => [v.id, v.nodes.map((n) => n.target)]),
+            name,
+          )
+          .toEqual([])
+      }
+    }
+  }
+  await page.getByRole('button', { name: /Backend/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('Viewer access')
+  await expect(page.locator('dialog select')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.locator('.source-menu:visible').click()
+  await expect(page.getByLabel('Demo state')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Unpair device' }).click()
+  await expect(page.locator('h1')).toHaveText('Pair this device')
+  expect(host.pairing.active()).toHaveLength(0)
+})
+
+test('an owner can opt in, open an alert with fresh data, and opt out on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    let subscribed = false
+    const device = {
+      toJSON: () => ({
+        endpoint: 'https://web.push.apple.com/test',
+        keys: { auth: 'a'.repeat(22), p256dh: 'a'.repeat(87) },
+      }),
+      unsubscribe: async () => {
+        subscribed = false
+        return true
+      },
+    }
+    Object.defineProperty(window, 'Notification', {
+      value: { requestPermission: async () => 'granted' },
+    })
+    Object.defineProperty(window, 'PushManager', { value: class {} })
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
+      value: async () => ({
+        active: true,
+        pushManager: {
+          getSubscription: async () => (subscribed ? device : null),
+          subscribe: async () => {
+            subscribed = true
+            return device
+          },
+        },
+      }),
+    })
+  })
+  await connect(page, true)
+  await page.locator('.source-menu:visible').click()
+  const alerts = page.getByRole('switch', { name: 'Decision alerts' })
+  await expect(alerts).not.toBeChecked()
+  await alerts.click()
+  await expect(alerts).toBeChecked()
+  expect(host.pairing.active()[0].subscription?.endpoint).toBe('https://web.push.apple.com/test')
+  host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await page.evaluate(() => {
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent('message', { data: { type: 'review-requests' } }),
+    )
+  })
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
+  await expect(page.getByRole('dialog')).toContainText('The proposed change needs owner review.')
+  await page.getByRole('button', { name: 'Close details' }).click()
+  await page.locator('.source-menu:visible').click()
+  await alerts.click()
+  await expect(alerts).not.toBeChecked()
+  expect(host.pairing.active()[0].subscription).toBeUndefined()
+  host.state.escalations[0].status = 'resolved'
+  await page.goto(host.address + '/?review=requests')
+  await expect(page.getByRole('dialog')).toContainText('No decisions waiting')
+  expect(host.state.writes).toBe(0)
+})
