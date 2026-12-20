@@ -111,7 +111,7 @@ const NODE_SUITES = [
   'worktree-shell-escape',
   'delegate-command', 'delegation', 'delegation-decide', 'delegation-lessons', 'delegation-status',
   'module-new-files',
-  'owner-profile',
+  'owner-profile', 'studio-boundaries',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
