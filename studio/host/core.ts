@@ -6,6 +6,12 @@ import {
   type CatalogItem,
   type Snapshot,
 } from '../src/live/contract.ts'
+import {
+  STUDIO_API_SCHEMAS,
+  STUDIO_API_VERSION,
+  checkCompatibility,
+  versionResponse,
+} from '../../src/modules/studio-api/index.ts'
 import { activityData, ownerRequests, projectData, projectSchema } from './project.ts'
 
 export class HostError extends Error {
@@ -14,6 +20,48 @@ export class HostError extends Error {
     super(message)
     this.status = status
   }
+}
+
+type Route = keyof typeof STUDIO_API_SCHEMAS
+
+// Checks a Core response against the shared contract and names the route when it fails.
+function validated(route: Route, raw: unknown) {
+  if (STUDIO_API_SCHEMAS[route].safeParse(raw).success) return raw
+  throw new HostError(502, 'Core sent an unexpected response for ' + route + '. Update nativ.')
+}
+
+function rethrowContract(err: unknown) {
+  if (err instanceof HostError && err.status === 502) throw err
+}
+
+/** Refuses a Core whose Studio API is missing or incompatible, so the UI is never served. */
+export async function checkCoreVersion(origin: string) {
+  const update = ' Update nativ, then start Studio again.'
+  const response = await fetch(origin + '/api/pipeline/version', {
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {
+    throw Error('Start nativ studio on the host and check --core-port.')
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw Error(
+      'Core has no Studio API version (GET /api/pipeline/version), so it is older than this Studio, ' +
+        'which needs API ' + STUDIO_API_VERSION + '.' + update,
+    )
+  }
+  const parsed = versionResponse.safeParse(await response.json().catch(() => null))
+  if (!parsed.success)
+    throw Error(
+      'Core sent an unreadable Studio API version; this Studio needs API ' +
+        STUDIO_API_VERSION + '.' + update,
+    )
+  const result = checkCompatibility(parsed.data.api, STUDIO_API_VERSION)
+  if (result.ok) return parsed.data.api
+  throw Error(
+    'Core Studio API ' + parsed.data.api + ' is not compatible with this Studio (API ' +
+      STUDIO_API_VERSION + '): ' + result.reason + '.' + update,
+  )
 }
 
 const id = z
@@ -124,12 +172,12 @@ export class Core {
   }
 
   async human(cookie: string) {
-    const response = await this.api('session', cookie)
-    return z.object({ ok: z.literal(true), human: z.literal(true) }).safeParse(response).success
+    const response = validated('GET /api/pipeline/session', await this.api('session', cookie))
+    return z.object({ human: z.literal(true) }).safeParse(response).success
   }
 
   private async plan() {
-    const plan = projectSchema.parse(await this.api('tasks'))
+    const plan = projectSchema.parse(validated('GET /api/pipeline/tasks', await this.api('tasks')))
     if (plan.projectName !== this.project)
       throw new HostError(409, 'The connected project changed. Check the host.')
     return plan
@@ -138,10 +186,11 @@ export class Core {
   private async readRoles() {
     if (this.info && Date.now() - this.info.at < 30000) return this.info.roles
     try {
-      const roles = settings(await this.api('settings'))
+      const roles = settings(validated('GET /api/pipeline/settings', await this.api('settings')))
       this.info = { at: Date.now(), roles }
       return roles
-    } catch {
+    } catch (err) {
+      rethrowContract(err)
       // A provider outage must not suppress monitoring. An empty list disables all model controls.
       this.info = { at: Date.now(), roles: [], models: [] }
       return []
@@ -152,10 +201,11 @@ export class Core {
     const info = this.info
     if (info?.models) return info.models
     try {
-      const models = catalog(await this.api('providers'))
+      const models = catalog(validated('GET /api/pipeline/providers', await this.api('providers')))
       if (info) info.models = models
       return models
-    } catch {
+    } catch (err) {
+      rethrowContract(err)
       if (info) info.models = []
       return []
     }
@@ -165,7 +215,7 @@ export class Core {
     const [plan, activity, attention, escalations, roles] = await Promise.all([
       this.plan(),
       this.api('activity?windowMinutes=60&limit=300'),
-      this.api('attention'),
+      this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
       this.api('escalations?status=pending_review'),
       this.readRoles(),
     ])
@@ -194,8 +244,8 @@ export class Core {
     this.updating = true
     try {
       const [roles, models] = await Promise.all([
-        this.api('settings').then(settings),
-        this.api('providers').then(catalog),
+        this.api('settings').then((raw) => settings(validated('GET /api/pipeline/settings', raw))),
+        this.api('providers').then((raw) => catalog(validated('GET /api/pipeline/providers', raw))),
       ])
       if (!roles.some((r) => matches(r, expected)) || next.role !== expected.role)
         throw new HostError(409, 'The assignment changed. Reopen the role to review it.')
@@ -209,6 +259,7 @@ export class Core {
       const result = await this.api('settings', cookie, {
         settings: { roles: { [role]: { provider, model, effort } } },
       })
+      validated('PUT /api/pipeline/settings', result)
       if (!settings(result).some((r) => matches(r, next)))
         throw new HostError(409, 'Core did not confirm the change.')
     } finally {

@@ -22,6 +22,7 @@
     "stories",
     ".storybook/*.ts",
     ".storybook/*.tsx",
-    "host"
+    "host",
+    "../src/modules/studio-api/index.ts"
   ]
 }

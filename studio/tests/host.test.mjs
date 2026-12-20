@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.ts'
+import { checkCoreVersion } from '../host/core.ts'
+import { STUDIO_API_VERSION } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
 import { notify, subscribe } from '../host/alerts.ts'
@@ -280,4 +282,43 @@ test('an expired grant or revocation during owner authorization stops a write', 
   }
   assert.equal((await request('model', { expected, next })).status, 403)
   assert.equal(state.writes, 0)
+})
+
+test('the host proceeds with a compatible Core and refuses another major', async (t) => {
+  const [major] = STUDIO_API_VERSION.split('.').map(Number)
+  const ok = await fixture(undefined, { version: major + '.99.0' })
+  t.after(ok.close)
+  assert.equal(await checkCoreVersion(ok.core.origin), major + '.99.0')
+  const other = await fixture(undefined, { version: major + 1 + '.0.0' })
+  t.after(other.close)
+  await assert.rejects(
+    checkCoreVersion(other.core.origin),
+    (err) =>
+      err.message.includes(major + 1 + '.0.0') &&
+      err.message.includes(STUDIO_API_VERSION) &&
+      /Update nativ/.test(err.message),
+  )
+})
+
+test('the host refuses a Core without a version route', async (t) => {
+  const f = await fixture(undefined, { omitVersion: true })
+  t.after(f.close)
+  await assert.rejects(
+    checkCoreVersion(f.core.origin),
+    (err) => err.message.includes('/api/pipeline/version') && /Update nativ/.test(err.message),
+  )
+})
+
+test('an invalid Core response names the route instead of crashing the host', async (t) => {
+  const { state, request, pair } = await host(t)
+  await pair(false)
+  assert.equal((await request('snapshot')).status, 200)
+  for (const route of ['tasks', 'attention']) {
+    state.broken = route
+    const response = await request('snapshot')
+    assert.equal(response.status, 502)
+    assert.match((await response.json()).error, new RegExp('GET /api/pipeline/' + route))
+  }
+  state.broken = undefined
+  assert.equal((await request('snapshot')).status, 200)
 })

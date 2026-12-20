@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { Core } from './core.ts'
+import { Core, checkCoreVersion } from './core.ts'
 import { Pairing } from './pairing.ts'
 import { studioHost } from './server.ts'
 import { pushService } from './alerts.ts'
@@ -37,6 +37,7 @@ async function start() {
   if ([port, corePort].some((n) => !Number.isInteger(n) || n < 1 || n > 65535) || port === corePort)
     throw Error('Choose different valid Studio and Core ports.')
 
+  await checkCoreVersion('http://127.0.0.1:' + corePort)
   const project = await fetch('http://127.0.0.1:' + corePort + '/api/pipeline/tasks', {
     redirect: 'error',
     signal: AbortSignal.timeout(5000),

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { STUDIO_API_VERSION } from '../../src/modules/studio-api/index.ts'
 import { Core } from '../host/core.ts'
 import { Pairing } from '../host/pairing.ts'
 import { studioHost } from '../host/server.ts'
@@ -15,7 +16,13 @@ async function listen(server: Server) {
   return address.port
 }
 
-export async function fixture(origin?: string) {
+type Options = {
+  version?: string
+  omitVersion?: boolean
+  broken?: string
+}
+
+export async function fixture(origin?: string, options: Options = {}) {
   const key = randomBytes(32).toString('hex')
   const expectedCookie = 'nativ_studio_key=' + key
   const at = new Date().toISOString()
@@ -59,6 +66,9 @@ export async function fixture(origin?: string) {
     writes: 0,
     unauthorizedWrites: 0,
     lostResponse: false,
+    version: options.version ?? STUDIO_API_VERSION,
+    omitVersion: options.omitVersion ?? false,
+    broken: options.broken,
     escalations: [
       {
         id: 'esc-1',
@@ -75,6 +85,8 @@ export async function fixture(origin?: string) {
     worker: state.current,
     documenter: { provider: 'claude-cli', model: 'sonnet', effort: null },
   })
+  // A broken route drops a required field so the shared schema rejects it.
+  const shape = (route: string) => (state.broken === route ? { ok: 'broken' } : {})
   const source = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
     if (state.offline) {
@@ -93,22 +105,41 @@ export async function fixture(origin?: string) {
         res.destroy()
         return
       }
-      res.end(JSON.stringify({ ok: true, settings: { roles: roles() } }))
+      res.end(JSON.stringify({ ok: true, settings: { roles: roles() }, ...shape('settings') }))
       return
     }
     if (req.method !== 'GET') state.unauthorizedWrites++
+    if (path === 'version') {
+      if (state.omitVersion) {
+        res.writeHead(404).end('{}')
+        return
+      }
+      res.end(JSON.stringify({ ok: true, api: state.version, core: '0.0.0-test' }))
+      return
+    }
     const routes: Record<string, unknown> = {
-      session: { human },
+      session: { human, ...shape('session') },
       tasks: {
         projectName: state.project,
+        overallStatus: 'in_progress',
         activeMilestoneId: 'm2',
+        ...shape('tasks'),
         milestones: [
-          { id: 'm1', name: 'Planning', status: 'completed', archived: {}, tasks: [] },
+          {
+            id: 'm1',
+            name: 'Planning',
+            status: 'completed',
+            progressPercentage: 100,
+            archived: {},
+            tasks: [],
+          },
           {
             id: 'm2',
             name: 'Private project access',
             status: 'in_progress',
+            progressPercentage: 40,
             tasks: tasks.map((t) => ({
+              isAvailable: true,
               ...t,
               recommendedModel: state.current.model,
               verificationCommand: 'do-not-publish',
@@ -118,7 +149,7 @@ export async function fixture(origin?: string) {
           },
         ],
       },
-      attention: { cards: [] },
+      attention: { cards: [], ...shape('attention') },
       escalations: { escalations: state.escalations },
       activity: {
         lanes: tasks
@@ -142,23 +173,35 @@ export async function fixture(origin?: string) {
           { kind: 'tool', task: { id: 'task-87' }, data: { name: 'Edit', path: 'private/path' } },
         ].map((e) => ({ ...e, at, lane: { id: 'sensitive-session/' + e.task.id, role: 'backend' } })),
       },
-      settings: { settings: { roles: roles(), unrelated: 'internal-only' } },
+      settings: {
+        settings: { roles: roles(), unrelated: 'internal-only' },
+        defaults: {},
+        issues: [],
+        ...shape('settings'),
+      },
       providers: {
         providers: [
           {
             id: 'codex-cli',
+            family: 'codex',
+            label: 'Codex',
             state: 'connected',
             models: [
-              { id: 'gpt-5.2', efforts: ['low', 'high'], locked: false },
-              { id: 'private-locked', efforts: ['low'], locked: true },
+              { id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], locked: false },
+              { id: 'private-locked', label: 'Locked', efforts: ['low'], locked: true },
             ],
           },
           {
             id: 'claude-cli',
+            family: 'claude',
+            label: 'Claude',
             state: 'connected',
-            models: [{ id: 'sonnet', efforts: ['medium', 'high'], locked: false }],
+            models: [
+              { id: 'sonnet', label: 'Sonnet', efforts: ['medium', 'high'], locked: false },
+            ],
           },
         ],
+        ...shape('providers'),
       },
     }
     if (!routes[path]) {
