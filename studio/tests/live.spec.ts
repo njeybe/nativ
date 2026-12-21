@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { fixture } from './fixture.ts'
+import { fixture, finishedActivity } from './fixture.ts'
 
 let host: Awaited<ReturnType<typeof fixture>>
 
@@ -358,4 +358,42 @@ test('ordinary Tasks navigation starts with the active milestone and every statu
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('All')
   await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
+})
+
+test('finished runs and criterion decisions stay in history after the future model changes', async ({
+  page,
+}) => {
+  await connect(page, true)
+  Object.assign(host.state, finishedActivity())
+  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
+  await page.reload()
+  await expect(page.locator('.source-menu:visible')).toHaveText('Live')
+  await nav(page, 'Agents').click()
+  await expect(page.locator('.monitor-runs')).toContainText('2 active')
+  await expect(page.locator('.monitor-runs')).toContainText('Completed')
+  await expect(page.locator('.monitor-runs')).toContainText('Aborted')
+  await expect(page.locator('.monitor-runs')).toContainText('Stopped')
+  await expect(page.locator('.run-state.Working')).toHaveCount(2)
+  await page.getByRole('button', { name: /Write the changelog/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Finished run')
+  await expect(dialog).toContainText('gpt-4.1 · low')
+  await expect(dialog).toContainText('Criterion AC-01 passed · Actor unknown')
+  await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
+  await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
+  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Aborted/ }).click()
+  await expect(dialog).toContainText('Not reported')
+  await page.keyboard.press('Escape')
+  await nav(page, 'Tasks').click()
+  await page.getByRole('searchbox').fill('gpt-4.1')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.tasks .line')).toContainText('task-86')
+  await page.getByRole('searchbox').fill('gpt-5.2')
+  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await nav(page, 'Activity').click()
+  await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
+  await expect(page.locator('.activity')).toContainText('Actor unknown')
+  await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
 })

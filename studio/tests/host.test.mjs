@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
-import { fixture } from './fixture.ts'
+import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
@@ -82,6 +82,37 @@ test('the host restricts origins, endpoints and credentials, including after rev
   )
   pairing.revoke(payload.device)
   assert.equal((await request('snapshot')).status, 401)
+})
+
+test('stopped runs and criterion decisions stay history and never count as active', async (t) => {
+  const { state, request, pair } = await host(t)
+  await pair(false)
+  const before = await (await request('snapshot')).json()
+  Object.assign(state, finishedActivity())
+  const response = await request('snapshot')
+  const { snapshot } = await response.json()
+  assert.deepEqual(
+    snapshot.lanes.map((l) => l.id),
+    before.snapshot.lanes.map((l) => l.id),
+  )
+  assert.equal(snapshot.lanes.length, 2)
+  const byTask = Object.fromEntries(snapshot.past.map((p) => [p.task, p]))
+  assert.equal(byTask['task-86'].result, 'Completed')
+  assert.equal(byTask['task-86'].model, 'gpt-4.1')
+  assert.equal(byTask['task-86'].effort, 'low')
+  assert.equal(byTask['task-89'].result, 'Aborted')
+  assert.equal(byTask['task-89'].model, null)
+  assert.equal(byTask['task-89'].effort, null)
+  assert.equal(byTask['task-91'].result, 'Stopped')
+  const decisions = Object.fromEntries(snapshot.verdicts.map((v) => [v.criterion, v]))
+  assert.equal(decisions['AC-01'].result, 'pass')
+  assert.equal(decisions['AC-01'].task, 'task-86')
+  assert.equal(decisions['AC-01'].actor, null)
+  assert.equal(decisions['AC-02'].result, 'fail')
+  assert.equal(decisions['AC-02'].actor, null)
+  assert.equal(decisions['AC-03'].actor, 'verifier')
+  assert.equal(snapshot.tasks.find((x) => x.id === 'task-86').status, 'Done')
+  assert.doesNotMatch(JSON.stringify(snapshot), /sensitive-|cli:|worker-7|terminal|raw tool/)
 })
 
 test('only an authenticated owner can make narrow, fresh, supported model changes', async (t) => {

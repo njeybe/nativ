@@ -6,6 +6,7 @@ import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
 import { label, settingFor, taskRole, stamp, time } from './summary'
+import { verdictActor, verdictLabel } from './LiveActivity'
 import type { Panel, View } from './view'
 
 // Leaving the live owner state unmounts the proof panel, so returning refetches the evidence.
@@ -68,13 +69,17 @@ export function Details({
     )
   if (panel.kind === 'model') return <h2 id="detail-title">Role unavailable</h2>
   const lane = panel.kind === 'lane' ? data.lanes.find((l) => l.id === panel.id) : undefined
-  const task = data.tasks.find((t) => t.id === (panel.kind === 'task' ? panel.id : lane?.task))
-  if (!task && !lane) return <h2 id="detail-title">No longer in the current snapshot</h2>
-  const role = lane?.role ?? task!.role
+  const finished = panel.kind === 'lane' ? data.past.find((p) => p.id === panel.id) : undefined
+  const taskId = panel.kind === 'task' ? panel.id : (lane ?? finished)?.task
+  const task = data.tasks.find((t) => t.id === taskId)
+  if (!task && !lane && !finished) return <h2 id="detail-title">No longer in the current snapshot</h2>
+  const role = lane?.role ?? finished?.role ?? task!.role
   const assignment = settingFor(!lane && task ? taskRole(task) : role, data.roles)
   const planned = task && (!lane || taskRole(task) === assignment?.role) ? task.planned : null
-  const runs = lane ? [lane] : data.lanes.filter((l) => l.task === task?.id)
+  const runs = lane || finished ? (lane ? [lane] : []) : data.lanes.filter((l) => l.task === task?.id)
+  const past = finished ? [finished] : data.past.filter((p) => p.task === task?.id)
   const history = task ? data.events.filter((e) => e.task === task.id).slice(0, 8) : []
+  const verdicts = task ? data.verdicts.filter((v) => v.task === task.id).slice(0, 8) : []
   return (
     <>
       <header>
@@ -82,9 +87,9 @@ export function Details({
           <RoleMark role={role} />
           <b>{label(role)}</b>
         </span>
-        <small>{lane?.state ?? task?.status}</small>
+        <small>{lane?.state ?? finished?.result ?? task?.status}</small>
       </header>
-      <h2 id="detail-title">{task?.title ?? lane?.step}</h2>
+      <h2 id="detail-title">{task?.title ?? lane?.step ?? 'Finished run'}</h2>
       {task && (
         <small>
           {task.milestone} · {task.id}
@@ -113,7 +118,18 @@ export function Details({
               </dd>
             </div>
           ))}
-          {!runs.length && task?.status !== 'Queued' && (
+          {past.map((run) => (
+            <div key={run.id}>
+              <dt>
+                Finished run · {label(run.role)} · {run.result}
+              </dt>
+              <dd>
+                {run.model ?? 'Not reported'}
+                {run.effort && ' · ' + run.effort}
+              </dd>
+            </div>
+          ))}
+          {!runs.length && !past.length && task?.status !== 'Queued' && (
             <div>
               <dt>Recorded run</dt>
               <dd>Not reported</dd>
@@ -135,6 +151,22 @@ export function Details({
         <p>
           Started {stamp(lane.started)} · {lane.step}
         </p>
+      )}
+      {finished && (
+        <p>
+          Ran {stamp(finished.started)} to {stamp(finished.ended)}
+        </p>
+      )}
+      {!!verdicts.length && (
+        <section className="history">
+          <h3>Criterion decisions</h3>
+          {verdicts.map((v, index) => (
+            <div className="flex" key={index}>
+              <time>{time(v.at)}</time>
+              {verdictLabel(v)} · {verdictActor(v)}
+            </div>
+          ))}
+        </section>
       )}
       {!!history.length && (
         <section className="history">

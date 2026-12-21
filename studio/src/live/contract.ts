@@ -41,6 +41,24 @@ const event = z.object({
   label: text,
   state: z.enum(['Running', 'Blocked', 'Done', 'Queued']),
 })
+const past = z.object({
+  id: text,
+  role: text,
+  task: text.nullable(),
+  model: text.nullable(),
+  effort: text.nullable(),
+  result: z.enum(['Completed', 'Aborted', 'Stopped']),
+  started: timestamp,
+  ended: timestamp,
+  subagent: z.boolean(),
+})
+const verdict = z.object({
+  at: timestamp,
+  task: text,
+  criterion: text,
+  result: z.enum(['pass', 'fail']),
+  actor: text.nullable(),
+})
 const request = z.object({
   id: text,
   title: text,
@@ -58,6 +76,9 @@ export const snapshotSchema = z.object({
   tasks: z.array(task),
   lanes: z.array(lane),
   events: z.array(event),
+  // Older saved summaries have neither list.
+  past: z.array(past).default([]),
+  verdicts: z.array(verdict).default([]),
   requests: z.array(request),
   roles: z.array(choice),
   models: z.array(catalog),
@@ -79,6 +100,8 @@ export type Change = z.infer<typeof changeSchema>
 export type Work = z.infer<typeof task>
 export type Lane = z.infer<typeof lane>
 export type Entry = z.infer<typeof event>
+export type PastRun = z.infer<typeof past>
+export type Verdict = z.infer<typeof verdict>
 export type RequestCard = z.infer<typeof request>
 export type CatalogItem = z.infer<typeof catalog>
 
