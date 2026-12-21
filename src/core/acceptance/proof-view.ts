@@ -14,7 +14,7 @@ export interface ProofCriterion {
   outcome: ViewOutcome;
   reason: string;
   checks: string[];
-  /** The proof store keeps no case names, so this stays empty. */
+  /** Test cases that decided the latest result; empty for older records. */
   cases: string[];
   /** When the result or the decision was recorded; null when none was. */
   at: string | null;
@@ -38,9 +38,10 @@ const STALE_REASON = 'The code or the check changed since it ran; verify again.'
 const STALE_DECISION = 'The code or the check changed since the decision; decide again.';
 const ORDER: ViewOutcome[] = ['failed', 'missing', 'stale', 'review', 'skipped', 'unmapped', 'passed'];
 
-function evidenceOf(task: ViewTask, id: string): Pick<ProofCriterion, 'checks' | 'cases'> {
+function evidenceOf(task: ViewTask, id: string, latest: ProofAttempt | undefined): Pick<ProofCriterion, 'checks' | 'cases'> {
   const used = (task.acceptanceMap?.criteria[id]?.evidence ?? []).map((e) => e.check);
-  return { checks: [...new Set(used)].sort(), cases: [] };
+  const cases = (latest?.results.find((r) => r.id === id)?.cases ?? []).map((name) => redactSecrets(name));
+  return { checks: [...new Set(used)].sort(), cases };
 }
 
 function decided(review: ProofReview, fingerprint: string): Pick<ProofCriterion, 'outcome' | 'reason' | 'stale'> {
@@ -82,7 +83,7 @@ export function currentProof(root: string, task: ViewTask & { id: string }): Cur
     const fingerprint = criterionFingerprint(root, task, id);
     const found = judged(task, id, latest, proof.reviews, fingerprint);
     return {
-      id, text: redactSecrets(text), ...found, reason: redactSecrets(found.reason), ...evidenceOf(task, id),
+      id, text: redactSecrets(text), ...found, reason: redactSecrets(found.reason), ...evidenceOf(task, id, latest),
     };
   });
   const earlier = proof.attempts.slice(0, -1).reverse().map((a) => ({

@@ -411,6 +411,15 @@ function costCell(c: EvidenceCost | null): string {
   return '-';
 }
 
+const MAX_SHOWN_CASES = 5;
+
+function casesText(cases: string[]): string {
+  if (!cases.length) return '';
+  const shown = cases.slice(0, MAX_SHOWN_CASES).join(', ');
+  const more = cases.length - MAX_SHOWN_CASES;
+  return ` Cases: ${shown}${more > 0 ? ` and ${more} more` : ''}.`;
+}
+
 function proofRows(criteria: ProofCriterion[]): string[] {
   if (!criteria.length) return [];
   return [
@@ -418,7 +427,7 @@ function proofRows(criteria: ProofCriterion[]): string[] {
     '',
     '| Criterion | Outcome | Why | Checks | At |',
     '| :--- | :--- | :--- | :--- | :--- |',
-    ...criteria.map((c) => `| ${c.id}: ${cell(c.text)} | ${c.outcome} | ${cell(c.reason)} | `
+    ...criteria.map((c) => `| ${c.id}: ${cell(c.text)} | ${c.outcome} | ${cell(c.reason + casesText(c.cases))} | `
       + `${c.checks.length ? cell(c.checks.join(', ')) : '-'} | ${c.at ?? '-'} |`),
     '',
   ];
