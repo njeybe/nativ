@@ -71,6 +71,7 @@
         "src/core/task-ledger.ts",
         "src/core/questions.ts",
         "src/core/skills/**",
+        "src/core/acceptance-map/**",
         "src/modules/plan/**"
       ]
     },
