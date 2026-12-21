@@ -89,7 +89,7 @@ export async function executeVerification(
 }
 
 /** Kills the process and all its descendants. */
-function killTree(pid: number | undefined): void {
+export function killTree(pid: number | undefined): void {
   if (!pid) return;
   if (process.platform === 'win32') {
     execFile('taskkill', ['/pid', String(pid), '/T', '/F'], () => {});
