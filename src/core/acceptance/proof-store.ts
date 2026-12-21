@@ -27,6 +27,8 @@ export interface ProofResult {
   outcome: Outcome;
   reason: string;
   fingerprint: string;
+  /** Names of the test cases that decided it; older records have none. */
+  cases?: string[];
 }
 
 export interface ProofAttempt {

@@ -114,13 +114,17 @@ function settingsFailure(message: string): VerificationResult {
 
 type AcceptanceOptions = RunOptions & AcceptanceRunOptions;
 
+const MAX_PROOF_CASES = 20;
+const MAX_CASE_CHARS = 200;
+
 function recordAcceptance(
   task: MasterPlanTask, options: AcceptanceOptions, report: AcceptanceReport,
 ): void {
   if (!options.acceptanceSource) return;
-  const results = report.results.map(({ id, outcome, reason }) => (
-    { id, outcome, reason, fingerprint: report.fingerprints[id] }
-  ));
+  const results = report.results.map(({ id, outcome, reason, cases }) => ({
+    id, outcome, reason, fingerprint: report.fingerprints[id],
+    cases: cases.slice(0, MAX_PROOF_CASES).map((name) => name.slice(0, MAX_CASE_CHARS)),
+  }));
   const attempt = {
     at: new Date().toISOString(), source: options.acceptanceSource, mode: report.mode,
     results, checks: report.checks,

@@ -11,6 +11,7 @@ import { buildEvidence, renderEvidenceMarkdown } from '../dist/app/evidence.js';
 import { addVerdict } from '../dist/app/finding.js';
 import { showTask } from '../dist/app/task-read.js';
 import { currentProof } from '../dist/core/acceptance/proof-view.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 import { loadProof } from '../dist/modules/gate/index.js';
 import { readEvents } from '../dist/modules/insights/index.js';
 
@@ -255,6 +256,25 @@ const outcomes = async (dir) => {
   assert.deepEqual(proof.earlier.map((a) => a.source), ['verify', 'verify']);
   assert.ok(proof.earlier[0].at >= proof.earlier[1].at, 'newest first');
   console.log('  task show agrees with evidence; earlier attempts stay listed');
+}
+
+// The test cases that decided each criterion reach evidence and the Markdown; old records still read
+{
+  const dir = project();
+  verify(dir);
+  const pack = await evidenceOf(dir);
+  const all = pack.tasks[0].criteria.flatMap((c) => c.cases);
+  assert.ok(all.some((n) => n.includes('accepts valid credentials')), JSON.stringify(all));
+  assert.ok(all.every((n) => n.length <= 200));
+  const md = renderEvidenceMarkdown(pack);
+  assert.match(md, /Cases: .*accepts valid credentials/);
+  const file = path.join(statePath(resolveState(dir), 'proofs'), 'task-1.json');
+  const proof = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const a of proof.attempts) for (const r of a.results) delete r.cases;
+  fs.writeFileSync(file, JSON.stringify(proof));
+  const old = await evidenceOf(dir);
+  assert.ok(old.tasks[0].criteria.every((c) => c.cases.length === 0));
+  console.log('  evidence lists the cases that decided each criterion');
 }
 
 for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
