@@ -138,6 +138,7 @@ Use these commands when you want an additional step.
 | [`plan propose`](#nativ-plan) | Ask for a change to a task: dependencies, notes, release or drop | Agent |
 | [`plan list`](#nativ-plan) | List plan changes by status or task | You, Agent |
 | [`plan approve` / `reject`](#nativ-plan) | Decide on a plan change | *You only* |
+| [`plan features`](#nativ-plan) | Write the feature map that journey checks name | *You only* |
 | [`review`](#agent-review-and-the-digest) | Let another agent decide the waiting proposals | You, Agent |
 | [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
 | [`escalation resolve`](#nativ-escalation-resolve) | Settle an escalation with a note, recorded in the digest with undo | Architect |
@@ -444,7 +445,7 @@ Read the [CHANGELOG](../CHANGELOG.md) before upgrading across a major version.
 
 #### `nativ validate`
 
-Check that every `.ai/` contract parses and has the expected shape, that role guides exist, and that each task's `specRefs` resolve. It exits with code 1 on duplicate task ids (archived milestones count) and on duplicate milestone ids, and names the id and where it appears.
+Check that every `.ai/` contract parses and has the expected shape, that role guides exist, and that each task's `specRefs` resolve. A plan with a feature map is also checked: an invalid map, and a journey check that names a feature the map does not have, are reported. It exits with code 1 on duplicate task ids (archived milestones count) and on duplicate milestone ids, and names the id and where it appears.
 
 ```bash
 nativ validate [targetDir]
@@ -794,6 +795,16 @@ nativ plan propose <taskId> --retires-tests tests/legacy/old.test.ts --reason "<
 The architect applies a direct change with `nativ plan edit <taskId> --reason "<why>"`, plus `--add-deps`, `--remove-deps`, `--set-deps`, `--add-files`, `--retires-tests`, `--notes` or `--release`. `--retires-tests ""` clears the list. `--acceptance-map <json or file>` replaces the whole acceptance map of the task, in a proposal or a direct edit. A map that loosens the old one is held for you, as described in [Evidence](evidence.md#map-criteria-to-checks). It applies at once and is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode. That covers Claude Code agents only: a process that runs nativ from its own shell is not stopped by the hook.
 
 You decide in the Studio too, but only when it was started from your own terminal, which holds a session key. A Studio started by an agent shows the command to copy instead. The same key guards escalation approvals. Records live in `.ai/plan_changes.json`; `nativ doctor` reports how many wait for approval.
+
+#### `nativ plan features`
+
+*You only, in an interactive terminal.* Writes the plan's feature map from a JSON file. Journey checks name a feature from this map. See [Journeys](journeys.md#the-feature-map).
+
+```bash
+nativ plan features <file> [targetDir] [--yes] [--json]
+```
+
+The file holds the map itself: `version` and `features`. nativ checks it, prints the features it adds and any loosening (a removed feature, a removed `code` path or a changed `reach`), and asks for a yes. `--yes` skips the question. nativ stamps `approvedAt` and `approvedBy`. Agents and runs without a terminal are refused, and the static guard denies the command to agents.
 
 [Back to contents](#contents)
 
@@ -1617,6 +1628,8 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `verify.timeoutMs` | none | Gate time limit in ms (1000 to 3600000) for every task without its own `--verify-timeout`. Without it, a full-suite command gets 15 minutes and other checks 2 minutes |
 | `acceptance.mode` | `warn` | `warn` shows and records acceptance results. `block` fails the check of a task with an acceptance map when a required criterion is not `passed`; a task without a map is only warned about. `off` runs no acceptance checks. See [Evidence](evidence.md#strict-mode-step-by-step) |
 | `acceptance.policy` | `[]` | Risk rules that raise the evidence a task needs when its target files match `files` or its `changeKind` matches. Each rule has a `name`, `files` or `changeKind`, and `require` with `kind`, `review`, `regression` or `mode`. See [Evidence](evidence.md#risk-policy) |
+| `journeys.drivers.web` and `journeys.drivers.api` | none | Journey driver settings: `start` (the command, with `{port}` for the port), `health` (the path to poll; `/` for web, `/health` for api) and `readyMs` (1000 to 300000, default 30000). Without `start`, web uses the `dev` script and api the `start` script. Edit `.nativ/config.json` directly; `nativ settings set` does not take these keys. See [Journeys](journeys.md#runtime-drivers) |
+| `journeys.limits` | `screenshotBytes` 2097152, `recordingBytes` 10485760, `logBytes` 524288, `totalBytes` 26214400 | Size limits for journey artifacts, in bytes. A screenshot or recording over its limit is dropped, a log is cut, and an attempt keeps at most 30 files and `totalBytes`. See [Journeys](journeys.md#reading-the-results) |
 
 ### Environment variables
 

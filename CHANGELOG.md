@@ -5,6 +5,7 @@
 ### Added
 
 - Acceptance criteria can be mapped to the checks that prove them. A task's `acceptanceMap` names test reports (JUnit or TAP) and the test cases that prove each criterion. `verify` and `task complete` show each criterion as passed, failed, missing, skipped, stale or review, and `acceptance.mode` (`warn`, `block` or `off`) sets whether a task with a map fails on an unproven criterion. Covers seeds, regression proofs, the risk policy, review verdicts per criterion and the evidence pack. See [evidence](docs/evidence.md) (#69)
+- Journeys: an acceptance check of kind `journey` starts the app (web, API or CLI driver), runs the project's own Playwright tests against it and keeps the screenshots, recordings and request and console logs as evidence. A feature map in the plan, written by the owner with `nativ plan features`, says which features a journey covers. Without Playwright the check is `missing` with an install message; nativ installs nothing. See [journeys](docs/journeys.md) (#73)
 - `GET /api/pipeline/version` on the Studio server returns the Studio API version and the nativ package version. It needs no owner key and changes no other route. The Studio API contract is a zod-only module, `src/modules/studio-api`, that the Studio host checks at startup (#64)
 
 ### Changed
