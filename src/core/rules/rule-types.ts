@@ -1,3 +1,6 @@
+import type { ImportGraph } from './import-graph.js';
+import type { RuleFiles } from './rule-files.js';
+
 export type RuleMode = 'off' | 'warn' | 'block';
 
 export interface RuleFinding {
@@ -16,3 +19,47 @@ export interface RuleFinding {
   /** The files that lead to the finding, for a cycle or a re-export. */
   path?: string[];
 }
+
+export type RuleCheckName = 'imports' | 'cycles';
+
+export interface ProjectRule {
+  id: string;
+  check: RuleCheckName;
+  mode: RuleMode;
+  files: string[];
+  except: string[];
+  reason: string;
+  fix: string;
+  forbid?: string[];
+  allow?: string[];
+  allowTypeImports?: boolean;
+}
+
+export interface RuleHit {
+  file: string;
+  line: number;
+  message: string;
+  what: string;
+  text: string;
+  path?: string[];
+}
+
+export interface CheckInput {
+  rule: ProjectRule;
+  files: string[];
+  scope: string[];
+  graph: ImportGraph;
+  source: RuleFiles;
+}
+
+export type RuleCheck = (input: CheckInput) => RuleHit[];
+export interface OpenHit extends RuleHit { rule: ProjectRule }
+export interface RuleSummary {
+  id: string;
+  check: string;
+  mode: RuleMode;
+  files: number;
+  open: number;
+  accepted: number;
+}
+export interface RuleReport { rules: RuleSummary[]; open: OpenHit[]; notes: string[] }

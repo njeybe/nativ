@@ -32,6 +32,7 @@ export * from '../../core/contract-drift/drift.js';
 export { extractCodeRoutes } from '../../core/contract-drift/code-routes.js';
 export * from '../../core/contract-drift/merge-scope.js';
 export * from '../../core/contract-drift/report-text.js';
+export * from '../../core/rules/engine.js';
 export * from '../../core/rules/rule-types.js';
 export * from '../../core/rules/catalog.js';
 export * from '../../core/rules/findings.js';
