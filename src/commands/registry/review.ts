@@ -59,6 +59,18 @@ export const CHECK_RECORDS: CommandRecord[] = [
       return (dir, o) => runCheckQuick(dir as string, o as { files?: string; json?: boolean });
     },
   }),
+  record({
+    id: 'check.rules', path: ['check', 'rules'], usage: 'rules [targetDir]',
+    description: "Check the code against this project's own rules",
+    options: [
+      { flags: '--files <list>', help: 'Comma-separated files, folders or globs' },
+      { flags: '--rule <id>', help: 'Check only this rule' },
+      JSON_OPT,
+      { flags: '--accept', help: 'Accept findings as the baseline (owner only, needs a terminal)' },
+      { flags: '--reason <text>', help: 'Record why the owner accepted the findings' },
+    ],
+    load: async () => (await import('../check-rules.js')).runCheckRules as Fn,
+  }),
 ];
 
 export const DESIGN_RECORDS: CommandRecord[] = [
