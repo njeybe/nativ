@@ -1,0 +1,122 @@
+import { Monitor, SlidersHorizontal } from 'lucide-react'
+import { Button } from '../components/ui/Button'
+import { ListRow } from '../components/ui/ListRow'
+import { EmptyState } from '../components/ui/EmptyState'
+import { RoleMark } from './RoleMark'
+import { label, settingFor, taskRole, stamp, time } from './summary'
+import type { Panel, View } from './view'
+
+export function Details({ panel, view }: { panel: Panel; view: View }) {
+  const { data, open } = view
+  if (panel.kind === 'requests')
+    return (
+      <>
+        <h2 id="detail-title">Needs you</h2>
+        <p>
+          {data.project} · {data.requests.length} open
+        </p>
+        {data.requests.map((item) => (
+          <section key={item.id} className="decision">
+            <small className="flex">
+              <Monitor size={16} /> Review on host · {stamp(item.raised)}
+            </small>
+            <h3>{item.title}</h3>
+            <p>{item.reason}</p>
+            {item.tasks.map((id) => {
+              const task = data.tasks.find((t) => t.id === id)
+              return task ? (
+                <ListRow key={id} onClick={() => open({ kind: 'task', id })} description={id}>
+                  {task.title}
+                </ListRow>
+              ) : (
+                <small key={id}>{id}</small>
+              )
+            })}
+          </section>
+        ))}
+        {!data.requests.length && <EmptyState title="No decisions waiting" />}
+      </>
+    )
+  if (panel.kind === 'model') return <h2 id="detail-title">Role unavailable</h2>
+  const lane = panel.kind === 'lane' ? data.lanes.find((l) => l.id === panel.id) : undefined
+  const task = data.tasks.find((t) => t.id === (panel.kind === 'task' ? panel.id : lane?.task))
+  if (!task && !lane) return <h2 id="detail-title">No longer in the current snapshot</h2>
+  const role = lane?.role ?? task!.role
+  const assignment = settingFor(!lane && task ? taskRole(task) : role, data.roles)
+  const planned = task && (!lane || taskRole(task) === assignment?.role) ? task.planned : null
+  const runs = lane ? [lane] : data.lanes.filter((l) => l.task === task?.id)
+  const history = task ? data.events.filter((e) => e.task === task.id).slice(0, 8) : []
+  return (
+    <>
+      <header>
+        <span className="flex">
+          <RoleMark role={role} />
+          <b>{label(role)}</b>
+        </span>
+        <small>{lane?.state ?? task?.status}</small>
+      </header>
+      <h2 id="detail-title">{task?.title ?? lane?.step}</h2>
+      {task && (
+        <small>
+          {task.milestone} · {task.id}
+        </small>
+      )}
+      {task?.reason && (
+        <section>
+          <h3>Why it’s blocked</h3>
+          <p>{task.reason}</p>
+        </section>
+      )}
+      {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
+      {task && data.requests.some((r) => r.tasks.includes(task.id)) && (
+        <p>Review the open request on the host computer.</p>
+      )}
+      <section>
+        <h3>Model assignment</h3>
+        <dl>
+          {runs.map((run) => (
+            <div key={run.id}>
+              <dt>This run · {label(run.role)}</dt>
+              <dd>
+                {run.model ?? 'Not reported'}
+                {run.effort && ' · ' + run.effort}
+              </dd>
+            </div>
+          ))}
+          {!runs.length && task?.status !== 'Queued' && (
+            <div>
+              <dt>Recorded run</dt>
+              <dd>Not reported</dd>
+            </div>
+          )}
+          <div>
+            <dt>Next run</dt>
+            <dd>{planned ?? assignment?.model ?? (assignment ? 'Provider default' : 'Unavailable')}</dd>
+          </div>
+        </dl>
+        {assignment && (
+          <Button variant="secondary" onClick={() => open({ kind: 'model', role: assignment.role })}>
+            <SlidersHorizontal size={17} />
+            {label(assignment.role)} model settings
+          </Button>
+        )}
+      </section>
+      {lane && (
+        <p>
+          Started {stamp(lane.started)} · {lane.step}
+        </p>
+      )}
+      {!!history.length && (
+        <section className="history">
+          <h3>Recent activity</h3>
+          {history.map((event, index) => (
+            <div className="flex" key={index}>
+              <time>{time(event.at)}</time>
+              {event.label}
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  )
+}

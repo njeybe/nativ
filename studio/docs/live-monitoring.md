@@ -1,0 +1,127 @@
+# Live monitoring in nativ Studio
+
+Studio follows one project on one computer. It uses the local nativ pipeline API. The phone
+talks only to the Studio host. Keep the computer awake and both terminals open while using it.
+
+## Start on the computer
+
+Use Node.js 22.18 or later, npm and a nativ installation with the Studio pipeline endpoints.
+From the project directory you want to follow, open an interactive terminal and start Core.
+
+```sh
+nativ studio --no-open
+```
+
+Leave the private launch link in that terminal. In a second terminal, go to the separate
+`nativ-studio` repository. Install dependencies once and rebuild after source changes.
+
+```sh
+npm ci
+npm run build
+npm run host
+```
+
+Confirm the project name printed by the host. Open [Studio on this computer](http://127.0.0.1:4790).
+The host checks the exact address. For other ports, use
+`npm run host -- --core-port 4983 --port 4790` with the numbers changed to match.
+
+## Pair a device
+
+Enter a command at the `studio>` prompt on your computer.
+
+| Command | Effect |
+| --- | --- |
+| `pair` | Create a viewer code. Viewers can read the project and inspect model assignments. |
+| `owner` | Create an owner code after checking a human Core session. Owners can also change future models and opt into decision alerts. |
+| `list` | Show device IDs, access levels and expiration times. The same ID appears in Studio preferences. |
+| `revoke <id>` | End that device's session and stop its alerts. |
+| `revoke all` | End all sessions and cancel any unused code. |
+| `quit` | Shut down the host and clear pairing state. |
+
+For `owner`, paste the entire Core launch link **only into the hidden prompt on the computer**.
+Keep it off the phone, command line and chat. A headless Core session cannot grant owner
+access. Only enter the eight-digit pairing code in the PWA. A code is single use, expires
+after two minutes or five failed guesses, and replaces any earlier unused code.
+
+Sessions last up to 12 hours and live in host memory. A host restart requires pairing again.
+If Core restarts, pair again as owner to restore model changes. **Unpair device** in preferences
+ends the session and clears that browser's saved project while connected.
+
+## Reach the computer from an iPhone
+
+Use an existing private connection, such as a private VPN. Configure a trusted HTTPS reverse
+proxy on the computer to serve a dedicated private hostname at the root path. Forward requests
+to `http://127.0.0.1:4790` and preserve the original `Host` header. Restrict the endpoint to
+your devices. Keep the native Core port on loopback. Never publish either port to the internet.
+
+Replace the example hostname with your exact HTTPS origin, without a path or trailing slash.
+
+```sh
+npm run host -- --origin https://studio.example.internal
+```
+
+The host still listens on loopback and now accepts requests addressed to that private origin.
+Use the same HTTPS address on the computer. Studio does not set up networking, certificates or
+a tunnel. On iPhone, open the address in Safari, add it to the Home Screen as a web app, then
+launch and pair **inside the installed app**. Allow one online load for offline startup.
+
+## Read the dashboard
+
+- **Overview** shows milestone progress, active agents, blocked work and **Needs you**.
+  **Since you last checked** compares the current state with the last snapshot saved before
+  opening or returning to Studio. It summarizes changes visible in those snapshots.
+- **Agents** shows the role, task, model and effort reported by Core. Missing run information
+  stays unreported. **Tasks** filters by milestone and status and searches IDs, roles and
+  models. A queued task can show its planned model. Running work keeps its recorded model.
+- **Activity** shows up to 100 recognized events from the latest 300 Core events. The agent
+  view uses Core's 60-minute activity window. A retry or dependency wait alone never prompts
+  the owner. Provider access issues and outstanding human decisions point to **Review on host**.
+- **Models** lists Core roles and specialties that inherit Worker. Select a role, review
+  affected work, choose a connected provider's unlocked model and supported reasoning effort,
+  then use **Save for future runs**. Core currently routes documenter tasks to Documenter and
+  other project tasks to Worker. Independent per-specialty overrides require support in Core.
+
+Studio checks the foreground project every five seconds. The role and provider lists can be
+cached for 30 seconds. A save checks the current assignment, model availability, project and
+owner access again. If the response is lost, Studio requests the latest state and never
+automatically repeats the save. Core owns the final settings. An exception still requires
+action on the host. The bridge exposes no shell, file operations or task execution controls.
+
+## Optional decision alerts
+
+Supply a real Web Push contact address on the host, in addition to your private origin.
+
+```sh
+npm run host -- --origin https://studio.example.internal --contact mailto:owner@example.com
+```
+
+Pair as owner, open **Live → Studio preferences** and enable **Decision alerts**. The browser
+must support push and grant permission. While subscribed, the running host checks for new
+owner requests every 15 seconds. Existing requests are skipped. The browser's push service
+receives a generic encrypted message. The lock screen shows only that a decision needs
+attention. Tapping it asks Studio for the latest requests. A resolved request stays closed.
+
+Delivery is best effort. The host keeps push keys and subscriptions in memory. After a host
+restart pair again and re-enable alerts. To stop delivery, turn off the switch or revoke the
+device. Without a contact the host runs without push.
+
+## Offline data and trust
+
+Pair only trusted devices. The service worker stores the application files. It never caches API
+responses. Studio saves the latest limited project snapshot in browser local storage for
+offline reading. It includes project and milestone names, task titles, blocked notes, recent
+activity, model settings and request summaries. Treat these as private project information.
+Core's launch key, provider credentials, raw logs, commands and transcripts are excluded.
+Session cookies are HTTP-only. Offline controls cannot submit changes.
+
+Revocation immediately blocks further host access. A disconnected device may still show its
+local copy. Studio discards it on a rejected reconnect or when it detects expiry. To erase
+the copy on a disconnected device, clear site data there.
+
+## Verify a setup
+
+Pair a viewer first. Compare the active milestone and agents with Core, then take the device
+offline and confirm the saved timestamp and read-only controls. Reconnect and revoke the
+device from the host. Studio should return to pairing. For phone release testing, repeat
+over the private connection away from home and verify a new request on the installed app.
+Use an isolated project for real owner writes and device notification delivery checks.

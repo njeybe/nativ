@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `GET /api/pipeline/version` on the Studio server returns the Studio API version and the nativ package version. It needs no owner key and changes no other route. The Studio API contract is a zod-only module, `src/modules/studio-api`, that the Studio host checks at startup (#64)
+
 ### Fixes
 
 - `nativ dev status` reports a published plugin bundle as `bundle (published)`, even though the bundle contains the shim text. `nativ dev link` after a plugin update saves that bundle as `.release` and writes the shim, instead of failing with "is a shim" (#54)
