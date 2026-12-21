@@ -46,6 +46,18 @@ function rethrowContract(err: unknown) {
   if (err instanceof HostError && err.status === 502) throw err
 }
 
+/** Core's route outages are logged once per message, and once more on recovery. */
+function reportRoute(failed: Map<string, string>, route: string, err?: unknown) {
+  if (!err) {
+    if (failed.delete(route)) process.stderr.write('Studio host: ' + route + ' recovered\n')
+    return
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  if (failed.get(route) === message) return
+  failed.set(route, message)
+  process.stderr.write('Studio host: ' + route + ' failed: ' + message + '\n')
+}
+
 /** Refuses a Core whose Studio API is missing or incompatible, so the UI is never served. */
 export async function checkCoreVersion(origin: string) {
   const update = ' Update nativ, then start Studio again.'
@@ -160,6 +172,7 @@ export class Core {
   readonly origin: string
   readonly project: string
   private updating = false
+  private failed = new Map<string, string>()
   private info?: { at: number; roles: Assignment[]; models?: CatalogItem[] }
   private pending?: Promise<Snapshot>
 
@@ -216,10 +229,12 @@ export class Core {
     try {
       const roles = settings(validated('GET /api/pipeline/settings', await this.api('settings')))
       this.info = { at: Date.now(), roles }
+      reportRoute(this.failed, 'GET /api/pipeline/settings')
       return roles
     } catch (err) {
       rethrowContract(err)
-      // A provider outage must not suppress monitoring. An empty list disables all model controls.
+      reportRoute(this.failed, 'GET /api/pipeline/settings', err)
+      // nativ-allow-fallback: the owner chose a degraded dashboard over a blank one.
       this.info = { at: Date.now(), roles: [], models: [] }
       return []
     }
@@ -231,9 +246,12 @@ export class Core {
     try {
       const models = catalog(validated('GET /api/pipeline/providers', await this.api('providers')))
       if (info) info.models = models
+      reportRoute(this.failed, 'GET /api/pipeline/providers')
       return models
     } catch (err) {
       rethrowContract(err)
+      reportRoute(this.failed, 'GET /api/pipeline/providers', err)
+      // nativ-allow-fallback: the owner chose a degraded dashboard over a blank one.
       if (info) info.models = []
       return []
     }

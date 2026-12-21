@@ -356,3 +356,32 @@ test('a bad settings or providers shape names the route', async (t) => {
     assert.match((await response.json()).error, new RegExp('GET /api/pipeline/' + route))
   }
 })
+
+test('a settings or providers outage keeps the dashboard and logs the route once', async (t) => {
+  const lines = []
+  t.mock.method(process.stderr, 'write', (line) => lines.push(String(line)))
+  for (const route of ['settings', 'providers']) {
+    lines.length = 0
+    const { state, core, request, pair } = await host(t)
+    await pair(true)
+    const read = async () => {
+      core.info = undefined
+      const response = await request('snapshot')
+      assert.equal(response.status, 200, route)
+      return (await response.json()).snapshot
+    }
+    const logged = () => lines.filter((l) => l.includes('GET /api/pipeline/' + route))
+    state.failing.add(route)
+    const degraded = await read()
+    assert.equal(route === 'settings' ? degraded.roles.length : degraded.models.length, 0, route)
+    assert.equal(logged().length, 1, route)
+    assert.match(logged()[0], /failed/)
+    await read()
+    assert.equal(logged().length, 1, route)
+    state.failing.delete(route)
+    const healthy = await read()
+    assert.equal(route === 'settings' ? healthy.roles.length > 0 : true, true)
+    assert.equal(logged().length, 2, route)
+    assert.match(logged()[1], /recovered/)
+  }
+})

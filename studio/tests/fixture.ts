@@ -69,6 +69,7 @@ export async function fixture(origin?: string, options: Options = {}) {
     version: options.version ?? STUDIO_API_VERSION,
     omitVersion: options.omitVersion ?? false,
     broken: options.broken,
+    failing: new Set<string>(),
     escalations: [
       {
         id: 'esc-1',
@@ -106,6 +107,10 @@ export async function fixture(origin?: string, options: Options = {}) {
         return
       }
       res.end(JSON.stringify({ ok: true, settings: { roles: roles() }, ...shape('settings') }))
+      return
+    }
+    if (req.method === 'GET' && state.failing.has(path)) {
+      res.writeHead(500).end('{}')
       return
     }
     if (req.method !== 'GET') state.unauthorizedWrites++
