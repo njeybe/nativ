@@ -1,7 +1,8 @@
-import { taskCriteria } from '../../modules/plan/index.js';
-import { redactSecrets, type MasterPlanTask } from '../../modules/state/index.js';
+import { planStore, taskCriteria } from '../../modules/plan/index.js';
+import { redactSecrets, type FeatureMap, type MasterPlanTask } from '../../modules/state/index.js';
 import type { Outcome } from './evaluate.js';
-import { criterionFingerprint } from './fingerprint.js';
+import { criterionFingerprint, journeyFeatures } from './fingerprint.js';
+import type { ArtifactRecord } from './journey-artifacts.js';
 import { loadProof, type ProofAttempt, type ProofReview } from './proof-store.js';
 
 type ViewTask = Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles'>;
@@ -19,6 +20,8 @@ export interface ProofCriterion {
   /** When the result or the decision was recorded; null when none was. */
   at: string | null;
   stale: boolean;
+  /** Journey evidence from the latest attempt; absent when there is none. */
+  artifacts?: ArtifactRecord[];
 }
 
 export interface EarlierAttempt {
@@ -38,10 +41,15 @@ const STALE_REASON = 'The code or the check changed since it ran; verify again.'
 const STALE_DECISION = 'The code or the check changed since the decision; decide again.';
 const ORDER: ViewOutcome[] = ['failed', 'missing', 'stale', 'review', 'skipped', 'unmapped', 'passed'];
 
-function evidenceOf(task: ViewTask, id: string, latest: ProofAttempt | undefined): Pick<ProofCriterion, 'checks' | 'cases'> {
+function evidenceOf(
+  task: ViewTask, id: string, latest: ProofAttempt | undefined,
+): Pick<ProofCriterion, 'checks' | 'cases' | 'artifacts'> {
   const used = (task.acceptanceMap?.criteria[id]?.evidence ?? []).map((e) => e.check);
+  const checks = [...new Set(used)].sort();
   const cases = (latest?.results.find((r) => r.id === id)?.cases ?? []).map((name) => redactSecrets(name));
-  return { checks: [...new Set(used)].sort(), cases };
+  const kept = (latest?.checks ?? []).filter((c) => checks.includes(c.name));
+  const artifacts = kept.flatMap((c) => c.artifacts ?? []);
+  return artifacts.length > 0 ? { checks, cases, artifacts } : { checks, cases };
 }
 
 function decided(review: ProofReview, fingerprint: string): Pick<ProofCriterion, 'outcome' | 'reason' | 'stale'> {
@@ -55,6 +63,7 @@ function decided(review: ProofReview, fingerprint: string): Pick<ProofCriterion,
 
 function judged(
   task: ViewTask, id: string, latest: ProofAttempt | undefined, reviews: ProofReview[], fingerprint: string,
+  features: FeatureMap | undefined,
 ): Pick<ProofCriterion, 'outcome' | 'reason' | 'stale' | 'at'> {
   const req = task.acceptanceMap?.criteria[id];
   if (!task.acceptanceMap) {
@@ -64,6 +73,10 @@ function judged(
     const review = reviews.find((r) => r.id === id);
     if (review) return { ...decided(review, fingerprint), at: review.at };
     return { outcome: 'review', reason: `Waiting for a reviewer: ${req.review}`, stale: false, at: null };
+  }
+  const gone = journeyFeatures(task, id).find((j) => !features || !Object.hasOwn(features.features, j.feature));
+  if (gone) {
+    return { outcome: 'missing', reason: `feature ${gone.feature} is not in the feature map`, stale: false, at: null };
   }
   const result = latest?.results.find((r) => r.id === id);
   if (!latest || !result) {
@@ -79,9 +92,10 @@ function judged(
 export function currentProof(root: string, task: ViewTask & { id: string }): CurrentProof {
   const proof = loadProof(root, task.id);
   const latest = proof.attempts[proof.attempts.length - 1];
+  const features = planStore.readPlan(root)?.featureMap;
   const criteria = taskCriteria(task).map(({ id, text }) => {
-    const fingerprint = criterionFingerprint(root, task, id);
-    const found = judged(task, id, latest, proof.reviews, fingerprint);
+    const fingerprint = criterionFingerprint(root, task, id, features);
+    const found = judged(task, id, latest, proof.reviews, fingerprint, features);
     return {
       id, text: redactSecrets(text), ...found, reason: redactSecrets(found.reason), ...evidenceOf(task, id, latest),
     };

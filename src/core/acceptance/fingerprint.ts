@@ -3,7 +3,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { taskCriteria } from '../../modules/plan/index.js';
-import { matchesTarget, normalizeSlashes, type MasterPlanTask } from '../../modules/state/index.js';
+import {
+  matchesTarget, normalizeSlashes, type FeatureMap, type MasterPlanTask,
+} from '../../modules/state/index.js';
 
 type FingerprintTask = Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles'>;
 
@@ -76,8 +78,22 @@ function contentHash(root: string, rel: string): string {
   }
 }
 
+/** The feature a criterion's journey checks walk through, by check name; empty without journeys. */
+export function journeyFeatures(task: FingerprintTask, id: string): Array<{ check: string; feature: string }> {
+  const map = task.acceptanceMap;
+  const used = new Set((map?.criteria[id]?.evidence ?? []).map((e) => e.check));
+  const found: Array<{ check: string; feature: string }> = [];
+  for (const name of [...used].sort()) {
+    const check = map?.checks[name];
+    if (check?.kind === 'journey' && check.journey) found.push({ check: name, feature: check.journey.feature });
+  }
+  return found;
+}
+
 /** Hash of what a criterion's proof depends on: its text, its map entry, its checks and the code. */
-export function criterionFingerprint(root: string, task: FingerprintTask, id: string): string {
+export function criterionFingerprint(
+  root: string, task: FingerprintTask, id: string, features?: FeatureMap,
+): string {
   const map = task.acceptanceMap;
   const req = map?.criteria[id];
   const text = taskCriteria(task).find((c) => c.id === id)?.text ?? null;
@@ -85,9 +101,16 @@ export function criterionFingerprint(root: string, task: FingerprintTask, id: st
   const checks = used.map((name) => [name, map?.checks[name] ?? null]);
   const targets = [...(task.targetFiles ?? [])];
   for (const name of used) targets.push(...(map?.checks[name]?.files ?? []));
+  const journeys = journeyFeatures(task, id).map(({ check, feature }) => {
+    const entry = features?.features[feature] ?? null;
+    targets.push(...(entry?.code ?? []));
+    return { check, feature, entry };
+  });
   const { files, missing } = expand(root, targets);
   const hash = createHash('sha256');
-  hash.update(stable({ id, text, req: req ?? null, checks, missing }));
+  const basis: Record<string, unknown> = { id, text, req: req ?? null, checks, missing };
+  if (journeys.length > 0) basis.journeys = journeys;
+  hash.update(stable(basis));
   for (const rel of files) hash.update(`\n${rel}\0${contentHash(root, rel)}`);
   return hash.digest('hex');
 }

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets, type AcceptanceCheck, type MasterPlanTask } from '../../modules/state/index.js';
+import { planStore } from '../../modules/plan/index.js';
 import { loadSettings } from '../../modules/settings/index.js';
 import { executeVerification } from '../verifier/executor.js';
 import { openIsolation, type IsolationPlan } from '../verifier/isolation.js';
@@ -215,8 +216,11 @@ export async function runAcceptance(
     if (done.ran) old.push(done.ran);
   }
   const results = evaluate(task, ran.map((r) => r.run), [], regressions, policy);
+  const features = planStore.readPlan(options.cwd)?.featureMap;
   const fingerprints: Record<string, string> = {};
-  for (const { id } of results) fingerprints[id] = criterionFingerprint(options.cwd, task, id);
+  for (const { id } of results) {
+    fingerprints[id] = criterionFingerprint(options.cwd, task, id, features);
+  }
   const report: AcceptanceReport = {
     mode, results, at, checks: [...ran, ...old].map((r) => r.summary), fingerprints, counts: countsOf(results),
   };
