@@ -26,7 +26,8 @@ import {
   type PlanChangeDecision,
   type PlanChangeStatus,
 } from '../core/plan-changes.js';
-import type { MasterPlan } from '../scanner/types.js';
+import { readAcceptanceMapArg } from '../modules/app/index.js';
+import type { AcceptanceMap, MasterPlan } from '../scanner/types.js';
 
 export interface PlanProposeOptions {
   reason?: string;
@@ -42,6 +43,7 @@ export interface PlanProposeOptions {
   release?: boolean;
   drop?: boolean;
   replacedBy?: string;
+  acceptanceMap?: string;
   json?: boolean;
 }
 
@@ -76,6 +78,11 @@ function changeLines(c: PlanChange): string[] {
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
   if (b.changeKind) lines.push(`change kind becomes ${b.changeKind}`);
+  if (b.acceptanceMap) {
+    const { checks, criteria } = b.acceptanceMap;
+    const counts = `${Object.keys(checks).length} checks, ${Object.keys(criteria).length} criteria`;
+    lines.push(`acceptance map replaced (${counts})`);
+  }
   if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
   if (b.verificationCommand !== undefined) lines.push(`verify command becomes: ${b.verificationCommand}`);
   if (b.drop) {
@@ -83,6 +90,17 @@ function changeLines(c: PlanChange): string[] {
     lines.push(`drop the task (${b.drop.reason}${to})`);
   }
   return lines;
+}
+
+/** The map from the option; undefined when it is not given or was refused (already reported). */
+function mapOf(text?: string): AcceptanceMap | undefined | null {
+  if (text === undefined) return undefined;
+  const arg = readAcceptanceMapArg(text);
+  if ('error' in arg) {
+    fail(arg.error);
+    return null;
+  }
+  return arg.map;
 }
 
 function readPlan(root: string): MasterPlan | null {
@@ -122,6 +140,8 @@ function fullText(root: string, c: PlanChange): string[] {
 
 export async function runPlanPropose(taskId: string, targetDirArg?: string, options: PlanProposeOptions = {}) {
   const root = rootOf(targetDirArg);
+  const acceptanceMap = mapOf(options.acceptanceMap);
+  if (acceptanceMap === null) return;
   const result = proposePlanChange(root, {
     taskId,
     addDependencies: ids(options.addDeps),
@@ -131,6 +151,7 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
     verificationCommand: options.verify,
+    acceptanceMap,
     release: options.release,
     drop: options.drop ? { reason: options.reason, replacedBy: options.replacedBy } : undefined,
     reason: options.reason ?? '',
@@ -294,12 +315,15 @@ export interface PlanEditOptions {
   verifyTimeout?: number;
   verify?: string;
   change?: string;
+  acceptanceMap?: string;
   release?: boolean;
   json?: boolean;
 }
 
 export async function runPlanEdit(taskId: string, targetDirArg?: string, options: PlanEditOptions = {}) {
   const root = rootOf(targetDirArg);
+  const acceptanceMap = mapOf(options.acceptanceMap);
+  if (acceptanceMap === null) return;
   const result = editPlanDirect(root, {
     taskId,
     addDependencies: ids(options.addDeps),
@@ -312,6 +336,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     verifyTimeoutMs: options.verifyTimeout,
     verificationCommand: options.verify,
     changeKind: options.change,
+    acceptanceMap,
     release: options.release,
     reason: options.reason,
   });

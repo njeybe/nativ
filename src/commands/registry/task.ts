@@ -124,6 +124,10 @@ export const TASK_RECORDS: CommandRecord[] = [
         help: 'Comma-separated tests/ files to retire; filed as a plan change, '
           + 'so deleting them stays blocked until approved',
       },
+      {
+        flags: '--acceptance-map <json or file>',
+        help: 'Which checks prove which --accept lines: JSON text, or a path to a JSON file',
+      },
       { flags: '--new-milestone <name>', help: 'Create the next milestone with this name and add the task to it' },
       { flags: '--force', help: 'With --new-milestone, allow it while a planned milestone is still open' },
       { flags: '--verify-timeout <ms>', help: 'Gate time limit in ms, 1000 to 3600000', parser: INT },

@@ -16,7 +16,7 @@ import { isSettled } from './plan-status.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import { appendShadow, areaOf, predictDecision, type OwnerItem, type PastDecision } from '../modules/insights/index.js';
-import type { ChangeKind, MasterPlan } from '../scanner/types.js';
+import type { AcceptanceMap, ChangeKind, MasterPlan } from '../scanner/types.js';
 import type { DigestEntry } from './review-digest.js';
 
 /** nativ · Proposed plan changes in the plan-changes record; only a human decides them.
@@ -69,6 +69,8 @@ export interface PlanChangeBody {
   verifyTimeoutMs?: number;
   verificationCommand?: string;
   changeKind?: ChangeKind;
+  /** Replaces the whole map. */
+  acceptanceMap?: AcceptanceMap;
   release?: true;
   drop?: { reason: string; replacedBy?: string };
 }
@@ -117,6 +119,7 @@ export interface ProposePlanChangeInput {
   verifyTimeoutMs?: number;
   verificationCommand?: string;
   changeKind?: string;
+  acceptanceMap?: AcceptanceMap;
   release?: boolean;
   drop?: { reason?: string; replacedBy?: string };
   reason: string;
@@ -238,6 +241,7 @@ function equivalentKey(c: PlanChangeBody): string {
     c.retiresTests ? sorted(c.retiresTests) : null,
     c.skills ? sorted(c.skills) : null,
     !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.changeKind ?? null,
+    c.acceptanceMap ?? null,
     c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);
