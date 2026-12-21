@@ -2,7 +2,7 @@ import { matchesTarget } from '../../modules/state/index.js';
 import { checkCycles } from './check-cycles.js';
 import { checkImports } from './check-imports.js';
 import { createGraph } from './import-graph.js';
-import { loadBaseline, matchBaseline, type BaselineEntry } from './rule-baseline.js';
+import { loadBaseline, matchBaseline, saveBaseline, type BaselineEntry } from './rule-baseline.js';
 import { loadRules } from './rule-config.js';
 import { diskFiles, isScript, type RuleFiles } from './rule-files.js';
 import type { OpenHit, ProjectRule, RuleCheck, RuleCheckName, RuleFinding, RuleReport } from './rule-types.js';
@@ -70,4 +70,30 @@ export function toFinding({ rule, file, line, message, path }: OpenHit): RuleFin
   const { id, mode, reason, fix } = rule;
   if (mode === 'off') throw new Error('Cannot report a disabled rule ' + id);
   return { rule: id, mode, reason, fix, file, line, message, ...(path && { path }) };
+}
+
+export { checkoutRoot } from './rule-files.js';
+export { baselinePath } from './rule-baseline.js';
+export { formatFinding } from './findings.js';
+export type { RuleReport };
+
+export function acceptFindings(root: string, report: RuleReport, audit: Pick<BaselineEntry, 'by' | 'reason' | 'at'>) {
+  const { matched, stale, open } = report;
+  saveBaseline(root, (entries) => {
+    // Compare the reviewed groups under the lock, including duplicate imports and concurrent additions.
+    const reviewed = [...stale, ...matched.map((pair) => pair.entry)];
+    const group = ({ rule, file, what }: BaselineEntry) => JSON.stringify([rule, file, what]);
+    const covered = new Set(reviewed.map(group));
+    for (const { rule, file, what } of open) covered.add(JSON.stringify([rule.id, file, what]));
+    const remaining = entries.filter((entry) => !covered.has(group(entry)));
+    const current = entries.filter((entry) => covered.has(group(entry)));
+    const snapshot = (list: BaselineEntry[]) => JSON.stringify(list.map((entry) => JSON.stringify(entry)).sort());
+    if (snapshot(current) !== snapshot(reviewed)) {
+      throw new Error('The baseline changed during review. Run the check again.');
+    }
+    for (const { entry, hit } of matched) remaining.push({ ...entry, text: hit.text });
+    for (const { rule, file, what, text } of open) remaining.push({ ...audit, rule: rule.id, file, what, text });
+    return remaining;
+  });
+  return { accepted: open.length, dropped: stale.length };
 }

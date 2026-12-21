@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listProjectFiles } from '../contract-drift/source-files.js';
-import { isSecretPath, normalizeSlashes } from '../../modules/state/index.js';
+import { isSecretPath, LEGACY_DIRS, normalizeSlashes, resolveProjectRoot } from '../../modules/state/index.js';
 
 const MAX_BYTES = 512 * 1024;
 const SCRIPT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte)$/i;
@@ -85,4 +85,16 @@ export function scriptText(file: string, text: string): string {
     for (let i = 0; i < match[1].length; i++) out[start + i] = match[1][i];
   }
   return out.join('');
+}
+
+export function checkoutRoot(dir: string): string {
+  let current = path.resolve(dir);
+  while (true) {
+    if (fs.existsSync(path.join(current, '.git')) || fs.existsSync(path.join(current, LEGACY_DIRS.state))) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) return resolveProjectRoot(dir);
+    current = parent;
+  }
 }

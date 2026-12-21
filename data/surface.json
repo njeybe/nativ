@@ -70,6 +70,20 @@
       ]
     },
     {
+      "name": "check rules",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--accept",
+        "--files <list>",
+        "--json",
+        "--reason <text>",
+        "--rule <id>"
+      ]
+    },
+    {
       "name": "checks",
       "aliases": [],
       "arguments": [],

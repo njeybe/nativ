@@ -18,7 +18,7 @@ export interface BaselineMatch {
   stale: BaselineEntry[];
 }
 
-const baselinePath = (root: string) => statePath(resolveState(root), 'rulesBaseline');
+export const baselinePath = (root: string) => statePath(resolveState(root), 'rulesBaseline');
 
 function validate(entries: BaselineEntry[]): BaselineEntry[] {
   if (!Array.isArray(entries)) throw new Error('Expected a list of entries.');
