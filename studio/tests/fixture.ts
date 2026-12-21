@@ -70,6 +70,31 @@ export async function fixture(origin?: string, options: Options = {}) {
     omitVersion: options.omitVersion ?? false,
     broken: options.broken,
     failing: new Set<string>(),
+    proofReads: 0,
+    decisions: [] as { task: string; criterion: string; result: string; note?: string }[],
+    proof: {
+      attempt: '2026-12-21T10_00_00.000Z',
+      criteria: [
+        {
+          id: 'AC-01',
+          text: 'Owners can pass manual evidence',
+          outcome: 'stale',
+          reason: 'The code changed since the decision; decide again.',
+          stale: true,
+          manualReview: true,
+          artifacts: [],
+        },
+        {
+          id: 'AC-02',
+          text: 'The login check stays green',
+          outcome: 'stale',
+          reason: 'The code changed since it ran; verify again.',
+          stale: true,
+          manualReview: false,
+          artifacts: [],
+        },
+      ] as Record<string, unknown>[],
+    },
     escalations: [
       {
         id: 'esc-1',
@@ -109,11 +134,30 @@ export async function fixture(origin?: string, options: Options = {}) {
       res.end(JSON.stringify({ ok: true, settings: { roles: roles() }, ...shape('settings') }))
       return
     }
+    if (req.method === 'POST' && path === 'proofs/decide' && human) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      const item = state.proof.criteria.find((c) => c.id === input.criterion)
+      if (!item?.manualReview) {
+        res.writeHead(400).end('{}')
+        return
+      }
+      state.decisions.push(input)
+      Object.assign(item, {
+        outcome: input.result === 'pass' ? 'passed' : 'failed',
+        stale: false,
+        reason: input.note ?? null,
+      })
+      res.end(JSON.stringify({ ok: true, ...input, message: 'Decision recorded.' }))
+      return
+    }
     if (req.method === 'GET' && state.failing.has(path)) {
       res.writeHead(500).end('{}')
       return
     }
     if (req.method !== 'GET') state.unauthorizedWrites++
+    if (path === 'proofs') state.proofReads++
     if (path === 'version') {
       if (state.omitVersion) {
         res.writeHead(404).end('{}')
@@ -179,6 +223,7 @@ export async function fixture(origin?: string, options: Options = {}) {
           { kind: 'tool', task: { id: 'task-87' }, data: { name: 'Edit', path: 'private/path' } },
         ].map((e) => ({ ...e, at, lane: { id: 'sensitive-session/' + e.task.id, role: 'backend' } })),
       },
+      proofs: { task: new URL(req.url!, 'http://127.0.0.1').searchParams.get('task'), ...state.proof },
       settings: {
         settings: { roles: roles(), unrelated: 'internal-only' },
         defaults: {},

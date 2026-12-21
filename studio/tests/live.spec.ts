@@ -232,3 +232,77 @@ test('an owner can opt in, open an alert with fresh data, and opt out on a phone
   await expect(page.getByRole('dialog')).toContainText('No decisions waiting')
   expect(host.state.writes).toBe(0)
 })
+
+async function openReview(page: Page) {
+  await nav(page, 'Tasks').click()
+  await page.getByRole('button', { name: /Show escalation notes/ }).click()
+  await page.getByRole('button', { name: 'Review', exact: true }).click()
+}
+
+function signal(page: Page, name: 'online' | 'offline') {
+  return page.evaluate((type) => window.dispatchEvent(new Event(type)), name)
+}
+
+test('viewers and disconnected owners are told why review is unavailable and nothing is fetched', async ({
+  page,
+}) => {
+  await connect(page)
+  await openReview(page)
+  await expect(page.getByRole('dialog')).toContainText('Only an owner can review evidence')
+  await expect(page.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
+  expect(host.state.proofReads).toBe(0)
+})
+
+test('an owner decides stale manual evidence while stale automated checks only ask for a rerun', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await openReview(page)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('The evidence changed. Decide again.')
+  await expect(dialog).toContainText('Run the check again for current evidence.')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: 'Fail' })).toHaveCount(1)
+  await dialog.getByLabel('Note (optional)').fill('Looks right')
+  await dialog.getByRole('button', { name: 'Pass' }).click()
+  await expect(dialog.locator('[data-outcome="passed"]')).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toHaveCount(0)
+  expect(host.state.decisions).toEqual([
+    { task: 'task-88', criterion: 'AC-01', result: 'pass', note: 'Looks right' },
+  ])
+})
+
+test('review closes when connectivity or owner access is lost and reloads evidence on return', async ({
+  page,
+}) => {
+  const writes: string[] = []
+  page.on('request', (r) => r.method() === 'POST' && writes.push(r.url()))
+  await connect(page, true)
+  await openReview(page)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toBeVisible()
+  const reads = host.state.proofReads
+
+  host.state.offline = true
+  await signal(page, 'offline')
+  await expect(dialog).toContainText('Reconnect to review evidence')
+  await expect(dialog.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
+  host.state.proof.criteria[0].text = 'Owners can pass changed evidence'
+  host.state.offline = false
+  await signal(page, 'online')
+  await expect(dialog).toContainText('Owners can pass changed evidence')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toBeVisible()
+  expect(host.state.proofReads).toBeGreaterThan(reads)
+
+  host.state.human = false
+  await signal(page, 'online')
+  await expect(dialog).toContainText('Only an owner can review evidence')
+  await expect(dialog.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
+  const lost = host.state.proofReads
+  host.state.human = true
+  await signal(page, 'online')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toBeVisible()
+  expect(host.state.proofReads).toBeGreaterThan(lost)
+  expect(host.state.decisions).toHaveLength(0)
+  expect(writes.filter((url) => url.includes('/api/proofs/decide'))).toHaveLength(0)
+})

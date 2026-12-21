@@ -8,20 +8,35 @@ import { RoleMark } from './RoleMark'
 import { label, settingFor, taskRole, stamp, time } from './summary'
 import type { Panel, View } from './view'
 
-function TaskReview({ task }: { task: string }) {
+// Leaving the live owner state unmounts the proof panel, so returning refetches the evidence.
+function TaskReview({ task, unavailable }: { task: string; unavailable?: string }) {
   const [expanded, setExpanded] = useState(false)
   return (
     <>
       <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? 'Hide review' : 'Review'}
       </Button>
-      {expanded && <Proofs task={task} />}
+      {expanded && unavailable && <p role="status">{unavailable}</p>}
+      {expanded && !unavailable && <Proofs task={task} />}
     </>
   )
 }
 
-export function Details({ panel, view }: { panel: Panel; view: View }) {
-  const { data, open } = view
+export function Details({
+  panel,
+  view,
+  owner,
+}: {
+  panel: Panel
+  view: View
+  owner: boolean
+}) {
+  const { data, open, offline } = view
+  const unavailable = offline
+    ? 'Reconnect to review evidence.'
+    : owner
+      ? undefined
+      : 'Viewer access. Only an owner can review evidence.'
   if (panel.kind === 'requests')
     return (
       <>
@@ -75,7 +90,7 @@ export function Details({ panel, view }: { panel: Panel; view: View }) {
           {task.milestone} · {task.id}
         </small>
       )}
-      {panel.kind === 'task' && task && <TaskReview key={task.id} task={task.id} />}
+      {panel.kind === 'task' && task && <TaskReview key={task.id} task={task.id} unavailable={unavailable} />}
       {task?.reason && (
         <section>
           <h3>Why it’s blocked</h3>

@@ -156,7 +156,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           {role ? (
             <ModelEditor key={role.role} initial={role} data={data} locked={locked} save={save} />
           ) : (
-            <Details panel={panel} view={view} />
+            <Details panel={panel} view={view} owner={session.owner} />
           )}
         </Inspector>
       )}

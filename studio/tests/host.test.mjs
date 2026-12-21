@@ -457,7 +457,7 @@ async function proofHost(t, options = {}) {
     const response = await request('pair', { code: pairing.issue(owner ? grant : undefined) })
     cookie = response.headers.get('set-cookie').split(';')[0]
   }
-  return { request, pair, calls }
+  return { request, pair, calls, pairing }
 }
 
 const file = 'proof-file?task=task-7&attempt=2026-12-21T10_00_00.000Z&check=login&file=shot.png'
@@ -491,7 +491,8 @@ test('a paired owner reads a proof and its file; others are refused', async (t) 
 test('odd identifiers and file names are refused before Core is called', async (t) => {
   const { request, pair, calls } = await proofHost(t)
   await pair(true)
-  const before = calls.length
+  const proofCalls = () => calls.filter((call) => !call.includes('/session')).length
+  const before = proofCalls()
   for (const bad of [
     'proofs?task=..%2Fx',
     'proofs?task=a%20b',
@@ -504,7 +505,7 @@ test('odd identifiers and file names are refused before Core is called', async (
     assert.equal((await request(bad)).status, 400, bad)
   const odd = { task: '../x', criterion: 'AC-01', result: 'pass' }
   assert.equal((await request('proofs/decide', odd)).status, 400)
-  assert.equal(calls.length, before)
+  assert.equal(proofCalls(), before)
 })
 
 test('a proof that breaks the shared schema names the route', async (t) => {
@@ -551,4 +552,16 @@ test('an older Core without manualReview keeps pending reviews and never guesses
     proof.criteria.map((c) => c.review),
     [true, false, false],
   )
+})
+
+test('proof metadata is refused once owner authorization expires', async (t) => {
+  const { request, pair, calls, pairing } = await proofHost(t)
+  await pair(true)
+  assert.equal((await request('proofs?task=task-7')).status, 200)
+  const before = calls.filter((call) => call.includes('/proofs')).length
+  pairing.active()[0].ownerCookie = 'nativ_studio_key=' + 'f'.repeat(64)
+  const response = await request('proofs?task=task-7')
+  assert.equal(response.status, 403)
+  assert.match((await response.json()).error, /expired/)
+  assert.equal(calls.filter((call) => call.includes('/proofs')).length, before)
 })
