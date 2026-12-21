@@ -34,6 +34,8 @@ const NODE_SUITES = [
   'rules-graph',
   'rules-config',
   'rules-architecture',
+  'rules-baseline',
+  'rules-gate',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
   'event-log', 'activity-normalize', 'hook-event', 'hook-inbox-fast-path', 'hook-heartbeat', 'stop-guard',
   'hook-stop', 'auto-review', 'activity-hooks-setup', 'activity-gate-events',

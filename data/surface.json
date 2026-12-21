@@ -2725,6 +2725,7 @@
     "reviewBulk": "state:review_bulk.json",
     "reviewDigest": "state:review_digest.json",
     "reviewLock": "settings:review.lock",
+    "rulesBaseline": "settings:rules-baseline.json",
     "runsDir": "settings:runs",
     "scorecard": "settings:scorecard.json",
     "scorecardLock": "settings:scorecard.lock",

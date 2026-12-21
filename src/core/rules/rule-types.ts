@@ -1,3 +1,4 @@
+import type { BaselineEntry, BaselineMatch } from './rule-baseline.js';
 import type { ImportGraph } from './import-graph.js';
 import type { RuleFiles } from './rule-files.js';
 
@@ -62,4 +63,10 @@ export interface RuleSummary {
   open: number;
   accepted: number;
 }
-export interface RuleReport { rules: RuleSummary[]; open: OpenHit[]; notes: string[] }
+export interface RuleReport {
+  rules: RuleSummary[];
+  open: OpenHit[];
+  notes: string[];
+  stale: BaselineEntry[];
+  matched: BaselineMatch['matched'];
+}

@@ -58,7 +58,7 @@ export async function finishVerification(
   const result = ran.isolation === 'clean' && !ran.success
     ? await diagnose(task, options, ran, failure)
     : ran;
-  const checked = applyStaticChecks(result, options.cwd, task);
+  const checked = await applyStaticChecks(result, options.cwd, task);
   return applyEncodingCheck(checked, options.cwd, task);
 }
 

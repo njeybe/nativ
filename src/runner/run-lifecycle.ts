@@ -1,3 +1,4 @@
+import { displayError } from '../modules/gate/index.js';
 import fs from 'node:fs';
 import {
   loadMasterPlan, runTaskVerification, staticCheckText, type VerificationResult,
@@ -53,7 +54,7 @@ export async function runTaskVerificationStep(
   writeCheckLine(run, result, error);
 
   const shape = staticCheckText(result);
-  const output = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
+  const output = [result.stdout, result.stderr, shape, displayError(result)].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
   return timedOut ? 'timeout' : 'fail';
@@ -97,7 +98,7 @@ function writeCheckLine(run: ActiveRun, result: VerificationResult, error?: stri
   const attempt = (attempts.get(run) ?? 0) + 1;
   attempts.set(run, attempt);
   const shape = staticCheckText(result);
-  const raw = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
+  const raw = [result.stdout, result.stderr, shape, displayError(result)].filter(Boolean).join('\n');
   const summary = result.success ? 'Passed' : error || 'Failed';
   run.transcript?.write('check', {
     command: result.command, attempt, pass: result.success, summary, raw,

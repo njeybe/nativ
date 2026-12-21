@@ -7,7 +7,7 @@ import { loadPlan } from '../core/lock-manager.js';
 import { evaluateSkip } from '../core/verifier/skip-policy.js';
 import { resolveActiveProfileSettings } from '../core/profiles.js';
 import { digestFailure } from '../core/verifier/output-digest.js';
-import { parseIsolation, staticCheckText } from '../modules/gate/index.js';
+import { displayError, parseIsolation, staticCheckText } from '../modules/gate/index.js';
 
 export { parseIsolation };
 
@@ -62,6 +62,8 @@ export async function runVerify(
 
     if (t.result.skipped) {
       console.log(pc.dim(`  ○ [${t.taskId}] ${t.title} — no verification command (skipped)`));
+      printStatic(t.result);
+      for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
       const pt = planTasks.find((x) => x.id === t.taskId);
       const skip = pt && evaluateSkip(pt, skipMode);
       if (skip?.message) console.log(pc.yellow(`    ⚠ ${skip.message}`));
@@ -99,8 +101,9 @@ export async function runVerify(
         console.log(pc.dim(`\n--- [${t.taskId}] stdout ---`));
         console.log(pc.dim(digest.stdout));
       }
-      if (t.result.error && !t.result.stderr?.includes(t.result.error)) {
-        console.log(pc.red(`\nError: ${t.result.error}`));
+      const error = displayError(t.result);
+      if (error && !t.result.stderr?.includes(error)) {
+        console.log(pc.red(`\nError: ${error}`));
       }
       if (digest.logFile) console.log(pc.dim(`  Full output: ${digest.logFile}`));
       console.log('');

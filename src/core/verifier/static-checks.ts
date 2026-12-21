@@ -1,7 +1,7 @@
 import type { MasterPlanTask } from '../../modules/state/index.js';
 import {
   checkCodeShape, contractDriftGate, formatCodeShapeReport, formatDriftGate, modeForIssue, shippedFinding,
-  type RuleFinding,
+  type RuleFinding, formatRuleFindings, loadRuleEngine, SHIPPED_RULES,
 } from '../../modules/guards/index.js';
 import type { VerificationResult } from './types.js';
 
@@ -69,23 +69,66 @@ function apply(result: VerificationResult, outcomes: Outcome[]): VerificationRes
   if (errors.length === 0) return result;
   result.success = false;
   result.exitCode = 1;
-  result.error = errors.join('\n');
+  result.error = [result.error, ...errors].filter(Boolean).join('\n');
   return result;
 }
 
-/** Both checks run even when the first blocks, so a worker sees every error in one go. */
-export function applyStaticChecks(
-  result: VerificationResult, targetDir: string, task: MasterPlanTask,
-): VerificationResult {
-  if (!canCheck(result)) return result;
-  const shape = codeShapeOutcome(result, targetDir, task);
-  const drift = driftOutcome(result, targetDir, task);
-  return apply(result, [shape, drift]);
+async function projectOutcome(dir: string, targets: string[]): Promise<Outcome[]> {
+  let engine, rules, entries;
+  try {
+    engine = await loadRuleEngine();
+    rules = engine.loadRules(dir);
+    if (!rules.some((r) => r.mode !== 'off')) return [];
+    entries = engine.loadBaseline(dir);
+  } catch (err) {
+    const error = `Project rules could not run: ${(err as Error).message} Only the owner changes this setting.`;
+    return [{ findings: [], error }];
+  }
+  try {
+    const { runProjectRules, toFinding } = engine;
+    const report = runProjectRules(dir, { rules, entries, targets });
+    if (!report) return [];
+    const findings = report.open.map(toFinding);
+    const blocking = findings.filter((f) => f.mode === 'block');
+    const ids = [...new Set(blocking.map((f) => f.rule))].join(', ');
+    const count = blocking.length;
+    const error = count ? `Project rules failed: ${count} finding${count === 1 ? '' : 's'} set to block (${ids})`
+      : undefined;
+    return [{ findings, error }, ...report.notes.map((warning) => ({ findings: [], warning }))];
+  } catch (err) {
+    const message = 'Project rules could not run: ' + (err as Error).message;
+    return rules.some((r) => r.mode === 'block')
+      ? [{ findings: [], error: message }] : [{ findings: [], warning: message }];
+  }
 }
 
-/** The code-shape text, then the drift text; empty when there is nothing to show. */
+export async function applyStaticChecks(
+  result: VerificationResult, targetDir: string, task: MasterPlanTask,
+): Promise<VerificationResult> {
+  if (!result.skipped && !result.success) return result;
+  if (canCheck(result)) {
+    apply(result, [codeShapeOutcome(result, targetDir, task), driftOutcome(result, targetDir, task)]);
+  }
+  if (!task.targetFiles?.length) return result;
+  apply(result, await projectOutcome(targetDir, task.targetFiles));
+  if (result.skipped && !result.success) {
+    result.skipped = false;
+    if (!task.verificationCommand?.trim() || !result.command) result.command = 'project rules';
+  }
+  return result;
+}
+
+const shipped = new Set<string>(Object.values(SHIPPED_RULES).map((r) => r.id));
+
+/** The formatted findings already include the project-rule summary and ids. */
+export function displayError(result: VerificationResult): string | undefined {
+  if (!result.ruleFindings?.length) return result.error;
+  return result.error?.split('\n').filter((line) => !line.startsWith('Project rules failed: ')).join('\n');
+}
+
 export function staticCheckText(result: VerificationResult): string {
   const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
   const drift = result.contractDrift ? formatDriftGate(result.contractDrift).join('\n') : '';
-  return [shape, drift].filter(Boolean).join('\n');
+  const project = result.ruleFindings?.filter((f) => !shipped.has(f.rule)) ?? [];
+  return [shape, drift, formatRuleFindings(project)].filter(Boolean).join('\n');
 }

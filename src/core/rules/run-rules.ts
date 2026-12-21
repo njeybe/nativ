@@ -2,12 +2,16 @@ import { matchesTarget } from '../../modules/state/index.js';
 import { checkCycles } from './check-cycles.js';
 import { checkImports } from './check-imports.js';
 import { createGraph } from './import-graph.js';
+import { loadBaseline, matchBaseline, type BaselineEntry } from './rule-baseline.js';
 import { loadRules } from './rule-config.js';
 import { diskFiles, isScript, type RuleFiles } from './rule-files.js';
 import type { OpenHit, ProjectRule, RuleCheck, RuleCheckName, RuleFinding, RuleReport } from './rule-types.js';
 
+export { loadBaseline, loadRules };
+
 export interface RunRulesOptions {
   targets?: string[];
+  entries?: BaselineEntry[];
   only?: string;
   rules?: ProjectRule[];
 }
@@ -19,9 +23,12 @@ function compare(a: OpenHit, b: OpenHit): number {
     || a.line - b.line || a.rule.id.localeCompare(b.rule.id);
 }
 
-export function evaluateRules(rules: ProjectRule[], source: RuleFiles, o: { targets?: string[] } = {}): RuleReport {
-  const report: RuleReport = { rules: [], open: [], notes: [] };
-  const active = rules.filter((rule) => rule.mode !== 'off');
+export function evaluateRules(rules: ProjectRule[], source: RuleFiles, o: RunRulesOptions = {}): RuleReport {
+  const entries = (o.entries ?? []).filter((e) => (!o.only || e.rule === o.only)
+    && (!o.targets || o.targets.some((p) => matchesTarget(e.file, p))));
+  const stale = o.targets || o.only ? [] : entries.filter((e) => !rules.some((r) => r.id === e.rule));
+  const report: RuleReport = { rules: [], open: [], notes: [], stale, matched: [] };
+  const active = rules.filter((rule) => rule.mode !== 'off' && (!o.only || rule.id === o.only));
   if (!active.length) return report;
   const graph = createGraph(source);
   for (const rule of active) {
@@ -36,8 +43,13 @@ export function evaluateRules(rules: ProjectRule[], source: RuleFiles, o: { targ
     }
     const files = scope.filter((file) => !o.targets || o.targets.some((p) => matchesTarget(file, p)));
     const hits = checks[check]({ rule, files, scope, graph, source });
-    report.rules.push({ id, check, mode, files: files.length, open: hits.length, accepted: 0 });
-    for (const hit of hits) report.open.push({ ...hit, rule });
+    const match = matchBaseline(id, hits, entries);
+    report.rules.push({
+      id, check, mode, files: files.length, open: match.open.length, accepted: match.matched.length,
+    });
+    report.stale.push(...match.stale);
+    report.matched.push(...match.matched);
+    for (const hit of match.open) report.open.push({ ...hit, rule });
   }
   if (!o.targets && source.tooLarge.size) {
     report.notes.push(source.tooLarge.size + ' files over 512 KB were not read.');
@@ -47,8 +59,11 @@ export function evaluateRules(rules: ProjectRule[], source: RuleFiles, o: { targ
 }
 
 export function runProjectRules(root: string, o: RunRulesOptions = {}): RuleReport | null {
-  const rules = (o.rules ?? loadRules(root)).filter((r) => r.mode !== 'off' && (!o.only || r.id === o.only));
-  return rules.length ? evaluateRules(rules, diskFiles(root), o) : null;
+  const rules = o.rules ?? loadRules(root);
+  const entries = o.entries ?? loadBaseline(root);
+  const active = rules.some((r) => r.mode !== 'off' && (!o.only || r.id === o.only));
+  if (!active && (o.only || o.targets || !entries.some((e) => !rules.some((r) => r.id === e.rule)))) return null;
+  return evaluateRules(rules, diskFiles(root), { ...o, entries });
 }
 
 export function toFinding({ rule, file, line, message, path }: OpenHit): RuleFinding {

@@ -153,7 +153,7 @@ export type VerificationNote =
     /** Code-shape and drift text for stderr. */
     staticText?: string;
   }
-  | { kind: 'skipped'; warn?: string; taskId: string }
+  | { kind: 'skipped'; warn?: string; taskId: string; staticText?: string; warnings?: string[] }
   | { kind: 'bypassed'; taskId: string };
 
 /** What the caller shows before the final outcome, in this order. */
