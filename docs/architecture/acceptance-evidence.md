@@ -262,8 +262,8 @@ are already redacted.
 
 | File | Job |
 | :--- | :--- |
-| `src/core/acceptance/criteria.ts` | Ids, the map types and `checkAcceptanceMap` |
-| `src/core/acceptance/loosen.ts` | Whether a new map loosens an old one |
+| `src/core/acceptance-map/criteria.ts` | Ids, the map types and `checkAcceptanceMap` |
+| `src/core/acceptance-map/loosen.ts` | Whether a new map loosens an old one |
 | `src/core/acceptance/reports.ts` | JUnit and TAP readers |
 | `src/core/acceptance/evaluate.ts` | Outcomes from cases |
 | `src/core/acceptance/fingerprint.ts` | Fingerprints |
@@ -272,8 +272,8 @@ are already redacted.
 | `src/core/acceptance/policy.ts` | The risk policy |
 | `src/core/acceptance/text.ts` | The text a worker sees |
 
-All of it belongs to the gate module. `src/core/acceptance/criteria.ts` and `loosen.ts` belong to the plan module,
-because plan validation and review hard rules need them.
+`src/core/acceptance/**` belongs to the gate module. `src/core/acceptance-map/**` belongs to the plan module, because
+plan validation and the review hard rules need it and may not import the gate.
 
 ## Decisions
 
