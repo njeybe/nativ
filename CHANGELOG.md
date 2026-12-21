@@ -7,6 +7,10 @@
 - Acceptance criteria can be mapped to the checks that prove them. A task's `acceptanceMap` names test reports (JUnit or TAP) and the test cases that prove each criterion. `verify` and `task complete` show each criterion as passed, failed, missing, skipped, stale or review, and `acceptance.mode` (`warn`, `block` or `off`) sets whether a task with a map fails on an unproven criterion. Covers seeds, regression proofs, the risk policy, review verdicts per criterion and the evidence pack. See [evidence](docs/evidence.md) (#69)
 - `GET /api/pipeline/version` on the Studio server returns the Studio API version and the nativ package version. It needs no owner key and changes no other route. The Studio API contract is a zod-only module, `src/modules/studio-api`, that the Studio host checks at startup (#64)
 
+### Changed
+
+- Studio uses a neutral gray palette in both themes: surfaces, text, lines, accent, selection and the active nav item have no blue tint. Color appears only on status meaning (pass, fail, review, warning). Layout, spacing and type are unchanged. See [Studio design system](studio/docs/design-system.md)
+
 ### Fixes
 
 - `nativ dev status` reports a published plugin bundle as `bundle (published)`, even though the bundle contains the shim text. `nativ dev link` after a plugin update saves that bundle as `.release` and writes the shim, instead of failing with "is a shim" (#54)
