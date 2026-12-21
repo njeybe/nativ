@@ -5,7 +5,7 @@ import { request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.ts'
 import { checkCoreVersion } from '../host/core.ts'
-import { STUDIO_API_VERSION } from '../../src/modules/studio-api/index.ts'
+import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
 import { notify, subscribe } from '../host/alerts.ts'
@@ -139,18 +139,27 @@ test('only open human requests trigger opt-in notifications, once per device', a
 })
 
 test('malformed projects fail closed and sensitive details stay on the host', () => {
-  assert.throws(() => projectData({ ok: true }))
+  assert.throws(() => projectData(tasksResponse.parse({ ok: true })))
   const task = {
     id: 'task-1',
     title: 'Deploy changes',
     notes: 'See https://example.com/private',
     status: 'blocked',
+    isAvailable: false,
+    recommendedModel: null,
   }
-  const result = projectData({
+  const plan = (id = 'task-1') => ({
     ok: true,
     projectName: 'Project',
-    milestones: [{ id: 'm1', name: 'Launch', status: 'in_progress', tasks: [task] }],
+    overallStatus: null,
+    activeMilestoneId: null,
+    milestones: [
+      { id: 'm1', name: 'Launch', status: 'in_progress', progressPercentage: 0, tasks: [{ ...task, id }] },
+    ],
   })
+  assert.throws(() => projectData(tasksResponse.parse(plan('bad id!'))), /task id/)
+  const result = projectData(tasksResponse.parse(plan()))
+  assert.throws(() => projectData(tasksResponse.parse({ ...plan(), projectName: null })), /project name/)
   assert.doesNotMatch(result.tasks[0].reason, /example.com/)
 })
 

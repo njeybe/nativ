@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import {
   changeSchema,
   snapshotSchema,
@@ -12,7 +12,17 @@ import {
   checkCompatibility,
   versionResponse,
 } from '../../src/modules/studio-api/index.ts'
-import { activityData, ownerRequests, projectData, projectSchema } from './project.ts'
+import {
+  activityData,
+  checkedId,
+  checkedModel,
+  list,
+  ownerRequests,
+  projectData,
+  projectName,
+  record,
+  text,
+} from './project.ts'
 
 export class HostError extends Error {
   status: number
@@ -23,10 +33,12 @@ export class HostError extends Error {
 }
 
 type Route = keyof typeof STUDIO_API_SCHEMAS
+type Parsed<R extends Route> = z.infer<(typeof STUDIO_API_SCHEMAS)[R]>
 
-// Checks a Core response against the shared contract and names the route when it fails.
-function validated(route: Route, raw: unknown) {
-  if (STUDIO_API_SCHEMAS[route].safeParse(raw).success) return raw
+// Parses a Core response with the shared contract and names the route when it fails.
+function validated<R extends Route>(route: R, raw: unknown): Parsed<R> {
+  const result = STUDIO_API_SCHEMAS[route].safeParse(raw)
+  if (result.success) return result.data as Parsed<R>
   throw new HostError(502, 'Core sent an unexpected response for ' + route + '. Update nativ.')
 }
 
@@ -64,34 +76,8 @@ export async function checkCoreVersion(origin: string) {
   )
 }
 
-const id = z
-  .string()
-  .min(1)
-  .max(200)
-  .regex(/^[\w./:@+-]+$/)
-const modelId = z
-  .string()
-  .min(1)
-  .max(200)
-  .regex(/^[\w./:@+\[\]-]+$/)
-const level = z.enum(['low', 'medium', 'high', 'max'])
-const roleSetting = z.object({ provider: id, model: modelId.nullable(), effort: level.nullable() })
-const settingsSchema = z.object({
-  ok: z.literal(true),
-  settings: z.object({ roles: z.record(z.string(), roleSetting) }),
-})
-const providersSchema = z.object({
-  ok: z.literal(true),
-  providers: z.array(
-    z.object({
-      id,
-      state: z.string(),
-      models: z.array(
-        z.object({ id: modelId, locked: z.boolean(), efforts: z.array(z.string()).nullish() }),
-      ),
-    }),
-  ),
-})
+type Level = Assignment['effort'] & string
+const LEVELS: Level[] = ['low', 'medium', 'high', 'max']
 const allowedRoles = new Set([
   'worker',
   'pm',
@@ -103,24 +89,50 @@ const allowedRoles = new Set([
   'triage',
 ])
 
-function settings(raw: unknown): Assignment[] {
-  return Object.entries(settingsSchema.parse(raw).settings.roles)
-    .filter(([role]) => allowedRoles.has(role))
-    .map(([role, choice]) => ({ role, ...choice }))
+function nullableModel(value: unknown) {
+  if (value === null) return null
+  return checkedModel(value, 'model')
 }
 
-function catalog(raw: unknown): CatalogItem[] {
-  return providersSchema
-    .parse(raw)
-    .providers.filter((p) => p.state === 'connected')
+function nullableLevel(value: unknown): Level | null {
+  if (value === null) return null
+  const found = LEVELS.find((level) => level === value)
+  if (found) return found
+  throw Error('Core sent an unexpected effort')
+}
+
+function settings(parsed: { settings: Record<string, unknown> }): Assignment[] {
+  const roles = record(parsed.settings.roles, 'roles')
+  return Object.entries(roles)
+    .map(([role, raw]) => {
+      const choice = record(raw, 'role setting')
+      return {
+        role,
+        provider: checkedId(choice.provider, 'provider'),
+        model: nullableModel(choice.model),
+        effort: nullableLevel(choice.effort),
+      }
+    })
+    .filter((assignment) => allowedRoles.has(assignment.role))
+}
+
+function efforts(value: unknown) {
+  if (value === null || value === undefined) return []
+  return list(value, 'efforts').map((item) => text(item, 'effort'))
+}
+
+function catalog(parsed: Parsed<'GET /api/pipeline/providers'>): CatalogItem[] {
+  return parsed.providers
+    .map((p) => ({ ...p, id: checkedId(p.id, 'provider') }))
+    .filter((p) => p.state === 'connected')
     .flatMap((p) =>
       p.models
+        .map((m) => ({ ...m, id: checkedModel(m.id, 'model') }))
         .filter((m) => !m.locked)
-        .map((model) => ({
-          provider: p.id,
-          id: model.id,
-          efforts: level.options.filter((e) => model.efforts?.includes(e)),
-        })),
+        .map((model) => {
+          const offered = efforts(record(model, 'model').efforts)
+          return { provider: p.id, id: model.id, efforts: LEVELS.filter((e) => offered.includes(e)) }
+        }),
     )
 }
 
@@ -173,12 +185,12 @@ export class Core {
 
   async human(cookie: string) {
     const response = validated('GET /api/pipeline/session', await this.api('session', cookie))
-    return z.object({ human: z.literal(true) }).safeParse(response).success
+    return response.human
   }
 
   private async plan() {
-    const plan = projectSchema.parse(validated('GET /api/pipeline/tasks', await this.api('tasks')))
-    if (plan.projectName !== this.project)
+    const plan = validated('GET /api/pipeline/tasks', await this.api('tasks'))
+    if (projectName(plan) !== this.project)
       throw new HostError(409, 'The connected project changed. Check the host.')
     return plan
   }
@@ -259,8 +271,8 @@ export class Core {
       const result = await this.api('settings', cookie, {
         settings: { roles: { [role]: { provider, model, effort } } },
       })
-      validated('PUT /api/pipeline/settings', result)
-      if (!settings(result).some((r) => matches(r, next)))
+      const saved = validated('PUT /api/pipeline/settings', result)
+      if (!settings(saved).some((r) => matches(r, next)))
         throw new HostError(409, 'Core did not confirm the change.')
     } finally {
       this.info = undefined

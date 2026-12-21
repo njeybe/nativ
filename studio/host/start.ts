@@ -7,7 +7,8 @@ import { Core, checkCoreVersion } from './core.ts'
 import { Pairing } from './pairing.ts'
 import { studioHost } from './server.ts'
 import { pushService } from './alerts.ts'
-import { projectSchema } from './project.ts'
+import { tasksResponse } from '../../src/modules/studio-api/index.ts'
+import { projectName } from './project.ts'
 
 const { values } = parseArgs({
   options: {
@@ -43,7 +44,7 @@ async function start() {
     signal: AbortSignal.timeout(5000),
   })
     .then((response) => response.json())
-    .then((raw) => projectSchema.parse(raw).projectName)
+    .then((raw) => projectName(tasksResponse.parse(raw)))
     .catch(() => {
       throw Error('Start nativ studio on the host and check --core-port.')
     })

@@ -1,21 +1,14 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import { createHash } from 'node:crypto'
+import type { attentionResponse, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import type { Entry, Lane, RequestCard, Work } from '../src/live/contract.ts'
 
-const identifier = z
-  .string()
-  .min(1)
-  .max(200)
-  .regex(/^[\w./:@+-]+$/)
-const optionalId = identifier.nullish()
-const recordedModel = z
-  .string()
-  .nullish()
-  .transform((value) => (value ? display(value, '') || null : null))
-const date = z
-  .string()
-  .refine((value) => Number.isFinite(Date.parse(value)))
-  .transform(Date.parse)
+type Plan = z.infer<typeof tasksResponse>
+type Cards = z.infer<typeof attentionResponse>
+type Loose = Record<string, unknown>
+
+const ID_PATTERN = /^[\w./:@+-]+$/
+const MODEL_PATTERN = /^[\w./:@+\[\]-]+$/
 const states = {
   pending: 'Queued',
   in_progress: 'Running',
@@ -23,34 +16,110 @@ const states = {
   blocked: 'Blocked',
   dropped: 'Dropped',
 } as const
-const status = z.enum(Object.keys(states) as (keyof typeof states)[])
 
-const task = z.object({
-  id: identifier,
-  title: z.string(),
-  assignedSubagent: optionalId,
-  status,
-  notes: z.string().nullish(),
-  recommendedModel: recordedModel,
-  dependencies: z.array(identifier).default([]),
-  isAvailable: z.boolean().optional(),
-  circuitBreaker: z.object({ tripped: z.boolean().optional() }).nullish(),
-})
+function reject(what: string): never {
+  throw Error('Core sent an unexpected ' + what)
+}
 
-export const projectSchema = z.object({
-  ok: z.literal(true),
-  projectName: z.string().min(1),
-  activeMilestoneId: optionalId,
-  milestones: z.array(
-    z.object({
-      id: identifier,
-      name: z.string(),
-      status: z.string(),
-      archived: z.unknown().optional(),
-      tasks: z.array(task),
-    }),
-  ),
-})
+export function isRecord(value: unknown): value is Loose {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function record(value: unknown, what: string): Loose {
+  if (isRecord(value)) return value
+  return reject(what)
+}
+
+export function list(value: unknown, what: string): unknown[] {
+  if (Array.isArray(value)) return value
+  return reject(what)
+}
+
+export function text(value: unknown, what: string): string {
+  if (typeof value === 'string') return value
+  return reject(what)
+}
+
+// Identifiers and model ids reach the browser, so only plain characters and a bounded length pass.
+export function checkedValue(value: unknown, pattern: RegExp, what: string): string {
+  const found = text(value, what)
+  if (found.length < 1 || found.length > 200 || !pattern.test(found)) reject(what)
+  return found
+}
+
+export function checkedId(value: unknown, what: string): string {
+  return checkedValue(value, ID_PATTERN, what)
+}
+
+export function checkedModel(value: unknown, what: string): string {
+  return checkedValue(value, MODEL_PATTERN, what)
+}
+
+function optionalId(value: unknown, what: string): string | null {
+  if (value === null || value === undefined) return null
+  return checkedId(value, what)
+}
+
+function optionalText(value: unknown, what: string): string | null {
+  if (value === null || value === undefined) return null
+  return text(value, what)
+}
+
+function idList(value: unknown, what: string): string[] {
+  if (value === undefined) return []
+  return list(value, what).map((item) => checkedId(item, what))
+}
+
+function recorded(value: unknown, what: string) {
+  const model = optionalText(value, what)
+  return model ? display(model, '') || null : null
+}
+
+function moment(value: unknown, what: string): number {
+  const time = Date.parse(text(value, what))
+  if (Number.isFinite(time)) return time
+  return reject(what)
+}
+
+function taskStatus(value: unknown): keyof typeof states {
+  const found = text(value, 'task status')
+  if (found in states) return found as keyof typeof states
+  return reject('task status')
+}
+
+function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
+  const breaker = raw.circuitBreaker
+  return {
+    id: checkedId(raw.id, 'task id'),
+    title: raw.title,
+    role: optionalId(raw.assignedSubagent, 'task role'),
+    status: taskStatus(raw.status),
+    notes: optionalText(raw.notes, 'task notes'),
+    planned: recorded(raw.recommendedModel, 'task model'),
+    dependencies: idList(raw.dependencies, 'task dependencies'),
+    isAvailable: raw.isAvailable,
+    tripped: isRecord(breaker) && breaker.tripped === true,
+  }
+}
+
+function readPlan(plan: Plan) {
+  return {
+    activeMilestoneId: optionalId(plan.activeMilestoneId, 'milestone id'),
+    milestones: plan.milestones.map((m) => ({
+      id: checkedId(m.id, 'milestone id'),
+      name: m.name,
+      completed: text(m.status, 'milestone status') === 'completed',
+      archived: !!m.archived,
+      tasks: m.tasks.map(readTask),
+    })),
+  }
+}
+
+/** The project name from a parsed tasks response. A missing name stops the host. */
+export function projectName(plan: Plan): string {
+  if (plan.projectName) return plan.projectName
+  return reject('project name')
+}
 
 // Only these short display fields can contain project text. Never pass through a Core object.
 function display(text: string, fallback: string) {
@@ -67,19 +136,20 @@ function display(text: string, fallback: string) {
   return value.slice(0, 400) || fallback
 }
 
-export function projectData(input: unknown) {
-  const plan = projectSchema.parse(input)
+export function projectData(plan: Plan) {
+  const name = projectName(plan)
+  const { activeMilestoneId, milestones: read } = readPlan(plan)
   const finished = new Set(
-    plan.milestones.flatMap((m) => m.tasks.filter((t) => t.status === 'completed').map((t) => t.id)),
+    read.flatMap((m) => m.tasks.filter((t) => t.status === 'completed').map((t) => t.id)),
   )
-  const tasks: Work[] = plan.milestones.flatMap((m) =>
+  const tasks: Work[] = read.flatMap((m) =>
     m.tasks.map((t) => ({
       id: t.id,
       title: display(t.title, t.id),
-      role: t.assignedSubagent ?? 'worker',
+      role: t.role ?? 'worker',
       milestone: m.id,
       status: states[t.status],
-      planned: t.recommendedModel ?? null,
+      planned: t.planned,
       waiting:
         t.status === 'pending' && t.isAvailable === false
           ? t.dependencies.filter((id) => !finished.has(id))
@@ -88,53 +158,60 @@ export function projectData(input: unknown) {
         t.status === 'blocked'
           ? display(
               t.notes ?? '',
-              t.circuitBreaker?.tripped
+              t.tripped
                 ? 'Verification stopped after repeated failures.'
                 : 'Open the task on the host for the reason.',
             )
           : null,
     })),
   )
-  const milestones = plan.milestones.map((m) => ({
+  const milestones = read.map((m) => ({
     id: m.id,
     name: display(m.name, m.id),
-    completed: m.status === 'completed',
-    archived: !!m.archived,
+    completed: m.completed,
+    archived: m.archived,
   }))
   const active =
-    milestones.find((m) => m.id === plan.activeMilestoneId) ??
+    milestones.find((m) => m.id === activeMilestoneId) ??
     milestones.find((m) => !m.completed) ??
     milestones.at(-1)
-  return { project: display(plan.projectName, 'Project'), active: active?.id ?? null, milestones, tasks }
+  return { project: display(name, 'Project'), active: active?.id ?? null, milestones, tasks }
 }
 
-const activity = z.object({
-  ok: z.literal(true),
-  lanes: z.array(
-    z.object({
-      id: z.string(),
-      kind: z.string(),
-      status: z.string(),
-      role: optionalId,
-      model: recordedModel,
-      effort: optionalId,
-      startedAt: date,
-      lastAt: date,
-      task: z.object({ id: identifier }).nullish(),
-    }),
-  ),
-  events: z.array(
-    z.object({
-      at: date,
-      kind: z.string(),
-      lane: z.object({ id: z.string(), role: optionalId }),
-      task: z.object({ id: identifier }).nullish(),
-      data: z.record(z.string(), z.unknown()),
-    }),
-  ),
-})
+type RawEvent = { at: number; kind: string; lane: { id: string; role: string | null }; taskId: string | null; data: Loose }
 
-type RawEvent = z.infer<typeof activity>['events'][number]
+function taskRef(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  return checkedId(record(value, 'task').id, 'task id')
+}
+
+function readLane(raw: unknown) {
+  const lane = record(raw, 'lane')
+  return {
+    id: text(lane.id, 'lane id'),
+    kind: text(lane.kind, 'lane kind'),
+    status: text(lane.status, 'lane status'),
+    role: optionalId(lane.role, 'lane role'),
+    model: recorded(lane.model, 'lane model'),
+    effort: optionalId(lane.effort, 'lane effort'),
+    startedAt: moment(lane.startedAt, 'lane time'),
+    lastAt: moment(lane.lastAt, 'lane time'),
+    taskId: taskRef(lane.task),
+  }
+}
+
+function readEvent(raw: unknown): RawEvent {
+  const event = record(raw, 'event')
+  const lane = record(event.lane, 'event lane')
+  return {
+    at: moment(event.at, 'event time'),
+    kind: text(event.kind, 'event kind'),
+    lane: { id: text(lane.id, 'lane id'), role: optionalId(lane.role, 'lane role') },
+    taskId: taskRef(event.task),
+    data: record(event.data, 'event data'),
+  }
+}
+
 function eventInfo({ kind, data }: RawEvent): [string, Entry['state']] | undefined {
   switch (kind) {
     case 'verify':
@@ -168,8 +245,17 @@ function eventInfo({ kind, data }: RawEvent): [string, Entry['state']] | undefin
   }
 }
 
+function readActivity(input: unknown) {
+  const feed = record(input, 'activity response')
+  if (feed.ok !== true) reject('activity response')
+  return {
+    lanes: list(feed.lanes, 'lanes').map(readLane),
+    events: list(feed.events, 'events').map(readEvent),
+  }
+}
+
 export function activityData(input: unknown) {
-  const feed = activity.parse(input)
+  const feed = readActivity(input)
   const latest = new Map<string, string>()
   const events: Entry[] = []
   for (const event of feed.events) {
@@ -179,7 +265,7 @@ export function activityData(input: unknown) {
       events.push({
         at: event.at,
         role: event.lane.role ?? 'worker',
-        task: event.task?.id ?? null,
+        task: event.taskId,
         label,
         state,
       })
@@ -201,9 +287,9 @@ export function activityData(input: unknown) {
     .map((l) => ({
       id: createHash('sha256').update(l.id).digest('hex').slice(0, 20),
       role: l.role && l.role !== 'main' ? l.role : l.kind === 'main' ? 'pm' : 'worker',
-      task: l.task?.id ?? null,
-      model: l.model ?? null,
-      effort: l.effort ?? null,
+      task: l.taskId,
+      model: l.model,
+      effort: l.effort,
       subagent: l.kind === 'subagent',
       state:
         l.status === 'paused'
@@ -220,39 +306,41 @@ export function activityData(input: unknown) {
   return { lanes, events: events.sort((a, b) => b.at - a.at).slice(0, 100) }
 }
 
-const attention = z.object({
-  ok: z.literal(true),
-  cards: z.array(
-    z.object({
-      id: identifier,
-      kind: z.string(),
-      taskIds: z.array(identifier),
-      raisedAt: date,
-      resolvedAt: z.string().nullish(),
-    }),
-  ),
-})
-const escalation = z.object({
-  ok: z.literal(true),
-  escalations: z.array(
-    z.object({
-      id: identifier,
-      taskId: identifier,
-      status: z.string(),
-      type: z.string(),
-      timestamp: date,
-      humanDecision: z.unknown().optional(),
-      summary: z.string().optional(),
-      classification: z.string().optional(),
-      triage: z.object({ classification: z.string().optional() }).nullish(),
-    }),
-  ),
-})
+function readEscalation(raw: unknown) {
+  const item = record(raw, 'escalation')
+  const triage = isRecord(item.triage) ? item.triage : {}
+  return {
+    id: checkedId(item.id, 'escalation id'),
+    taskId: checkedId(item.taskId, 'escalation task'),
+    status: text(item.status, 'escalation status'),
+    type: text(item.type, 'escalation type'),
+    timestamp: moment(item.timestamp, 'escalation time'),
+    decided: !!item.humanDecision,
+    summary: optionalText(item.summary, 'escalation summary'),
+    classification: optionalText(triage.classification ?? item.classification, 'classification'),
+  }
+}
 
-export function ownerRequests(cards: unknown, escalations: unknown): RequestCard[] {
+function readCard(card: Cards['cards'][number]) {
+  return {
+    id: checkedId(card.id, 'card id'),
+    kind: card.kind,
+    taskIds: idList(card.taskIds, 'card tasks'),
+    raisedAt: moment(card.raisedAt, 'card time'),
+    resolved: !!card.resolvedAt,
+  }
+}
+
+function readEscalations(input: unknown) {
+  const response = record(input, 'escalations response')
+  if (response.ok !== true) reject('escalations response')
+  return list(response.escalations, 'escalations').map(readEscalation)
+}
+
+export function ownerRequests(cards: Cards, escalations: unknown): RequestCard[] {
   const items: RequestCard[] = []
-  for (const card of attention.parse(cards).cards) {
-    if (card.resolvedAt || !['provider_auth', 'locked_model'].includes(card.kind)) continue
+  for (const card of cards.cards.map(readCard)) {
+    if (card.resolved || !['provider_auth', 'locked_model'].includes(card.kind)) continue
     const signin = card.kind === 'provider_auth'
     items.push({
       id: 'access/' + card.id,
@@ -264,10 +352,10 @@ export function ownerRequests(cards: unknown, escalations: unknown): RequestCard
         : 'The configured model is locked. Check provider access on the host.',
     })
   }
-  for (const item of escalation.parse(escalations).escalations) {
-    if (item.status !== 'pending_review' || item.humanDecision) continue
-    const classification = item.triage?.classification ?? item.classification
-    if (classification !== 'REQUIRE_HUMAN_DECISION' && item.type !== 'missing_credential') continue
+  for (const item of readEscalations(escalations)) {
+    if (item.status !== 'pending_review' || item.decided) continue
+    if (item.classification !== 'REQUIRE_HUMAN_DECISION' && item.type !== 'missing_credential')
+      continue
     items.push({
       id: 'review/' + item.id,
       tasks: [item.taskId],
