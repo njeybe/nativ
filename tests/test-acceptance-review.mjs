@@ -151,6 +151,10 @@ const outcomes = async (dir) => {
   }
   assert.equal(loadProof(dir, 'task-1').reviews.length, 0);
   assert.equal(readEvents(dir).events.filter((e) => e.kind === 'verdict').length, 0);
+  const taskVerdict = asRole('verifier', () => addVerdict({ dir, taskId: 'task-1', result: 'pass' }));
+  assert.equal(taskVerdict.ok, true, JSON.stringify(taskVerdict));
+  const last = readEvents(dir).events.filter((e) => e.kind === 'verdict').pop();
+  assert.equal('criterion' in last.data, false, 'a task verdict carries no criterion');
   const notReview = asRole('verifier', () => addVerdict({
     dir, taskId: 'task-1', criterion: 'AC-01', result: 'pass',
   }));

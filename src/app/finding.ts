@@ -183,7 +183,7 @@ function decideCriterion(root: string, input: VerdictInput, id: string): Verdict
   recordReview(root, taskId, {
     id, result: decision, at: new Date().toISOString(), by, fingerprint, ...(note ? { note } : {}),
   });
-  const data = { result: decision, findings: roundFindings(root, taskId), criterion: id } as VerdictData;
+  const data: VerdictData = { result: decision, findings: roundFindings(root, taskId), criterion: id };
   appendEvent(root, {
     v: EVENT_LOG_VERSION,
     at: new Date().toISOString(),
