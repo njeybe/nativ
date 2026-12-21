@@ -1,7 +1,7 @@
 # Project rules
 
 How nativ checks a project's own rules (issue #66). This page is the design: what each file does, the
-shapes they share, and the decisions behind them. The user guide is `docs/rules.md`.
+shapes they share, and the decisions behind them. See the [user guide](../rules.md).
 
 ## Terms
 
@@ -13,27 +13,27 @@ shapes they share, and the decisions behind them. The user guide is `docs/rules.
 
 ## Files
 
-All rule code lives in `src/core/rules/`, owned by the guards module.
+All rule code lives in [src/core/rules/](../../src/core/rules/), owned by the guards module.
 
 | File | Job |
 | :--- | :--- |
-| `rule-types.ts` | Shared types, no code |
-| `catalog.ts` | The shipped rules as data; imports nothing |
-| `findings.ts` | Turns findings into text |
-| `js-tokens.ts` | Splits a JavaScript or TypeScript file into tokens |
-| `module-refs.ts` | Reads a file's imports, exports and re-exports from its tokens |
-| `rule-files.ts` | The files a run sees: on disk, or in memory for a rule's examples |
-| `aliases.ts` | Import aliases from tsconfig and package.json |
-| `import-graph.ts` | Resolves imports to files or packages and follows re-exports |
-| `rule-config.ts` | Reads and validates `rules` |
-| `check-imports.ts`, `check-cycles.ts` | The architecture checks |
-| `check-code.ts`, `check-sql.ts`, `check-colors.ts` | The lints over comments and contract checks |
-| `rule-baseline.ts` | Reads, matches and writes the baseline |
-| `run-rules.ts` | Runs the rules and returns one report |
-| `engine.ts` | Loads `run-rules.ts` on first use |
+| [rule-types.ts](../../src/core/rules/rule-types.ts) | Shared types, no code |
+| [catalog.ts](../../src/core/rules/catalog.ts) | The shipped rules as data; imports nothing |
+| [findings.ts](../../src/core/rules/findings.ts) | Turns findings into text |
+| [js-tokens.ts](../../src/core/rules/js-tokens.ts) | Splits a JavaScript or TypeScript file into tokens |
+| [module-refs.ts](../../src/core/rules/module-refs.ts) | Reads a file's imports, exports and re-exports from its tokens |
+| [rule-files.ts](../../src/core/rules/rule-files.ts) | The files a run sees: on disk, or in memory for a rule's examples |
+| [aliases.ts](../../src/core/rules/aliases.ts) | Import aliases from tsconfig and package.json |
+| [import-graph.ts](../../src/core/rules/import-graph.ts) | Resolves imports to files or packages and follows re-exports |
+| [rule-config.ts](../../src/core/rules/rule-config.ts) | Reads and validates `rules` |
+| [check-imports.ts](../../src/core/rules/check-imports.ts), [check-cycles.ts](../../src/core/rules/check-cycles.ts) | The architecture checks |
+| [check-code.ts](../../src/core/rules/check-code.ts), [check-sql.ts](../../src/core/rules/check-sql.ts), [check-colors.ts](../../src/core/rules/check-colors.ts) | The lints over comments and contract checks |
+| [rule-baseline.ts](../../src/core/rules/rule-baseline.ts) | Reads, matches and writes the baseline |
+| [run-rules.ts](../../src/core/rules/run-rules.ts) | Runs the rules and returns one report |
+| [engine.ts](../../src/core/rules/engine.ts) | Loads [run-rules.ts](../../src/core/rules/run-rules.ts) on first use |
 
 `src/modules/guards/index.ts` is loaded by `nativ hook check`, which runs on every tool call. It exports
-only `catalog.ts`, `findings.ts`, `rule-types.ts` and `engine.ts`. Everything else loads through
+only [catalog.ts](../../src/core/rules/catalog.ts), [findings.ts](../../src/core/rules/findings.ts), [rule-types.ts](../../src/core/rules/rule-types.ts) and [engine.ts](../../src/core/rules/engine.ts). Everything else loads through
 `loadRuleEngine()`, so a tool call never pays for the rule engine.
 
 ```ts
@@ -82,7 +82,7 @@ export interface RuleFinding {
 | `ui-missing-file` | `NATIV-UI-001` | `contractDrift.mode` |
 | `ui-missing-component` | `NATIV-UI-002` | `contractDrift.mode` |
 
-`catalog.ts` holds one record per kind: `{ id, setting, scope, reason, fix }`.
+[catalog.ts](../../src/core/rules/catalog.ts) holds one record per kind: `{ id, setting, scope, reason, fix }`.
 
 ### Text
 
@@ -231,7 +231,7 @@ export interface ModuleExports {
 - `import pg from 'pg'; export { pg }` and `export default pg` pass `pg` on.
 
 `.vue` and `.svelte` files are read through their `<script>` blocks: everything else is blanked, and line numbers
-stay right. Declaration files (`.d.ts`) are not checked, but imports resolve to them.
+stay right. Declaration files (*.d.ts*) are not checked, but imports resolve to them.
 
 ## Resolving an import
 
@@ -246,11 +246,11 @@ In order:
 1. Drop a `?raw`-style suffix.
 2. A relative import resolves from the importing file's folder.
 3. A `#name` import uses `imports` in the nearest package.json that has it.
-4. An alias uses `compilerOptions.paths`, then `baseUrl`, from the nearest `tsconfig.json` or `jsconfig.json` that
+4. An alias uses `compilerOptions.paths`, then `baseUrl`, from the nearest `tsconfig.json` or *jsconfig.json* that
    sets either. `extends` (relative paths) and `references` count too. The longest matching pattern wins.
 5. Anything else is a package. Node's own modules get the name `node:fs`, however they were written.
 
-A path is looked up as written, then with `.js` read as `.ts` or `.tsx` (`.jsx`, `.mjs` and `.cjs` in the same way),
+A path is looked up as written, then with *.js* read as *.ts* or `.tsx` (`.jsx`, *.mjs* and *.cjs* in the same way),
 then with each source extension added, then as a folder with an index file. When nothing matches, the
 target is still a file with the path as written: an import of a generated file must still match `src/db/**`. A
 `baseUrl` path counts only when it finds a file. An alias that points into `node_modules`, or a `#name` that maps to
@@ -258,7 +258,7 @@ a package, is that package.
 
 ### Following re-exports
 
-`import { Pool } from '../models'` takes `Pool` from `pg` when `src/models/index.ts` re-exports it, so it counts as an
+`import { Pool } from '../models'` takes `Pool` from `pg` when *src/models/index.ts* re-exports it, so it counts as an
 import of `pg`. For each name an import takes from a project file:
 
 1. The file declares the name itself: stop, nothing was passed on.
@@ -291,7 +291,7 @@ export interface RuleHit {
 
 **`imports`** reports each import, re-export, `require` or `import()` whose target matches `forbid`, or matches
 nothing in `allow`. A pattern names a project file by its path (`src/db/**`) or a package by its name. `pg` also
-covers `pg/lib/x`, `@scope/*` covers every package in a scope, and `fs` and `node:fs` are the same.
+covers *pg/lib/x*, `@scope/*` covers every package in a scope, and `fs` and `node:fs` are the same.
 
 **`cycles`** reports each import that leads back to the file it is in, with the shortest path. Only files the rule
 covers count. Type-only imports and `import()` do not count, because they do not run when the file loads. Reporting
@@ -310,7 +310,7 @@ The last two need an approved contract. Without one they check nothing and say s
 
 ## Baseline
 
-`rules-baseline.json` sits next to the config, under the same guard: agents cannot edit it.
+*rules-baseline.json* sits next to the config, under the same guard: agents cannot edit it.
 
 ```json
 {
