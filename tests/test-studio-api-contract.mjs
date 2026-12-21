@@ -7,8 +7,10 @@ import assert from 'node:assert/strict';
 import { startStudioServer } from '../dist/server/studio-server.js';
 import { STUDIO_KEY_COOKIE, createStudioSession } from '../dist/server/studio-session.js';
 import { raiseCard } from '../dist/core/attention.js';
+import { appendEvent } from '../dist/core/activity/event-log.js';
+import { escalationStore } from '../dist/modules/governance/index.js';
 import {
-  STUDIO_API_SCHEMAS, STUDIO_API_VERSION, checkCompatibility,
+  STUDIO_API_SCHEMAS, STUDIO_API_VERSION, activityResponse, checkCompatibility, escalationsResponse,
 } from '../dist/modules/studio-api/index.js';
 
 let failures = 0;
@@ -42,6 +44,25 @@ function request(baseUrl, method, pathname, { body, cookie } = {}) {
 
 const IDS = ['claude-cli', 'claude-api', 'codex-cli', 'openai-api', 'gemini-cli', 'gemini-api', 'antigravity-cli'];
 
+// Real records written by Core's own code, so the item schemas see what Studio will see.
+function seedRecords(dir) {
+  escalationStore.appendEscalation(dir, (id) => ({
+    id, taskId: 'task-1', type: 'schema_flaw', summary: 'needs a column',
+    status: 'pending_review', timestamp: new Date().toISOString(),
+  }), { style: 'sequential' });
+  const lane = { id: 'agent-1', role: 'backend', model: 'claude-sonnet-5-5' };
+  const task = { id: 'task-1', via: 'env' };
+  const at = () => new Date().toISOString();
+  const events = [
+    { kind: 'agent', data: { phase: 'start' } },
+    { kind: 'tool', data: { name: 'Edit', ok: true } },
+  ];
+  for (const { kind, data } of events) {
+    const ok = appendEvent(dir, { v: 1, at: at(), kind, src: 'hook', lane, task, data });
+    assert.ok(ok, 'event written');
+  }
+}
+
 // Provider state is pre-cached so no provider CLI is spawned and nothing leaves the machine.
 function makeProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-studio-contract-'));
@@ -65,6 +86,7 @@ function makeProject() {
   }
   fs.writeFileSync(path.join(dir, '.nativ', 'provider-state.json'), JSON.stringify(state));
   fs.writeFileSync(path.join(dir, '.nativ', 'models-cache.json'), JSON.stringify(models));
+  seedRecords(dir);
   return dir;
 }
 
@@ -113,6 +135,43 @@ await test('every contract route returns a body the schemas accept', async () =>
       validate(route, await request(studio.url, method, url, options));
     }
     assert.equal(Object.keys(STUDIO_API_SCHEMAS).length, routes.length);
+  });
+});
+
+const laneSchema = activityResponse.shape.lanes.element;
+const eventSchema = activityResponse.shape.events.element;
+const escalationSchema = escalationsResponse.shape.escalations.element;
+
+async function fetchRecords(studio) {
+  const activity = await request(studio.url, 'GET', '/api/pipeline/activity?windowMinutes=60&limit=300');
+  const escalations = await request(studio.url, 'GET', '/api/pipeline/escalations?status=pending_review');
+  return { activity: activity.body, escalations: escalations.body.escalations };
+}
+
+function assertAll(schema, items, label) {
+  assert.ok(items.length > 0, `${label} is not empty`);
+  for (const item of items) {
+    const parsed = schema.safeParse(item);
+    assert.ok(parsed.success, `${label}: ${parsed.success ? '' : parsed.error.message}`);
+  }
+}
+
+await test('real escalations, lanes and events pass the item schemas', async () => {
+  await withStudio(async (studio) => {
+    const { activity, escalations } = await fetchRecords(studio);
+    assertAll(escalationSchema, escalations, 'escalations');
+    assertAll(laneSchema, activity.lanes, 'lanes');
+    assertAll(eventSchema, activity.events, 'events');
+  });
+});
+
+await test('a wrongly typed record fails its item schema', async () => {
+  await withStudio(async (studio) => {
+    const { activity, escalations } = await fetchRecords(studio);
+    assert.equal(escalationSchema.safeParse({ ...escalations[0], timestamp: 5 }).success, false);
+    const { startedAt, ...noStart } = activity.lanes[0];
+    assert.equal(laneSchema.safeParse(noStart).success, false);
+    assert.equal(eventSchema.safeParse({ ...activity.events[0], data: 'x' }).success, false);
   });
 });
 
