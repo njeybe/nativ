@@ -22,7 +22,7 @@ function bad(change, problem) {
   fails([{ ...rule, ...change }], '[0].' + problem);
 }
 bad({ fielsd: [] }, 'fielsd is unknown');
-bad({ check: 'cycle' }, 'check must be one of imports, cycles');
+bad({ check: 'cycle' }, 'check must be one of imports, cycles, code, raw-sql, db-tables, design-tokens');
 bad({ mode: null }, 'mode must be off, warn or block');
 bad({ id: 'foo' }, 'id must use capital letters and digits in groups followed by a three-digit number');
 for (const area of ['SHAPE', 'CONFIG', 'STYLE', 'API', 'UI']) {
@@ -61,3 +61,6 @@ try {
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
+bad({ check: 'code', forbid: ['/* comment */'] }, 'forbid[0] has no code in it');
+bad({ check: 'code', forbid: [] }, 'forbid must be a list of code snippets');
+for (const check of ['raw-sql', 'db-tables', 'design-tokens']) bad({ check }, 'forbid is unknown');
