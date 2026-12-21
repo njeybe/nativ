@@ -258,7 +258,8 @@ const outcomes = async (dir) => {
   assert.match(text, /AC-01 {2}passed/);
   const proof = currentProof(dir, shown.task);
   assert.deepEqual(proof.earlier.map((a) => a.source), ['verify', 'verify']);
-  assert.ok(proof.earlier[0].at >= proof.earlier[1].at, 'newest first');
+  const saved = loadProof(dir, 'task-1').attempts.slice(0, -1).reverse().map((a) => a.at);
+  assert.deepEqual(proof.earlier.map((a) => a.at), saved, 'newest first');
   console.log('  task show agrees with evidence; earlier attempts stay listed');
 }
 
