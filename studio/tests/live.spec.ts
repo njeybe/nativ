@@ -306,3 +306,56 @@ test('review closes when connectivity or owner access is lost and reloads eviden
   expect(host.state.decisions).toHaveLength(0)
   expect(writes.filter((url) => url.includes('/api/proofs/decide'))).toHaveLength(0)
 })
+
+test('Blocked tasks opens every milestone filtered to Blocked and keeps its scope through details', async ({
+  page,
+}) => {
+  await connect(page)
+  await expect(page.locator('.work-queue')).toContainText('Migrate pairing store')
+  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await page.getByRole('searchbox').fill('pairing')
+  await page.locator('.tasks .line').click()
+  await expect(page.getByRole('dialog')).toContainText('Migrate pairing store')
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Milestone')).toHaveValue('')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await expect(page.getByRole('searchbox')).toHaveValue('pairing')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+})
+
+test('Up next opens Queued for the active milestone only and progress keeps that scope', async ({
+  page,
+}) => {
+  host.state.tasks[2].status = 'completed'
+  host.state.later[0].status = 'pending'
+  await connect(page)
+  await expect(page.locator('.work-queue h2')).toHaveText('Up next')
+  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.tasks')).toContainText('Add dev link CLI')
+  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
+  await page.locator('.tasks .line').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
+
+  await nav(page, 'Overview').click()
+  await page.locator('.progress .totals .Done').click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
+})
+
+test('ordinary Tasks navigation starts with the active milestone and every status', async ({
+  page,
+}) => {
+  await connect(page)
+  await nav(page, 'Tasks').click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('All')
+  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
+})

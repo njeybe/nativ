@@ -38,7 +38,12 @@ export function Overview({ view, baseline }: { view: View; baseline?: Snapshot }
       <Card className="work-queue">
         <header>
           <h2>{blocked.length ? 'Blocked tasks' : 'Up next'}</h2>
-          <Button variant="link" onClick={() => navigate('Tasks')}>
+          <Button
+            variant="link"
+            onClick={() =>
+              blocked.length ? navigate('Tasks', 'Blocked', '') : navigate('Tasks', 'Queued', data.active ?? '')
+            }
+          >
             Tasks <ArrowRight size={16} />
           </Button>
         </header>

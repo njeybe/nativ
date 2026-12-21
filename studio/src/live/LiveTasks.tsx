@@ -12,11 +12,19 @@ import { label } from './summary'
 import type { Filter, View } from './view'
 import type { Work } from './contract'
 
-export function LiveTasks({ view, initial }: { view: View; initial: Filter }) {
+export function LiveTasks({
+  view,
+  initial,
+  scope,
+}: {
+  view: View
+  initial: Filter
+  scope?: string
+}) {
   const { data, open } = view
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>(initial)
-  const [milestone, setMilestone] = useState(data.active ?? '')
+  const [milestone, setMilestone] = useState(scope ?? data.active ?? '')
   const selected = data.milestones.find((m) => m.id === milestone)
   const q = query.trim().toLowerCase().replace(/^#/, '')
   function modelsFor(task: Work) {

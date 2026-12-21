@@ -57,10 +57,20 @@ export async function fixture(origin?: string, options: Options = {}) {
     },
     { id: 'task-86', assignedSubagent: 'documenter', status: 'completed', title: 'Write the changelog' },
   ]
+  const later = [
+    {
+      id: 'task-91',
+      assignedSubagent: 'backend',
+      status: 'blocked',
+      title: 'Migrate pairing store',
+      notes: 'Waiting for the storage owner.',
+    },
+  ]
   const state = {
     project: 'nativ',
     current,
     tasks,
+    later,
     offline: false,
     human: true,
     writes: 0,
@@ -194,6 +204,17 @@ export async function fixture(origin?: string, options: Options = {}) {
               verificationCommand: 'do-not-publish',
               targetFiles: ['private/path'],
               description: 'internal-only',
+            })),
+          },
+          {
+            id: 'm3',
+            name: 'Release hardening',
+            status: 'in_progress',
+            progressPercentage: 0,
+            tasks: later.map((t) => ({
+              isAvailable: true,
+              ...t,
+              recommendedModel: state.current.model,
             })),
           },
         ],
