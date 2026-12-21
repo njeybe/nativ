@@ -12,11 +12,13 @@ export interface AliasConfig {
 
 export type ImportsTarget = { file: string } | { pkg: string };
 
+interface PathMatch { paths: string[]; catchAll: boolean }
+
 export interface Aliases {
   /** The nearest tsconfig or jsconfig that sets paths or baseUrl for a folder. */
   forDir(dir: string): AliasConfig | null;
   /** Project paths a `paths` alias maps the spec to; null when no pattern matches. */
-  pathTargets(dir: string, spec: string): string[] | null;
+  pathTargets(dir: string, spec: string): PathMatch | null;
   /** What `imports` in the nearest package.json maps a `#name` to; null when nothing does. */
   importsTarget(dir: string, spec: string): ImportsTarget | null;
 }
@@ -208,13 +210,14 @@ export function createAliases(files: RuleFiles): Aliases {
     return dirCache.get(dir) ?? null;
   }
 
-  function pathTargets(dir: string, spec: string): string[] | null {
+  function pathTargets(dir: string, spec: string): PathMatch | null {
     const config = forDir(dir);
     if (config === null) return null;
     const hit = bestKey(config.paths.map((p) => p.pattern), spec);
     if (hit === null) return null;
     const entry = config.paths.find((p) => p.pattern === hit.key);
-    return (entry?.targets ?? []).map((target) => target.replace('*', hit.captured));
+    const paths = (entry?.targets ?? []).map((target) => target.replace('*', hit.captured));
+    return { paths, catchAll: hit.key === '*' };
   }
 
   function findImports(dir: string): { dir: string; map: Record<string, unknown> } | null {

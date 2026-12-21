@@ -50,14 +50,13 @@ function resolver(files: RuleFiles) {
   const aliases = createAliases(files);
   const cache = new Map<string, ImportTarget>();
 
-  function mapped(paths: string[]): ImportTarget {
+  function mapped(paths: string[]): ImportTarget | undefined {
     for (const path of paths) {
       const dependency = path.match(/(?:^|\/)node_modules\/(.+)$/);
       if (dependency) return pkg(dependency[1]);
       const match = lookup(files, path);
       if (match) return { kind: 'file', path: match };
     }
-    return { kind: 'file', path: paths[0] };
   }
 
   function find(dir: string, spec: string): ImportTarget {
@@ -67,10 +66,15 @@ function resolver(files: RuleFiles) {
     }
     if (spec.startsWith('#')) {
       const target = aliases.importsTarget(dir, spec);
-      if (target) return 'pkg' in target ? pkg(target.pkg) : mapped([target.file]);
+      if (target && 'pkg' in target) return pkg(target.pkg);
+      if (target) return mapped([target.file]) ?? { kind: 'file', path: target.file };
     }
-    const paths = aliases.pathTargets(dir, spec);
-    if (paths?.length) return mapped(paths);
+    const match = aliases.pathTargets(dir, spec);
+    if (match?.paths.length) {
+      const target = mapped(match.paths);
+      if (target) return target;
+      if (!match.catchAll) return { kind: 'file', path: match.paths[0] };
+    }
     const base = aliases.forDir(dir)?.baseUrl;
     if (base != null) {
       const path = lookup(files, joinPath(base, spec));
@@ -115,48 +119,64 @@ export function createGraph(files: RuleFiles): ImportGraph {
   function trace(file: string, name: string, forbidden: Forbidden): Trace | null {
     const seen = new Set<string>();
 
-    function follow(from: string, spec: string, next: string, typeOnly: boolean): Result {
-      const target = resolve(from, spec);
-      if (forbidden(target)) {
-        const hit = { path: [from, targetLabel(target)], target, typeOnly };
-        return { confirmed: target.kind === 'file', hit };
-      }
-      if (target.kind === 'package') return absent;
-      const result = visit(target.path, next);
-      if (!result.hit) return result;
-      const hit = { ...result.hit, path: [from, ...result.hit.path], typeOnly: typeOnly || result.hit.typeOnly };
-      return { confirmed: result.confirmed, hit };
-    }
-
-    function visit(from: string, wanted: string): Result {
+    type Edge = { spec: string; name: string; typeOnly: boolean };
+    function* visit(from: string, wanted: string): Generator<Edge, Result, Result> {
       const key = from + '\0' + wanted;
       if (seen.has(key)) return absent;
       seen.add(key);
       const exports = load(from).exports;
       if (wanted === '*') {
         for (const entry of exports.from.values()) {
-          const result = follow(from, entry.spec, entry.name, entry.typeOnly);
+          const result = yield entry;
           if (result.hit) return result;
         }
       } else {
         if (exports.own.has(wanted)) return declared;
         const entry = exports.from.get(wanted);
         if (entry) {
-          const result = follow(from, entry.spec, entry.name, entry.typeOnly);
+          const result = yield entry;
           return { confirmed: true, hit: result.hit };
         }
         if (wanted === 'default') return absent;
       }
       let fallback = absent;
       for (const star of exports.stars) {
-        const result = follow(from, star.spec, wanted, star.typeOnly);
+        const result = yield { ...star, name: wanted };
         if (wanted !== '*' && result.confirmed) return result;
         if (result.hit && !fallback.hit) fallback = result;
       }
       return fallback;
     }
 
-    return visit(file, name).hit;
+    // Each suspended iterator remembers which exports to consider after a child returns.
+    const stack = [{ from: file, iterator: visit(file, name), typeOnly: false }];
+    let result = absent;
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      const step = frame.iterator.next(result);
+      if (step.done) {
+        stack.pop();
+        result = step.value;
+        if (result.hit) {
+          result.hit.path.push(frame.from);
+          result.hit.typeOnly ||= frame.typeOnly;
+        }
+        continue;
+      }
+
+      const edge = step.value;
+      const target = resolve(frame.from, edge.spec);
+      if (forbidden(target)) {
+        const hit = { path: [targetLabel(target)], target, typeOnly: edge.typeOnly };
+        result = { confirmed: target.kind === 'file', hit };
+      } else if (target.kind === 'package') {
+        result = absent;
+      } else {
+        stack.push({ from: target.path, iterator: visit(target.path, edge.name), typeOnly: edge.typeOnly });
+      }
+    }
+    result.hit?.path.reverse();
+    return result.hit;
   }
 
   return { refs: (file) => load(file).refs, resolve, trace };

@@ -49,6 +49,15 @@ for (const [spec, name] of Object.entries({
   assert.deepEqual(graph.resolve('src/main.ts', spec), { kind: 'package', name }, spec);
 }
 
+const wildcard = createGraph(memoryFiles({
+  'tsconfig.json': '{"compilerOptions":{"paths":{"*":["./src/*"],"@/*":["./src/*"]}}}',
+  'main.ts': "import 'pg';",
+  'src/local.ts': '',
+}));
+assert.deepEqual(wildcard.refs('main.ts')[0].target, { kind: 'package', name: 'pg' });
+assert.deepEqual(wildcard.resolve('main.ts', 'local'), { kind: 'file', path: 'src/local.ts' });
+assert.deepEqual(wildcard.resolve('main.ts', '@/generated/db'), { kind: 'file', path: 'src/generated/db' });
+
 const configs = createGraph(memoryFiles({
   'tsconfig.json': '{"extends":"./base","compilerOptions":{"paths":{"new":["x"]}}}',
   'base.json': '{"extends":"./tsconfig","compilerOptions":{"paths":{"old":["y"]}}}',
@@ -81,6 +90,17 @@ assert.deepEqual(trace('local.ts', 'db').path, ['local.ts', 'pg']);
 assert.deepEqual(trace('local.ts', 'default').path, ['local.ts', 'pg']);
 assert.deepEqual(trace('ns.ts', 'db').path, ['ns.ts', 'b.ts', 'pg']);
 assert.deepEqual(trace('a.ts', '*').path, ['a.ts', 'b.ts', 'pg']);
+
+const barrels = Array.from({ length: 4000 }, (_, i) => `barrel${i}.ts`);
+const chain = Object.fromEntries(barrels.map((file, i) => {
+  const next = barrels[i + 1];
+  const spec = next ? './' + next : 'pg';
+  return [file, `export * from '${spec}';`];
+}));
+const deep = createGraph(memoryFiles(chain));
+assert.deepEqual(deep.trace(barrels[0], 'Pool', (target) => targetLabel(target) === 'pg'), {
+  path: [...barrels, 'pg'], target: { kind: 'package', name: 'pg' }, typeOnly: false,
+});
 
 for (const file of ['x.vue', 'x.svelte']) {
   const component = createGraph(memoryFiles({
