@@ -148,7 +148,9 @@ function git(...args) {
 }
 
 function npmRun(args, options = {}) {
-  const result = spawnSync(npm, args, { cwd: root, encoding: 'utf8', timeout: 600_000, ...options });
+  const result = spawnSync(npm, args, {
+    cwd: root, encoding: 'utf8', timeout: 600_000, shell: process.platform === 'win32', ...options,
+  });
   if (result.status !== 0) {
     throw new Error(`npm ${args.join(' ')} failed: ${result.stderr || result.error}`);
   }
@@ -198,10 +200,12 @@ function measureInstall(base) {
   const prefix = path.join(base, 'prefix');
   fs.mkdirSync(packDir);
   fs.mkdirSync(prefix);
-  const packed = JSON.parse(npmRun(['pack', '--json', '--ignore-scripts', '--pack-destination', packDir]));
-  const tarball = path.join(packDir, packed[0].filename);
-  npmRun(['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix,
-    tarball]);
+  const packed = JSON.parse(npmRun(['pack', '--json', '--ignore-scripts']));
+  const tarName = packed[0].filename;
+  fs.renameSync(path.join(root, tarName), path.join(packDir, tarName));
+  fs.writeFileSync(path.join(prefix, 'package.json'), '{"name":"baseline-install","private":true}\n');
+  npmRun(['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund',
+    path.join('..', 'pack', tarName)], { cwd: prefix });
   const modules = path.join(prefix, 'node_modules');
   return { bytes: measureTree(modules), packageCount: countPackages(modules), reason: null };
 }

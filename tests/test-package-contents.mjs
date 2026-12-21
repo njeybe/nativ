@@ -20,8 +20,9 @@ for (const name of Object.keys(pkg.dependencies ?? {})) {
   assert.ok(!FORBIDDEN_DEPS.some((re) => re.test(name)), `dependency ${name} is a UI dependency`);
 }
 
-const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-  cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const out = execFileSync(npmBin, ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+  cwd: root, shell: process.platform === 'win32', encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
 });
 const packed = JSON.parse(out)[0].files.map((file) => file.path);
 assert.ok(packed.length > 0, 'pack lists files');

@@ -12,8 +12,9 @@ const FORBIDDEN = [
   /^@playwright\//, /^typescript$/, /^tsx$/, /^esbuild$/,
 ];
 
-const npm = (args, cwd) => execFileSync('npm', args, {
-  cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+// On Windows npm is npm.cmd and needs a shell, so callers pass folders as cwd, never as arguments.
+const npm = (args, cwd) => execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
+  cwd, shell: process.platform === 'win32', encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // Every package folder under node_modules, nested ones included: [name, folder].
@@ -45,12 +46,14 @@ function sizeOf(dir) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-prod-install-'));
 try {
-  const packOut = npm(['pack', '--json', '--ignore-scripts', '--pack-destination', tmp], root);
-  const tarball = path.join(tmp, JSON.parse(packOut)[0].filename);
+  const packOut = npm(['pack', '--json', '--ignore-scripts'], root);
+  const tarName = JSON.parse(packOut)[0].filename;
+  const tarball = path.join(tmp, tarName);
+  fs.renameSync(path.join(root, tarName), tarball);
   const prefix = path.join(tmp, 'prefix');
   fs.mkdirSync(prefix);
   fs.writeFileSync(path.join(prefix, 'package.json'), '{"name":"prod-check","private":true}\n');
-  npm(['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', tarball], prefix);
+  npm(['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', path.join('..', tarName)], prefix);
 
   const modules = path.join(prefix, 'node_modules');
   const packages = installedPackages(modules);
