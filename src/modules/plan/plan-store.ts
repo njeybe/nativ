@@ -1,11 +1,13 @@
 // The one writer of the master plan: every change runs as a named operation under the plan lock.
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkFeatureMap, loosensFeatureMap } from '../../core/acceptance-map/features.js';
 import { settleMilestone, isSettled } from '../../core/plan-status.js';
 import {
   resolveState, savePlan, statePath, withPlanLock, withPlanLockSync,
 } from '../state/index.js';
 import type {
+  FeatureMap,
   MasterPlan,
   MasterPlanMilestone,
   MasterPlanTask,
@@ -147,6 +149,19 @@ export function edit(root: string, fn: (plan: MasterPlan) => string | null) {
   return run(root, (plan) => {
     const refusal = fn(plan);
     return refusal ? fail<null>(refusal) : done(null);
+  });
+}
+
+// The only writer of plan.featureMap; returns what the new map loosens, or refuses with every problem.
+export function setFeatureMap(root: string, map: FeatureMap, by: string) {
+  return run(root, (plan) => {
+    const problems = checkFeatureMap(map);
+    if (problems.length) {
+      return fail<string[]>(problems.map((p) => `${p.path}: ${p.message}`).join('\n'));
+    }
+    const loosened = loosensFeatureMap(plan.featureMap, map);
+    plan.featureMap = { ...map, approvedAt: new Date().toISOString(), approvedBy: by };
+    return done(loosened);
   });
 }
 
