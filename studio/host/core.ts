@@ -1,9 +1,14 @@
+import { Readable } from 'node:stream'
+import type { ReadableStream as NodeStream } from 'node:stream/web'
 import type { z } from 'zod'
 import {
   changeSchema,
+  decisionSchema,
+  proofSchema,
   snapshotSchema,
   type Assignment,
   type CatalogItem,
+  type Proof,
   type Snapshot,
 } from '../src/live/contract.ts'
 import {
@@ -164,6 +169,52 @@ function catalog(parsed: Parsed<'GET /api/pipeline/providers'>): CatalogItem[] {
     )
 }
 
+const ARTIFACT_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.webm': 'video/webm',
+  '.json': 'application/json',
+}
+
+// Names become a Core query and a file path, so no separators or dot segments may pass.
+function segment(value: unknown, what: string): string {
+  const found = typeof value === 'string' ? value : ''
+  const plain = /^[\w.:@+-]{1,200}$/.test(found) && !found.includes('..')
+  if (!plain) throw new HostError(400, 'Invalid ' + what + '.')
+  return found
+}
+
+function fileName(value: unknown) {
+  const found = segment(value, 'file')
+  const type = ARTIFACT_TYPES[found.slice(found.lastIndexOf('.')).toLowerCase()]
+  if (!type || !/^[\w.-]+$/.test(found)) throw new HostError(400, 'Invalid file.')
+  return { name: found, type }
+}
+
+function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
+  const criteria = parsed.criteria.map((c) => ({
+    id: checkedId(c.id, 'criterion id'),
+    text: c.text,
+    outcome: checkedId(c.outcome, 'outcome'),
+    reason: c.reason ?? null,
+    stale: c.stale,
+    review: c.outcome === 'review',
+    artifacts: c.artifacts.map((a) => {
+      const raw = record(a, 'artifact')
+      return {
+        check: segment(raw.check, 'check'),
+        kind: raw.kind as 'screenshot',
+        name: fileName(a.file).name,
+        size: raw.bytes as number,
+      }
+    }),
+  }))
+  return proofSchema.parse({
+    task: checkedId(parsed.task, 'task id'),
+    attempt: parsed.attempt === null ? null : segment(parsed.attempt, 'attempt'),
+    criteria,
+  })
+}
+
 function matches(a: Assignment, b: Assignment) {
   return a.role === b.role && a.model === b.model && a.provider === b.provider && a.effort === b.effort
 }
@@ -183,9 +234,14 @@ export class Core {
     this.project = project
   }
 
-  private async api(path: string, cookie?: string, body?: unknown): Promise<unknown> {
+  private async api(
+    path: string,
+    cookie?: string,
+    body?: unknown,
+    method = body ? 'PUT' : 'GET',
+  ): Promise<unknown> {
     const response = await fetch(this.origin + '/api/pipeline/' + path, {
-      method: body ? 'PUT' : 'GET',
+      method,
       headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
@@ -194,6 +250,10 @@ export class Core {
     if (!response.ok) {
       await response.body?.cancel()
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (path.startsWith('proofs') && response.status === 404)
+        throw new HostError(404, 'Core has no such proof.')
+      if (path.startsWith('proofs') && response.status === 400)
+        throw new HostError(422, 'Core declined this request.')
       if (body && response.status === 400)
         throw new HostError(422, 'Core declined this assignment. Check available models.')
       throw new HostError(503, 'Core is unavailable.')
@@ -316,5 +376,45 @@ export class Core {
       this.info = undefined
       this.updating = false
     }
+  }
+
+  async proofs(taskId: unknown) {
+    const id = segment(taskId, 'task')
+    const raw = await this.api('proofs?task=' + encodeURIComponent(id))
+    return proofView(validated('GET /api/pipeline/proofs', raw))
+  }
+
+  /** Streams one artifact; the content type comes from the file extension, never from Core. */
+  async proofFile(cookie: string, query: URLSearchParams) {
+    const { name, type } = fileName(query.get('file'))
+    const params = new URLSearchParams({
+      task: segment(query.get('task'), 'task'),
+      attempt: segment(query.get('attempt'), 'attempt'),
+      check: segment(query.get('check'), 'check'),
+      file: name,
+    })
+    const response = await fetch(this.origin + '/api/pipeline/proofs/artifact?' + params, {
+      headers: { Cookie: cookie },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok || !response.body) {
+      await response.body?.cancel()
+      if (response.status === 404) throw new HostError(404, 'The artifact is gone.')
+      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      throw new HostError(503, 'Core is unavailable.')
+    }
+    return { body: Readable.fromWeb(response.body as NodeStream), type, length: response.headers.get('content-length') }
+  }
+
+  async decide(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = decisionSchema.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid decision.')
+    const { task, criterion, result, note } = parsed.data
+    const body = { task: segment(task, 'task'), criterion: segment(criterion, 'criterion'), result, note }
+    if (!(await this.human(cookie)) || !stillPaired())
+      throw new HostError(403, 'Owner access expired.')
+    const raw = await this.api('proofs/decide', cookie, body, 'POST')
+    validated('POST /api/pipeline/proofs/decide', raw)
   }
 }

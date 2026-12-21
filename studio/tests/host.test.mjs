@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { readFile } from 'node:fs/promises'
-import { request as httpRequest } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.ts'
-import { checkCoreVersion, readProjectName } from '../host/core.ts'
+import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
+import { studioHost } from '../host/server.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
@@ -384,4 +385,132 @@ test('a settings or providers outage keeps the dashboard and logs the route once
     assert.equal(logged().length, 2, route)
     assert.match(logged()[1], /recovered/)
   }
+})
+
+async function proofHost(t, options = {}) {
+  const key = 'a'.repeat(64)
+  const calls = []
+  const proof = {
+    ok: true,
+    task: 'task-7',
+    attempt: '2026-12-21T10_00_00.000Z',
+    criteria: [
+      {
+        id: 'AC-01',
+        text: 'Locks out',
+        outcome: 'review',
+        reason: null,
+        stale: false,
+        artifacts: [{ check: 'login', kind: 'screenshot', file: 'shot.png', bytes: 4 }],
+      },
+    ],
+  }
+  const source = createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    calls.push(req.method + ' ' + url.pathname + url.search)
+    const human = req.headers.cookie === 'nativ_studio_key=' + key
+    const route = url.pathname.replace('/api/pipeline/', '')
+    res.setHeader('Content-Type', 'application/json')
+    if (route === 'session') return res.end(JSON.stringify({ ok: true, human }))
+    if (route === 'tasks')
+      return res.end(
+        JSON.stringify({
+          ok: true,
+          projectName: 'nativ',
+          overallStatus: 'in_progress',
+          activeMilestoneId: null,
+          milestones: [],
+        }),
+      )
+    if (route === 'proofs') return res.end(JSON.stringify(options.broken ? { ok: true } : proof))
+    if (route === 'proofs/artifact') {
+      res.setHeader('Content-Type', 'text/html')
+      return res.end('<b>x</b>')
+    }
+    if (route === 'proofs/decide')
+      return res.end(
+        JSON.stringify({ ok: true, task: 'task-7', criterion: 'AC-01', result: 'pass', message: 'ok' }),
+      )
+    res.writeHead(404).end('{}')
+  })
+  await new Promise((resolve) => source.listen(0, '127.0.0.1', resolve))
+  const core = new Core(source.address().port, 'nativ')
+  const grant = await core.authorize('http://127.0.0.1:' + source.address().port + '/?key=' + key)
+  const pairing = new Pairing()
+  const server = studioHost({ core, pairing, dist: '.' })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    for (const s of [server, source]) {
+      s.close()
+      s.closeAllConnections()
+    }
+  })
+  const address = 'http://127.0.0.1:' + server.address().port
+  let cookie = ''
+  const request = (path, payload) =>
+    fetch(address + '/api/' + path, {
+      method: payload ? 'POST' : 'GET',
+      headers: { origin: address, 'Content-Type': 'application/json', 'X-Studio': '1', cookie },
+      body: payload ? JSON.stringify(payload) : undefined,
+    })
+  async function pair(owner) {
+    const response = await request('pair', { code: pairing.issue(owner ? grant : undefined) })
+    cookie = response.headers.get('set-cookie').split(';')[0]
+  }
+  return { request, pair, calls }
+}
+
+const file = 'proof-file?task=task-7&attempt=2026-12-21T10_00_00.000Z&check=login&file=shot.png'
+
+test('a paired owner reads a proof and its file; others are refused', async (t) => {
+  const { request, pair, calls } = await proofHost(t)
+  assert.equal((await request('proofs?task=task-7')).status, 401)
+  await pair(false)
+  assert.equal((await request('proofs?task=task-7')).status, 403)
+  assert.equal((await request(file)).status, 403)
+  assert.equal((await request('proofs/decide', {})).status, 403)
+  await pair(true)
+  const proof = await (await request('proofs?task=task-7')).json()
+  assert.equal(proof.criteria[0].review, true)
+  assert.deepEqual(proof.criteria[0].artifacts[0], {
+    check: 'login',
+    kind: 'screenshot',
+    name: 'shot.png',
+    size: 4,
+  })
+  const served = await request(file)
+  assert.equal(served.status, 200)
+  assert.equal(served.headers.get('content-type'), 'image/png')
+  assert.equal(served.headers.get('x-content-type-options'), 'nosniff')
+  const body = { task: 'task-7', criterion: 'AC-01', result: 'pass' }
+  assert.equal((await request('proofs/decide', { ...body, result: 'maybe' })).status, 400)
+  assert.equal((await request('proofs/decide', body)).status, 200)
+  assert.ok(calls.includes('POST /api/pipeline/proofs/decide'))
+})
+
+test('odd identifiers and file names are refused before Core is called', async (t) => {
+  const { request, pair, calls } = await proofHost(t)
+  await pair(true)
+  const before = calls.length
+  for (const bad of [
+    'proofs?task=..%2Fx',
+    'proofs?task=a%20b',
+    'proofs',
+    file.replace('shot.png', '..%2Fshot.png'),
+    file.replace('shot.png', 'shot.html'),
+    file.replace('check=login', 'check=a%2Fb'),
+    file.replace('attempt=2026-12-21T10_00_00.000Z', 'attempt=..'),
+  ])
+    assert.equal((await request(bad)).status, 400, bad)
+  const odd = { task: '../x', criterion: 'AC-01', result: 'pass' }
+  assert.equal((await request('proofs/decide', odd)).status, 400)
+  assert.equal(calls.length, before)
+})
+
+test('a proof that breaks the shared schema names the route', async (t) => {
+  const { request, pair } = await proofHost(t, { broken: true })
+  await pair(true)
+  const response = await request('proofs?task=task-7')
+  assert.equal(response.status, 502)
+  assert.match((await response.json()).error, /GET \/api\/pipeline\/proofs/)
 })
