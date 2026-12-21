@@ -19,6 +19,20 @@
       "command": "python -m mypy .",
       "timeoutSeconds": 180,
       "requires": { "pyproject": { "anyDependency": ["mypy"] } }
+    },
+    {
+      "id": "lint",
+      "kind": "static-config",
+      "command": "python -m ruff check .",
+      "timeoutSeconds": 180,
+      "requires": { "pyproject": { "anyDependency": ["ruff"] } }
+    },
+    {
+      "id": "import-rules",
+      "kind": "static-config",
+      "command": "lint-imports",
+      "timeoutSeconds": 180,
+      "requires": { "pyproject": { "anyDependency": ["import-linter"] } }
     }
   ]
 }
