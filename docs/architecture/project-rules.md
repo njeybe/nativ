@@ -190,6 +190,8 @@ export interface Token {
 - A template holds its text with each `${...}` replaced by `${}`. The tokens inside `${...}` follow it.
 - A quote with no partner on its line, such as an apostrophe in JSX text, is one `punct` token. Reading goes on
   right after it, so it never hides the lines below.
+- An unclosed `/*`, such as `/api/*` in JSX text, is not a comment. The slash is a `punct` token and reading goes on.
+- An unclosed template or comment is tried once per place, so a broken file cannot make reading slow.
 - A `/` starts a regex only after nothing, after one of `( , = : [ ! & | ? { ; + - * % ~ ^`, after `=>`, or after
   `return`, `typeof`, `case`, `in`, `of`, `delete`, `void`, `throw`, `new`, `else`, `do`, `await` or `yield`.
   After `}`, `)`, `<` and `>` it is a division or a JSX tag.
@@ -223,6 +225,8 @@ export interface ModuleExports {
   an import does not.
 - `import type`, `export type` and a list where every name is marked `type` are type-only.
 - `import('x')` and `require('x')` count anywhere, with a plain string or a template without `${}`.
+- `typeof import('x')` and `import('x').Name` are types, so they are type-only. A promise has only `then`, `catch` and
+  `finally`; after one of those it is a real import.
 - `obj.import(...)`, `obj.require(...)`, `import.meta` and `{ import: 1 }` are not references.
 - `import pg from 'pg'; export { pg }` and `export default pg` pass `pg` on.
 
