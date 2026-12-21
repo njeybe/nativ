@@ -1,5 +1,7 @@
 import type { CodeShapeReport } from '../code-shape.js';
 import type { DriftIssue } from '../../modules/guards/index.js';
+import type { AcceptanceReport } from '../acceptance/run.js';
+import type { ProofAttempt } from '../acceptance/proof-store.js';
 
 export interface VerificationResult {
   success: boolean;
@@ -15,12 +17,21 @@ export interface VerificationResult {
   codeShape?: CodeShapeReport;
   /** API and UI contract drift in the task's target files, when any was found. */
   contractDrift?: { blocking: DriftIssue[]; warnings: DriftIssue[] };
+  /** What each acceptance criterion's check proved, when the task has a map and the mode is not off. */
+  acceptance?: AcceptanceReport;
+  /** The one-line note for a task with criteria and no map. */
+  acceptanceNote?: string;
   /** Results of the configured `verifyPhases`, when any ran. */
   phases?: PhaseResult[];
   /** Which isolation actually ran the check. */
   isolation?: 'none' | 'clean';
   /** Notes the reader should see, such as a fallback or a pass that holds only locally. */
   warnings?: string[];
+}
+
+/** Who asked for the check; set, it makes the gate record the acceptance attempt. */
+export interface AcceptanceRunOptions {
+  acceptanceSource?: ProofAttempt['source'];
 }
 
 export interface PhaseResult {

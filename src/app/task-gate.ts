@@ -9,7 +9,7 @@ import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
   resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
   submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
-  treeFingerprint, pidAlive, createJob, updateJob,
+  treeFingerprint, pidAlive, createJob, updateJob, resultAcceptanceText,
 } from '../modules/gate/index.js';
 import type { VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
@@ -210,6 +210,7 @@ export async function runGate(
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
     command: task.verificationCommand, warnings: vResult.warnings ?? [],
+    acceptanceText: resultAcceptanceText(vResult) || undefined,
   };
   return { vResult, note };
 }
@@ -310,7 +311,7 @@ async function runJobCheck(
     return { stop: { ok: false, code: 'job_lost', jobId: job.id, reason } };
   }
   const ran = jobResult(command, jobsDir, job.id);
-  const opts = { cwd: workDir, timeout: limit.ms, isolation };
+  const opts = { cwd: workDir, timeout: limit.ms, isolation, acceptanceSource: 'complete' as const };
   return { vResult: await finishVerification(task, opts, ran, settings.verifyIsolationFailure) };
 }
 
@@ -319,7 +320,9 @@ async function runCheck(
 ): Promise<Ran> {
   const isFull = input.jobDeps?.isFullSuite ?? runsFullSuite;
   if (isFull(task.verificationCommand)) return runJobCheck(input, task, workDir, targetDir, limit);
-  const opts = { cwd: workDir, timeout: limit.ms, isolation: input.isolation };
+  const opts = {
+    cwd: workDir, timeout: limit.ms, isolation: input.isolation, acceptanceSource: 'complete' as const,
+  };
   return { vResult: await runTaskVerification(task, opts) };
 }
 
@@ -339,6 +342,7 @@ async function verifyFailed(
     error: showError ? vResult.error : undefined,
     logFile: digest.logFile ?? undefined,
     status: task.status,
+    acceptanceText: resultAcceptanceText(vResult) || undefined,
   };
   const blocked = exhausted
     ? await blockTask({ taskId, reason: 'Verification failed after 3 attempts (gate)', root: targetDir })

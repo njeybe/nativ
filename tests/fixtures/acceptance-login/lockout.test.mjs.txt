@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAuth } from './login.mjs';
+
+test('locks the account after five failed attempts', () => {
+  const auth = createAuth({ ada: 'secret' });
+  for (let i = 0; i < 5; i++) auth.login('ada', 'wrong');
+  assert.deepEqual(auth.login('ada', 'secret'), { ok: false, reason: 'locked' });
+});

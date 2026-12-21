@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { loadMasterPlan, runTaskVerification, type VerificationResult } from '../core/verifier.js';
 import { formatCodeShapeReport } from '../core/code-shape.js';
+import { resultAcceptanceText } from '../modules/gate/index.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
 import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
 import { appendEvent } from '../core/activity/event-log.js';
@@ -30,6 +31,7 @@ export async function runTaskVerificationStep(
     cwd: record.worktreeDir,
     configDir: rootDir,
     timeout: limit.ms,
+    acceptanceSource: 'runner',
   });
   emitAttemptEvent(rootDir, run, 'finish');
   const timedOut = !result.success && isTimeout(result.error);
@@ -45,16 +47,22 @@ export async function runTaskVerificationStep(
     skipped: Boolean(result.skipped),
     ...(error ? { error } : {}),
     ...(phases ? { phases } : {}),
+    ...(result.acceptance ? { acceptance: acceptanceCounts(result.acceptance) } : {}),
   };
 
   await emitRunnerVerifyEvent(rootDir, run, result);
   writeCheckLine(run, result, error);
 
   const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
-  const output = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
+  const acceptance = resultAcceptanceText(result);
+  const output = [result.stdout, result.stderr, shape, acceptance, result.error].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
   return timedOut ? 'timeout' : 'fail';
+}
+
+function acceptanceCounts(report: NonNullable<VerificationResult['acceptance']>) {
+  return { mode: report.mode, ...report.counts };
 }
 
 /** Run lane with the model and effort the run was sent with. */
@@ -95,7 +103,8 @@ function writeCheckLine(run: ActiveRun, result: VerificationResult, error?: stri
   const attempt = (attempts.get(run) ?? 0) + 1;
   attempts.set(run, attempt);
   const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
-  const raw = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
+  const acceptance = resultAcceptanceText(result);
+  const raw = [result.stdout, result.stderr, shape, acceptance, result.error].filter(Boolean).join('\n');
   const summary = result.success ? 'Passed' : error || 'Failed';
   run.transcript?.write('check', {
     command: result.command, attempt, pass: result.success, summary, raw,

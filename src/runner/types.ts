@@ -107,6 +107,8 @@ export interface RunnerRecord {
     /** Why it failed: a named phase, an unreadable config, or the code-shape block. */
     error?: string;
     phases?: Array<{ name: string; success: boolean; durationMs: number }>;
+    /** Required criteria verified out of required, when the task's acceptance map ran. */
+    acceptance?: { mode: 'warn' | 'block'; required: number; verified: number };
   } | null;
 }
 
