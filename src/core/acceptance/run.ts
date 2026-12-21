@@ -1,0 +1,150 @@
+import { randomInt } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { redactSecrets, type AcceptanceCheck, type MasterPlanTask } from '../../modules/state/index.js';
+import { loadSettings } from '../../modules/settings/index.js';
+import { executeVerification } from '../verifier/executor.js';
+import { openIsolation, type IsolationPlan } from '../verifier/isolation.js';
+import { saveFullLog } from '../verifier/output-digest.js';
+import { evaluate, type CheckRun, type CriterionResult } from './evaluate.js';
+import { criterionFingerprint } from './fingerprint.js';
+import type { CheckSummary } from './proof-store.js';
+import { readJunit, readTap, type ReadCases, type TestCase } from './reports.js';
+
+type RunTask = Pick<
+  MasterPlanTask, 'id' | 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles'
+>;
+
+export interface AcceptanceOptions {
+  cwd: string;
+  configDir: string;
+  timeout?: number;
+  isolation?: 'none' | 'clean';
+  seed?: number;
+}
+
+export interface AcceptanceReport {
+  mode: 'warn' | 'block';
+  results: CriterionResult[];
+  checks: CheckSummary[];
+  /** Fingerprint of each criterion, taken from the code that was run. */
+  fingerprints: Record<string, string>;
+  /** Review criteria are left out: they never block a worker. */
+  counts: { required: number; verified: number };
+}
+
+const SUMMARY_MAX = 300;
+
+function usedChecks(task: RunTask): string[] {
+  const names = new Set<string>();
+  for (const req of Object.values(task.acceptanceMap?.criteria ?? {})) {
+    for (const entry of req.evidence ?? []) names.add(entry.check);
+  }
+  return [...names].sort();
+}
+
+function clearReport(file: string): string | null {
+  try {
+    fs.rmSync(file, { force: true });
+    return null;
+  } catch (err) {
+    return `could not remove the old report: ${(err as Error).message}`;
+  }
+}
+
+function readReport(check: AcceptanceCheck, dir: string, stdout: string): ReadCases | string {
+  const report = check.report;
+  if (!report) return [];
+  if (report.format === 'tap') return readTap(stdout);
+  const file = path.join(dir, report.path ?? '');
+  try {
+    return readJunit(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return `the check wrote no report at ${report.path}`;
+  }
+}
+
+function envFor(plan: IsolationPlan, seed: number | undefined): NodeJS.ProcessEnv | undefined {
+  if (seed === undefined) return plan.env;
+  const base = plan.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' };
+  return { ...base, NATIV_TEST_SEED: String(seed) };
+}
+
+interface Ran {
+  run: CheckRun;
+  summary: CheckSummary;
+}
+
+async function runCheck(
+  task: RunTask, name: string, check: AcceptanceCheck, plan: IsolationPlan, o: AcceptanceOptions,
+): Promise<Ran> {
+  const dir = plan.dir ?? o.cwd;
+  const seed = check.seed ? (o.seed ?? randomInt(1, 2 ** 31)) : undefined;
+  const reportPath = check.report?.path;
+  const clearError = reportPath ? clearReport(path.join(dir, reportPath)) : null;
+  const res = await executeVerification(check.run, dir, o.timeout, { env: envFor(plan, seed) });
+  const read = clearError ?? readReport(check, dir, res.stdout);
+  const cases = typeof read === 'string' ? null : read;
+  const readError = typeof read === 'string' && res.success ? read : undefined;
+  const error = res.cause ? res.error : readError;
+  const run: CheckRun = { name, exitCode: res.exitCode, cases, durationMs: res.durationMs };
+  if (error) run.error = error;
+  if (seed !== undefined) run.seed = seed;
+  const logTask = `${task.id}-acceptance-${name}`;
+  const logFile = res.success && !error ? null : saveFullLog(o.cwd, logTask, res);
+  return { run, summary: summarize(run, res.stderr, cases?.cut, logFile) };
+}
+
+function count(cases: TestCase[] | null, status: TestCase['status']): number {
+  return (cases ?? []).filter((c) => c.status === status).length;
+}
+
+function summarize(run: CheckRun, stderr: string, cut: string | undefined, logFile: string | null): CheckSummary {
+  const passed = count(run.cases, 'passed');
+  const failed = count(run.cases, 'failed');
+  const skipped = count(run.cases, 'skipped');
+  const parts = [`${passed} passed`];
+  if (failed) parts.push(`${failed} failed`);
+  if (skipped) parts.push(`${skipped} skipped`);
+  const why = run.error ?? (run.exitCode !== 0 ? `exit code ${run.exitCode}` : undefined);
+  const text = [parts.join(', '), why, cut].filter(Boolean).join('; ');
+  const tail = run.cases === null && !why ? stderr.trim().split('\n').pop() : undefined;
+  const summary: CheckSummary = {
+    name: run.name, exitCode: run.exitCode, durationMs: run.durationMs, passed, failed, skipped,
+    summary: redactSecrets([text, tail].filter(Boolean).join('; ')).slice(0, SUMMARY_MAX),
+  };
+  if (run.seed !== undefined) summary.seed = run.seed;
+  if (logFile) summary.logFile = logFile;
+  return summary;
+}
+
+function countsOf(results: CriterionResult[]): AcceptanceReport['counts'] {
+  const required = results.filter((r) => r.outcome !== 'review');
+  return { required: required.length, verified: required.filter((r) => r.outcome === 'passed').length };
+}
+
+/** Runs each check the map uses once and judges every criterion; null when nothing is to run. */
+export async function runAcceptance(
+  task: RunTask, options: AcceptanceOptions,
+): Promise<AcceptanceReport | null> {
+  const map = task.acceptanceMap;
+  if (!map) return null;
+  const mode = loadSettings(options.configDir).acceptance.mode;
+  if (mode === 'off') return null;
+  const plan = await openIsolation(options.cwd, options.configDir, options.isolation ?? 'none');
+  const ran: Ran[] = [];
+  try {
+    for (const name of usedChecks(task)) {
+      const check = map.checks[name];
+      if (check) ran.push(await runCheck(task, name, check, plan, options));
+    }
+  } finally {
+    await plan.dispose?.();
+  }
+  const results = evaluate(task, ran.map((r) => r.run), []);
+  const fingerprints: Record<string, string> = {};
+  for (const { id } of results) fingerprints[id] = criterionFingerprint(options.cwd, task, id);
+  return {
+    mode, results, checks: ran.map((r) => r.summary), fingerprints, counts: countsOf(results),
+  };
+}

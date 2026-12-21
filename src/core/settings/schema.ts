@@ -29,7 +29,11 @@ export interface Settings {
   activity: { retainDays: number; retainMegabytes: number };
   parts: string[];
   studio: { home: { tiles: string[] | null; density: 'comfortable' | 'compact' } };
+  acceptance: { mode: AcceptanceMode };
 }
+
+export const ACCEPTANCE_MODES = ['warn', 'block', 'off'] as const;
+export type AcceptanceMode = (typeof ACCEPTANCE_MODES)[number];
 
 const DEFAULT_ROLE: RoleSetting = { provider: 'claude-cli', model: null, effort: null };
 
@@ -56,6 +60,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   activity: { retainDays: 14, retainMegabytes: 100 },
   parts: [...PART_IDS],
   studio: { home: { tiles: null, density: 'comfortable' } },
+  acceptance: { mode: 'warn' },
 };
 
 type Raw = Record<string, unknown>;
@@ -158,6 +163,15 @@ function readStudio(root: Raw): Settings['studio'] {
   return { home: { tiles: tiles as string[] | null, density } };
 }
 
+// `acceptance.policy` is read by a later task; it is left alone here, not rejected.
+function readAcceptance(root: Raw): Settings['acceptance'] {
+  const mode = readSection(root, 'acceptance').mode ?? 'warn';
+  if (!ACCEPTANCE_MODES.includes(mode as AcceptanceMode)) {
+    throw new Error(`Setting acceptance.mode must be one of ${ACCEPTANCE_MODES.join(', ')}.`);
+  }
+  return { mode: mode as AcceptanceMode };
+}
+
 function readParts(root: Raw): string[] {
   const parts = root.parts;
   if (parts === undefined) return [...PART_IDS];
@@ -235,5 +249,6 @@ export function parseSettings(rawConfig: unknown): Settings {
     },
     parts: readParts(root),
     studio: readStudio(root),
+    acceptance: readAcceptance(root),
   };
 }

@@ -49,6 +49,7 @@ const OWNERS = {
   judgements: ['src/core/evals/judge.ts'],
   ratings: ['src/core/evals/ratings.ts'],
   logsDir: ['src/core/verifier/output-digest.ts'],
+  proofs: ['src/core/acceptance/proof-store.ts'],
   modelsCache: ['src/providers/discovery.ts'],
   runsDir: ['src/runner/agent-supervisor.ts'],
   queue: ['src/runner/orchestrator.ts'],
