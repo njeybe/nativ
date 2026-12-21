@@ -66,7 +66,26 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 
 ## Command reference
 
-Every command takes an optional `[targetDir]` (default: the current directory) and most accept `--json` for scripting. Run `nativ <command> --help` for the full option list. `--help` works for every command, including the ones an agent may not run. In Claude Code an agent cannot run `--help` after an owner-only command, because the deny rules match it. It reads that help with `nativ <group> help <verb>`, for example `nativ plan help agree`.
+Run `nativ` by itself for a read-only summary of the active milestone, progress, blockers and next
+actions. Outside a project it shows how to get started. Both exit 0. In a managed project a missing
+or unreadable plan produces an error and exits 1.
+
+`nativ --help` groups the ten everyday commands into getting started, development and management.
+`nativ --help-advanced` lists the other commands. `nativ --help-all` includes all paths and aliases.
+Existing commands and aliases still work. For example, `nativ task list` also works as `nativ tasks`,
+and `nativ verify` also works as `nativ task verify`.
+
+An optional `[targetDir]` defaults to the current directory. Most commands accept `--json` for scripting.
+Run `nativ <command> --help` for the full option list. `--help` works for every command, including the ones an agent may not run. In Claude Code an agent cannot run `--help` after an owner-only command, because the deny rules match it. It reads that help with `nativ <group> help <verb>`, for example `nativ plan help agree`.
+
+**What runs automatically.** `nativ init` detects the project, runs setup and scans supported codebases
+for style. The queue dispatches tasks, checks work and handles milestone review and archiving.
+Use these commands when you want an additional step.
+
+- `nativ checks suggest` lists checks that match your project.
+- `nativ triage --all` reports on pending escalations. Add `--apply` to apply eligible fixes.
+- `nativ lessons mine` drafts lessons and routes findings from recent work for review.
+- `nativ evidence <id>` collects recorded results for a pull request.
 
 ### Command map
 
@@ -75,6 +94,7 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | Command | What it does | Who |
 | :--- | :--- | :--- |
 | [`init`](#nativ-init) | Create the project's state (outside the repository by default); `--design` picks a design profile, `--lite` a state-only plan | You |
+| [`config`](#nativ-config) | Inspect settings and find the commands that change them | You, Agent |
 | [`design check`](#nativ-design-check) | Scan UI files for design-rule violations | You, Agent |
 | [`setup`](#nativ-setup) | Print the plugin step; `--project-files` writes the Claude Code project files | You |
 | [`unsetup`](#nativ-unsetup) | Remove the project files nativ wrote, after a typed `yes` | *You only* |
@@ -131,7 +151,8 @@ Every command takes an optional `[targetDir]` (default: the current directory) a
 | [`risk`](#nativ-risk) | The changed files ranked by risk, with the reasons, so review starts with the riskiest | You, Agent |
 | [`verdict`](#nativ-verdict) | Record the verifier's pass or fail on a task | Agent |
 | [`worktree create` / `list` / `merge` / `remove`](#nativ-worktree) | Isolated worktrees for parallel tasks | You, Agent |
-| [`queue start` / `stop` / `status`](#nativ-queue) | Run the plan in the background, merging into milestone branches | You, Agent |
+| [`run` / `run status` / `run pause` / `run stop`](#nativ-run) | Start and control the queue | You, Agent |
+| [`queue start` / `stop` / `pause` / `status`](#nativ-queue) | Alternate commands for the same queue | You, Agent |
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
 | [`scorecard`](#nativ-scorecard) | First try, scope, cost and quality per role and model | You, Agent |
 | [`eval rate` / `eval judge`](#nativ-eval) | Rate finished tasks yourself, and run the LLM judge on a sample | `rate`: You only; `judge`: You, Agent |
@@ -271,6 +292,14 @@ nativ setup [targetDir] [options]
 ```bash
 nativ unsetup [targetDir]
 ```
+
+#### `nativ config`
+
+`nativ config [targetDir]` shows the active profile, model assignments by role, enabled and disabled
+parts, the number of configured project checks and routing settings. This view is read-only.
+Explore providers with [`nativ models`](#nativ-models), switch profiles with [`nativ profile`](#nativ-profile)
+or toggle features with [`nativ parts`](#nativ-parts). Only the owner can use
+[`nativ models set`](#nativ-models-set) and [`nativ settings set`](#nativ-settings-set) in a terminal.
 
 #### `nativ profile`
 
@@ -1253,6 +1282,23 @@ Parallel agents share your Claude usage limit; two or three at a time is a sensi
 
 ### Queue
 
+#### `nativ run`
+
+`nativ run [targetDir]` starts the same queue as `nativ queue start`. The target must be an existing
+directory. For a directory named after a subcommand, pass its absolute path.
+Use `--concurrency <n>`, `--engine <engine>` and `--detach` only at startup.
+
+```bash
+nativ run --detach
+nativ run status --json
+nativ run pause
+nativ run pause --resume
+nativ run stop
+```
+
+The controls accept the same arguments as their `queue` counterparts. Use `nativ run stop` for queue
+workers and `nativ stop` for agents working in chat.
+
 #### `nativ queue`
 
 Runs the plan in the background with no chat open: parallel workers, each finished task merged into a milestone branch `nativ/<milestoneId>`, then the milestone check, documenter and archive. It pauses at a usage limit and resumes at the reset; a pause is not a failed attempt.
@@ -1260,7 +1306,7 @@ Runs the plan in the background with no chat open: parallel workers, each finish
 ```bash
 nativ queue start [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
 nativ queue stop [targetDir] [--now]          # --now aborts the active runs
-nativ queue pause [targetDir] [--resume] [--json] # owner pause: active runs finish, nothing new starts
+nativ queue pause [targetDir] [--resume] [--after-step] [--json]
 nativ queue status [targetDir] [--json]
 nativ stop [targetDir] [--task <id>] [--clear] # asks chat-run agents to stop; queue workers ignore it
 ```
