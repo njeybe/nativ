@@ -1,3 +1,4 @@
+import { validateDraft } from './rule-draft.js';
 import { matchesTarget } from '../../modules/state/index.js';
 import { checkCode } from './check-code.js';
 import { checkDesignTokens, coversColors } from './check-colors.js';
@@ -114,4 +115,12 @@ export function acceptFindings(root: string, report: RuleReport, audit: Pick<Bas
     return remaining;
   });
   return { accepted: open.length, dropped: stale.length };
+}
+
+export { describeRule, ruleKey, type RuleDraft, type RuleExamples } from './rule-draft.js';
+export { readContractFacts };
+export type { ProjectRule };
+
+export function checkRuleDraft(raw: unknown, id: string, facts?: () => ContractFacts) {
+  return validateDraft(raw, id, (rule, files) => evaluateRules([rule], files, { facts }).open.length);
 }

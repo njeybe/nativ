@@ -92,6 +92,7 @@ export const LEARN_RECORDS: CommandRecord[] = [
       },
       { flags: '--task <taskId>', help: 'The task where it came up' },
       { flags: '-d, --details <details>', help: 'Longer explanation' },
+      { flags: '--rule <json or file>', help: 'Project rule and its passing and failing examples' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_ROLE)' },
       { flags: '--json', help: 'Output the stored learning as JSON' },
     ],

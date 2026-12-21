@@ -4632,6 +4632,19 @@
         "choices": null
       },
       {
+        "flags": "--rule <json or file>",
+        "description": "Project rule and its passing and failing examples",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--by <who>",
         "description": "Who proposes it (defaults to NATIV_ROLE)",
         "required": true,
@@ -4658,7 +4671,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --rule <json or file>    Project rule and its passing and failing examples\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ learn approve",

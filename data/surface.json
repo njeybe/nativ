@@ -645,6 +645,7 @@
         "--files <globs>",
         "--json",
         "--role <role>",
+        "--rule <json or file>",
         "--task <taskId>",
         "-d, --details <details>"
       ]
@@ -1949,6 +1950,15 @@
             "frontend-agent",
             "qa-agent"
           ]
+        },
+        "rule": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Project rule with pass and fail examples",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

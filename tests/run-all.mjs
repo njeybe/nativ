@@ -22,7 +22,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NODE_SUITES = [
   'agent-turn-limits', 'role-registry', 'role-table', 'static-guard-roles', 'help-allowed', 'critical-list',
   'stop-rules','card-open','no-role-literals', 'lazy-commands',
-  'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings',
+  'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings', 'learned-rules',
   'contract-generator', 'test-timings', 'suite-plan', 'suite-pool',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
   'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',

@@ -6,7 +6,7 @@ import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
 import { resolveMainRoot } from '../modules/state/index.js';
 import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
-  proposeLesson, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
+  proposeLesson, proposeRule, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
   buildEvidence, renderEvidenceMarkdown, renderRiskText, addVerdict, VERDICT_RESULTS,
 } from '../modules/app/index.js';
 import type { Rendered } from '../modules/app/index.js';
@@ -66,14 +66,17 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       inputSchema: {
         insight: z.string().min(1).describe('One line: what the next worker must know'),
         details: z.string().optional().describe('Longer explanation'),
+        rule: z.record(z.string(), z.unknown()).optional().describe('Project rule with pass and fail examples'),
         role: z.enum(SUBAGENT_TYPES as [string, ...string[]]).optional().describe('Only workers with this role see it'),
         files: z.array(z.string()).optional().describe('Files, dirs or globs; only tasks touching them see it'),
         taskId: z.string().optional().describe('The task where it came up'),
       },
     },
-    ({ insight, details, role, files, taskId }) =>
+    ({ insight, details, role, files, taskId, rule }) =>
       captureOutput(async () => {
-        const res = proposeLesson({
+        const res = rule ? await proposeRule({
+          dir: targetDir, insight, raw: rule, taskId, proposedBy: process.env.NATIV_ROLE,
+        }) : proposeLesson({
           dir: targetDir, insight, details, role, files, taskId, proposedBy: process.env.NATIV_ROLE,
         });
         if (res.ok) printJson(res.learning);
