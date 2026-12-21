@@ -35,7 +35,7 @@ function changedAfterCheck(rootDir: string, task: MasterPlanTask): string | null
   if (!fs.existsSync(dir)) return null;
   if (!verified) {
     return `[GATEKEEPER REJECTED] nativ has no record of what the check of '${task.id}' verified, `
-      + 'for example a task completed before 3.8.3. Review the worktree\'s diff, then merge with '
+      + 'for example a task completed before 3.9.0. Review the worktree\'s diff, then merge with '
       + '--force or add a follow-up task. (Use --force to override)';
   }
   const commit = resolveGitHead(dir);

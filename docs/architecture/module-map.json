@@ -264,6 +264,11 @@
         "src/modules/execution/**"
       ]
     },
+    "studio-api": {
+      "layer": "L0",
+      "part": "studio",
+      "owns": ["src/modules/studio-api/**"]
+    },
     "studio": {
       "layer": "L4",
       "part": "studio",
@@ -312,6 +317,7 @@
   },
   "allowedEdges": {
     "state": [],
+    "studio-api": [],
     "settings": ["state"],
     "db": ["state"],
     "release": ["state", "plan", "settings"],

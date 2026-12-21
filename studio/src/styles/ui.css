@@ -1,0 +1,223 @@
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.glass,
+.top .source-menu {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-shadow);
+}
+:where(.button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: left;
+  gap: var(--space-2);
+  transition:
+    background-color var(--speed-fast),
+    color var(--speed-fast),
+    transform var(--speed-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+}
+.button:disabled,
+.field :disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.button.glass {
+  min-height: var(--target);
+  border-radius: var(--radius-pill);
+}
+.button:is(.primary, .secondary):disabled {
+  opacity: 1;
+  color: var(--soft);
+  background: var(--subtle);
+}
+.icon-button {
+  height: var(--target);
+  min-width: var(--target);
+  border-radius: var(--radius-pill);
+}
+.card {
+  padding: var(--pad);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+.card header {
+  min-height: 40px;
+  margin-bottom: var(--space-2);
+}
+.link {
+  color: var(--accent);
+  font-size: var(--text-control);
+  font-weight: 530;
+  min-height: var(--target);
+  gap: 6px;
+}
+.link:not(:disabled):hover {
+  color: var(--ink);
+}
+
+.primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 80%, var(--ink));
+}
+.secondary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--blue) 20%, var(--surface));
+}
+.primary,
+.secondary {
+  border-radius: var(--radius-panel);
+  min-height: 48px;
+  width: 100%;
+  background: var(--accent);
+  color: var(--canvas);
+  font-weight: 615;
+}
+.secondary {
+  background: var(--selected);
+  color: var(--accent);
+}
+
+.spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin var(--motion-spin);
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.line {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  min-height: 74px;
+  gap: 14px;
+  padding: var(--space-3) 0;
+  font-size: var(--text-body);
+  letter-spacing: -0.01em;
+}
+
+.line > svg:last-child {
+  color: var(--soft);
+}
+.line + .line {
+  border-top: 1px solid var(--line);
+}
+.line:not(:disabled):hover .grow {
+  color: var(--accent);
+}
+.line > svg:first-child,
+.status {
+  color: var(--tone);
+}
+.empty {
+  display: grid;
+  min-height: 155px;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  color: var(--soft);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-small);
+  font-weight: 570;
+}
+
+.Done {
+  --tone: var(--teal);
+}
+.Queued {
+  --tone: var(--soft);
+}
+.Blocked {
+  --tone: var(--coral);
+}
+.Running {
+  --tone: var(--blue);
+}
+
+.violet {
+  color: var(--violet);
+}
+.blue {
+  color: var(--blue);
+}
+.clay {
+  color: var(--clay, var(--coral));
+}
+.green {
+  color: var(--teal);
+}
+.amber {
+  color: var(--gold);
+}
+.mark {
+  display: inline-flex;
+  flex: none;
+}
+.mark svg {
+  width: var(--role-icon-size, 24px);
+  height: var(--role-icon-size, 24px);
+}
+.line .mark {
+  --role-icon-size: 21px;
+}
+
+.message {
+  display: flex;
+  background: var(--subtle);
+  border-radius: var(--radius-control);
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px var(--space-3);
+  font-size: 0.92rem;
+  gap: 10px;
+  margin-bottom: var(--space-3);
+}
+
+[role='alert'] {
+  color: var(--coral);
+}
+.skeleton {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+}
+.skeleton [aria-hidden] {
+  display: block;
+  background: var(--line);
+  height: 1rem;
+  border-radius: var(--radius-pill);
+  animation: pulse var(--motion-pulse);
+}
+.skeleton [aria-hidden]:last-child {
+  width: 60%;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.53;
+  }
+}

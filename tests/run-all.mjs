@@ -55,7 +55,7 @@ const NODE_SUITES = [
   'style-decide', 'style-delivery', 'style-prompt', 'style-templates', 'style-drift',
   'plan-status', 'plan-changes', 'plan-command', 'dropped-lifecycle', 'dropped-readers', 'mcp-plan-propose',
   'plan-change-gate', 'studio-session', 'studio-plan-changes-api', 'studio-plan-changes-ui', 'studio-dropped-ui',
-  'studio-launch',
+  'studio-launch', 'studio-api-contract',
   'gate-attempts', 'gate-encoding', 'decider-records', 'activity-decision-event', 'plan-change-files', 'review-digest',
   'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
@@ -122,7 +122,7 @@ const NODE_SUITES = [
   'worktree-shell-escape',
   'delegate-command', 'delegation', 'delegation-decide', 'delegation-lessons', 'delegation-status',
   'module-new-files',
-  'owner-profile',
+  'owner-profile', 'studio-boundaries', 'package-contents', 'cli-no-studio',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [

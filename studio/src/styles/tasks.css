@@ -1,0 +1,150 @@
+.task-board {
+  grid-template-columns: minmax(0, 1fr);
+}
+.task-summary,
+.task-summary span {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+  color: var(--soft);
+}
+.task-summary {
+  gap: var(--space-4);
+  padding-inline: 3px;
+  min-height: var(--target);
+}
+.task-summary .task-access {
+  margin-left: auto;
+}
+.completion-strip {
+  display: flex;
+  width: clamp(102px, 14cqi, 168px);
+  gap: 3px;
+}
+.completion-strip i {
+  flex: 1;
+  height: 13px;
+  background: var(--tone, var(--line));
+  border-radius: 2px;
+}
+.task-board .tasks {
+  max-width: none;
+  padding-block: 0;
+}
+.task-board header {
+  border-bottom: 1px solid var(--divider);
+}
+.tasks .tabs-list {
+  gap: clamp(20px, 2.8cqi, 32px);
+}
+.tasks .tabs-trigger {
+  min-height: 68px;
+  min-width: var(--target);
+  padding-inline: 5px;
+  margin-inline: -5px;
+  font-size: clamp(1rem, 1.65cqi, 1.1rem);
+  letter-spacing: -0.022em;
+  outline-offset: -2px;
+}
+.tasks .tabs-trigger[data-state='active']::after {
+  inset-inline: 5px;
+}
+.tasks .tabs-content:focus-visible {
+  outline-offset: 0;
+  border-radius: var(--radius-control);
+}
+.task-board .empty {
+  text-align: center;
+  min-height: clamp(230px, 35cqi, 340px);
+}
+.task-row,
+.task-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.35fr) minmax(138px, 1fr) minmax(110px, 0.9fr) 95px 16px;
+  gap: clamp(12px, 2cqi, 24px);
+  align-items: center;
+}
+.task-columns,
+.dependency-head {
+  min-height: 44px;
+  padding-top: 6px;
+  color: var(--soft);
+  font-weight: 510;
+  font-size: var(--text-caption);
+}
+.task-row,
+.dependency-row {
+  font-size: clamp(0.96rem, 1.5cqi, 1.05rem);
+  letter-spacing: -0.015em;
+  min-height: clamp(72px, 8.2cqi, 94px);
+  padding-block: var(--space-3);
+}
+.task-row:has(.Done) {
+  min-height: 56px;
+}
+.task-row .grow,
+.dependency-row .grow {
+  overflow-wrap: anywhere;
+}
+.task-id {
+  white-space: nowrap;
+  font-size: var(--text-small);
+  margin-left: var(--space-1);
+  color: var(--soft);
+}
+.task-list .line + .line,
+.completed-toggle,
+#completed-tasks:not([hidden]) {
+  border-top: 1px solid var(--divider);
+}
+.task-board .line:hover > svg:last-child {
+  color: var(--accent);
+}
+.task-role,
+.task-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-control);
+}
+.task-role {
+  font-weight: 520;
+}
+.task-role .mark {
+  --role-icon-size: 19px;
+}
+.task-model {
+  color: var(--soft);
+}
+.task-status {
+  display: grid;
+  gap: var(--space-1);
+}
+.task-status small {
+  margin-left: 22px;
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+.completed-toggle {
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: clamp(56px, 6cqi, 70px);
+  font-weight: 530;
+  font-size: var(--text-small);
+  color: var(--soft);
+}
+.completed-toggle:hover {
+  color: var(--ink);
+}
+.completed-toggle svg:first-child {
+  color: var(--teal);
+}
+.completed-toggle svg:last-child {
+  margin-left: auto;
+  transition: transform var(--motion-enter);
+}
+.completed-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}

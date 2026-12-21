@@ -18,6 +18,14 @@ Thumbs.db
 /.claude/
 /.mcp.json
 
+# Studio is a standalone package; its generated folders are never committed.
+studio/node_modules/
+studio/dist/
+studio/storybook-static/
+studio/test-results/
+studio/playwright-report/
+*.tsbuildinfo
+
 # >>> nativ (managed) >>>
 /.ai/
 /.nativ/

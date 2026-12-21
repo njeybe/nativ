@@ -1,0 +1,165 @@
+import { useState, useEffect } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { StudioShell } from '../components/StudioShell'
+import { Inspector } from '../components/Inspector'
+import { IconButton } from '../components/ui/IconButton'
+import { Notice } from '../components/ui/Notice'
+import { Connect } from './Connect'
+import { Overview } from './Overview'
+import { Runs } from './Runs'
+import { LiveActivity } from './LiveActivity'
+import { LiveTasks } from './LiveTasks'
+import { LiveModels } from './LiveModels'
+import { ModelEditor } from './ModelEditor'
+import { Details } from './Details'
+import { DeviceSettings } from './DeviceSettings'
+import { useMonitor } from './useMonitor'
+import { api, ApiError } from './client'
+import { stamp, time, label } from './summary'
+import type { Change, Session } from './contract'
+import type { Filter, Panel, View } from './view'
+import type { Page } from '../studio'
+import './live.css'
+
+const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }
+
+export default function LiveStudio() {
+  const monitor = useMonitor()
+  const { session, status } = monitor
+  if (!session || status === 'pair') return <Connect monitor={monitor} />
+  return <Dashboard key={session.device} session={session} monitor={monitor} />
+}
+
+function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
+  const { status, baseline, refresh, forget, cacheFailed, reconnect } = monitor
+  const [page, setPage] = useState<Page>('Overview')
+  const [filter, setFilter] = useState<Filter>('All')
+  const [stack, setStack] = useState<Panel[]>([])
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState(
+    () => new URLSearchParams(location.search).get('review') === 'requests',
+  )
+  const data = session.snapshot
+  const offline = status !== 'live'
+  const panel = stack.at(-1)
+  const parent = stack.at(-2)
+  const role = panel?.kind === 'model' ? data.roles.find((r) => r.role === panel.role) : undefined
+  const locked = offline
+    ? 'Reconnect to change models.'
+    : !session.owner
+      ? 'Viewer access. Only an owner can change models.'
+      : !session.canEdit
+        ? 'No available models. Check providers on the host.'
+        : undefined
+
+  function navigate(next: Page, filter: Filter = 'All') {
+    setPage(next)
+    setFilter(filter)
+    setNotice('')
+    window.scrollTo(0, 0)
+  }
+
+  useEffect(() => {
+    function message(event: MessageEvent) {
+      if (event.data?.type !== 'review-requests') return
+      setReview(true)
+      reconnect()
+    }
+    navigator.serviceWorker?.addEventListener('message', message)
+    return () => navigator.serviceWorker?.removeEventListener('message', message)
+  }, [reconnect])
+
+  useEffect(() => {
+    if (!review || offline || busy) return
+    setReview(false)
+    history.replaceState(null, '', location.pathname)
+    setStack([{ kind: 'requests' }])
+  }, [review, offline, busy])
+
+  async function save(change: Change) {
+    if (locked || busy) return
+    setBusy(true)
+    try {
+      try {
+        await api('model', 'PUT', change)
+      } catch (err) {
+        await refresh()
+        if (err instanceof ApiError && err.status < 500) throw err
+        throw Error(
+          'Save outcome unknown. Reopen this role to check the current setting before trying again.',
+        )
+      }
+      await refresh()
+      setStack([])
+      setNotice(label(change.next.role) + ' will use ' + change.next.model + ' on future runs.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const view: View = { data, offline, navigate, open: (panel) => setStack((old) => [...old, panel]) }
+  const state = offline
+    ? status === 'checking'
+      ? 'Syncing'
+      : 'Offline'
+    : session.owner
+      ? 'Live'
+      : 'Viewer'
+  return (
+    <StudioShell
+      inspecting={!!panel}
+      page={page}
+      navigate={navigate}
+      state={state}
+      offline={offline}
+      preferences={
+        <DeviceSettings session={session} offline={offline} forget={forget} refresh={refresh} />
+      }
+    >
+      <div className="project-bar">
+        <b>{data.project}</b>
+        <span className="grow" />
+        <small aria-live="off">{offline ? 'Saved ' + stamp(data.at) : 'Updated ' + time(data.at)}</small>
+        <IconButton label="Refresh project" onClick={() => void refresh()}>
+          <RefreshCw size={17} />
+        </IconButton>
+      </div>
+      {offline && (
+        <Notice>
+          {status === 'checking'
+            ? 'Checking connection…'
+            : 'Host unavailable. Showing the last saved update. Changes are paused.'}
+        </Notice>
+      )}
+      {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
+      {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
+      <div key={page + '-' + filter} className="page">
+        {page === 'Overview' && <Overview view={view} baseline={baseline} />}
+        {page === 'Agents' && <Runs view={view} />}
+        {page === 'Tasks' && <LiveTasks view={view} initial={filter} />}
+        {page === 'Activity' && <LiveActivity view={view} />}
+        {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
+      </div>
+      {panel && (
+        <Inspector
+          label={parent ? titles[parent.kind] : page}
+          editing={!!role}
+          close={() => {
+            if (!busy) setStack([])
+          }}
+          back={() => {
+            if (!busy) setStack((stack) => stack.slice(0, -1))
+          }}
+        >
+          {offline && <Notice>Last update · {stamp(data.at)}</Notice>}
+          {role ? (
+            <ModelEditor key={role.role} initial={role} data={data} locked={locked} save={save} />
+          ) : (
+            <Details panel={panel} view={view} />
+          )}
+        </Inspector>
+      )}
+    </StudioShell>
+  )
+}

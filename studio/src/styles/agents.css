@@ -1,0 +1,311 @@
+.agent-board {
+  grid-template-columns: minmax(0, 1fr);
+}
+.agent-summary,
+.agent-summary span,
+.time-key,
+.time-key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+}
+.agent-summary {
+  font-size: var(--text-small);
+  padding-inline: 3px;
+  gap: 20px;
+}
+.agent-summary span svg {
+  color: var(--tone, var(--soft));
+}
+.agent-summary button {
+  min-height: var(--target);
+  margin-left: auto;
+  gap: 5px;
+}
+.agent-summary button:hover {
+  color: var(--ink);
+}
+.agent-board .roster {
+  padding-block: 0;
+}
+.roster header {
+  min-height: 68px;
+  border-bottom: 1px solid var(--divider);
+}
+.roster .tabs-trigger {
+  margin-inline: -5px;
+  padding-inline: 5px;
+  white-space: nowrap;
+  outline-offset: -2px;
+  min-height: 68px;
+  font-size: clamp(1rem, 1.68cqi, 1.16rem);
+  letter-spacing: -0.022em;
+}
+.roster .tabs-trigger[data-state='active']::after {
+  inset-inline: 5px;
+}
+.roster .tabs-trigger span {
+  font-size: var(--text-caption);
+}
+.roster .switcher > div {
+  background: var(--canvas);
+  padding: 3px;
+}
+.roster .switcher button {
+  padding-inline: 14px;
+  min-width: var(--target);
+  font-size: var(--text-small);
+  border-radius: 9px;
+  font-weight: 530;
+}
+.roster .switcher button:hover {
+  color: var(--ink);
+}
+.light .roster .switcher [aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 4px #0002;
+}
+.roster .switcher [aria-pressed='true'] {
+  background: var(--subtle);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.roster .tabs-content:focus-visible {
+  outline-offset: 1px;
+  border-radius: var(--radius-control);
+}
+.roster .empty {
+  min-height: 260px;
+  text-align: center;
+}
+.run-timeline {
+  --row-height: clamp(80px, 8.15cqi, 98px);
+  --time-gap: clamp(20px, 2.5cqi, 34px);
+}
+.timeline-row,
+.time-axis {
+  display: grid;
+  grid-template-columns: clamp(265px, 32%, 380px) minmax(0, 1fr) 90px 16px;
+  gap: var(--time-gap);
+  align-items: center;
+  width: 100%;
+}
+.time-axis {
+  min-height: 46px;
+  padding-top: var(--space-1);
+  color: var(--soft);
+  font-size: var(--text-caption);
+  font-weight: 500;
+}
+.time-axis > span:last-child {
+  justify-self: end;
+}
+.time-axis div,
+.time-grid {
+  display: flex;
+  justify-content: space-between;
+}
+.time-axis time {
+  width: 0;
+  font: inherit;
+  display: flex;
+  justify-content: center;
+}
+.time-axis time:last-child {
+  color: var(--ink);
+}
+.timeline-row {
+  text-align: left;
+  min-height: var(--row-height);
+}
+.timeline-row + .timeline-row {
+  border-top: 1px solid var(--divider);
+}
+.run-identity {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'icon role' 'icon task';
+  gap: 4px 12px;
+  padding-block: 12px;
+}
+.run-identity .agent-label b {
+  font-size: var(--text-subheading);
+}
+.run-identity .agent-task {
+  font-size: var(--text-small);
+}
+.run-result {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+.run-result small {
+  font-size: var(--text-caption);
+}
+.run-result .status {
+  font-size: var(--text-small);
+}
+.timeline-row .row-arrow {
+  grid-area: 1 / 4;
+  justify-self: end;
+}
+.timeline-row:hover :is(.agent-label b, .row-arrow) {
+  color: var(--accent);
+}
+
+.last-action {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.time-plot {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  align-items: center;
+}
+.time-grid {
+  position: absolute;
+  inset: 0;
+}
+.time-grid i {
+  height: 100%;
+  border-left: 1px dashed var(--line);
+}
+.time-grid i:last-child {
+  border-style: solid;
+  border-width: 0 0 0 1px;
+  border-color: color-mix(in srgb, var(--soft) 54%, transparent);
+}
+.time-lane {
+  display: block;
+  position: relative;
+  height: 18px;
+}
+.time-lane::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1px);
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+}
+.time-band,
+.failure-point {
+  display: block;
+  position: absolute;
+  transition:
+    left var(--motion-enter),
+    right var(--motion-enter);
+}
+.time-band {
+  inset-block: 0;
+  border-radius: 5px;
+  border-left: 2px solid var(--panel-fill);
+}
+.time-band.check,
+.time-key .check {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7'%3E%3Cpath stroke='%23080a0f' stroke-opacity='.29' stroke-width='2' d='M-1 1 1-1 M-1 8 8-1 M6 8 8 6'/%3E%3C/svg%3E");
+}
+.time-band:last-child {
+  border-radius: 5px 2px 2px 5px;
+}
+.time-band:last-child::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  background-color: inherit;
+  border: 3px solid var(--panel-fill);
+  box-shadow: 0 0 0 1.5px var(--panel-fill);
+  border-radius: 50%;
+  transform: translate(50%, -50%);
+}
+.failure-point {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--coral);
+  background: var(--panel-fill);
+}
+.time-key {
+  border-top: 1px solid var(--divider);
+  gap: 22px;
+  font-size: var(--text-caption);
+  min-height: 53px;
+}
+.time-key i {
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+}
+.time-key svg {
+  color: var(--coral);
+}
+
+.agent-extras {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.agent-extras .line {
+  min-height: clamp(50px, 5.3cqi, 64px);
+  padding-block: 9px;
+  font-size: var(--text-control);
+  gap: 12px;
+}
+.agent-extras .line + .line,
+.role-groups .line + .line {
+  border-color: var(--divider);
+}
+.agent-extras .recent .line .grow small {
+  display: inline;
+  margin-left: 12px;
+}
+.agent-extras time {
+  font-size: var(--text-caption);
+}
+.next-models .line b {
+  font-weight: 540;
+}
+.inherited {
+  margin-right: 12px;
+  font-size: var(--text-caption);
+  color: var(--soft);
+}
+.next-models .line > small {
+  color: var(--ink);
+}
+.next-models p {
+  font-size: var(--text-small);
+}
+
+.roster header .field:has(.input-control) {
+  width: min(50%, 334px);
+}
+.roster .input-control {
+  background: var(--subtle);
+}
+.role-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(365px, 100%), 1fr));
+  gap: clamp(18px, 4cqi, 56px);
+  padding-block: var(--space-5) var(--space-2);
+}
+.role-groups h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-subheading);
+}
+.role-groups .line {
+  font-size: var(--text-control);
+  gap: 10px;
+  min-height: 64px;
+  padding-block: 9px;
+}
+.role-groups .line .grow small {
+  margin-top: 2px;
+}

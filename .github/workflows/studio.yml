@@ -1,0 +1,50 @@
+name: Studio
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'studio/**'
+      - 'src/modules/studio-api/**'
+      - '.github/workflows/studio.yml'
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'studio/**'
+      - 'src/modules/studio-api/**'
+      - '.github/workflows/studio.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            studio/package-lock.json
+      # The contract module imports Core's zod.
+      - run: npm ci
+      - run: npm ci
+        working-directory: studio
+      - run: npx playwright install --with-deps chromium
+        working-directory: studio
+      - run: npm run build
+        working-directory: studio
+      - run: npm test
+        working-directory: studio
+      - run: npm run test:e2e
+        working-directory: studio
+      - run: npm run test:storybook
+        working-directory: studio

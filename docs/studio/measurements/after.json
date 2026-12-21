@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-12-21T02:49:14.728Z",
+  "env": {
+    "platform": "linux",
+    "release": "6.18.58.1-microsoft-standard-WSL2",
+    "cpuModel": "AMD Ryzen 7 7435HS",
+    "cpuCount": 16,
+    "totalMemoryBytes": 10429001728,
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "gitHead": "14f4cd9fe09b47dd7d242dbbb10ff4a955444d71",
+    "packageVersion": "3.8.2"
+  },
+  "cli": {
+    "runs": 20,
+    "warmups": 2,
+    "version": {
+      "medianMs": 212.23,
+      "p95Ms": 222.15
+    },
+    "status": {
+      "medianMs": 217.85,
+      "p95Ms": 222.92
+    },
+    "taskNext": {
+      "medianMs": 300.22,
+      "p95Ms": 317.23
+    }
+  },
+  "task": {
+    "runs": 5,
+    "startCompleteMedianMs": 685.82
+  },
+  "package": {
+    "packedSizeBytes": 1320333,
+    "unpackedSizeBytes": 4396639,
+    "fileCount": 1309,
+    "installed": {
+      "bytes": 44164852,
+      "packageCount": 138,
+      "reason": null
+    }
+  },
+  "tests": {
+    "skipped": false,
+    "passed": 590,
+    "total": 590,
+    "failed": [],
+    "flaky": [],
+    "wallTimeMs": 128122,
+    "flakyNotes": {
+      "#42": [
+        "archive-integration",
+        "fragmented-env",
+        "gate-job"
+      ],
+      "#60": [
+        "studio-pipeline-api"
+      ]
+    }
+  }
+}
