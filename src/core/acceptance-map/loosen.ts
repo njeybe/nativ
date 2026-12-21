@@ -8,9 +8,10 @@ function same(a: unknown, b: unknown): boolean {
 function checkChanges(name: string, before: AcceptanceMap, after: AcceptanceMap): string[] {
   const old = before.checks[name];
   const now = after.checks[name];
-  if (!now) return [];
+  if (!now) return old.kind === 'journey' ? [`check ${name}: the journey check was removed`] : [];
   const reasons: string[] = [];
   if (old.run !== now.run) reasons.push(`check ${name}: the command changed`);
+  if (!same(old.journey, now.journey)) reasons.push(`check ${name}: the journey changed`);
   if (!same(old.report, now.report)) reasons.push(`check ${name}: the report changed`);
   const kept = new Set(now.files ?? []);
   if ((old.files ?? []).some((f) => !kept.has(f))) reasons.push(`check ${name}: a file was removed`);
