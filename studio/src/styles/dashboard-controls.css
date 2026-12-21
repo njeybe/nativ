@@ -1,0 +1,121 @@
+.dashboard-query {
+  position: relative;
+  width: clamp(330px, 30vw, 385px);
+  border-radius: 15px;
+}
+.dashboard-query .input-control {
+  padding: 0 62px 0 15px;
+  min-height: var(--target);
+  border: 0;
+  background: transparent;
+  border-radius: 15px;
+}
+.dashboard-query input {
+  font-size: var(--text-small);
+}
+.dashboard-query input::-webkit-search-cancel-button {
+  display: none;
+}
+.dashboard-query :is(kbd, button) {
+  position: absolute;
+  right: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+.dashboard-query kbd {
+  pointer-events: none;
+}
+.dashboard-query .icon-button {
+  right: 1px;
+  top: 0;
+  transform: none;
+}
+.dashboard-filter {
+  position: relative;
+}
+.dashboard-filter > svg {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--soft);
+}
+.dashboard-filter > svg:first-child {
+  left: 13px;
+}
+.dashboard-filter > svg:last-child {
+  right: 12px;
+}
+.dashboard-filter select {
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: var(--text-small);
+  background: transparent;
+  padding-inline: 37px 34px;
+}
+.dashboard-filter option {
+  background: var(--surface);
+}
+.dashboard-filter select:hover {
+  border-color: var(--soft);
+}
+@media (max-width: 680px) {
+  .dashboard-query {
+    width: var(--target);
+  }
+  .dashboard-query,
+  .dashboard-query .input-control {
+    padding-inline: 0;
+    border-radius: var(--radius-pill);
+    gap: 0;
+  }
+  .dashboard-query input {
+    padding-inline: var(--target);
+    font-size: var(--text-body);
+  }
+  .dashboard-query input:placeholder-shown:not(:focus) {
+    padding: 0;
+  }
+  .dashboard-query input:not(:focus)::placeholder {
+    color: transparent;
+  }
+  .dashboard-query .input-control svg {
+    position: absolute;
+    left: 13px;
+    pointer-events: none;
+    color: var(--ink);
+  }
+  .top:has(.flex:not([hidden]) #find:is(:focus, :not(:placeholder-shown))) > img,
+  .top:has(.flex:not([hidden]) #find:is(:focus, :not(:placeholder-shown))) .source-menu {
+    display: none;
+  }
+  .top:has(.flex:not([hidden]) #find:is(:focus, :not(:placeholder-shown))) > .flex {
+    grid-area: 1 / 1 / 2 / -1;
+    margin-inline: -4px;
+  }
+  .dashboard-query:has(#find:focus, #find:not(:placeholder-shown)) {
+    width: 100%;
+  }
+  .dashboard-filter > svg:first-child {
+    display: none;
+  }
+  .dashboard-filter select {
+    font-size: 0.84rem;
+    padding-inline: 10px 27px;
+  }
+  .dashboard-filter > svg:last-child {
+    right: 8px;
+  }
+}
+@container dashboard (max-width: 338px) {
+  .dashboard-filter select {
+    font-size: 0.78rem;
+    padding-inline: 7px 22px;
+  }
+  .dashboard-filter > svg:last-child {
+    right: 5px;
+    width: 13px;
+  }
+}

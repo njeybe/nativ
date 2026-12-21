@@ -25,6 +25,7 @@ through that entry. Those entry files are not part of the map. Each module has o
 | :--- | :--- | :--- | :--- |
 | state | L0 | core | locks, root resolution, doc paths, redaction, the scanner |
 | settings | L0 | core | config, profiles, model routing, prices |
+| studio-api | L0 | studio | the versioned Studio API contract: schemas, change rules and the compatibility check. Imports only `zod` |
 | db | L0 | db | database inspection and diff |
 | release | L1 | core | version handling |
 | plan | L1 | core | plan status, edits, plan changes, task claims, milestone archive |

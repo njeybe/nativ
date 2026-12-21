@@ -2829,6 +2829,7 @@
       "GET /api/pipeline/transcripts/lane",
       "GET /api/pipeline/triage/status",
       "GET /api/pipeline/usage",
+      "GET /api/pipeline/version",
       "GET /api/pipeline/worktrees",
       "GET /api/pipeline/worktrees/diff",
       "GET /api/schema",

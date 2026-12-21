@@ -23,6 +23,8 @@ import {
 } from './http-utils.js';
 import { AI_DIR } from './plan-utils.js';
 import { STATE_NAMES } from '../modules/state/index.js';
+import { STUDIO_API_VERSION } from '../modules/studio-api/index.js';
+import { packageVersion } from '../modules/release/index.js';
 import { DEFAULT_HEARTBEAT_MS, PipelineEventHub, type PipelineEventName } from './event-hub.js';
 import {
   StudioSession,
@@ -348,6 +350,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleTelemetryDetailed(root, supervisor));
         case 'GET /api/pipeline/escalations':
           return sendJson(res, 200, handleEscalations(root, url.searchParams));
+        case 'GET /api/pipeline/version':
+          return sendJson(res, 200, { api: STUDIO_API_VERSION, core: packageVersion() });
         case 'GET /api/pipeline/session':
           return sendJson(res, 200, sessionView(req, human));
         case 'GET /api/pipeline/plan-changes':
@@ -486,7 +490,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/triage/evaluate', '/api/pipeline/triage/status', '/api/pipeline/triage/config',
           '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/risk', '/api/pipeline/runs/transcript',
           '/api/pipeline/transcripts/lane',
-          '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
+          '/api/pipeline/version', '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
           '/api/pipeline/lessons/suggested',
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',

@@ -1,0 +1,268 @@
+@container dashboard (max-width: 810px) {
+  .task-columns,
+  .task-row {
+    grid-template-columns: minmax(0, 1fr) minmax(134px, 28%) 94px 15px;
+    column-gap: 12px;
+  }
+  .task-columns span:nth-child(3) {
+    display: none;
+  }
+  .task-row {
+    grid-template-areas: 'description agent status arrow' 'description model status arrow';
+    row-gap: 3px;
+    min-height: clamp(72px, 8.5vh, 84px);
+  }
+  .task-row .grow {
+    grid-area: description;
+  }
+  .task-role {
+    grid-area: agent;
+    align-self: end;
+    gap: 8px;
+  }
+  .task-model {
+    grid-area: model;
+    align-self: start;
+    margin-left: 27px;
+    font-size: var(--text-small);
+  }
+  .task-status {
+    grid-area: status;
+  }
+  .task-row > svg {
+    grid-area: arrow;
+  }
+  .dependencies {
+    --branch-gap: 68px;
+  }
+  .dependency-row {
+    font-size: var(--text-control);
+    gap: 8px;
+  }
+  .dependency-row .status {
+    font-size: var(--text-caption);
+  }
+}
+
+@container dashboard (min-width: 636px) and (max-width: 735px) {
+  .dependency-group > .dependency-row > svg:last-child,
+  .dependency-group > .dependency-row .status svg {
+    display: none;
+  }
+}
+@container dashboard (min-width: 636px) {
+  .task-row .Queued + small {
+    display: none;
+  }
+}
+@container dashboard (max-width: 635px) {
+  .task-columns,
+  .task-row > svg,
+  .task-row .grow small {
+    display: none;
+  }
+  .task-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'description description status' 'agent model status';
+    gap: 5px 8px;
+    padding-block: 14px;
+    min-height: 77px;
+  }
+  .task-row .grow {
+    align-self: end;
+  }
+  .task-role,
+  .task-model {
+    align-self: start;
+    font-size: var(--text-small);
+    color: var(--soft);
+    margin: 0;
+    line-height: 19px;
+  }
+  .task-role {
+    gap: 6px;
+  }
+  .task-role .mark {
+    --role-icon-size: 16px;
+  }
+  .task-model {
+    gap: 8px;
+  }
+  .task-model::before {
+    content: '';
+    display: block;
+    height: 3px;
+    width: 3px;
+    border-radius: 50%;
+    background-color: currentColor;
+  }
+  .task-status {
+    justify-items: end;
+    text-align: right;
+  }
+  .task-status small {
+    margin: 0;
+  }
+  .task-summary {
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .completion-strip {
+    flex: 1;
+  }
+  .task-summary .task-access {
+    display: none;
+  }
+  .dependency-head {
+    display: none;
+  }
+  .dependency-row .status {
+    gap: 4px;
+  }
+  .dependency-group {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-2) 10px;
+  }
+  .dependency-row,
+  .release-checks {
+    font-size: var(--text-control);
+    min-height: 70px;
+    gap: 10px;
+  }
+  .waiting-tasks {
+    padding-left: 36px;
+  }
+  .waiting-tasks::before {
+    display: none;
+  }
+  .task-branch::before,
+  .task-branch:first-child::before,
+  .task-branch:last-child::before {
+    top: 0;
+    height: 100%;
+    right: calc(100% + 10px);
+    width: 15px;
+    border-top: 0;
+    border-bottom: 0;
+    border-radius: 0;
+  }
+  .task-branch:last-child::before {
+    border-bottom: 2px solid var(--connector);
+    border-bottom-left-radius: 10px;
+    height: calc(50% - 1px);
+  }
+  .task-branch:not(:last-child) .branch-stem {
+    display: block;
+    right: calc(100% + 10px);
+    width: 17px;
+  }
+  .task-branch::after {
+    right: calc(100% + 10px);
+  }
+}
+
+@media (max-width: 680px) {
+  .task-summary {
+    padding-inline: 3px;
+    gap: 12px;
+  }
+  .task-summary span {
+    gap: 6px;
+    font-size: 0.81rem;
+  }
+  .completion-strip {
+    gap: 2px;
+  }
+  .completion-strip i {
+    height: 11px;
+  }
+  .tasks .tabs-list {
+    gap: 16px;
+  }
+  .tasks .tabs-trigger {
+    min-height: 59px;
+    font-size: 0.94rem;
+  }
+  .task-id,
+  .task-role,
+  .task-model,
+  .task-row .status,
+  .task-status small {
+    font-size: var(--text-caption);
+  }
+  .task-id {
+    margin-left: 2px;
+  }
+  .task-row .status {
+    gap: 4px;
+  }
+  .task-row .status svg {
+    width: 14px;
+    height: 14px;
+  }
+  .completed-toggle {
+    min-height: 54px;
+  }
+}
+@container dashboard (max-width: 395px) {
+  .tasks .tabs-trigger svg {
+    display: none;
+  }
+  .task-status {
+    gap: 6px;
+  }
+  .task-row {
+    min-height: 72px;
+    gap: 4px 7px;
+    padding-block: 12px;
+    font-size: 0.935rem;
+  }
+}
+@container dashboard (max-width: 338px) {
+  .task-board {
+    --pad: 12px;
+  }
+  .task-row {
+    font-size: var(--text-small);
+    column-gap: 5px;
+  }
+  .tasks .tabs-list {
+    gap: 12px;
+  }
+  .tasks .tabs-trigger,
+  .completed-toggle {
+    font-size: 0.85rem;
+  }
+  .task-status small,
+  .task-row .status,
+  .task-role,
+  .task-model,
+  .task-id {
+    font-size: 0.75rem;
+  }
+  .task-row .status svg,
+  .dependency-row .status {
+    display: none;
+  }
+  .task-model {
+    gap: 5px;
+  }
+  .task-summary span svg {
+    display: none;
+  }
+  .task-summary {
+    gap: 9px;
+  }
+}
+@media (max-width: 680px) and (max-height: 730px) {
+  .task-summary {
+    min-height: 35px;
+  }
+  .tasks .tabs-trigger {
+    min-height: 52px;
+  }
+  .task-row {
+    min-height: 64px;
+    padding-block: 9px;
+  }
+}
