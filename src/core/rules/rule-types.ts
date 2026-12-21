@@ -21,7 +21,7 @@ export interface RuleFinding {
   path?: string[];
 }
 
-export type RuleCheckName = 'imports' | 'cycles';
+export type RuleCheckName = 'imports' | 'cycles' | 'code' | 'raw-sql' | 'db-tables' | 'design-tokens';
 
 export interface ProjectRule {
   id: string;
@@ -51,6 +51,7 @@ export interface CheckInput {
   scope: string[];
   graph: ImportGraph;
   source: RuleFiles;
+  facts?: import('./contract-facts.js').ContractFacts;
 }
 
 export type RuleCheck = (input: CheckInput) => RuleHit[];

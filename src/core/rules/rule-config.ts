@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { settingsWrite } from '../../modules/settings/index.js';
+import { tokenize } from './js-tokens.js';
 import type { ProjectRule, RuleCheckName } from './rule-types.js';
 
 const common = ['id', 'check', 'mode', 'files', 'except', 'reason', 'fix'];
 const fields: Record<RuleCheckName, string[]> = {
   imports: ['forbid', 'allow', 'allowTypeImports'],
   cycles: [],
+  code: ['forbid'],
+  'raw-sql': [],
+  'db-tables': [],
+  'design-tokens': [],
 };
 export const RULE_CHECKS = Object.keys(fields) as RuleCheckName[];
 
@@ -75,6 +80,14 @@ export function parseRules(raw: unknown): ProjectRule[] {
       fix: description(entry.fix, at + 'fix'),
     };
     if (name === 'imports') importSettings(rule, entry, at);
+    if (name === 'code') {
+      const field = at + 'forbid';
+      if (!Array.isArray(entry.forbid) || !entry.forbid.length) invalid(field, 'must be a list of code snippets');
+      rule.forbid = Array.from(entry.forbid, (value, i) => {
+        if (typeof value !== 'string' || !tokenize(value).length) invalid(field + '[' + i + ']', 'has no code in it');
+        return value;
+      });
+    }
     return rule;
   });
 }
