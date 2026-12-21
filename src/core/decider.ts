@@ -1,4 +1,5 @@
 import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
+import { redactSecrets } from './redact.js';
 
 /** nativ · Who decided a proposal and who proposed it (design/agent-approvals.md#records). */
 
@@ -30,11 +31,20 @@ export interface ReviewState {
   reason: ReviewReason;
   /** No agent reviews the record again. */
   held?: true;
+  /** Why a rule held it, redacted and capped at 300 characters. */
+  note?: string;
 }
 
 export type DecidedVia = 'cli' | 'studio' | 'agent' | 'rule';
 
 const MAX_FIELD = 64;
+const MAX_NOTE = 300;
+
+/** A held-review note: one line, secrets redacted, at most 300 characters. */
+export function cleanReviewNote(note: string | undefined): string | undefined {
+  const text = redactSecrets((note ?? '').replace(HIDDEN_AND_NEWLINE, ' ')).trim().slice(0, MAX_NOTE);
+  return text || undefined;
+}
 
 function cleanField(v: string | undefined): string | undefined {
   const t = v?.replace(HIDDEN_AND_NEWLINE, ' ').trim().slice(0, MAX_FIELD);

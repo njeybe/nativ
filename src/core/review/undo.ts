@@ -14,7 +14,6 @@ import { EVENT_LOG_VERSION } from '../activity/event-types.js';
 import { getDigestEntry, markUndone, type DigestEntry, type DigestResult } from '../review-digest.js';
 import type { ReviewState } from '../decider.js';
 import { planChange } from './undo-plan.js';
-import { listPlanChanges } from '../plan-changes.js';
 import { restoreKinds, type ArchiveUpdater } from '../release-classify.js';
 import type { MasterPlan, MasterPlanTask } from '../../scanner/types.js';
 
@@ -174,44 +173,9 @@ function classifyUndo(root: string, before: Json): string | null {
   return restoreKinds(root, before.changes ?? [], registry.archive);
 }
 
-const sameMap = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
-/** The acceptance map a decided change set, or undefined when it set none. */
-function mapSetBy(root: string, entry: DigestEntry): unknown {
-  if (entry.decision !== 'approved' && entry.decision !== 'applied') return undefined;
-  return listPlanChanges(root).find((c) => c.id === entry.ref)?.change.acceptanceMap;
-}
-
-function mapStale(plan: MasterPlan, taskId: string, set: unknown): string | null {
-  const task = indexPlan(plan).live.get(taskId);
-  if (!task) return `No task ${taskId}.`;
-  if (task.status === 'completed') return `${taskId} is completed, so its acceptance map cannot change back.`;
-  return sameMap(task.acceptanceMap, set) ? null : `The acceptance map of ${taskId} changed since.`;
-}
-
-/** The plan-change undo plus the old acceptance map, which the plan-change undoer does not restore. */
-function planChangeWithMap(root: string, entry: DigestEntry, before: Json): string | null {
-  const set = mapSetBy(root, entry);
-  if (set === undefined) return planChange(root, entry, before);
-  const taskId = entry.taskId ?? '';
-  const plan = planStore.readPlan(root);
-  const stale = plan ? mapStale(plan, taskId, set) : 'The plan cannot be read.';
-  if (stale) return stale;
-  const refusal = planChange(root, entry, before);
-  if (refusal) return refusal;
-  return editPlan(root, (live) => {
-    const again = mapStale(live, taskId, set);
-    if (again) return again;
-    const task = indexPlan(live).live.get(taskId)!;
-    if (before.acceptanceMap) task.acceptanceMap = before.acceptanceMap;
-    else delete task.acceptanceMap;
-    return null;
-  });
-}
-
 const UNDOERS: Record<DigestEntry['kind'], Undoer> = {
   lesson: (r, e) => lesson(r, e),
-  plan_change: (r, e, b) => (b.op === 'release-classify' ? classifyUndo(r, b) : planChangeWithMap(r, e, b)),
+  plan_change: (r, e, b) => (b.op === 'release-classify' ? classifyUndo(r, b) : planChange(r, e, b)),
   style,
   escalation,
   task_add: (r, e) => taskAdd(r, e),

@@ -233,10 +233,12 @@ export async function runPlanList(
 function printWaiting(items: PlanChange[]): void {
   const proposed = items.filter((i) => i.status === 'proposed');
   const waiting = proposed.filter((i) => !i.review).length;
-  const held = proposed.filter((i) => i.review?.held).map((i) => `nativ plan approve ${i.id}`);
+  const heldItems = proposed.filter((i) => i.review?.held);
+  const held = heldItems.map((i) => `nativ plan approve ${i.id}`);
   if (waiting || held.length) console.log('');
   if (waiting) console.log(pc.yellow(`  ${waiting} waiting for review: nativ review`));
   if (held.length) console.log(pc.yellow(`  ${held.length} held for you: ${held.join('; ')}`));
+  for (const i of heldItems) if (i.review?.note) console.log(pc.yellow(`    ${i.id}: ${i.review.note}`));
 }
 
 export interface PlanAgreeOptions {
