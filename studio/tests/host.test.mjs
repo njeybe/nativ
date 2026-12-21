@@ -394,7 +394,7 @@ async function proofHost(t, options = {}) {
     ok: true,
     task: 'task-7',
     attempt: '2026-12-21T10_00_00.000Z',
-    criteria: [
+    criteria: options.criteria ?? [
       {
         id: 'AC-01',
         text: 'Locks out',
@@ -513,4 +513,42 @@ test('a proof that breaks the shared schema names the route', async (t) => {
   const response = await request('proofs?task=task-7')
   assert.equal(response.status, 502)
   assert.match((await response.json()).error, /GET \/api\/pipeline\/proofs/)
+})
+
+test('manual criteria open for a decision only while pending or stale', async (t) => {
+  const row = (id, outcome, stale, extra) => ({ id, text: id, outcome, reason: null, stale, artifacts: [], ...extra })
+  const criteria = [
+    row('pending', 'review', false, { manualReview: true }),
+    row('stale-manual', 'stale', true, { manualReview: true }),
+    row('stale-check', 'stale', true, { manualReview: false }),
+    row('decided', 'passed', false, { manualReview: true }),
+    row('failed-decided', 'failed', false, { manualReview: true }),
+  ]
+  const { request, pair } = await proofHost(t, { criteria })
+  await pair(true)
+  const proof = await (await request('proofs?task=task-7')).json()
+  const flags = Object.fromEntries(proof.criteria.map((c) => [c.id, c.review]))
+  assert.deepEqual(flags, {
+    pending: true,
+    'stale-manual': true,
+    'stale-check': false,
+    decided: false,
+    'failed-decided': false,
+  })
+})
+
+test('an older Core without manualReview keeps pending reviews and never guesses stale ones', async (t) => {
+  const row = (id, outcome, stale, reason) => ({ id, text: id, outcome, reason, stale, artifacts: [] })
+  const criteria = [
+    row('pending', 'review', false, null),
+    row('stale-decision', 'stale', true, 'The code or the check changed since the decision; decide again.'),
+    row('stale-check', 'stale', true, 'The code or the check changed since it ran; verify again.'),
+  ]
+  const { request, pair } = await proofHost(t, { criteria })
+  await pair(true)
+  const proof = await (await request('proofs?task=task-7')).json()
+  assert.deepEqual(
+    proof.criteria.map((c) => c.review),
+    [true, false, false],
+  )
 })

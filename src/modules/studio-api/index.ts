@@ -8,7 +8,7 @@ import { z } from 'zod';
  * - Adding an optional field or a route is a MINOR bump.
  * - Removing or renaming a field or a route, or changing a type, is a MAJOR bump.
  */
-export const STUDIO_API_VERSION = '1.1.0';
+export const STUDIO_API_VERSION = '1.2.0';
 
 export const STUDIO_API_CHANGE_RULES = {
   minor: ['add an optional field', 'add a route'],
@@ -146,6 +146,7 @@ const proofCriterionSchema = open({
   outcome: z.string(),
   reason: z.string().nullish(),
   stale: z.boolean(),
+  manualReview: z.boolean().optional(),
   artifacts: z.array(proofArtifactSchema),
 });
 

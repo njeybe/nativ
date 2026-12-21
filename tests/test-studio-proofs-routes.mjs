@@ -92,6 +92,24 @@ assert.ok(proofDecideResponse.safeParse(decided).success);
 const after = handleProofs(dir, q({ task: 'task-1' })).criteria.find((c) => c.id === 'AC-02');
 assert.equal(after.outcome, 'passed');
 assert.equal(after.stale, false);
+assert.equal(after.manualReview, true, 'AC-02: a decided manual criterion stays manual');
+assert.equal(first.manualReview, false, 'AC-01: an automated criterion is not manual');
+assert.equal(body.criteria.find((c) => c.id === 'AC-02').manualReview, true, 'AC-02: pending is manual');
+assert.ok(proofsResponse.safeParse({ ...body, criteria: [{ ...first, manualReview: undefined }] }).success);
+
+// A tracked target changes after the decision: the manual criterion is stale but still manual.
+fs.writeFileSync(path.join(dir, 'src/a.ts'), 'export const a = 2;\n');
+const stale = handleProofs(dir, q({ task: 'task-1' })).criteria.find((c) => c.id === 'AC-02');
+assert.equal(stale.outcome, 'stale');
+assert.equal(stale.stale, true);
+assert.equal(stale.manualReview, true, 'AC-02: stale keeps the manual flag');
+assert.equal(handleProofs(dir, q({ task: 'task-1' })).criteria.find((c) => c.id === 'AC-01').manualReview, false);
+const redecided = handleProofDecide(dir, { task: 'task-1', criterion: 'AC-02', result: 'fail', note: 'again' });
+assert.equal(redecided.result, 'fail');
+const renewed = handleProofs(dir, q({ task: 'task-1' })).criteria.find((c) => c.id === 'AC-02');
+assert.equal(renewed.outcome, 'failed');
+assert.equal(renewed.stale, false);
+assert.equal(renewed.manualReview, true);
 refusedWith(() => handleProofDecide(dir, { task: 'task-1', criterion: 'AC-01', result: 'pass' }), 400);
 refusedWith(() => handleProofDecide(dir, { task: 'task-1', criterion: 'AC-02', result: 'maybe' }), 400);
 refusedWith(() => handleProofDecide(dir, { task: 'task-1', result: 'pass' }), 400);
