@@ -17,9 +17,35 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--help-advanced",
+        "description": "list the commands not shown here",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--help-all",
+        "description": "list every command path and alias",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                        output the version number\n  -h, --help                                           display help for command\n\nCommands:\n  init [options] [targetDir]                           Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                          Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                         Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                               Suggest verification checks from detected check packs\n  models [options] [targetDir]                         Show provider access, available models and the model for each role\n  settings                                             Owner only: change project settings\n  delegate                                             Owner only: let the PM decide for a limited time\n  update [options] [targetDir]                         Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                         Inspect current execution progress and telemetry from .ai/master_plan.json\n  job                                                  Background check jobs: run, status, wait and list\n  release                                              Plan the next version and changelog from completed tasks\n  skills                                               Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]          List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                          Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                        Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                                   Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                                  Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                          Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]                       Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                          List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]                Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                          Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]              Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                                 Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                            Move finished milestones out of .ai/master_plan.json and back\n  check                                                Checks on project files\n  design                                               Design profile tools\n  contract                                             Compare the code with the API and UI contracts\n  evidence [options] <ids...>                          Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, verifier findings and cost (read-only; nativ never pushes)\n  risk [options] <ids...>                              Rank the files of tasks or milestones by risk, riskiest first, with the reasons (contract drift, findings, hooks, scope, sensitive paths, skipped checks)\n  finding                                              File and list findings about completed work (no free text is stored)\n  verdict [options] <taskId> [targetDir]               Record the verifier's verdict on a task; a fail needs a finding filed since the task completed\n  scorecard [options] [targetDir]                      First try, scope, cost and quality per role and model\n  eval                                                 Human ratings that check how far the judge can be trusted\n  decide [options] <kind> <id> <decision> [targetDir]  PM only: approve or reject a lesson, plan-change, style or escalation proposal\n  stop [options] [targetDir]                           Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                                Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                                Project lessons the contracts do not capture: agents propose, a human approves\n  lessons                                              Mine recent work into lessons\n  plan                                                 Changes to the plan: agents propose, a human approves\n  escalation                                           Architect escalation verbs\n  style                                                The learned code style of this project\n  card                                                 Decision cards for the owner\n  review [options] [ids...]                            Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                               What agent reviews decided, with undo\n  runs                                                 Recorded agent runs: list them and replay one step by step\n  hook                                                 Claude Code hook entry points for role enforcement\n  worktree                                             Manage isolated git worktrees for parallel agent execution\n  db                                                   Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                         Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  dev                                                  Contributors: link this clone into the nativ command and plugin\n  test                                                 Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]          Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                               Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                                      Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                                       display help for command\n"
+    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI agents pluggable\n\nGetting started:\n  init    Set up nativ in this project\n  doctor  Check the setup and suggest repairs\n\nDevelopment:\n  plan    Review and change the plan\n  run     Start the queue or check, pause and stop a run\n  status  Show progress across milestones\n  verify  Run task verification checks\n\nManagement:\n  review  Run agent reviews of pending proposals\n  config  Show settings and how to change them\n  studio  Open the local web dashboard\n  update  Refresh nativ files to the latest templates\n\nOptions:\n  -V, --version    output the version number\n  --help-advanced  list the commands not shown here\n  --help-all       list every command path and alias\n  -h, --help       display help for command\n\nRun nativ with no command for a summary of this project.\nRun nativ help <command> for the details of one command.\n"
   },
   {
     "name": "nativ init",
@@ -1354,6 +1380,23 @@
       }
     ],
     "help": "Usage: nativ parts [options] [action] [part] [targetDir]\n\nList, turn on or turn off the optional parts (db, queue, studio, ...)\n\nOptions:\n  --json      Output the parts as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ config",
+    "aliases": [],
+    "description": "Show the profile, models, parts and settings (read-only) and how to change them",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ config [options] [targetDir]\n\nShow the profile, models, parts and settings (read-only) and how to change them\n\nOptions:\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ where",
@@ -4464,6 +4507,182 @@
       }
     ],
     "help": "Usage: nativ queue status [options] [targetDir]\n\nShow the running queue\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ run",
+    "aliases": [],
+    "description": "Run the plan in the background: parallel workers, merges, milestone checks (queue start)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--concurrency <n>",
+        "description": "Workers at once, 1 to 8",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--engine <engine>",
+        "description": "cli or native",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--detach",
+        "description": "Run as a background process and return its pid",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run [options] [command] [targetDir]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n(queue start)\n\nOptions:\n  --concurrency <n>             Workers at once, 1 to 8\n  --engine <engine>             cli or native\n  --detach                      Run as a background process and return its pid\n  -h, --help                    display help for command\n\nCommands:\n  status [options] [targetDir]  Show the running queue (queue status)\n  pause [options] [targetDir]   Pause the run after its active tasks, or resume\n                                it (queue pause)\n  stop [options] [targetDir]    Ask the run to stop (queue stop; nativ stop is\n                                for chat agents)\n  help [command]                display help for command\n"
+  },
+  {
+    "name": "nativ run status",
+    "aliases": [],
+    "description": "Show the running queue (queue status)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run status [options] [targetDir]\n\nShow the running queue (queue status)\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ run pause",
+    "aliases": [],
+    "description": "Pause the run after its active tasks, or resume it (queue pause)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--resume",
+        "description": "Clear the pause request",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--after-step",
+        "description": "Also stop live agents after their current step",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run pause [options] [targetDir]\n\nPause the run after its active tasks, or resume it (queue pause)\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ run stop",
+    "aliases": [],
+    "description": "Ask the run to stop (queue stop; nativ stop is for chat agents)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--now",
+        "description": "Abort the active runs instead of waiting",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run stop [options] [targetDir]\n\nAsk the run to stop (queue stop; nativ stop is for chat agents)\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ learn",

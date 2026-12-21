@@ -98,6 +98,14 @@
       ]
     },
     {
+      "name": "config",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
+    },
+    {
       "name": "contract",
       "aliases": [],
       "arguments": [],
@@ -1030,6 +1038,50 @@
         "--dir <dir>",
         "--json",
         "--limit <n>"
+      ]
+    },
+    {
+      "name": "run",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--concurrency <n>",
+        "--detach",
+        "--engine <engine>"
+      ]
+    },
+    {
+      "name": "run pause",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--after-step",
+        "--json",
+        "--resume"
+      ]
+    },
+    {
+      "name": "run status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "run stop",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--now"
       ]
     },
     {

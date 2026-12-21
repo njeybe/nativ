@@ -1,4 +1,5 @@
 // Records for the db, queue, runs and mcp commands. Loaders go through the lazy wrappers.
+import fs from 'node:fs';
 import { InvalidArgumentError } from 'commander';
 import { assignableRoles, HUMAN_ONLY_COMMANDS, MCP_TOOLS } from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
@@ -82,6 +83,40 @@ export const QUEUE_RECORDS: CommandRecord[] = [
     id: 'queue.status', path: ['queue', 'status'], usage: 'status [targetDir]', fn: 'runQueueStatus',
     description: 'Show the running queue', options: [JSON_OPT],
   }),
+];
+
+function requireFolder(dir?: string): boolean {
+  if (!dir || (fs.existsSync(dir) && fs.statSync(dir).isDirectory())) return true;
+  console.error(`error: unknown command 'run ${dir}' (no folder with that name)`);
+  process.exitCode = 1;
+  return false;
+}
+
+// The same options, handler and part gate as a queue command, under a shorter name.
+function shortcut(id: string, sourceId: string, usage: string, description: string): CommandRecord {
+  const source = QUEUE_RECORDS.find((r) => r.id === sourceId)!;
+  const path = id.split('.');
+  const cli = { ...source.cli!, path, usage, description };
+  return { ...source, id, cli, mcpTool: null };
+}
+
+// A mistyped subcommand must not start the queue, so `run` accepts only an existing folder.
+function guarded(record: CommandRecord): CommandRecord {
+  const load = async (): Promise<CommandHandler> => {
+    const start = (await record.load()) as (dir?: string, options?: unknown) => unknown;
+    return (dir?: string, options?: unknown) => (requireFolder(dir) ? start(dir, options) : undefined);
+  };
+  return { ...record, load };
+}
+
+export const SHORTCUT_RECORDS: CommandRecord[] = [
+  guarded(shortcut('run', 'queue.start', 'run [targetDir]',
+    'Run the plan in the background: parallel workers, merges, milestone checks (queue start)')),
+  shortcut('run.status', 'queue.status', 'status [targetDir]', 'Show the running queue (queue status)'),
+  shortcut('run.pause', 'queue.pause', 'pause [targetDir]',
+    'Pause the run after its active tasks, or resume it (queue pause)'),
+  shortcut('run.stop', 'queue.stop', 'stop [targetDir]',
+    'Ask the run to stop (queue stop; nativ stop is for chat agents)'),
 ];
 
 export const RUNS_RECORDS: CommandRecord[] = [
