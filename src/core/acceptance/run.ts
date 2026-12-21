@@ -7,13 +7,14 @@ import { executeVerification } from '../verifier/executor.js';
 import { openIsolation, type IsolationPlan } from '../verifier/isolation.js';
 import { saveFullLog } from '../verifier/output-digest.js';
 import { evaluate, type CheckRun, type CriterionResult, type RegressionRun } from './evaluate.js';
+import { policyFor } from './policy.js';
 import { withStartCopy } from './regression.js';
 import { criterionFingerprint } from './fingerprint.js';
 import type { CheckSummary } from './proof-store.js';
 import { readJunit, readTap, type ReadCases, type TestCase } from './reports.js';
 
 type RunTask = Pick<
-  MasterPlanTask, 'id' | 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles'
+  MasterPlanTask, 'id' | 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles' | 'changeKind'
 >;
 
 export interface AcceptanceOptions {
@@ -30,6 +31,8 @@ export interface AcceptanceReport {
   checks: CheckSummary[];
   /** Fingerprint of each criterion, taken from the code that was run. */
   fingerprints: Record<string, string>;
+  /** Names of the policy rules that covered the task; absent when none did. */
+  policy?: string[];
   /** Review criteria are left out: they never block a worker. */
   counts: { required: number; verified: number };
 }
@@ -170,8 +173,10 @@ export async function runAcceptance(
 ): Promise<AcceptanceReport | null> {
   const map = task.acceptanceMap;
   if (!map) return null;
-  const mode = loadSettings(options.configDir).acceptance.mode;
-  if (mode === 'off') return null;
+  const settings = loadSettings(options.configDir).acceptance;
+  if (settings.mode === 'off') return null;
+  const policy = policyFor(task, settings.policy);
+  const mode = policy.mode === 'block' ? 'block' : settings.mode;
   const plan = await openIsolation(options.cwd, options.configDir, options.isolation ?? 'none');
   const ran: Ran[] = [];
   try {
@@ -191,10 +196,12 @@ export async function runAcceptance(
     regressions.push(done.reg);
     if (done.ran) old.push(done.ran);
   }
-  const results = evaluate(task, ran.map((r) => r.run), [], regressions);
+  const results = evaluate(task, ran.map((r) => r.run), [], regressions, policy);
   const fingerprints: Record<string, string> = {};
   for (const { id } of results) fingerprints[id] = criterionFingerprint(options.cwd, task, id);
-  return {
+  const report: AcceptanceReport = {
     mode, results, checks: [...ran, ...old].map((r) => r.summary), fingerprints, counts: countsOf(results),
   };
+  if (policy.rules.length > 0) report.policy = policy.rules;
+  return report;
 }

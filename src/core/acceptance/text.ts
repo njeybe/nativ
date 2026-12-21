@@ -22,7 +22,8 @@ export function acceptanceText(report: AcceptanceReport | null | undefined): str
   const head = `Acceptance: ${verified} of ${required} required criteria verified`;
   const open = report.results.filter((r) => r.outcome !== 'passed');
   const idWidth = Math.max(0, ...open.map((r) => r.id.length));
-  return [head, ...open.flatMap((r) => lines(r, idWidth))].join('\n');
+  const policy = report.policy?.length ? [`Policy: ${report.policy.join(', ')}`] : [];
+  return [head, ...policy, ...open.flatMap((r) => lines(r, idWidth))].join('\n');
 }
 
 /** The one line for a task that has criteria and no acceptance map. */
