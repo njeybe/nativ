@@ -147,7 +147,8 @@ export interface GateJobDeps {
 }
 
 export type VerificationNote =
-  | { kind: 'passed'; elapsed: string; isolation: string; command: string; warnings: string[] }
+  | { kind: 'passed'; elapsed: string; isolation: string; command: string; warnings: string[];
+    acceptanceText?: string }
   | { kind: 'skipped'; warn?: string; taskId: string }
   | { kind: 'bypassed'; taskId: string };
 
@@ -200,6 +201,7 @@ export interface VerifyFailure {
   error?: string;
   logFile?: string;
   status: string;
+  acceptanceText?: string;
 }
 
 export { withoutBookkeeping } from '../modules/state/index.js';

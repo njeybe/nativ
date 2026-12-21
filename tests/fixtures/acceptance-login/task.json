@@ -1,0 +1,36 @@
+{
+  "id": "task-1",
+  "title": "Login with lockout",
+  "description": "Users log in, wrong passwords are refused, five failures lock the account.",
+  "assignedSubagent": "backend",
+  "dependencies": [],
+  "targetFiles": ["login.mjs", "login.test.mjs", "lockout.test.mjs", "login-report.xml"],
+  "status": "in_progress",
+  "verificationCommand": "node login.mjs",
+  "notes": "",
+  "acceptanceCriteria": [
+    "AC-01: A valid login is accepted",
+    "AC-02: An invalid login is refused",
+    "AC-03: Lock the account after five failed attempts",
+    "AC-04: A session is created after a valid login"
+  ],
+  "acceptanceMap": {
+    "checks": {
+      "login": {
+        "run": "node --test --test-reporter=junit --test-reporter-destination=login-report.xml",
+        "kind": "integration",
+        "report": { "format": "junit", "path": "login-report.xml" },
+        "files": ["login.test.mjs", "lockout.test.mjs"]
+      }
+    },
+    "criteria": {
+      "AC-01": { "evidence": [{ "check": "login", "tests": ["accepts valid credentials"] }] },
+      "AC-02": { "evidence": [{ "check": "login", "tests": ["rejects an invalid password"] }] },
+      "AC-03": {
+        "evidence": [{ "check": "login", "tests": ["locks the account after five failed attempts"] }],
+        "hint": "Add a test where the fifth wrong password locks the account and the next login is refused."
+      },
+      "AC-04": { "evidence": [{ "check": "login", "tests": ["creates a session after a valid login"] }] }
+    }
+  }
+}

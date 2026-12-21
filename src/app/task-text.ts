@@ -83,6 +83,7 @@ function infoLines(info: CompleteInfo): TextLine[] {
     lines.push(out(pc.green(`\n✔ Verification passed (${v.elapsed}s, isolation: ${v.isolation}): `) +
       pc.yellow(`\`${v.command}\``)));
     for (const w of v.warnings) lines.push(out(pc.yellow(`  ⚠ ${w}`)));
+    if (v.acceptanceText) lines.push(err(v.acceptanceText));
   }
   return lines;
 }
@@ -116,6 +117,7 @@ function verifyFailureLines(reason: string, f: VerifyFailure): TextLine[] {
     lines.push(err(pc.dim('\n--- stdout ---')));
     lines.push(err(pc.dim(f.stdout)));
   }
+  if (f.acceptanceText) lines.push(err(`\n${f.acceptanceText}`));
   if (f.error) lines.push(err(pc.red(`\nError: ${f.error}`)));
   if (f.logFile) lines.push(err(pc.dim(`\n  Full output: ${f.logFile}`)));
   lines.push(err(pc.yellow(`\n⚠ Task remains '${f.status}'. Fix the issue and retry:`)));

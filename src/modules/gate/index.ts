@@ -18,6 +18,7 @@ export * from '../../core/acceptance/evaluate.js';
 export * from '../../core/acceptance/fingerprint.js';
 export * from '../../core/acceptance/run.js';
 export * from '../../core/acceptance/proof-store.js';
+export * from '../../core/acceptance/text.js';
 export * from '../../core/packs/pack-schema.js';
 export * from '../../core/packs/check-quick.js';
 export * from '../../core/packs/pack-loader.js';
