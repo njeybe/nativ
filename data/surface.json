@@ -2772,6 +2772,7 @@
     "planAgreement": "state:plan_agreement.json",
     "planChanges": "state:plan_changes.json",
     "prodAudit": "settings:prod_audit.log",
+    "proofs": "settings:proofs",
     "providerState": "settings:provider-state.json",
     "queue": "settings:queue.json",
     "queueLock": "settings:queue.lock",

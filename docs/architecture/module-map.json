@@ -192,6 +192,7 @@
         "src/core/verifier/**",
         "src/core/jobs/**",
         "src/core/checks/**",
+        "src/core/acceptance/**",
         "src/core/packs/**",
         "src/core/human-gate.ts",
         "src/core/verify-timeout.ts",

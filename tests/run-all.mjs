@@ -37,6 +37,7 @@ const NODE_SUITES = [
   'providers', 'tier1-liaison', 'enforcement', 'enforcement-default', 'setup-doctor', 'update', 'validate',
   'plugin-manifest', 'code-shape',
   'acceptance-map', 'acceptance-map-plan',
+  'acceptance-map', 'acceptance-engine',
   'model-routing', 'notify', 'token-budget', 'transcript', 'v2-e2e',
   'taste-bundle', 'taste-digest', 'init-design', 'design-check',
   'gitignore-block', 'env-reads', 'verify-env', 'clean-tree', 'check-docs', 'portability-lint', 'm16-templates',
