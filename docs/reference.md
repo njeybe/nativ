@@ -1239,7 +1239,7 @@ Agent branches (`agent/task-*`) are local. `worktree merge` merges into the bran
 Without `--force`, `worktree merge` refuses when:
 
 - the plan cannot be read, so the task's status and check record cannot be checked;
-- nativ has no record of a passing check for the task, for example a task completed before 3.8.3;
+- nativ has no record of a passing check for the task, for example a task completed before 3.9.0;
 - the worktree's commit or any file in it changed after the last passing check. Files the check itself wrote do not count as a change;
 - nativ cannot read the worktree's commit.
 
