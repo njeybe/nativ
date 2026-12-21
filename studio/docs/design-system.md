@@ -29,7 +29,7 @@ They use the individual Radix packages and [Studio tokens](../src/styles/shadcn.
 The [upstream license](../src/components/ui/shadcn/LICENSE.md) accompanies the components.
 
 The demo replays a visit at 09:25 and a snapshot at 09:42. The agent tracks share a ten-minute
-window. Blue marks work and green marks checks. Focus an agent or open its task for the event times.
+window. Focus an agent or open its task for the event times.
 A failed check can block work without creating an owner decision.
 
 On desktop and tablet, choose **Recent activity** or **Up next**. On phones, tap **Activity**
@@ -47,7 +47,7 @@ including work queued for a role that already has a running task. Select an idle
 its model settings. Changes in this demo apply to future runs on this device only.
 
 [Mark](../src/components/Mark.tsx) maps all 16 roles to Lucide React icons. Apply each role’s
-color to the strokes and leave the background transparent.
+neutral gray to the strokes and leave the background transparent.
 [AgentIdentity](../src/components/AgentIdentity.tsx) keeps the same role, model and task labels
 on the Overview and Agents screens.
 
@@ -94,9 +94,9 @@ Open [Settings](../design/settings.html) from the gear in the sidebar or phone h
 **Done**, **Esc** and a right swipe on a phone return to the previous view with its filters
 and search intact. **Ctrl ,** or **⌘ ,** toggles Settings. The phone dock keeps its five destinations.
 
-The Studio demo and catalog use nativ’s neutral dark palette. The canvas is `#0f0f0f`,
-reading panels are `#1a1a1a`, and the dividers and control outlines use `#303030` and
-`#3d3d3d`. Reserve blue for actions and green for success. Color the icon strokes directly.
+Both themes use flat, neutral grays for surfaces, text, icons, actions, focus and selection.
+Dark uses a `#101010` canvas and `#1a1a1a` panels. Light uses a `#f5f5f5` canvas and white panels.
+Reserve `--teal`, `--coral` and `--gold` for status indicators only.
 
 **Dark** is the default. **System** follows the device theme. The demo saves appearance in
 this browser when storage is available. **Reset** only affects appearance. The device’s
