@@ -1,13 +1,13 @@
 import { resolveState, statePath } from '../modules/state/index.js';
 import path from 'node:path';
 import pc from 'picocolors';
-import type { BatchVerificationResult } from '../core/verifier.js';
+import type { BatchVerificationResult, VerificationResult } from '../core/verifier.js';
 import { verifyTasks, compactBatch } from '../modules/app/index.js';
 import { loadPlan } from '../core/lock-manager.js';
 import { evaluateSkip } from '../core/verifier/skip-policy.js';
 import { resolveActiveProfileSettings } from '../core/profiles.js';
 import { digestFailure } from '../core/verifier/output-digest.js';
-import { parseIsolation } from '../modules/gate/index.js';
+import { parseIsolation, staticCheckText } from '../modules/gate/index.js';
 
 export { parseIsolation };
 
@@ -18,6 +18,11 @@ export interface VerifyOptions {
   timeout?: number;
   isolation?: string;
   clean?: boolean;
+}
+
+function printStatic(result: VerificationResult): void {
+  const text = staticCheckText(result);
+  if (text) console.error(text);
 }
 
 export async function runVerify(
@@ -69,6 +74,7 @@ export async function runVerify(
           pc.dim(` (${elapsed}s, isolation: ${t.result.isolation ?? 'none'})`) +
           pc.yellow(` \`${t.result.command}\``)
       );
+      printStatic(t.result);
       for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
       if (t.result.phases?.length) {
         console.log(pc.dim(`    Phases passed: ${t.result.phases.map((p) => p.name).join(', ')}`));
@@ -79,6 +85,7 @@ export async function runVerify(
           pc.dim(` (${elapsed}s, exit ${t.result.exitCode}, isolation: ${t.result.isolation ?? 'none'})`) +
           pc.yellow(` \`${t.result.command}\``)
       );
+      printStatic(t.result);
       for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
       const failedPhase = t.result.phases?.find((p) => !p.success);
       if (failedPhase) console.log(pc.red(`    Failed in phase "${failedPhase.name}"`));

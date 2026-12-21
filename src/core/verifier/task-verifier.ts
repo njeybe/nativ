@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MasterPlan, MasterPlanTask, MasterPlanMilestone } from '../../scanner/types.js';
 import { applyEncodingCheck } from './encoding-check.js';
-import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
-import { contractDriftGate, formatDriftGate } from '../../modules/guards/index.js';
+import { applyStaticChecks } from './static-checks.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
@@ -33,63 +32,6 @@ export function loadMasterPlan(targetDir: string): { planPath: string; plan: Mas
 }
 
 /**
- * Run the code-shape check on a task's target files and print a short summary to stderr.
- * In 'warn' mode (default) the result is untouched; in 'block' mode issues fail it with a reason.
- */
-export function applyCodeShape(
-  result: VerificationResult,
-  targetDir: string,
-  task: MasterPlanTask
-): VerificationResult {
-  if (result.skipped || !result.success) return result;
-  const report = checkCodeShape(targetDir, task.targetFiles || []);
-  if (report.issues.length === 0) return result;
-  result.codeShape = report;
-  const summary = formatCodeShapeReport(report);
-  if (summary) console.error(summary);
-  const blocking = report.issues.filter((i) => modeForIssue(report, i) === 'block');
-  if (blocking.length > 0) {
-    const names = [...new Set(blocking.filter((i) => i.category === 'config')
-      .map((i) => i.message.split(' ')[0]))];
-    const config = names.length > 0 ? `; unset-variable fallbacks: ${names.join(', ')}` : '';
-    result.success = false;
-    result.exitCode = 1;
-    result.error = `Code shape check failed: ${blocking.length} issue(s) set to block${config}`;
-  }
-  return result;
-}
-
-/**
- * API and UI contract drift in the task's target files. Warn mode prints it; block mode fails
- * the check. Missing contract routes are left to the milestone check and `nativ contract diff`.
- */
-export function applyContractDrift(
-  result: VerificationResult,
-  targetDir: string,
-  task: MasterPlanTask
-): VerificationResult {
-  const scope = task.targetFiles || [];
-  if (result.skipped || !result.success || scope.length === 0) return result;
-  let gate;
-  try {
-    gate = contractDriftGate(targetDir, { scope });
-  } catch (err: any) {
-    console.error(`Contract drift check could not run: ${err?.message ?? err}`);
-    return result;
-  }
-  if (!gate || (!gate.blocking.length && !gate.warnings.length)) return result;
-  result.contractDrift = { blocking: gate.blocking, warnings: gate.warnings };
-  for (const line of formatDriftGate(gate)) console.error(line);
-  if (gate.blocking.length > 0) {
-    result.success = false;
-    result.exitCode = 1;
-    result.error = `Contract drift check failed: ${gate.blocking.length} issue(s) set to block. `
-      + 'Update the code, or propose a contract change with nativ task propose-patch.';
-  }
-  return result;
-}
-
-/**
  * The one verification every path shares: the configured phases in order, stopping at the
  * first failure, then the task's own command (both in a clean copy when isolation is on),
  * then the code-shape check on the real tree.
@@ -116,8 +58,8 @@ export async function finishVerification(
   const result = ran.isolation === 'clean' && !ran.success
     ? await diagnose(task, options, ran, failure)
     : ran;
-  const shaped = applyCodeShape(result, options.cwd, task);
-  return applyEncodingCheck(applyContractDrift(shaped, options.cwd, task), options.cwd, task);
+  const checked = applyStaticChecks(result, options.cwd, task);
+  return applyEncodingCheck(checked, options.cwd, task);
 }
 
 export async function runTaskVerification(

@@ -6,6 +6,7 @@ import { resolveAgentId, planStore } from '../modules/plan/index.js';
 import { appendEvent, cleanText } from '../modules/insights/index.js';
 import type { TaskChangesFact } from '../modules/insights/index.js';
 import type { JobRecord } from '../modules/gate/index.js';
+import type { RuleFinding } from '../modules/guards/index.js';
 import type { BlockResult } from './task-block.js';
 
 /** Injected optional parts: a plan check (contracts) and a queue check (execution). */
@@ -147,7 +148,11 @@ export interface GateJobDeps {
 }
 
 export type VerificationNote =
-  | { kind: 'passed'; elapsed: string; isolation: string; command: string; warnings: string[] }
+  | {
+    kind: 'passed'; elapsed: string; isolation: string; command: string; warnings: string[];
+    /** Code-shape and drift text for stderr. */
+    staticText?: string;
+  }
   | { kind: 'skipped'; warn?: string; taskId: string }
   | { kind: 'bypassed'; taskId: string };
 
@@ -200,6 +205,9 @@ export interface VerifyFailure {
   error?: string;
   logFile?: string;
   status: string;
+  /** Code-shape and drift text for stderr. */
+  staticText?: string;
+  ruleFindings?: RuleFinding[];
 }
 
 export { withoutBookkeeping } from '../modules/state/index.js';

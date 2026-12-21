@@ -1,6 +1,7 @@
 import fs from 'node:fs';
-import { loadMasterPlan, runTaskVerification, type VerificationResult } from '../core/verifier.js';
-import { formatCodeShapeReport } from '../core/code-shape.js';
+import {
+  loadMasterPlan, runTaskVerification, staticCheckText, type VerificationResult,
+} from '../core/verifier.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
 import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
 import { appendEvent } from '../core/activity/event-log.js';
@@ -45,12 +46,13 @@ export async function runTaskVerificationStep(
     skipped: Boolean(result.skipped),
     ...(error ? { error } : {}),
     ...(phases ? { phases } : {}),
+    ...(result.ruleFindings ? { ruleFindings: result.ruleFindings } : {}),
   };
 
   await emitRunnerVerifyEvent(rootDir, run, result);
   writeCheckLine(run, result, error);
 
-  const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
+  const shape = staticCheckText(result);
   const output = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
@@ -94,7 +96,7 @@ const attempts = new WeakMap<ActiveRun, number>();
 function writeCheckLine(run: ActiveRun, result: VerificationResult, error?: string): void {
   const attempt = (attempts.get(run) ?? 0) + 1;
   attempts.set(run, attempt);
-  const shape = result.codeShape ? formatCodeShapeReport(result.codeShape) : '';
+  const shape = staticCheckText(result);
   const raw = [result.stdout, result.stderr, shape, result.error].filter(Boolean).join('\n');
   const summary = result.success ? 'Passed' : error || 'Failed';
   run.transcript?.write('check', {
