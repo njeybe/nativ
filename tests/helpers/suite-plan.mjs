@@ -9,6 +9,7 @@ export const SOLO_SUITES = [
   'data-studio', // binds a fixed port
   'role-scopes', // passes serially, failed only beside other suites
   'plugin-bundle', // writes the real state folder; fails when run beside others
+  'verify-gatekeeper', // counts clean copies in the shared temp folder
 ];
 
 export const SOLO_WHEN_REGISTERED = [];

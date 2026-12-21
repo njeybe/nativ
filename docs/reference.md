@@ -620,6 +620,7 @@ nativ task add <title> [targetDir] [options]
 | `--spec-refs <refs>` | Contract anchors, e.g. `ui_specs.md#appointment-list` or `api_contracts.json#GET /appointments` |
 | `--complexity <level>` | `simple`, `standard` or `complex`. Without it, nativ stores a suggested size with its reasons (file count, file risk, past failures and findings on those files, and whether the check covers them). A size you give is kept; the suggestion is shown beside it |
 | `--accept <text>` | "Done when" line; repeatable, each value kept whole |
+| `--acceptance-map <json or file>` | Which checks prove which `--accept` lines: JSON text, or a path to a JSON file. An invalid map is refused. See [Evidence](evidence.md) |
 | `--fast-path` | Route to the fast-path milestone for quick fixes |
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
 | `--notes <text>` | Task notes; required with `--kind manual` |
@@ -765,6 +766,7 @@ nativ plan propose <taskId> --add-deps task-12,task-13 --reason "<why>"
 nativ plan propose <taskId> --remove-deps task-12 --reason "<why>"
 nativ plan propose <taskId> --notes "<text>" --reason "<why>"
 nativ plan propose <taskId> --release --reason "<why>"              # blocked to pending
+nativ plan propose <taskId> --acceptance-map map.json --reason "<why>"
 nativ plan propose <taskId> --drop --replaced-by task-14 --reason "<why>"
 nativ plan approve <id>        # you only, interactive terminal
 nativ plan reject <id>         # you only, interactive terminal
@@ -789,7 +791,7 @@ To let a task delete test files, use `--retires-tests` with paths under `tests/`
 nativ plan propose <taskId> --retires-tests tests/legacy/old.test.ts --reason "<why>"
 ```
 
-The architect applies a direct change with `nativ plan edit <taskId> --reason "<why>"`, plus `--add-deps`, `--remove-deps`, `--set-deps`, `--add-files`, `--retires-tests`, `--notes` or `--release`. `--retires-tests ""` clears the list. It applies at once and is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode. That covers Claude Code agents only: a process that runs nativ from its own shell is not stopped by the hook.
+The architect applies a direct change with `nativ plan edit <taskId> --reason "<why>"`, plus `--add-deps`, `--remove-deps`, `--set-deps`, `--add-files`, `--retires-tests`, `--notes` or `--release`. `--retires-tests ""` clears the list. `--acceptance-map <json or file>` replaces the whole acceptance map of the task, in a proposal or a direct edit. A map that loosens the old one is held for you, as described in [Evidence](evidence.md#map-criteria-to-checks). It applies at once and is recorded in the review digest, where `nativ digest undo <id>` reverts it for 30 days. The hook denies this verb to every Claude Code agent except the architect, in every mode. That covers Claude Code agents only: a process that runs nativ from its own shell is not stopped by the hook.
 
 You decide in the Studio too, but only when it was started from your own terminal, which holds a session key. A Studio started by an agent shows the command to copy instead. The same key guards escalation approvals. Records live in `.ai/plan_changes.json`; `nativ doctor` reports how many wait for approval.
 
@@ -816,6 +818,7 @@ nativ verify --all --json
 | `--timeout <ms>` | Per command (default 120000) |
 | `--isolation <mode>` | In place, or in a clean copy with only the files git ships and a minimal environment |
 | `--clean` | Short for `--isolation clean` |
+| `--seed <n>` | Reuse this seed for every acceptance check with `seed: true`, to rerun a failed run. See [Evidence](evidence.md#seeds-and-regression) |
 | `--json` | Output as JSON |
 
 **What runs, in order** (the same for `verify`, the `task complete` gatekeeper and Studio dispatch):
@@ -1204,10 +1207,16 @@ For each task the pack shows:
 #### `nativ verdict`
 
 ```bash
-nativ verdict <taskId> [targetDir] --result pass|fail
+nativ verdict <taskId> [targetDir] --result pass|fail [--criterion <id>] [--note <text>]
 ```
 
-The verifier's last step: it files one finding per defect with `nativ finding add`, then records its verdict. A `fail` is refused until at least one finding was filed for the task since it last completed, so every fail points at defects. The verdict stores the result and the count of that round's findings by severity, never free text. A task that completes again after a verdict needs a new one. Verdict counts include only open findings; see [`nativ finding`](#nativ-finding).
+The verifier's last step: it files one finding per defect with `nativ finding add`, then records its verdict. A `fail` is refused until at least one finding was filed for the task since it last completed, so every fail points at defects. The verdict stores the result and the count of that round's findings by severity, never free text.
+
+| Option | Description |
+| :--- | :--- |
+| `--result <result>` | `pass` or `fail`. Required |
+| `--criterion <id>` | Decide this review criterion of the task instead of the whole task. Only the verifier, the project manager or a person may run it. See [Evidence](evidence.md#review-criteria) |
+| `--note <text>` | A short note with the decision, at most 300 characters | A task that completes again after a verdict needs a new one. Verdict counts include only open findings; see [`nativ finding`](#nativ-finding).
 
 #### `nativ finding`
 
@@ -1606,6 +1615,8 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `transcripts` | `true` | Set `false` to stop recording agent runs. See [`nativ runs`](#nativ-runs) |
 | `queue` | defaults | Queue settings: `concurrency`, `branchPrefix`, `maxFixRounds`, `docFiles`, `regressionCommand`, `pauseBetweenMilestones`. See [docs/queue.md](queue.md#configuration) |
 | `verify.timeoutMs` | none | Gate time limit in ms (1000 to 3600000) for every task without its own `--verify-timeout`. Without it, a full-suite command gets 15 minutes and other checks 2 minutes |
+| `acceptance.mode` | `warn` | `warn` shows and records acceptance results. `block` fails the check of a task with an acceptance map when a required criterion is not `passed`; a task without a map is only warned about. `off` runs no acceptance checks. See [Evidence](evidence.md#strict-mode-step-by-step) |
+| `acceptance.policy` | `[]` | Risk rules that raise the evidence a task needs when its target files match `files` or its `changeKind` matches. Each rule has a `name`, `files` or `changeKind`, and `require` with `kind`, `review`, `regression` or `mode`. See [Evidence](evidence.md#risk-policy) |
 
 ### Environment variables
 

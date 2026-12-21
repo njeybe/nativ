@@ -81,7 +81,7 @@ try {
     res = await buildEvidence({ dir, ids: ['m1', 't1'] });
     assert.equal(res.ok, true);
     assert.deepEqual(res.pack.tasks.map((t) => t.id), ['t1'], 'milestone expands, dropped and duplicate ids skipped');
-    assert.equal(res.pack.version, 1);
+    assert.equal(res.pack.version, 2);
     assert.match(res.pack.head, /^[0-9a-f]{40}$/);
     console.log('  ✔ ids, milestones, archived and dropped tasks are handled');
   }
@@ -122,7 +122,7 @@ try {
     assert.deepEqual(t.acceptanceCriteria, ['b exports 2']);
 
     const md = renderEvidenceMarkdown(res.pack);
-    assert.match(md, /^<!-- nativ-evidence v1 /);
+    assert.match(md, /^<!-- nativ-evidence v2 /);
     assert.match(md, /\| t1: Title t1 \| completed \| ✅ passed \(1 run\) \| ⚠️ 1 outside \|/);
     assert.match(md, /1 outside the target files: `src\/a\.ts`/);
     assert.match(md, /- b exports 2/);

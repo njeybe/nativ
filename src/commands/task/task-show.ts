@@ -53,6 +53,14 @@ export async function runTaskShow(taskId: string, targetDirArg?: string, options
   if (task.dependencies?.length) console.log(`  Depends on: ${task.dependencies.join(', ')}`);
   if (task.targetFiles?.length) console.log(`  Files: ${task.targetFiles.join(', ')}`);
   if (size) for (const line of sizeLines(size, task.complexity)) console.log(`  ${line}`);
+  if (found.criteria.length) {
+    console.log('\n  Acceptance criteria:');
+    for (const c of found.criteria) {
+      const stale = c.stale ? ' (stale)' : '';
+      console.log(`    ${c.id}  ${c.outcome}${stale}  ${c.text}`);
+      if (c.outcome !== 'passed') console.log(pc.dim(`      ${c.reason}`));
+    }
+  }
   if (task.description) console.log(`\n${task.description}`);
   if (task.notes) console.log(pc.dim(`\nNotes: ${task.notes}`));
   if (brief.worktree) console.log(pc.bold('\n  Worktree: ') + pc.cyan(brief.worktree));

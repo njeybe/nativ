@@ -130,9 +130,19 @@ export function runFindingList(targetDirArg?: string, options: FindingListOption
   console.log(`${awaiting} open finding(s) have a completed fix task; answer each with nativ finding answer.`);
 }
 
-export function runVerdict(taskId: string, targetDirArg?: string, options: { result?: string } = {}) {
-  const res = addVerdict({ dir: targetDirArg, taskId, result: options.result });
+export interface VerdictOptions {
+  result?: string;
+  criterion?: string;
+  note?: string;
+}
+
+export function runVerdict(taskId: string, targetDirArg?: string, options: VerdictOptions = {}) {
+  const res = addVerdict({ dir: targetDirArg, taskId, ...options });
   if (!res.ok) return fail(res.reason);
+  if (options.criterion) {
+    console.log(`Criterion ${options.criterion} of [${taskId}] decided: ${res.data.result}`);
+    return;
+  }
   const { high, medium, low } = res.data.findings;
   const counts = `${high} high, ${medium} medium, ${low} low`;
   console.log(`Verdict ${res.data.result} recorded for [${taskId}] (findings: ${counts})`);

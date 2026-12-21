@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 import { z } from 'zod';
 import { SUBAGENT_TYPES } from './tools-parts.js';
 import { isRefusal, proposePlanChange } from '../core/plan-changes.js';
-import { resolveMainRoot } from '../modules/state/index.js';
+import { resolveMainRoot, type AcceptanceMap } from '../modules/state/index.js';
 import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
   proposeLesson, proposeRule, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
@@ -126,11 +126,13 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID you verified'),
         result: z.enum(VERDICT_RESULTS).describe('pass or fail'),
+        criterion: z.string().optional().describe('Decide this review criterion of the task instead'),
+        note: z.string().optional().describe('A short note with a criterion decision, at most 300 characters'),
       },
     },
-    ({ taskId, result }) =>
+    ({ taskId, result, criterion, note }) =>
       captureOutput(async () => {
-        const res = addVerdict({ dir: targetDir, taskId, result });
+        const res = addVerdict({ dir: targetDir, taskId, result, criterion, note });
         if (res.ok) console.log(`Verdict ${res.data.result} recorded for [${taskId}]`);
         else printRendered(renderRefused(res));
       }),
@@ -181,7 +183,8 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
     'plan_propose',
     {
       description:
-        'Propose a change to one task in the plan: dependencies, notes, release a blocked task, or drop it. ' +
+        'Propose a change to one task in the plan: dependencies, notes, acceptance map, release a blocked task, ' +
+        'or drop it. ' +
         'It waits for a human to approve it in a terminal; there is no tool to approve.',
       inputSchema: {
         taskId: z.string().min(1).describe('The task the change is for'),
@@ -189,6 +192,10 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         removeDependencies: z.array(z.string()).optional().describe('Task ids to remove from dependencies'),
         addTargetFiles: z.array(z.string()).optional().describe('Files to add to the task targetFiles'),
         notes: z.string().optional().describe('Replaces the task notes'),
+        acceptanceMap: z.object({
+          checks: z.record(z.string(), z.unknown()),
+          criteria: z.record(z.string(), z.unknown()),
+        }).optional().describe('Replaces the whole acceptance map; one that loosens it waits for the owner'),
         release: z.boolean().optional().describe('Move a blocked task back to pending'),
         drop: z.boolean().optional().describe('Drop the task; excludes every other change'),
         replacedBy: z.string().optional().describe('With drop: the task that replaces it'),
@@ -197,9 +204,10 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       },
     },
     async (args) => {
-      const { drop, replacedBy, reason, ...rest } = args;
+      const { drop, replacedBy, reason, acceptanceMap, ...rest } = args;
       const result = proposePlanChange(targetDir, {
         ...rest,
+        acceptanceMap: acceptanceMap as AcceptanceMap | undefined,
         reason,
         ...(drop ? { drop: { reason, replacedBy } } : {}),
       });

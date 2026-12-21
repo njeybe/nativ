@@ -1856,9 +1856,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--seed <n>",
+        "description": "Reuse this seed for every acceptance check with seed: true",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ bench",
@@ -2292,6 +2305,19 @@
         "choices": null
       },
       {
+        "flags": "--acceptance-map <json or file>",
+        "description": "Which checks prove which --accept lines: JSON text, or a path to a JSON file",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--new-milestone <name>",
         "description": "Create the next milestone with this name and add the task to it",
         "required": true,
@@ -2370,7 +2396,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>      Target milestone ID or name (default: active\n                            milestone, or the fast-path milestone with\n                            --fast-path)\n  -a, --agent <name>        Assigned sub-agent (default backend)\n  -v, --verify <command>    Verification command run by the task complete\n                            gatekeeper\n  -f, --files <paths>       Comma-separated target files\n  -d, --description <text>  Task description\n  --fast-path               Route to the fast-path milestone (created on first\n                            use) and flag the task as fast path\n  --deps <ids>              Comma-separated dependency task IDs\n  --spec-refs <refs>        Comma-separated spec anchors, e.g.\n                            ui_specs.md#appointment-list\n  --skills <names>          Comma-separated skill names the worker should load\n  --complexity <level>      Task complexity: simple, standard or complex\n  --kind <kind>             Verification kind: unit, integration,\n                            static-config, docs, probe or manual\n  --notes <text>            Task notes (required with --kind manual)\n  --accept <text>           Acceptance (\"done when\") line; repeatable, each\n                            value kept whole\n  --fixes <taskId:reason>   Task this one fixes, reason regression, finding or\n                            gap; repeatable\n  --retires-tests <paths>   Comma-separated tests/ files to retire; filed as a\n                            plan change, so deleting them stays blocked until\n                            approved\n  --new-milestone <name>    Create the next milestone with this name and add\n                            the task to it\n  --force                   With --new-milestone, allow it while a planned\n                            milestone is still open\n  --verify-timeout <ms>     Gate time limit in ms, 1000 to 3600000\n  --change <kind>           Change kind: breaking, feature, fix or internal\n  --skip-plan-check         Person only: start or add the task even though the\n                            plan check refuses it\n  --json                    Output the created task as JSON\n  -h, --help                display help for command\n"
+    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>             Target milestone ID or name (default: active\n                                   milestone, or the fast-path milestone with\n                                   --fast-path)\n  -a, --agent <name>               Assigned sub-agent (default backend)\n  -v, --verify <command>           Verification command run by the task\n                                   complete gatekeeper\n  -f, --files <paths>              Comma-separated target files\n  -d, --description <text>         Task description\n  --fast-path                      Route to the fast-path milestone (created on\n                                   first use) and flag the task as fast path\n  --deps <ids>                     Comma-separated dependency task IDs\n  --spec-refs <refs>               Comma-separated spec anchors, e.g.\n                                   ui_specs.md#appointment-list\n  --skills <names>                 Comma-separated skill names the worker\n                                   should load\n  --complexity <level>             Task complexity: simple, standard or complex\n  --kind <kind>                    Verification kind: unit, integration,\n                                   static-config, docs, probe or manual\n  --notes <text>                   Task notes (required with --kind manual)\n  --accept <text>                  Acceptance (\"done when\") line; repeatable,\n                                   each value kept whole\n  --fixes <taskId:reason>          Task this one fixes, reason regression,\n                                   finding or gap; repeatable\n  --retires-tests <paths>          Comma-separated tests/ files to retire;\n                                   filed as a plan change, so deleting them\n                                   stays blocked until approved\n  --acceptance-map <json or file>  Which checks prove which --accept lines:\n                                   JSON text, or a path to a JSON file\n  --new-milestone <name>           Create the next milestone with this name and\n                                   add the task to it\n  --force                          With --new-milestone, allow it while a\n                                   planned milestone is still open\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --change <kind>                  Change kind: breaking, feature, fix or\n                                   internal\n  --skip-plan-check                Person only: start or add the task even\n                                   though the plan check refuses it\n  --json                           Output the created task as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ task quick",
@@ -2802,9 +2828,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--seed <n>",
+        "description": "Reuse this seed for every acceptance check with seed: true",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ task ask",
@@ -4070,9 +4109,35 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--criterion <id>",
+        "description": "Decide this review criterion of the task instead",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--note <text>",
+        "description": "A short note with the decision, at most 300 characters",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  -h, --help         display help for command\n"
+    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  --criterion <id>   Decide this review criterion of the task instead\n  --note <text>      A short note with the decision, at most 300 characters\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ scorecard",
@@ -5279,6 +5344,19 @@
         "choices": null
       },
       {
+        "flags": "--acceptance-map <json or file>",
+        "description": "Replace the whole acceptance map: JSON text, or a path to a JSON file",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--release",
         "description": "Move a blocked task back to pending",
         "required": false,
@@ -5331,7 +5409,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan propose [options] <taskId> [targetDir]\n\nPropose a change to one task (it waits for a human to approve it)\n\nOptions:\n  --reason <why>           Why the plan should change (at most 500 characters)\n  --task <taskId>          The task where it came up\n  --by <who>               Who proposes it (defaults to NATIV_AGENT_ID or\n                           NATIV_ROLE)\n  --add-deps <ids>         Comma-separated dependencies to add\n  --remove-deps <ids>      Comma-separated dependencies to remove\n  --add-files <paths>      Comma-separated target files to add\n  --retires-tests <paths>  Comma-separated tests/ files the task may delete (\"\"\n                           clears)\n  --notes <text>           Replace the task notes\n  --verify-timeout <ms>    Gate time limit in ms, 1000 to 3600000\n  --verify <command>       Replace the task verification command\n  --release                Move a blocked task back to pending\n  --drop                   Drop the task (excludes every other change option)\n  --replaced-by <taskId>   With --drop: the task that takes over its dependents\n  --json                   Output the stored record as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ plan propose [options] <taskId> [targetDir]\n\nPropose a change to one task (it waits for a human to approve it)\n\nOptions:\n  --reason <why>                   Why the plan should change (at most 500\n                                   characters)\n  --task <taskId>                  The task where it came up\n  --by <who>                       Who proposes it (defaults to NATIV_AGENT_ID\n                                   or NATIV_ROLE)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --drop                           Drop the task (excludes every other change\n                                   option)\n  --replaced-by <taskId>           With --drop: the task that takes over its\n                                   dependents\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ plan edit",
@@ -5500,6 +5578,19 @@
         "choices": null
       },
       {
+        "flags": "--acceptance-map <json or file>",
+        "description": "Replace the whole acceptance map: JSON text, or a path to a JSON file",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--release",
         "description": "Move a blocked task back to pending",
         "required": false,
@@ -5526,7 +5617,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan edit [options] <taskId> [targetDir]\n\nArchitect edit of one task, applied now and recorded in the review digest\n\nOptions:\n  --reason <why>           Why the plan changes (required)\n  --add-deps <ids>         Comma-separated dependencies to add\n  --remove-deps <ids>      Comma-separated dependencies to remove\n  --set-deps <ids>         Replace the dependency list\n  --add-files <paths>      Comma-separated target files to add\n  --retires-tests <paths>  Comma-separated tests/ files the task may delete (\"\"\n                           clears)\n  --skills <names>         Replace the comma-separated skill names (empty\n                           clears)\n  --notes <text>           Replace the task notes\n  --verify-timeout <ms>    Gate time limit in ms, 1000 to 3600000\n  --verify <command>       Replace the task verification command\n  --change <kind>          Change kind: breaking, feature, fix or internal\n  --release                Move a blocked task back to pending\n  --json                   Output the stored record as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ plan edit [options] <taskId> [targetDir]\n\nArchitect edit of one task, applied now and recorded in the review digest\n\nOptions:\n  --reason <why>                   Why the plan changes (required)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --set-deps <ids>                 Replace the dependency list\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --skills <names>                 Replace the comma-separated skill names\n                                   (empty clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --change <kind>                  Change kind: breaking, feature, fix or\n                                   internal\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ plan approve",

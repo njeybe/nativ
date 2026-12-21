@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isAdult } from './age.mjs';
+
+// Property style: the age comes from the seed, so some seeds hit the bug at 18.
+const seed = Number(process.env.NATIV_TEST_SEED);
+
+test('adult rule holds for the seeded age', () => {
+  const age = (seed >>> 3) % 40;
+  assert.equal(isAdult(age), age >= 18, `age ${age}`);
+});

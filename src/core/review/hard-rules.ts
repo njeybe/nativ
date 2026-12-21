@@ -3,6 +3,7 @@ import type { DecidedVia, Decider, ReviewReason, ReviewState } from '../decider.
 import type { Learning } from '../learnings.js';
 import { checkPlanChange, type PlanChange } from '../plan-changes.js';
 import { humanOnlyRelease } from '../attempts.js';
+import { loosensMap } from '../../modules/plan/index.js';
 import { isSecretPath, redactSecrets } from '../redact.js';
 import { loadEscalationFile } from '../../governor/store.js';
 import path from 'node:path';
@@ -37,7 +38,7 @@ export type ReviewRecord =
 export type HardRuleResult =
   | { result: 'review' }
   | { result: 'skip'; rule: 'H1' | 'H7' | 'H8' }
-  | { result: 'human'; rule: string; reason: ReviewReason }
+  | { result: 'human'; rule: string; reason: ReviewReason; note?: string }
   | { result: 'reject'; rule: string; reason: ReviewReason };
 
 const DESTRUCTIVE = /drop\s+table|drop\s+column|delete|truncate|destructive/i;
@@ -86,6 +87,17 @@ function staleRule(plan: MasterPlan, r: ReviewRecord): HardRuleResult | null {
   const checked = checkPlanChange(plan, r.record.taskId, r.record.change);
   if (typeof checked !== 'string') return null;
   return { result: 'reject', rule: 'H3', reason: 'stale' };
+}
+
+/** H12: a new acceptance map that loosens the task's current one is for the owner. */
+function mapRule(plan: MasterPlan, r: ReviewRecord): HardRuleResult | null {
+  if (r.kind !== 'plan_change') return null;
+  const after = r.record.change.acceptanceMap;
+  if (!after) return null;
+  const task = plan.milestones.flatMap((m) => m.tasks).find((t) => t.id === r.record.taskId);
+  const reasons = loosensMap(task?.acceptanceMap, after);
+  if (!reasons.length) return null;
+  return { result: 'human', rule: 'H12', reason: 'needs-owner', note: reasons.join('; ') };
 }
 
 function secretTextRule(r: ReviewRecord): HardRuleResult | null {
@@ -158,8 +170,8 @@ export function runHardRules(root: string, plan: MasterPlan, r: ReviewRecord): H
   if (alreadySettled(r)) return { result: 'skip', rule: 'H1' };
   if (r.kind === 'lesson' && r.record.rule) return { ...OWNER, rule: 'H11' };
   if (r.kind === 'escalation' && r.record.hasPatch) return { result: 'skip', rule: 'H7' };
-  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? secretTextRule(r) ?? looseningRule(r) ?? scopeRule(r)
-    ?? ownerRule(r) ?? planOwnerRule(root, r);
+  const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? mapRule(plan, r) ?? secretTextRule(r)
+    ?? looseningRule(r) ?? scopeRule(r) ?? ownerRule(r) ?? planOwnerRule(root, r);
   if (hit) return hit;
   if (r.kind === 'escalation' && !r.record.classification) return { result: 'skip', rule: 'H8' };
   return REVIEW_OK;

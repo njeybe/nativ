@@ -7,7 +7,7 @@ import { loadPlan } from '../core/lock-manager.js';
 import { evaluateSkip } from '../core/verifier/skip-policy.js';
 import { resolveActiveProfileSettings } from '../core/profiles.js';
 import { digestFailure } from '../core/verifier/output-digest.js';
-import { displayError, parseIsolation, staticCheckText } from '../modules/gate/index.js';
+import { displayError, parseIsolation, resultAcceptanceText, staticCheckText } from '../modules/gate/index.js';
 
 export { parseIsolation };
 
@@ -18,6 +18,12 @@ export interface VerifyOptions {
   timeout?: number;
   isolation?: string;
   clean?: boolean;
+  seed?: number;
+}
+
+function printAcceptance(result: Parameters<typeof resultAcceptanceText>[0]): void {
+  const text = resultAcceptanceText(result);
+  if (text) console.error(text);
 }
 
 function printStatic(result: VerificationResult): void {
@@ -78,6 +84,7 @@ export async function runVerify(
       );
       printStatic(t.result);
       for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
+      printAcceptance(t.result);
       if (t.result.phases?.length) {
         console.log(pc.dim(`    Phases passed: ${t.result.phases.map((p) => p.name).join(', ')}`));
       }
@@ -89,6 +96,7 @@ export async function runVerify(
       );
       printStatic(t.result);
       for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
+      printAcceptance(t.result);
       const failedPhase = t.result.phases?.find((p) => !p.success);
       if (failedPhase) console.log(pc.red(`    Failed in phase "${failedPhase.name}"`));
 

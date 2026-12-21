@@ -109,6 +109,8 @@ export interface RunnerRecord {
     error?: string;
     phases?: Array<{ name: string; success: boolean; durationMs: number }>;
     ruleFindings?: RuleFinding[];
+    /** Required criteria verified out of required, when the task's acceptance map ran. */
+    acceptance?: { mode: 'warn' | 'block'; required: number; verified: number };
   } | null;
 }
 

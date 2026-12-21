@@ -61,6 +61,7 @@ export const STATE_NAMES = {
   runsDir: settings('record', 'runs', true),
   jobsDir: settings('record', 'jobs', true),
   logsDir: settings('record', 'logs', true),
+  proofs: settings('record', 'proofs', true),
   testTimings: settings('record', 'test-timings.json'),
   queue: settings('record', 'queue.json'),
   scorecard: settings('record', 'scorecard.json'),

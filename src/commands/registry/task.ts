@@ -100,6 +100,7 @@ export const TASK_VERIFY: Shared = {
     { flags: '--timeout <ms>', help: 'Execution timeout in milliseconds per command (default 120000)', parser: INT },
     ISOLATION,
     CLEAN,
+    { flags: '--seed <n>', help: 'Reuse this seed for every acceptance check with seed: true', parser: INT },
   ],
   load: async () => (await import('../verify.js')).runVerify as Fn,
 };
@@ -140,6 +141,10 @@ export const TASK_RECORDS: CommandRecord[] = [
         flags: '--retires-tests <paths>',
         help: 'Comma-separated tests/ files to retire; filed as a plan change, '
           + 'so deleting them stays blocked until approved',
+      },
+      {
+        flags: '--acceptance-map <json or file>',
+        help: 'Which checks prove which --accept lines: JSON text, or a path to a JSON file',
       },
       { flags: '--new-milestone <name>', help: 'Create the next milestone with this name and add the task to it' },
       { flags: '--force', help: 'With --new-milestone, allow it while a planned milestone is still open' },
@@ -368,7 +373,11 @@ export const VERDICT_RECORDS: CommandRecord[] = [
   record({
     id: 'verdict', path: ['verdict'], usage: 'verdict <taskId> [targetDir]',
     description: 'Record the verifier\'s verdict on a task; a fail needs a finding filed since the task completed',
-    options: [{ flags: '--result <result>', help: 'pass or fail', required: true }],
+    options: [
+      { flags: '--result <result>', help: 'pass or fail', required: true },
+      { flags: '--criterion <id>', help: 'Decide this review criterion of the task instead' },
+      { flags: '--note <text>', help: 'A short note with the decision, at most 300 characters' },
+    ],
     load: async () => (await findingMod()).runVerdict as Fn,
   }),
 ];

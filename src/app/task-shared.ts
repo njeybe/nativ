@@ -152,6 +152,7 @@ export type VerificationNote =
     kind: 'passed'; elapsed: string; isolation: string; command: string; warnings: string[];
     /** Code-shape and drift text for stderr. */
     staticText?: string;
+    acceptanceText?: string;
   }
   | { kind: 'skipped'; warn?: string; taskId: string; staticText?: string; warnings?: string[] }
   | { kind: 'bypassed'; taskId: string };
@@ -208,6 +209,7 @@ export interface VerifyFailure {
   /** Code-shape and drift text for stderr. */
   staticText?: string;
   ruleFindings?: RuleFinding[];
+  acceptanceText?: string;
 }
 
 export { withoutBookkeeping } from '../modules/state/index.js';

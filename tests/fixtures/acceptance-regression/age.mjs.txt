@@ -1,0 +1,4 @@
+// The bug: 18 is the first adult age, but the comparison leaves it out.
+export function isAdult(age) {
+  return age > 18;
+}
