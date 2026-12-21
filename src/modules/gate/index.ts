@@ -8,6 +8,7 @@ export * from '../../core/verifier/output-digest.js';
 export * from '../../core/verifier/phases.js';
 export * from '../../core/verifier/portability-lint.js';
 export * from '../../core/verifier/skip-policy.js';
+export * from '../../core/verifier/static-checks.js';
 export * from '../../core/verifier/task-verifier.js';
 export * from '../../core/verifier/types.js';
 export * from '../../core/verifier/verify-env.js';

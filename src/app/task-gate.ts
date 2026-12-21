@@ -11,7 +11,7 @@ import {
   submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
   treeFingerprint, pidAlive, createJob, updateJob,
 } from '../modules/gate/index.js';
-import type { VerificationResult } from '../modules/gate/index.js';
+import { staticCheckText, type VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
 import { appendEvent, attemptFacts, cleanText, cleanPath, readEvents } from '../modules/insights/index.js';
 import type { VerifyData, ActivityEvent } from '../modules/insights/index.js';
@@ -210,6 +210,7 @@ export async function runGate(
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
     command: task.verificationCommand, warnings: vResult.warnings ?? [],
+    staticText: staticCheckText(vResult),
   };
   return { vResult, note };
 }
@@ -339,6 +340,8 @@ async function verifyFailed(
     error: showError ? vResult.error : undefined,
     logFile: digest.logFile ?? undefined,
     status: task.status,
+    staticText: staticCheckText(vResult),
+    ruleFindings: vResult.ruleFindings,
   };
   const blocked = exhausted
     ? await blockTask({ taskId, reason: 'Verification failed after 3 attempts (gate)', root: targetDir })
