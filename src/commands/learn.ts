@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import { loadRuleEngine } from '../modules/guards/index.js';
+import { settingsWrite } from '../modules/settings/index.js';
+import { isSecretPath } from '../modules/state/index.js';
 import path from 'node:path';
 import pc from 'picocolors';
-import { proposeLesson } from '../modules/app/index.js';
+import { proposeLesson, proposeRule } from '../modules/app/index.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { confirm, isInteractive, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
 import { activeDelegation } from '../modules/governance/index.js';
@@ -24,6 +28,7 @@ export interface LearnProposeOptions {
   task?: string;
   details?: string;
   by?: string;
+  rule?: string;
   json?: boolean;
 }
 
@@ -44,6 +49,11 @@ function headline(item: Learning): string {
 function fullText(item: Learning): string[] {
   const lines = [headline(item)];
   if (item.details) lines.push(...item.details.split('\n').map((l) => pc.white(`    ${l}`)));
+  if (item.rule) {
+    lines.push(JSON.stringify({ rule: item.rule.rule, examples: item.rule.examples }, null, 2));
+    const tasks = new Set(item.evidence?.map((entry) => entry.taskId));
+    lines.push('Evidence tasks: ' + ([...tasks].join(', ') || 'none'));
+  }
   const scope = [
     item.role ? `role ${item.role}` : 'every role',
     item.files?.length ? `files ${item.files.join(', ')}` : 'any file',
@@ -53,8 +63,33 @@ function fullText(item: Learning): string[] {
   return lines;
 }
 
+function readDraft(value: string): unknown {
+  if (value.trimStart().startsWith('{')) return JSON.parse(value);
+  const file = path.resolve(value);
+  const real = fs.realpathSync(file);
+  for (const name of [file, real]) {
+    const slashed = name.replaceAll('\\', '/');
+    if (isSecretPath(slashed) || /\/(?:\.env[^/]*|\.nativ\/[^/]*\.local\.json)$/i.test(slashed)) {
+      throw new Error('Secret file');
+    }
+  }
+  const stat = fs.statSync(real);
+  if (!stat.isFile() || stat.size > 256 * 1024) throw new Error('Invalid file');
+  return JSON.parse(fs.readFileSync(real, 'utf8'));
+}
+
 export async function runLearnPropose(insight: string, targetDirArg?: string, options: LearnProposeOptions = {}) {
-  const res = proposeLesson({
+  let raw: unknown;
+  if (options.rule !== undefined) {
+    try {
+      raw = readDraft(options.rule);
+    } catch {
+      return fail('Use --rule with JSON or a non-secret JSON file up to 256 KB.');
+    }
+  }
+  const res = options.rule !== undefined ? await proposeRule({
+    dir: targetDirArg, insight, raw, taskId: options.task, proposedBy: options.by ?? process.env.NATIV_ROLE,
+  }) : proposeLesson({
     dir: targetDirArg,
     insight,
     details: options.details,
@@ -74,7 +109,8 @@ export async function runLearnPropose(insight: string, targetDirArg?: string, op
   }
   console.log(pc.green('\n✔ Proposed'));
   for (const line of fullText(item)) console.log(`  ${line}`);
-  console.log(pc.dim(`  ${PROPOSE_NOTE}\n`));
+  const note = item.rule ? 'Only the owner can turn this rule on in a terminal.' : PROPOSE_NOTE;
+  console.log(pc.dim(`  ${note}\n`));
 }
 
 /** The PM (NATIV_ROLE=pm) may decide a lesson without a terminal while the owner delegation is active. */
@@ -104,6 +140,19 @@ export async function runLearnDecide(
   }
   console.log('');
   for (const line of fullText(current)) console.log(`  ${line}`);
+  if (current.rule && decision === 'approved') {
+    if (delegated || !isInteractive() || process.env.NATIV_ROLE?.trim()) {
+      return fail(id + ' adds a check the gate enforces, so only the owner approves it, in a terminal.');
+    }
+    const engine = await loadRuleEngine();
+    const { rule, examples } = current.rule;
+    const { except, ...fields } = rule;
+    const raw = { rule: except.length ? rule : fields, examples };
+    const checked = engine.checkRuleDraft(raw, rule.id, () => engine.readContractFacts(root));
+    if (!checked.ok) return fail(checked.reason);
+    const report = engine.runProjectRules(root, { rules: [checked.draft.rule], entries: [] });
+    console.log('  Findings in this project today: ' + report?.open.length);
+  }
   const verb = decision === 'approved' ? 'Approve' : 'Reject';
   if (!delegated && !options.yes && !(await confirm(`\n  ${verb} ${id}? [y/N] `))) {
     console.log(pc.dim('  Nothing changed.\n'));
@@ -112,15 +161,23 @@ export async function runLearnDecide(
   let result: Learning | string;
   try {
     if (delegated && current.review?.held) stampLearningReview(root, id, { ...current.review, held: undefined });
+    const name = delegated ? undefined : resolvePerson(root);
     result = delegated
       ? decideLearning(root, id, decision, options.note, lessonContent(current), undefined, delegated)
-      : decideLearning(root, id, decision, options.note, lessonContent(current), resolvePerson(root));
+      : decideLearning(root, id, decision, options.note, lessonContent(current), name,
+        current.rule ? { kind: 'person', via: 'cli', name } : undefined);
   } catch (err: any) {
     fail(err.message);
     return;
   }
   if (typeof result === 'string') {
     fail(result);
+    return;
+  }
+  if (result.rule && decision === 'approved') {
+    const { id, mode } = result.rule.rule;
+    const config = settingsWrite.projectConfigPath(root);
+    console.log(pc.green(`${id} is on in ${mode} mode. Change it under rules in ${config}.`));
     return;
   }
   const after = decision === 'approved'

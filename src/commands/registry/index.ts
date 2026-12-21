@@ -29,6 +29,7 @@ import {
   QUEUE_RECORDS,
   RUNS_RECORDS,
   RUN_GROUPS,
+  SHORTCUT_RECORDS,
 } from './run.js';
 import {
   ESCALATION_RECORDS,
@@ -58,6 +59,7 @@ export const ALL_RECORDS: CommandRecord[] = [
   ...VERDICT_RECORDS,
   ...CORE_MID_RECORDS,
   ...QUEUE_RECORDS,
+  ...SHORTCUT_RECORDS,
   ...LEARN_RECORDS,
   ...PLAN_RECORDS,
   ...ESCALATION_RECORDS,

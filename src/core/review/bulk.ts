@@ -37,6 +37,7 @@ export function isLowRiskChange(c: PlanChange): boolean {
 }
 
 export function isLowRiskLesson(l: Learning): boolean {
+  if (l.rule) return false;
   return l.status === 'proposed' && !l.review?.held;
 }
 

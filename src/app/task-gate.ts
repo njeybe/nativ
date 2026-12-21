@@ -11,7 +11,7 @@ import {
   submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
   treeFingerprint, pidAlive, createJob, updateJob, resultAcceptanceText,
 } from '../modules/gate/index.js';
-import type { VerificationResult } from '../modules/gate/index.js';
+import { displayError, staticCheckText, type VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
 import { appendEvent, attemptFacts, cleanText, cleanPath, readEvents } from '../modules/insights/index.js';
 import type { VerifyData, ActivityEvent } from '../modules/insights/index.js';
@@ -203,13 +203,19 @@ export async function runGate(
     // catches later edits, where --force would skip every merge check.
     recordPassedState(targetDir, task, workDir);
     const warn = skip.action === 'warn' ? skip.message : undefined;
-    return { vResult, note: { kind: 'skipped', warn, taskId } };
+    const staticText = staticCheckText(vResult);
+    const warnings = vResult.warnings;
+    const note: VerificationNote = { kind: 'skipped', warn, taskId };
+    if (staticText) note.staticText = staticText;
+    if (warnings) note.warnings = warnings;
+    return { vResult, note };
   }
   recordPassedState(targetDir, task, workDir);
   const elapsed = (vResult.durationMs / 1000).toFixed(2);
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
     command: task.verificationCommand, warnings: vResult.warnings ?? [],
+    staticText: staticCheckText(vResult),
     acceptanceText: resultAcceptanceText(vResult) || undefined,
   };
   return { vResult, note };
@@ -331,7 +337,7 @@ async function verifyFailed(
 ): Promise<CompleteResult> {
   const taskId = task.id;
   const digest = digestFailure(targetDir, taskId, vResult);
-  const showError = vResult.error && !vResult.stderr?.includes(vResult.error);
+  const error = displayError(vResult);
   const failure: VerifyFailure = {
     taskId,
     exitCode: vResult.exitCode,
@@ -339,9 +345,11 @@ async function verifyFailed(
     command: vResult.command,
     stderr: digest.stderr,
     stdout: digest.stdout,
-    error: showError ? vResult.error : undefined,
+    error: error && !vResult.stderr?.includes(error) ? error : undefined,
     logFile: digest.logFile ?? undefined,
     status: task.status,
+    staticText: staticCheckText(vResult),
+    ruleFindings: vResult.ruleFindings,
     acceptanceText: resultAcceptanceText(vResult) || undefined,
   };
   const blocked = exhausted

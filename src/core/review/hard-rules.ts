@@ -165,9 +165,10 @@ function planOwnerRule(root: string, r: ReviewRecord): HardRuleResult | null {
   return ownerHoldsTask(root, r.record.taskId) ? { ...OWNER, rule: 'H9' } : null;
 }
 
-/** Runs H1 to H12 in order; the first that applies wins. */
+/** Runs hard rules in order; the first that applies wins. */
 export function runHardRules(root: string, plan: MasterPlan, r: ReviewRecord): HardRuleResult {
   if (alreadySettled(r)) return { result: 'skip', rule: 'H1' };
+  if (r.kind === 'lesson' && r.record.rule) return { ...OWNER, rule: 'H11' };
   if (r.kind === 'escalation' && r.record.hasPatch) return { result: 'skip', rule: 'H7' };
   const hit = attemptsRule(root, r) ?? staleRule(plan, r) ?? mapRule(plan, r) ?? secretTextRule(r)
     ?? looseningRule(r) ?? scopeRule(r) ?? ownerRule(r) ?? planOwnerRule(root, r);

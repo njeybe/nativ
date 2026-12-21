@@ -72,23 +72,41 @@ export const TASK_GROUPS: GroupSpec[] = [
   { name: 'worktree', description: 'Manage isolated git worktrees for parallel agent execution' },
 ];
 
+// Shared with the top-level `tasks` and `verify` commands, so both paths behave the same.
+type Shared = Pick<Def, 'description' | 'options' | 'load'>;
+
+export const TASK_LIST: Shared = {
+  description: 'List all project tasks with optional filters (--available, --status, --milestone, --json)',
+  options: [
+    { flags: '-a, --available', help: 'Show only available unblocked tasks ready for execution' },
+    { flags: '-s, --status <status>', help: 'Filter tasks by status (pending, in_progress, completed, blocked)' },
+    { flags: '-m, --milestone <id>', help: 'Filter tasks by milestone ID or name' },
+    { flags: '--fast-path', help: 'Show only fast-path tasks' },
+    { flags: '--json', help: 'Output filtered tasks as JSON (a summary per task)' },
+    { flags: '--full', help: 'With --json, include every task field' },
+  ],
+  load: async () => {
+    const { runTaskList } = await taskMod();
+    return (dir, options) => runTaskList(dir as string, { ...(options as object), brief: !(options as any).full });
+  },
+};
+
+export const TASK_VERIFY: Shared = {
+  description: 'Execute task verification commands to prevent regressions and validate build health',
+  options: [
+    { flags: '-a, --all', help: 'Run verification commands for all completed tasks in the project' },
+    { flags: '-m, --milestone <id>', help: 'Run verification commands for all tasks in a specific milestone' },
+    { flags: '--json', help: 'Output verification telemetry as JSON' },
+    { flags: '--timeout <ms>', help: 'Execution timeout in milliseconds per command (default 120000)', parser: INT },
+    ISOLATION,
+    CLEAN,
+    { flags: '--seed <n>', help: 'Reuse this seed for every acceptance check with seed: true', parser: INT },
+  ],
+  load: async () => (await import('../verify.js')).runVerify as Fn,
+};
+
 export const TASK_RECORDS: CommandRecord[] = [
-  record({
-    id: 'task.list', path: ['task', 'list'], usage: 'list [targetDir]',
-    description: 'List all project tasks with optional filters (--available, --status, --milestone, --json)',
-    options: [
-      { flags: '-a, --available', help: 'Show only available unblocked tasks ready for execution' },
-      { flags: '-s, --status <status>', help: 'Filter tasks by status (pending, in_progress, completed, blocked)' },
-      { flags: '-m, --milestone <id>', help: 'Filter tasks by milestone ID or name' },
-      { flags: '--fast-path', help: 'Show only fast-path tasks' },
-      { flags: '--json', help: 'Output filtered tasks as JSON (a summary per task)' },
-      { flags: '--full', help: 'With --json, include every task field' },
-    ],
-    load: async () => {
-      const { runTaskList } = await taskMod();
-      return (dir, options) => runTaskList(dir as string, { ...(options as object), brief: !(options as any).full });
-    },
-  }),
+  record({ id: 'task.list', path: ['task', 'list'], usage: 'list [targetDir]', ...TASK_LIST }),
   record({
     id: 'task.add', path: ['task', 'add'], usage: 'add <title> [targetDir]',
     description: 'Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)',
@@ -202,19 +220,7 @@ export const TASK_RECORDS: CommandRecord[] = [
       });
     },
   }),
-  record({
-    id: 'task.verify', path: ['task', 'verify'], usage: 'verify [taskId] [targetDir]',
-    description: 'Execute task verification commands to prevent regressions and validate build health',
-    options: [
-      { flags: '-a, --all', help: 'Run verification commands for all completed tasks in the project' },
-      { flags: '-m, --milestone <id>', help: 'Run verification commands for all tasks in a specific milestone' },
-      { flags: '--json', help: 'Output verification telemetry as JSON' },
-      { flags: '--timeout <ms>', help: 'Execution timeout in milliseconds per command (default 120000)', parser: INT },
-      ISOLATION,
-      CLEAN,
-    ],
-    load: async () => (await import('../verify.js')).runVerify as Fn,
-  }),
+  record({ id: 'task.verify', path: ['task', 'verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY }),
   record({
     id: 'task.ask', path: ['task', 'ask'], usage: 'ask <taskId> <question> [targetDir]',
     description: 'Record a question on a task you are working on and wait for the answer',

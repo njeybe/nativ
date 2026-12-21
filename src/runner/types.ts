@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { ActualTokenUsage } from '../core/telemetry.js';
 import type { MasterPlanTask } from '../scanner/types.js';
+import type { RuleFinding } from '../modules/guards/index.js';
 import type { TranscriptWriter } from './transcript.js';
 import type { LaunchHandle } from './launchers/types.js';
 import type { LaunchDeps } from './supervisor-launch.js';
@@ -107,6 +108,7 @@ export interface RunnerRecord {
     /** Why it failed: a named phase, an unreadable config, or the code-shape block. */
     error?: string;
     phases?: Array<{ name: string; success: boolean; durationMs: number }>;
+    ruleFindings?: RuleFinding[];
     /** Required criteria verified out of required, when the task's acceptance map ran. */
     acceptance?: { mode: 'warn' | 'block'; required: number; verified: number };
   } | null;
