@@ -180,6 +180,7 @@
         "src/core/style/style-types.ts",
         "src/core/style/style-read.ts",
         "src/core/contract-drift/**",
+        "src/core/rules/**",
         "src/modules/guards/**"
       ]
     },

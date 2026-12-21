@@ -1,6 +1,7 @@
 # Configuration
 
 This page covers Studio, hands-free runs, how strict nativ is, models and safety. Every setting is listed in the [full reference](reference.md#configuration).
+See [Project rules](rules.md) to review warnings and block new violations.
 
 Run `nativ config` for a read-only overview of the active profile, models by role, optional parts,
 project check count and routing settings. Use `nativ profile` and `nativ parts` to inspect or

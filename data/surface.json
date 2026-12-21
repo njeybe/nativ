@@ -70,6 +70,20 @@
       ]
     },
     {
+      "name": "check rules",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--accept",
+        "--files <list>",
+        "--json",
+        "--reason <text>",
+        "--rule <id>"
+      ]
+    },
+    {
       "name": "checks",
       "aliases": [],
       "arguments": [],
@@ -639,6 +653,7 @@
         "--files <globs>",
         "--json",
         "--role <role>",
+        "--rule <json or file>",
         "--task <taskId>",
         "-d, --details <details>"
       ]
@@ -1988,6 +2003,15 @@
             "qa-agent"
           ]
         },
+        "rule": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Project rule with pass and fail examples",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "The task where it came up",
@@ -2777,6 +2801,7 @@
     "reviewBulk": "state:review_bulk.json",
     "reviewDigest": "state:review_digest.json",
     "reviewLock": "settings:review.lock",
+    "rulesBaseline": "settings:rules-baseline.json",
     "runsDir": "settings:runs",
     "scorecard": "settings:scorecard.json",
     "scorecardLock": "settings:scorecard.lock",

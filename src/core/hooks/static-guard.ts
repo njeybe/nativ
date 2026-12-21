@@ -18,7 +18,10 @@ export const EXTRA_HUMAN_COMMANDS = [
   'models set',
   'learn retire',
 ];
-const EXTRA_HUMAN_OPTIONS = [{ command: 'migrate', flag: '--remove-old' }];
+const EXTRA_HUMAN_OPTIONS = [
+  { command: 'migrate', flag: '--remove-old' },
+  { command: 'check rules', flag: '--accept' },
+];
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const OPERATORS = /[;&|<>`$(){}\n\r]/;
@@ -323,5 +326,6 @@ const RAW_DENY = new RegExp(
 
 /** Fail-closed text check for a payload that is not valid JSON. */
 export function rawDenyReason(raw: string): string | null {
-  return RAW_DENY.test(raw) ? denyReason('That command') : null;
+  const accept = /\bnativ\b[^;&|\n]*\bcheck\s+rules\b[^;&|\n]*\s--accept\b/i;
+  return RAW_DENY.test(raw) || accept.test(raw) ? denyReason('That command') : null;
 }

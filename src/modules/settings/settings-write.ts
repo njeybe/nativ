@@ -22,3 +22,19 @@ export function readProjectConfig(root: string): ProjectConfig | null {
 export function mutateProjectConfig(root: string, mutate: (config: ProjectConfig) => void): void {
   mutateJsonFileSync<ProjectConfig>(projectConfigPath(root), mutate);
 }
+
+export function addProjectRule(root: string, rule: { id: string; except?: string[] }): string | null {
+  try {
+    mutateProjectConfig(root, (config) => {
+      const rules = config.rules === undefined ? [] : config.rules;
+      if (!Array.isArray(rules)) throw new Error('Setting rules must be a list.');
+      if (rules.some((entry) => entry?.id === rule.id)) throw new Error(rule.id + ' is already in rules.');
+      const saved = { ...rule };
+      if (!saved.except?.length) delete saved.except;
+      config.rules = [...rules, saved];
+    });
+    return null;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}

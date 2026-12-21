@@ -1,5 +1,5 @@
 import type { CodeShapeReport } from '../code-shape.js';
-import type { DriftIssue } from '../../modules/guards/index.js';
+import type { DriftIssue, RuleFinding } from '../../modules/guards/index.js';
 
 export interface VerificationResult {
   success: boolean;
@@ -15,6 +15,8 @@ export interface VerificationResult {
   codeShape?: CodeShapeReport;
   /** API and UI contract drift in the task's target files, when any was found. */
   contractDrift?: { blocking: DriftIssue[]; warnings: DriftIssue[] };
+  /** Every finding of the shipped checks, blocking first, each with its rule id, reason and fix. */
+  ruleFindings?: RuleFinding[];
   /** Results of the configured `verifyPhases`, when any ran. */
   phases?: PhaseResult[];
   /** Which isolation actually ran the check. */

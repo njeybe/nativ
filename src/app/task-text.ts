@@ -79,10 +79,13 @@ function infoLines(info: CompleteInfo): TextLine[] {
   } else if (v.kind === 'skipped') {
     if (v.warn) lines.push(out(pc.yellow(`\n⚠ ${v.warn}`)));
     lines.push(out(pc.dim(`\n○ Verification skipped: no verification command specified for [${v.taskId}]`)));
+    for (const w of v.warnings ?? []) lines.push(out(pc.yellow(`  ⚠ ${w}`)));
+    if (v.staticText) lines.push(err(v.staticText));
   } else {
     lines.push(out(pc.green(`\n✔ Verification passed (${v.elapsed}s, isolation: ${v.isolation}): `) +
       pc.yellow(`\`${v.command}\``)));
     for (const w of v.warnings) lines.push(out(pc.yellow(`  ⚠ ${w}`)));
+    if (v.staticText) lines.push(err(v.staticText));
   }
   return lines;
 }
@@ -116,6 +119,7 @@ function verifyFailureLines(reason: string, f: VerifyFailure): TextLine[] {
     lines.push(err(pc.dim('\n--- stdout ---')));
     lines.push(err(pc.dim(f.stdout)));
   }
+  if (f.staticText) lines.push(err(`\n${f.staticText}`));
   if (f.error) lines.push(err(pc.red(`\nError: ${f.error}`)));
   if (f.logFile) lines.push(err(pc.dim(`\n  Full output: ${f.logFile}`)));
   lines.push(err(pc.yellow(`\n⚠ Task remains '${f.status}'. Fix the issue and retry:`)));

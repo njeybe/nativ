@@ -3379,7 +3379,7 @@
     "description": "Checks on project files",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                          display help for command\n\nCommands:\n  docs [options] <files...>           Check backticked paths, placeholders,\n                                      settings and nativ flags in markdown\n                                      files\n  instructions [options] [targetDir]  Find other tools' rule files (Cursor,\n                                      Copilot, Windsurf, Cline, ...) that\n                                      contradict or copy AGENTS.md\n  quick [options] [targetDir]         Run the per-file pack checks on changed\n                                      files; never completes a task\n  help [command]                      display help for command\n"
+    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                          display help for command\n\nCommands:\n  docs [options] <files...>           Check backticked paths, placeholders,\n                                      settings and nativ flags in markdown\n                                      files\n  instructions [options] [targetDir]  Find other tools' rule files (Cursor,\n                                      Copilot, Windsurf, Cline, ...) that\n                                      contradict or copy AGENTS.md\n  quick [options] [targetDir]         Run the per-file pack checks on changed\n                                      files; never completes a task\n  rules [options] [targetDir]         Check the code against this project's own\n                                      rules\n  help [command]                      display help for command\n"
   },
   {
     "name": "nativ check docs",
@@ -3499,6 +3499,89 @@
       }
     ],
     "help": "Usage: nativ check quick [options] [targetDir]\n\nRun the per-file pack checks on changed files; never completes a task\n\nOptions:\n  --files <list>  Comma-separated files (default: git changed files)\n  --json          Output findings as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ check rules",
+    "aliases": [],
+    "description": "Check the code against this project's own rules",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--files <list>",
+        "description": "Comma-separated files, folders or globs",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--rule <id>",
+        "description": "Check only this rule",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output findings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--accept",
+        "description": "Accept findings as the baseline (owner only, needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--reason <text>",
+        "description": "Record why the owner accepted the findings",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ check rules [options] [targetDir]\n\nCheck the code against this project's own rules\n\nOptions:\n  --files <list>   Comma-separated files, folders or globs\n  --rule <id>      Check only this rule\n  --json           Output findings as JSON\n  --accept         Accept findings as the baseline (owner only, needs a\n                   terminal)\n  --reason <text>  Record why the owner accepted the findings\n  -h, --help       display help for command\n"
   },
   {
     "name": "nativ design",
@@ -4768,6 +4851,19 @@
         "choices": null
       },
       {
+        "flags": "--rule <json or file>",
+        "description": "Project rule and its passing and failing examples",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--by <who>",
         "description": "Who proposes it (defaults to NATIV_ROLE)",
         "required": true,
@@ -4794,7 +4890,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --rule <json or file>    Project rule and its passing and failing examples\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ learn approve",

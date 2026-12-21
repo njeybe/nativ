@@ -6,6 +6,7 @@ import path from 'node:path';
 export const RETIRE_MIN_DELIVERIES = 8;
 
 export interface RetireLesson {
+  rule?: unknown;
   id: string;
   insight: string;
   status: string;
@@ -48,7 +49,7 @@ export function retireCandidates(
 ): RetireCandidate[] {
   const found: RetireCandidate[] = [];
   for (const l of learnings) {
-    if (l.status !== 'approved') continue;
+    if (l.rule || l.status !== 'approved') continue;
     const c = candidateFor(l, minDeliveries, fileExists);
     if (c) found.push(c);
   }

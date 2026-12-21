@@ -831,7 +831,17 @@ nativ verify --all --json
 ] }
 ```
 
-With no phases configured, verification is just the task's command and the style check. The settings always come from the main checkout, never a task worktree's copy. If `.nativ/config.json` cannot be read, or a phase has no `name` or `run`, verification fails with a clear message instead of skipping the checks.
+With no phases configured, verification runs the task's command. After it passes, nativ checks code
+shape, contract drift and [project rules](rules.md), then checks encoding. Project rules also apply to
+target files when the command is skipped.
+
+The settings always come from the main checkout, never a task worktree's copy. If `.nativ/config.json` cannot be read, or a phase has no `name` or `run`, verification fails with a clear message instead of skipping the checks.
+
+#### `nativ check rules`
+
+Run [project rules](rules.md) over the checkout. Use `--files` for comma-separated paths or globs,
+`--rule` for one ID and `--json` for structured output. The owner can review baseline changes with
+`--accept` and an optional `--reason` in a terminal.
 
 #### `nativ check docs`
 
@@ -940,6 +950,7 @@ nativ learn propose "<one-line insight>" [targetDir] [options]
 | `--files <globs>` | Comma-separated files, `dir/` or globs; only tasks touching them see it |
 | `--task <taskId>` | The task where it came up |
 | `-d, --details <text>` | Longer explanation |
+| `--rule <json or file>` | Attach a [project rule with examples](rules.md#propose-a-rule-from-a-lesson) for owner approval |
 | `--by <who>` | Who proposed it (default: `NATIV_ROLE`) |
 | `--json` | Output the stored lesson as JSON |
 

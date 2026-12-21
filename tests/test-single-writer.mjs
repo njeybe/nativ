@@ -15,6 +15,7 @@ const OWNERS = {
   plan: ['src/modules/plan/plan-store.ts'],
   escalations: ['src/modules/governance/escalation-store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
+  rulesBaseline: ['src/core/rules/rule-baseline.ts'],
   checkProofs: ['src/core/packs/pack-proof.ts'],
   learnings: ['src/core/learnings.ts'],
   skillMap: ['src/core/skills/skill-map.ts'],
