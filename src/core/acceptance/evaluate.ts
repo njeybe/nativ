@@ -1,7 +1,8 @@
 import { kindSatisfies, taskCriteria } from '../../modules/plan/index.js';
 import type {
-  AcceptanceCheck, CriterionRequirement, EvidenceEntry, MasterPlanTask,
+  AcceptanceCheck, AcceptanceMap, CriterionRequirement, EvidenceEntry, MasterPlanTask,
 } from '../../modules/state/index.js';
+import { kindMeets, type TaskPolicy } from './policy.js';
 import type { TestCase } from './reports.js';
 
 export type Outcome = 'passed' | 'failed' | 'missing' | 'skipped' | 'stale' | 'review';
@@ -214,21 +215,66 @@ function judgeCriterion(
   return worst(items);
 }
 
+function article(kind: string): string {
+  return /^[aeiou]/.test(kind) ? 'an' : 'a';
+}
+
+/** A passed criterion whose checks are all weaker than the policy kind is missing, never better. */
+function withPolicyKind(
+  judged: Judgement, req: CriterionRequirement | undefined, map: AcceptanceMap | undefined,
+  policy: TaskPolicy,
+): Judgement {
+  const wanted = policy.kind;
+  if (!wanted || judged.outcome !== 'passed' || req?.review !== undefined) return judged;
+  const kinds = (req?.evidence ?? []).map((e) => map?.checks[e.check]?.kind ?? '');
+  if (kinds.some((kind) => kindMeets(kind, wanted))) return judged;
+  const what = `${article(wanted)} ${wanted} check`;
+  const reason = `policy ${policy.by.kind} needs ${what}`;
+  return { ...judged, outcome: 'missing', reason, next: `Map this criterion to ${what}.` };
+}
+
+function policyResult(id: string, text: string, reason: string, next: string): CriterionResult {
+  return { id, text, outcome: 'missing', reason, next, checks: [], cases: [] };
+}
+
+/** One extra result for each requirement of the policy that the map does not meet. */
+function policyExtras(
+  task: Pick<MasterPlanTask, 'acceptanceMap' | 'changeKind'>, policy: TaskPolicy,
+): CriterionResult[] {
+  const reqs = Object.values(task.acceptanceMap?.criteria ?? {});
+  const extras: CriterionResult[] = [];
+  if (policy.review && !reqs.some((r) => r.review !== undefined)) {
+    const reason = `policy ${policy.by.review} needs a reviewed criterion`;
+    const next = 'Add a criterion with a review in the acceptance map.';
+    extras.push(policyResult('POLICY-REVIEW', 'A reviewed criterion', reason, next));
+  }
+  const hasRegression = reqs.some((r) => (r.evidence ?? []).some((e) => e.regression));
+  if (policy.regression && task.changeKind === 'fix' && !hasRegression) {
+    const reason = `policy ${policy.by.regression} needs a regression entry`;
+    const next = 'Mark an evidence entry with regression: true in the acceptance map.';
+    extras.push(policyResult('POLICY-REGRESSION', 'A regression proof', reason, next));
+  }
+  return extras;
+}
+
 export function evaluate(
-  task: Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap'>,
+  task: Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap' | 'changeKind'>,
   runs: CheckRun[],
   reviews: ReviewDecision[],
   regressions: RegressionRun[] = [],
+  policy?: TaskPolicy,
 ): CriterionResult[] {
   const map = task.acceptanceMap;
-  return taskCriteria(task).map(({ id, text }) => {
+  const results = taskCriteria(task).map(({ id, text }) => {
     const req = map?.criteria[id];
     const decision = reviews.find((r) => r.id === id);
-    const judged = judgeCriterion(req, map?.checks ?? {}, runs, regressions, decision);
+    const found = judgeCriterion(req, map?.checks ?? {}, runs, regressions, decision);
+    const judged = policy ? withPolicyKind(found, req, map, policy) : found;
     const next = req?.hint && judged.outcome !== 'passed' && judged.outcome !== 'review' ? req.hint : judged.next;
     const result: CriterionResult = { id, text, ...judged };
     if (next) result.next = next;
     else delete result.next;
     return result;
   });
+  return policy ? [...results, ...policyExtras(task, policy)] : results;
 }
