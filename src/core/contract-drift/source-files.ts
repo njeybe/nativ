@@ -32,8 +32,8 @@ function gitFiles(root: string): string[] | null {
   }
 }
 
-function walk(root: string, dir: string, out: string[]): void {
-  if (out.length >= MAX_FILES) return;
+function walk(root: string, dir: string, out: string[], max: number): void {
+  if (out.length >= max) return;
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
@@ -43,21 +43,26 @@ function walk(root: string, dir: string, out: string[]): void {
   for (const e of entries) {
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(root, rel, out);
+      if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(root, rel, out, max);
     } else if (e.isFile()) {
       out.push(rel);
     }
   }
 }
 
-/** Project-relative paths (forward slashes) of route source files, capped at 5000. */
-export function listRouteSources(root: string): string[] {
+/** Project-relative paths (forward slashes, no duplicates): git's list, else a folder walk stopped at `max`. */
+export function listProjectFiles(root: string, max = Infinity): string[] {
   let files = gitFiles(root);
   if (!files) {
     files = [];
-    walk(root, '', files);
+    walk(root, '', files, max);
   }
-  return files.map(normalizeSlashes).filter(isRouteSource).slice(0, MAX_FILES);
+  return [...new Set(files.map(normalizeSlashes))];
+}
+
+/** Project-relative paths (forward slashes) of route source files, capped at 5000. */
+export function listRouteSources(root: string): string[] {
+  return listProjectFiles(root, MAX_FILES).filter(isRouteSource).slice(0, MAX_FILES);
 }
 
 export function readSource(root: string, rel: string): string | null {
