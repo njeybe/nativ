@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.ts'
-import { checkCoreVersion } from '../host/core.ts'
+import { checkCoreVersion, readProjectName } from '../host/core.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
@@ -330,4 +330,29 @@ test('an invalid Core response names the route instead of crashing the host', as
   }
   state.broken = undefined
   assert.equal((await request('snapshot')).status, 200)
+})
+
+test('startup names the tasks route when Core sends a bad shape', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  assert.equal(await readProjectName(f.core.origin), 'nativ')
+  f.state.broken = 'tasks'
+  await assert.rejects(
+    readProjectName(f.core.origin),
+    (err) =>
+      err.message.includes('GET /api/pipeline/tasks') && !err.message.includes('--core-port'),
+  )
+  f.close()
+  await assert.rejects(readProjectName(f.core.origin), /check --core-port/)
+})
+
+test('a bad settings or providers shape names the route', async (t) => {
+  for (const route of ['settings', 'providers']) {
+    const { state, request, pair } = await host(t)
+    await pair(route === 'providers')
+    state.broken = route
+    const response = await request('snapshot')
+    assert.equal(response.status, 502, route)
+    assert.match((await response.json()).error, new RegExp('GET /api/pipeline/' + route))
+  }
 })

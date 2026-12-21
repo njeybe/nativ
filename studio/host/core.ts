@@ -36,7 +36,7 @@ type Route = keyof typeof STUDIO_API_SCHEMAS
 type Parsed<R extends Route> = z.infer<(typeof STUDIO_API_SCHEMAS)[R]>
 
 // Parses a Core response with the shared contract and names the route when it fails.
-function validated<R extends Route>(route: R, raw: unknown): Parsed<R> {
+export function validated<R extends Route>(route: R, raw: unknown): Parsed<R> {
   const result = STUDIO_API_SCHEMAS[route].safeParse(raw)
   if (result.success) return result.data as Parsed<R>
   throw new HostError(502, 'Core sent an unexpected response for ' + route + '. Update nativ.')
@@ -74,6 +74,22 @@ export async function checkCoreVersion(origin: string) {
     'Core Studio API ' + parsed.data.api + ' is not compatible with this Studio (API ' +
       STUDIO_API_VERSION + '): ' + result.reason + '.' + update,
   )
+}
+
+/** Reads the project name from Core's tasks route; a bad shape names the route. */
+export async function readProjectName(origin: string) {
+  const response = await fetch(origin + '/api/pipeline/tasks', {
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {
+    throw Error('Start nativ studio on the host and check --core-port.')
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw Error('Core is unavailable (GET /api/pipeline/tasks). Check --core-port.')
+  }
+  const raw = await response.json().catch(() => null)
+  return projectName(validated('GET /api/pipeline/tasks', raw))
 }
 
 type Level = Assignment['effort'] & string

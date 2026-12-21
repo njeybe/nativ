@@ -3,12 +3,10 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { Core, checkCoreVersion } from './core.ts'
+import { Core, checkCoreVersion, readProjectName } from './core.ts'
 import { Pairing } from './pairing.ts'
 import { studioHost } from './server.ts'
 import { pushService } from './alerts.ts'
-import { tasksResponse } from '../../src/modules/studio-api/index.ts'
-import { projectName } from './project.ts'
 
 const { values } = parseArgs({
   options: {
@@ -39,15 +37,7 @@ async function start() {
     throw Error('Choose different valid Studio and Core ports.')
 
   await checkCoreVersion('http://127.0.0.1:' + corePort)
-  const project = await fetch('http://127.0.0.1:' + corePort + '/api/pipeline/tasks', {
-    redirect: 'error',
-    signal: AbortSignal.timeout(5000),
-  })
-    .then((response) => response.json())
-    .then((raw) => projectName(tasksResponse.parse(raw)))
-    .catch(() => {
-      throw Error('Start nativ studio on the host and check --core-port.')
-    })
+  const project = await readProjectName('http://127.0.0.1:' + corePort)
   const core = new Core(corePort, project)
   const pairing = new Pairing()
   const push = values.contact ? pushService(values.contact) : undefined
