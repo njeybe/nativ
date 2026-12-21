@@ -70,11 +70,24 @@ launch and pair **inside the installed app**. Allow one online load for offline 
 - **Overview** shows milestone progress, active agents, blocked work and **Needs you**.
   **Since you last checked** compares the current state with the last snapshot saved before
   opening or returning to Studio. It summarizes changes visible in those snapshots.
-- **Agents** shows the role, task, model and effort reported by Core. Missing run information
-  stays unreported. **Tasks** filters by milestone and status and searches IDs, roles and
+- **Overview** links go to **Tasks**. **Blocked tasks** opens all milestones filtered to
+  Blocked, so a blocker outside the active milestone is reachable. **Up next** opens the
+  active milestone filtered to Queued.
+- **Agents** shows the role, task, model and effort reported by Core. It also lists finished
+  runs with their result: Completed, Aborted or Stopped. A finished run is not counted as
+  active. Missing data shows **Not reported**, and a run with no recorded role shows
+  **Role not reported**. **Tasks** filters by milestone and status and searches IDs, roles and
   models. A queued task can show its planned model. Running work keeps its recorded model.
+  Task details show the task's finished runs and the decisions made on its criteria.
+- **Evidence review** in task details needs a connected owner. A viewer, or an owner who is
+  offline, sees why instead of the decision controls ("Viewer access. Only an owner can
+  review evidence." or "Reconnect to review evidence."). On reconnect Studio loads current
+  evidence again before you can decide. A stale manual criterion offers **Pass** and **Fail**
+  with a note. A stale automated check asks for a rerun instead.
 - **Activity** shows up to 100 recognized events from the latest 300 Core events. The agent
-  view uses Core's 60-minute activity window. A retry or dependency wait alone never prompts
+  view uses Core's 60-minute activity window. Criterion decisions appear with the recorded
+  pass or fail and **Decided by** the actor. A decision made from a CLI lane records no actor
+  and shows **Actor unknown**. A retry or dependency wait alone never prompts
   the owner. Provider access issues and outstanding human decisions point to **Review on host**.
 - **Models** lists Core roles and specialties that inherit Worker. Select a role, review
   affected work, choose a connected provider's unlocked model and supported reasoning effort,
