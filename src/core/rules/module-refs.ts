@@ -89,6 +89,8 @@ function render(token: Token): string {
   return token.text;
 }
 
+const PROMISE_MEMBERS = new Set(['then', 'catch', 'finally']);
+
 class Reader {
   readonly refs: ModuleRef[] = [];
   readonly exports: ModuleExports = { from: new Map(), own: new Set(), stars: [] };
@@ -145,8 +147,19 @@ class Reader {
     const plain = isStringLike(spec) && !spec.text.includes('${');
     if (!plain || !(isPunct(after, ')') || isPunct(after, ','))) return k + 1;
     const last = isPunct(after, ')') ? k + 3 : k + 2;
-    this.add({ first: k, last, via, typeOnly: false, names: ['*'] }, k + 2);
+    const typeOnly = via === 'dynamic' && this.isImportType(k, last);
+    this.add({ first: k, last, via, typeOnly, names: ['*'] }, k + 2);
     return k + 1;
+  }
+
+  // `typeof import('x')` and `import('x').Name` are types; a promise only has these members.
+  private isImportType(k: number, last: number): boolean {
+    const before = this.t[k - 1];
+    if (before?.kind === 'word' && before.text === 'typeof') return true;
+    if (!isPunct(this.t[last], ')') || !isPunct(this.t[last + 1], '.')) return false;
+    const member = this.t[last + 2];
+    if (member?.kind !== 'word') return false;
+    return !PROMISE_MEMBERS.has(member.text);
   }
 
   // Resolves `export { a }` against the imports, wherever in the file they sit.

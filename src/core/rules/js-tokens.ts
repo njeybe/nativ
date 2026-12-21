@@ -39,6 +39,9 @@ class Lexer {
   private lineStart = 0;
   private prev: Token | undefined;
   private prev2: Token | undefined;
+  // Starts of templates that failed, and whether a `*/` is missing from here to the end.
+  private readonly failedTemplates = new Set<number>();
+  private noCommentEnd = false;
 
   constructor(private readonly src: string) {}
 
@@ -108,8 +111,13 @@ class Lexer {
       return true;
     }
     if (next !== STAR) return false;
+    if (this.noCommentEnd) return false;
     const end = this.src.indexOf('*/', this.i + 2);
-    const stop = end === -1 ? this.src.length : end + 2;
+    if (end === -1) {
+      this.noCommentEnd = true;
+      return false;
+    }
+    const stop = end + 2;
     for (let j = this.i; j < stop; j += 1) {
       if (this.src.charCodeAt(j) === NEWLINE) this.newline(j);
     }
@@ -182,6 +190,11 @@ class Lexer {
   private template(): void {
     const src = this.src;
     const start = this.i;
+    if (this.failedTemplates.has(start)) {
+      this.i = start + 1;
+      this.punct(start);
+      return;
+    }
     const saved = { len: this.out.length, line: this.line, lineStart: this.lineStart };
     const before = [this.prev, this.prev2] as const;
     const token = this.make('template', '', start);
@@ -211,6 +224,7 @@ class Lexer {
         j += 1;
       }
     }
+    this.failedTemplates.add(start);
     this.out.length = saved.len;
     this.line = saved.line;
     this.lineStart = saved.lineStart;

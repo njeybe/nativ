@@ -262,4 +262,27 @@ check('1 MB of source tokenizes quickly', () => {
   assert.ok(took < 2000, `took ${took} ms`);
 });
 
+check('nested unclosed templates read in linear time', () => {
+  const started = Date.now();
+  tokenize('`${'.repeat(2000));
+  const took = Date.now() - started;
+  assert.ok(took < 1000, `took ${took} ms`);
+});
+check('an unclosed comment is a slash, a closed one still hides its text', () => {
+  const text = "<p>Allow /api/* here</p>\nexport { Pool } from 'pg';";
+  assert.deepEqual(specs(text), ['pg']);
+  assert.deepEqual(specs("/* a\nb */ require('x')"), ['x']);
+  assert.deepEqual(specs("/* require('y') */ require('x')"), ['x']);
+});
+check('import types are type only, real imports are not', () => {
+  const typeOf = (text) => first(text).typeOnly;
+  assert.equal(typeOf("type T = typeof import('x');"), true);
+  assert.equal(typeOf("type T = import('x').Name;"), true);
+  assert.equal(typeOf("import('x').then((m) => m);"), false);
+  assert.equal(typeOf("import('x').catch(f);"), false);
+  assert.equal(typeOf("import('x').finally(f);"), false);
+  assert.equal(typeOf("const m = await import('x');"), false);
+  assert.equal(typeOf("const n = (await import('x')).name;"), false);
+});
+
 console.log(`rules-reader: ${passed} checks passed`);
