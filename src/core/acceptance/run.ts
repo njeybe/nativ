@@ -11,7 +11,9 @@ import { policyFor } from './policy.js';
 import { withStartCopy } from './regression.js';
 import { criterionFingerprint } from './fingerprint.js';
 import type { CheckSummary } from './proof-store.js';
-import { readJunit, readTap, type ReadCases, type TestCase } from './reports.js';
+import type { ArtifactRecord } from './journey-artifacts.js';
+import { readCheckReport, runJourney } from './journey-run.js';
+import type { TestCase } from './reports.js';
 
 type RunTask = Pick<
   MasterPlanTask, 'id' | 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles' | 'changeKind'
@@ -23,12 +25,18 @@ export interface AcceptanceOptions {
   timeout?: number;
   isolation?: 'none' | 'clean';
   seed?: number;
+  /** Replaces the Playwright lookup of journey checks, for tests. */
+  detectTool?: (dir: string) => boolean;
+  /** Attempt time for journey artifacts; set by runAcceptance. */
+  at?: string;
 }
 
 export interface AcceptanceReport {
   mode: 'warn' | 'block';
   results: CriterionResult[];
   checks: CheckSummary[];
+  /** Attempt time; names the folder that holds the journey artifacts. */
+  at: string;
   /** Fingerprint of each criterion, taken from the code that was run. */
   fingerprints: Record<string, string>;
   /** Names of the policy rules that covered the task; absent when none did. */
@@ -56,18 +64,6 @@ function clearReport(file: string): string | null {
   }
 }
 
-function readReport(check: AcceptanceCheck, dir: string, stdout: string): ReadCases | string {
-  const report = check.report;
-  if (!report) return [];
-  if (report.format === 'tap') return readTap(stdout);
-  const file = path.join(dir, report.path ?? '');
-  try {
-    return readJunit(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return `the check wrote no report at ${report.path}`;
-  }
-}
-
 function envFor(plan: IsolationPlan, seed: number | undefined): NodeJS.ProcessEnv | undefined {
   if (seed === undefined) return plan.env;
   const base = plan.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' };
@@ -84,17 +80,38 @@ interface Place {
   env: NodeJS.ProcessEnv | undefined;
   /** Names the log file and the summary; differs from the check name off the current code. */
   label: string;
+  /** Attempt time; journey artifacts are kept only for the current code. */
+  at?: string;
+}
+
+async function runJourneyIn(
+  task: RunTask, name: string, check: AcceptanceCheck, place: Place, o: AcceptanceOptions,
+): Promise<Ran> {
+  const ctx = {
+    dir: place.dir, cwd: o.cwd, configDir: o.configDir, taskId: task.id, timeout: o.timeout,
+    at: place.at, detect: o.detectTool,
+  };
+  const done = await runJourney(name, check, ctx);
+  const logTask = `${task.id}-acceptance-${place.label}`.replace(/[^\w.-]/g, '_');
+  const failed = done.res !== null && !(done.res.success && !done.run.error);
+  const logFile = failed && done.res ? saveFullLog(o.cwd, logTask, done.res) : null;
+  const cut = [done.cut, ...done.notes].filter(Boolean).join('; ') || undefined;
+  const summary = summarize(done.run, done.res?.stderr ?? '', cut, logFile);
+  summary.name = place.label;
+  if (done.artifacts.length > 0) summary.artifacts = done.artifacts;
+  return { run: done.run, summary };
 }
 
 async function runIn(
   task: RunTask, name: string, check: AcceptanceCheck, place: Place, o: AcceptanceOptions,
   seed: number | undefined,
 ): Promise<Ran> {
+  if (check.kind === 'journey') return runJourneyIn(task, name, check, place, o);
   const { dir } = place;
   const reportPath = check.report?.path;
   const clearError = reportPath ? clearReport(path.join(dir, reportPath)) : null;
   const res = await executeVerification(check.run, dir, o.timeout, { env: place.env });
-  const read = clearError ?? readReport(check, dir, res.stdout);
+  const read = clearError ?? readCheckReport(check, dir, res.stdout);
   const cases = typeof read === 'string' ? null : read;
   const readError = typeof read === 'string' && res.success ? read : undefined;
   const error = res.cause ? res.error : readError;
@@ -112,7 +129,7 @@ function runCheck(
   task: RunTask, name: string, check: AcceptanceCheck, plan: IsolationPlan, o: AcceptanceOptions,
 ): Promise<Ran> {
   const seed = check.seed ? (o.seed ?? randomInt(1, 2 ** 31)) : undefined;
-  const place = { dir: plan.dir ?? o.cwd, env: envFor(plan, seed), label: name };
+  const place = { dir: plan.dir ?? o.cwd, env: envFor(plan, seed), label: name, at: o.at };
   return runIn(task, name, check, place, o, seed);
 }
 
@@ -177,12 +194,13 @@ export async function runAcceptance(
   if (settings.mode === 'off') return null;
   const policy = policyFor(task, settings.policy);
   const mode = policy.mode === 'block' ? 'block' : settings.mode;
+  const at = new Date().toISOString();
   const plan = await openIsolation(options.cwd, options.configDir, options.isolation ?? 'none');
   const ran: Ran[] = [];
   try {
     for (const name of usedChecks(task)) {
       const check = map.checks[name];
-      if (check) ran.push(await runCheck(task, name, check, plan, options));
+      if (check) ran.push(await runCheck(task, name, check, plan, { ...options, at }));
     }
   } finally {
     await plan.dispose?.();
@@ -200,7 +218,7 @@ export async function runAcceptance(
   const fingerprints: Record<string, string> = {};
   for (const { id } of results) fingerprints[id] = criterionFingerprint(options.cwd, task, id);
   const report: AcceptanceReport = {
-    mode, results, checks: [...ran, ...old].map((r) => r.summary), fingerprints, counts: countsOf(results),
+    mode, results, at, checks: [...ran, ...old].map((r) => r.summary), fingerprints, counts: countsOf(results),
   };
   if (policy.rules.length > 0) report.policy = policy.rules;
   return report;
