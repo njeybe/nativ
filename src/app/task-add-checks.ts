@@ -4,7 +4,7 @@ import { checkAcceptanceMap } from '../modules/plan/index.js';
 import { isDocPath, FIX_REASONS, CHANGE_KINDS, validateMasterPlanTask } from '../modules/state/index.js';
 import type {
   MasterPlan, MasterPlanMilestone, MasterPlanTask, TaskFix, FixReason, TaskComplexity, VerificationKind,
-  SubagentType, ChangeKind, AcceptanceMap,
+  SubagentType, ChangeKind, AcceptanceMap, FeatureMap,
 } from '../modules/state/index.js';
 import { configuredInvocation, cliString, resolveCliInvocation } from '../modules/setup/index.js';
 import { archivedTaskIds } from '../modules/gate/index.js';
@@ -319,12 +319,14 @@ export function readAcceptanceMapArg(value: string): MapArg {
 }
 
 /** The map for a new task, or the failure naming every problem. */
-function mapForTask(value: AddTaskOptions['acceptanceMap'], criteria: string[]): MapArg | undefined {
+function mapForTask(
+  value: AddTaskOptions['acceptanceMap'], criteria: string[], features?: FeatureMap,
+): MapArg | undefined {
   if (value === undefined) return undefined;
   const arg = typeof value === 'string' ? readAcceptanceMapArg(value) : { map: value };
   if ('error' in arg) return arg;
   if (!criteria.length) return { error: 'An acceptance map needs the task to have acceptance criteria (--accept).' };
-  const problems = checkAcceptanceMap({ acceptanceCriteria: criteria, acceptanceMap: arg.map });
+  const problems = checkAcceptanceMap({ acceptanceCriteria: criteria, acceptanceMap: arg.map }, features);
   return problems.length ? { error: problems.join('; ') } : arg;
 }
 
@@ -347,7 +349,7 @@ export function buildTask(
   if (changeKind !== undefined && !(CHANGE_KINDS as readonly string[]).includes(changeKind)) {
     return failAdd('INVALID_CHANGE_KIND', `--change must be one of ${CHANGE_KINDS.join(', ')}`);
   }
-  const mapped = mapForTask(o.acceptanceMap, acceptanceCriteria);
+  const mapped = mapForTask(o.acceptanceMap, acceptanceCriteria, plan.featureMap);
   if (mapped && 'error' in mapped) return failAdd('INVALID_ACCEPTANCE_MAP', mapped.error);
   const notes = (o.notes ?? '').trim();
   if (kind === 'manual' && !notes) {

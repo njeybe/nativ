@@ -31,87 +31,52 @@
   --motion-pulse: 1.25s ease-in-out infinite alternate;
   --motion-enter: 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   --motion-slide: 0.3s cubic-bezier(0.18, 0.85, 0.3, 1.05);
-  --selection: #496d9e;
+  --selection: #555555;
   --white: #fff;
   --scrim: #0006;
-  --switch-active: #128264;
-  --switch-idle: #697382;
+  --switch-active: #525252;
+  --switch-idle: #757575;
   --gap: clamp(16px, 1.8vw, 30px);
   --pad: clamp(18px, 2vw, 32px);
   --radius: 24px;
 }
 :root,
 .theme {
-  --canvas: #080a0f;
-  --surface: #191c22;
-  --ink: #f6f8ff;
-  --soft: #b5bbc8;
-  --line: #343940;
-  --blue: #65a4ff;
-  --teal: #53d6b3;
-  --coral: #ff969f;
-  --violet: #c49afd;
-  --gold: #f1c671;
-  --accent: #92bcff;
-  --tint: #383f4f63;
-  --edge: #ffffff29;
-  --nav-active: #c7e0ff;
+  --canvas: #0f0f0f;
+  --surface: #1a1a1a;
+  --ink: #ffffff;
+  --soft: #a3a3a3;
+  --line: #303030;
+  --blue: #dedede;
+  --teal: #4ade80;
+  --coral: #ff8888;
+  --violet: #bbbbbb;
+  --gold: #fbbf24;
+  --accent: #f5f5f5;
+  --tint: #1e1e1ebd;
+  --edge: #ffffff1c;
+  --nav-active: #ffffff;
+  --control-edge: #444;
+  --clay: var(--soft);
   color-scheme: dark;
 }
 .theme.light {
   --nav-active: var(--accent);
-  --canvas: #f0f2f6;
+  --canvas: #f5f5f5;
   --surface: #fff;
-  --ink: #101927;
-  --soft: #535e6e;
-  --line: #d9dce0;
-  --blue: #285bcb;
-  --teal: #087963;
+  --ink: #191919;
+  --soft: #595959;
+  --line: #dedede;
+  --blue: #333333;
+  --teal: #08763c;
   --coral: #b62d48;
-  --violet: #8056b7;
+  --violet: #555555;
   --gold: #99641b;
-  --accent: #2553ba;
+  --accent: #222222;
   --tint: #ffffffab;
   --edge: #ffffffdb;
-  color-scheme: light;
-}
-
-/* Studio's sample workspace uses the neutral nativ palette. */
-:root:has(.studio.demo.dark),
-.demo.dark,
-.catalog.dark {
-  --canvas: #0f0f0f;
-  --surface: #1a1a1a;
-  --ink: #ececee;
-  --soft: #9898a1;
-  --line: #303030;
-  --control-edge: #3d3d3d;
-  --blue: #60a5fa;
-  --teal: #4ade80;
-  --clay: #f0a27a;
-  --coral: #ff8888;
-  --violet: #c084fc;
-  --gold: #fbbf24;
-  --accent: var(--blue);
-  --nav-active: var(--ink);
-  --tint: #1e1e1ebd;
-  --edge: #ffffff1c;
-  --switch-idle: #71717a;
-  --switch-active: #168047;
-}
-:root:has(.studio.demo.light),
-.demo.light,
-.catalog.light {
-  color-scheme: light;
-  --canvas: #f5f5f5;
-  --ink: #191919;
-  --soft: #5b5b62;
-  --line: #dedede;
   --control-edge: #c9c9c9;
-  --teal: #08763c;
-  --nav-active: var(--ink);
-  --switch-idle: #71717a;
-  --switch-active: #168047;
+  color-scheme: light;
 }
 
 .theme {

@@ -81,3 +81,36 @@ export type Lane = z.infer<typeof lane>
 export type Entry = z.infer<typeof event>
 export type RequestCard = z.infer<typeof request>
 export type CatalogItem = z.infer<typeof catalog>
+
+const artifact = z.object({
+  check: text,
+  kind: z.enum(['screenshot', 'recording', 'requests', 'console']),
+  name: text,
+  size: z.number().int().nonnegative(),
+})
+const criterion = z.object({
+  id: text,
+  text: z.string().max(2000),
+  outcome: text,
+  reason: z.string().max(2000).nullable(),
+  stale: z.boolean(),
+  review: z.boolean(),
+  artifacts: z.array(artifact),
+})
+
+export const proofSchema = z.object({
+  task: text,
+  attempt: text.nullable(),
+  criteria: z.array(criterion),
+})
+export const decisionSchema = z.strictObject({
+  task: text,
+  criterion: text,
+  result: z.enum(['pass', 'fail']),
+  note: z.string().max(500).optional(),
+})
+
+export type Proof = z.infer<typeof proofSchema>
+export type ProofCriterion = z.infer<typeof criterion>
+export type ProofArtifact = z.infer<typeof artifact>
+export type Decision = z.infer<typeof decisionSchema>

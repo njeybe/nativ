@@ -5188,7 +5188,7 @@
     "description": "Changes to the plan: agents propose, a human approves",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] <taskId> [targetDir]  Propose a change to one task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  agree [options] [targetDir]             Agree the plan: record the open milestones and their tasks (interactive terminal only)\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
+    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] <taskId> [targetDir]  Propose a change to one task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  agree [options] [targetDir]             Agree the plan: record the open milestones and their tasks (interactive terminal only)\n  features [options] <file> [targetDir]   Write the feature map from a JSON file (owner only, interactive terminal only)\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
   },
   {
     "name": "nativ plan propose",
@@ -5779,6 +5779,58 @@
       }
     ],
     "help": "Usage: nativ plan agree [options] [targetDir]\n\nAgree the plan: record the open milestones and their tasks (interactive\nterminal only)\n\nOptions:\n  --milestone <ids>       Comma-separated milestone ids (default: every open\n                          one)\n  --goal <G1=text@areas>  Goal with comma-separated file areas, e.g. \"G1=Fix\n                          login@src/auth/\"; repeatable\n  -y, --yes               Skip the confirmation question (still needs a\n                          terminal)\n  -h, --help              display help for command\n"
+  },
+  {
+    "name": "nativ plan features",
+    "aliases": [],
+    "description": "Write the feature map from a JSON file (owner only, interactive terminal only)",
+    "arguments": [
+      {
+        "name": "file",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan features [options] <file> [targetDir]\n\nWrite the feature map from a JSON file (owner only, interactive terminal only)\n\nOptions:\n  -y, --yes   Skip the confirmation question (still needs a terminal)\n  --json      Output as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ plan list",

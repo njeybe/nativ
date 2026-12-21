@@ -12,8 +12,8 @@ const policy = await load('modules/state/command-policy.js');
 
 const HUMAN_WORDS = [
   'task unlock', 'learn approve', 'learn reject', 'plan approve', 'plan reject',
-  'plan agree', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget', 'unsetup',
-  'delegate grant', 'delegate revoke',
+  'plan agree', 'plan features', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget',
+  'unsetup', 'delegate grant', 'delegate revoke',
 ];
 const SECRETS = [
   'Read(./.env)', 'Read(./.env.local)', 'Read(./.env.development)', 'Read(./.env.development.local)',
@@ -32,7 +32,7 @@ const block = (p) => [
 const plain = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
 assert.deepEqual(plain, [...block('nativ'), ...SECRETS], 'deny list for the nativ command');
 assert.equal(plain[0], 'Bash(nativ task unlock *)');
-assert.equal(plain.length, 27);
+assert.equal(plain.length, 28);
 const wrapped = buildDesiredConfig({ command: 'node', prefixArgs: ['bin/cli.js'] }).deny;
 assert.deepEqual(wrapped, [...block('node bin/cli.js'), ...block('nativ'), ...SECRETS], 'two prefixes');
 

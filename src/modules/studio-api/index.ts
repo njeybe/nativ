@@ -8,7 +8,7 @@ import { z } from 'zod';
  * - Adding an optional field or a route is a MINOR bump.
  * - Removing or renaming a field or a route, or changing a type, is a MAJOR bump.
  */
-export const STUDIO_API_VERSION = '1.0.0';
+export const STUDIO_API_VERSION = '1.1.0';
 
 export const STUDIO_API_CHANGE_RULES = {
   minor: ['add an optional field', 'add a route'],
@@ -138,6 +138,32 @@ export const escalationsResponse = open({
   escalations: z.array(escalationSchema),
 });
 
+const proofArtifactSchema = open({ file: z.string() });
+
+const proofCriterionSchema = open({
+  id: z.string(),
+  text: z.string(),
+  outcome: z.string(),
+  reason: z.string().nullish(),
+  stale: z.boolean(),
+  artifacts: z.array(proofArtifactSchema),
+});
+
+export const proofsResponse = open({
+  ok: z.literal(true),
+  task: z.string(),
+  attempt: z.string().nullable(),
+  criteria: z.array(proofCriterionSchema),
+});
+
+export const proofDecideResponse = open({
+  ok: z.literal(true),
+  task: z.string(),
+  criterion: z.string(),
+  result: z.string(),
+  message: z.string(),
+});
+
 export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/version': versionResponse,
   'GET /api/pipeline/session': sessionResponse,
@@ -149,6 +175,8 @@ export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/providers': providersResponse,
   'GET /api/pipeline/settings': settingsResponse,
   'PUT /api/pipeline/settings': settingsSaveResponse,
+  'GET /api/pipeline/proofs': proofsResponse,
+  'POST /api/pipeline/proofs/decide': proofDecideResponse,
 } as const;
 
 export type CompatibilityResult = { ok: true } | { ok: false; reason: string };

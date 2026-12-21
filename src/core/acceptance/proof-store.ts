@@ -4,6 +4,7 @@ import {
   resolveState, statePath, withFileLockSync, writeJsonAtomicSync,
 } from '../../modules/state/index.js';
 import type { Outcome } from './evaluate.js';
+import { artifactKey, pruneArtifacts, type ArtifactRecord } from './journey-artifacts.js';
 
 /** The only writer of the `proofs` folder: one JSON file per task. */
 export const MAX_ATTEMPTS = 20;
@@ -20,6 +21,8 @@ export interface CheckSummary {
   summary: string;
   /** Project-relative path of the full output of a failed check. */
   logFile?: string;
+  /** Journey evidence kept for this check; files live under proof-artifacts. */
+  artifacts?: ArtifactRecord[];
 }
 
 export interface ProofResult {
@@ -97,6 +100,7 @@ function mutateProof(root: string, taskId: string, change: (proof: ProofFile) =>
 export function recordAttempt(root: string, taskId: string, attempt: ProofAttempt): void {
   mutateProof(root, taskId, (proof) => {
     proof.attempts = [...proof.attempts, attempt].slice(-MAX_ATTEMPTS);
+    pruneArtifacts(root, taskId, proof.attempts.map((a) => artifactKey(a.at)));
   });
 }
 

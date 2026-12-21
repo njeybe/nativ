@@ -68,7 +68,7 @@ function recordAcceptance(
     cases: cases.slice(0, MAX_PROOF_CASES).map((name) => name.slice(0, MAX_CASE_CHARS)),
   }));
   const attempt = {
-    at: new Date().toISOString(), source: options.acceptanceSource, mode: report.mode,
+    at: report.at || new Date().toISOString(), source: options.acceptanceSource, mode: report.mode,
     results, checks: report.checks,
   };
   try {

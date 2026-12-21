@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
-import type { CheckKind, MasterPlanTask } from '../../modules/state/index.js';
+import type { CheckKind, FeatureMap, MasterPlanTask } from '../../modules/state/index.js';
 
 export const MAP_LIMITS = { maxChecks: 20, maxCriteria: 50 } as const;
 
-export const CHECK_KINDS: readonly CheckKind[] = ['unit', 'integration', 'static-config', 'docs', 'probe'];
+export const CHECK_KINDS: readonly CheckKind[] = [
+  'unit', 'integration', 'static-config', 'docs', 'probe', 'journey',
+];
 const REPORT_FORMATS = ['junit', 'tap'];
-const REPORT_REQUIRED: readonly string[] = ['unit', 'integration'];
+const REPORT_REQUIRED: readonly string[] = ['unit', 'integration', 'journey'];
+const JOURNEY_DRIVERS = ['web', 'api', 'cli'];
 const LEADING_ID = /^([A-Z]+-\d+)\s*[:.)-]\s*(.*)$/s;
 
 export interface Criterion {
@@ -32,6 +35,7 @@ export function taskCriteria(task: Pick<MasterPlanTask, 'acceptanceCriteria'>): 
 
 export function kindSatisfies(checkKind: string, wanted: string): boolean {
   if (checkKind === wanted) return true;
+  if (checkKind === 'journey') return wanted === 'integration' || wanted === 'unit';
   return checkKind === 'integration' && wanted === 'unit';
 }
 
@@ -58,7 +62,33 @@ function checkReport(prefix: string, report: unknown, problems: string[]): void 
   }
 }
 
-function checkDefinition(name: string, check: unknown, problems: string[]): void {
+function checkJourney(
+  prefix: string, journey: unknown, features: FeatureMap | undefined, problems: string[],
+): void {
+  if (!isObject(journey)) {
+    problems.push(`${prefix}.journey: a journey check needs a journey with feature and driver`);
+    return;
+  }
+  if (!JOURNEY_DRIVERS.includes(journey.driver as string)) {
+    problems.push(`${prefix}.journey.driver: must be ${JOURNEY_DRIVERS.join(', ')}`);
+  }
+  const feature = journey.feature;
+  if (typeof feature !== 'string' || !feature.trim()) {
+    problems.push(`${prefix}.journey.feature: must name a feature`);
+    return;
+  }
+  if (!features) {
+    problems.push(`${prefix}.journey.feature: the plan has no feature map, so "${feature}" is unknown`);
+    return;
+  }
+  if (!Object.hasOwn(features.features, feature)) {
+    problems.push(`${prefix}.journey.feature: "${feature}" is not in the feature map`);
+  }
+}
+
+function checkDefinition(
+  name: string, check: unknown, features: FeatureMap | undefined, problems: string[],
+): void {
   const prefix = `acceptanceMap.checks.${name}`;
   if (!isObject(check)) {
     problems.push(`${prefix}: must be an object`);
@@ -69,6 +99,7 @@ function checkDefinition(name: string, check: unknown, problems: string[]): void
   if (!CHECK_KINDS.includes(kind as CheckKind)) {
     problems.push(`${prefix}.kind: unknown kind, use ${CHECK_KINDS.join(', ')}`);
   }
+  if (kind === 'journey') checkJourney(prefix, check.journey, features, problems);
   if (check.report !== undefined) checkReport(prefix, check.report, problems);
   if (check.report === undefined && REPORT_REQUIRED.includes(kind)) {
     problems.push(`${prefix}.report: a ${kind} check needs a report`);
@@ -145,7 +176,9 @@ function duplicateIds(task: Pick<MasterPlanTask, 'acceptanceCriteria'>, problems
   }
 }
 
-export function checkAcceptanceMap(task: Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap'>): string[] {
+export function checkAcceptanceMap(
+  task: Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap'>, features?: FeatureMap,
+): string[] {
   const map: unknown = task.acceptanceMap;
   if (map === undefined) return [];
   if (!isObject(map) || !isObject(map.checks) || !isObject(map.criteria)) {
@@ -161,7 +194,7 @@ export function checkAcceptanceMap(task: Pick<MasterPlanTask, 'acceptanceCriteri
   if (criteriaIds.length > MAP_LIMITS.maxCriteria) {
     problems.push(`acceptanceMap.criteria: more than ${MAP_LIMITS.maxCriteria} criteria`);
   }
-  for (const name of checkNames) checkDefinition(name, map.checks[name], problems);
+  for (const name of checkNames) checkDefinition(name, map.checks[name], features, problems);
   const ids = new Set(taskCriteria(task).map((c) => c.id));
   for (const id of criteriaIds) checkRequirement(id, map.criteria[id], map.checks, ids, problems);
   return problems;

@@ -147,3 +147,7 @@ A policy never lowers a requirement, and human approval rules stay as they are.
 ## The evidence pack
 
 `nativ evidence <ids...>` lists each criterion with its id, outcome, the checks and test cases that decided it, when it ran and whether it is stale. Gaps (missing, failed, stale and review) come first. Raw logs are not copied. See [reference](reference.md#nativ-evidence).
+
+## Journeys and artifacts
+
+A criterion can be proved by a journey: a check that runs your app and walks through one feature in a browser tool you already have. Its screenshots, recordings and request and console logs are kept in the state folder, and `nativ evidence` lists their paths and sizes without reading them. See [journeys](journeys.md).

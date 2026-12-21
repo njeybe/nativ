@@ -28,6 +28,8 @@ export interface CheckRun {
   cases: TestCase[] | null;
   durationMs: number;
   seed?: number;
+  /** Set when the tool the check needs is not installed: the criterion is missing, not failed. */
+  missing?: string;
 }
 
 /** What a check did on the commit the task started from; `run` is null when that run never happened. */
@@ -158,6 +160,7 @@ function judgeNow(
   const run = runs.find((r) => r.name === name);
   if (!check) return build('missing', `Check ${name} is not in the map.`, name);
   if (!run) return build('missing', `Check ${name} did not run.`, name);
+  if (run.missing) return build('missing', run.missing, name);
   const noReport = check.report === undefined;
   const tests = entry.tests ?? req.tests;
   const byCases = noReport ? null : judgeCases(entry, check, tests, run.cases ?? []);

@@ -24,6 +24,8 @@ const CALL_SITE_FILES = {
   'src/core/notify.ts': 'owner-configured notify webhook',
   'src/core/test-generator.ts': 'generated API tests hit the developer base URL (localhost default)',
   'src/server/studio-ui/shell/core.ts': 'Studio UI fetches its own origin',
+  'src/core/acceptance/journey-driver.ts': 'local app health and journey calls on 127.0.0.1 only',
+  'src/core/acceptance/journey-run.ts': 'local app health and journey calls on 127.0.0.1 only',
 };
 // Files that may mention a non-provider host in text only (docs, examples, schema ids).
 const HOST_TEXT_FILES = {

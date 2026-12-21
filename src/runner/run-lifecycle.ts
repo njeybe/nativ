@@ -56,7 +56,7 @@ export async function runTaskVerificationStep(
   writeCheckLine(run, result, error);
 
   const shape = staticCheckText(result);
-  const acceptance = resultAcceptanceText(result);
+  const acceptance = resultAcceptanceText(result, run.record.taskId);
   const output = [result.stdout, result.stderr, shape, acceptance, displayError(result)].filter(Boolean).join('\n');
   if (output) appendLog(run, 'stdout', `\n[supervisor] verification output:\n${output}\n`);
   if (result.success) return 'pass';
@@ -105,7 +105,7 @@ function writeCheckLine(run: ActiveRun, result: VerificationResult, error?: stri
   const attempt = (attempts.get(run) ?? 0) + 1;
   attempts.set(run, attempt);
   const shape = staticCheckText(result);
-  const acceptance = resultAcceptanceText(result);
+  const acceptance = resultAcceptanceText(result, run.record.taskId);
   const raw = [result.stdout, result.stderr, shape, acceptance, displayError(result)].filter(Boolean).join('\n');
   const summary = result.success ? 'Passed' : error || 'Failed';
   run.transcript?.write('check', {

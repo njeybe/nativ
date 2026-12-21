@@ -876,6 +876,18 @@
       ]
     },
     {
+      "name": "plan features",
+      "aliases": [],
+      "arguments": [
+        "file",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-y, --yes"
+      ]
+    },
+    {
       "name": "plan list",
       "aliases": [],
       "arguments": [
@@ -1511,6 +1523,7 @@
         "--clean",
         "--isolation <mode>",
         "--json",
+        "--seed <n>",
         "--timeout <ms>",
         "-a, --all",
         "-m, --milestone <id>"
@@ -2868,6 +2881,7 @@
     "planAgreement": "state:plan_agreement.json",
     "planChanges": "state:plan_changes.json",
     "prodAudit": "settings:prod_audit.log",
+    "proofArtifacts": "settings:proof-artifacts",
     "proofs": "settings:proofs",
     "providerState": "settings:provider-state.json",
     "queue": "settings:queue.json",
@@ -2911,6 +2925,8 @@
       "GET /api/pipeline/learnings",
       "GET /api/pipeline/lessons/suggested",
       "GET /api/pipeline/plan-changes",
+      "GET /api/pipeline/proofs",
+      "GET /api/pipeline/proofs/artifact",
       "GET /api/pipeline/providers",
       "GET /api/pipeline/queue",
       "GET /api/pipeline/risk",
@@ -2949,6 +2965,7 @@
       "POST /api/pipeline/inbox",
       "POST /api/pipeline/learnings/decide",
       "POST /api/pipeline/plan-changes/decide",
+      "POST /api/pipeline/proofs/decide",
       "POST /api/pipeline/providers/connect",
       "POST /api/pipeline/providers/disconnect",
       "POST /api/pipeline/providers/key",

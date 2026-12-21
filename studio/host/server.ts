@@ -125,9 +125,32 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
         subscribed: authorized && !!device.subscription,
       })
     }
-    if (!['PUT /api/model', 'POST /api/subscribe', 'POST /api/unsubscribe'].includes(route))
-      throw new HostError(404, 'Not found.')
+    const owned = [
+      'PUT /api/model',
+      'POST /api/subscribe',
+      'POST /api/unsubscribe',
+      'GET /api/proofs',
+      'GET /api/proof-file',
+      'POST /api/proofs/decide',
+    ]
+    if (!owned.includes(route)) throw new HostError(404, 'Not found.')
     if (!auth) throw new HostError(403, 'Owner access is required.')
+    const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
+    if (route === 'GET /api/proofs') return json(res, await core.proofs(query.get('task')))
+    if (route === 'GET /api/proof-file') {
+      const file = await core.proofFile(auth, query)
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      res.writeHead(200, {
+        'Content-Type': file.type,
+        ...(file.length ? { 'Content-Length': file.length } : {}),
+      })
+      file.body.on('error', () => res.destroy())
+      return void file.body.pipe(res)
+    }
+    if (route === 'POST /api/proofs/decide') {
+      await core.decide(auth, await body(req), paired)
+      return json(res, { ok: true })
+    }
     if (route === 'PUT /api/model') {
       await core.change(auth, await body(req), paired)
       return json(res, { ok: true })

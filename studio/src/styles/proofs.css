@@ -1,0 +1,94 @@
+.proofs {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.proofs h2 {
+  font-size: var(--text-heading);
+  margin-bottom: var(--space-3);
+}
+.proofs article {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+.proofs h3 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-heading);
+  margin: 0;
+}
+.proofs p,
+.proofs small,
+.proof-meta {
+  color: var(--soft);
+  font-size: var(--text-small);
+  margin: 0;
+}
+.proof-meta,
+.proof-files,
+.proof-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.proof-meta strong {
+  margin-left: auto;
+  text-transform: capitalize;
+}
+.proof-meta span {
+  border: 1px solid currentColor;
+  border-radius: var(--space-1);
+  padding-inline: var(--space-2);
+}
+.proof-meta span,
+.proof-meta [data-outcome='review'] {
+  color: var(--gold);
+}
+.proof-meta [data-outcome^='pass'],
+.proof-actions button:first-of-type {
+  color: var(--teal);
+}
+.proof-meta [data-outcome^='fail'],
+.proof-actions button:last-of-type,
+.proofs [role='alert'] {
+  color: var(--coral);
+}
+.proof-files :is(img, video) {
+  width: 100%;
+  max-height: 18rem;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+.proof-files a {
+  color: var(--accent);
+  font-size: var(--text-small);
+}
+.proof-actions {
+  align-items: end;
+}
+.proof-actions > :first-child {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.proof-actions button {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.proof-actions .input-control,
+.proof-actions button {
+  min-height: var(--target);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.proof-actions .input-control {
+  background: var(--canvas);
+}
+.proof-actions .input-control:focus-within,
+.proof-actions button:hover {
+  border-color: var(--accent);
+}
