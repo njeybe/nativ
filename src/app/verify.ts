@@ -11,14 +11,25 @@ export interface VerifyInput {
   timeout?: number;
   isolation?: string;
   clean?: boolean;
+  seed?: number;
+}
+
+const MAX_SEED = 2 ** 31 - 1;
+
+function checkSeed(seed: number | undefined): void {
+  if (seed === undefined) return;
+  if (Number.isInteger(seed) && seed >= 1 && seed <= MAX_SEED) return;
+  throw new Error(`--seed must be a whole number from 1 to ${MAX_SEED}, got "${seed}"`);
 }
 
 export function verifyTasks(input: VerifyInput): Promise<BatchVerificationResult> {
+  checkSeed(input.seed);
   return verifyBatch(input.root, {
     taskId: input.taskId,
     milestoneId: input.milestone,
     all: input.all,
     timeout: input.timeout,
+    seed: input.seed,
     isolation: parseIsolation(input),
   });
 }

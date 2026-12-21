@@ -156,6 +156,7 @@ export async function applyAcceptance(
   }
   const report = await runAcceptance(task, {
     cwd: options.cwd, configDir, timeout: options.timeout, isolation: result.isolation ?? 'none',
+    seed: options.seed,
   });
   if (!report) return result;
   result.acceptance = report;
@@ -218,7 +219,7 @@ export async function runTaskVerification(
 export async function verifyTask(
   taskId: string,
   targetDirArg?: string,
-  options: { timeout?: number } = {}
+  options: { timeout?: number; seed?: number } = {}
 ): Promise<TaskVerificationResult> {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   const { plan, error } = loadMasterPlan(targetDir);
@@ -283,7 +284,9 @@ export async function verifyTask(
     };
   }
 
-  const runOpts = { cwd: targetDir, timeout: options.timeout, acceptanceSource: 'verify' as const };
+  const runOpts = {
+    cwd: targetDir, timeout: options.timeout, acceptanceSource: 'verify' as const, seed: options.seed,
+  };
   const result = await runTaskVerification(foundTask, runOpts);
   return {
     taskId: foundTask.id,
@@ -311,6 +314,7 @@ export async function verifyBatch(
   targetDirArg?: string,
   options: {
     taskId?: string; milestoneId?: string; all?: boolean; timeout?: number; isolation?: 'none' | 'clean';
+    seed?: number;
   } = {}
 ): Promise<BatchVerificationResult> {
   const targetDir = path.resolve(targetDirArg || process.cwd());
@@ -415,7 +419,7 @@ export async function verifyBatch(
     for (const { task, milestone } of candidates) {
       const runOpts = {
         cwd: targetDir, timeout: options.timeout, phases, plan: isolation, isolation: wanted,
-        acceptanceSource: 'verify' as const,
+        acceptanceSource: 'verify' as const, seed: options.seed,
       };
       const vResult = task.status === 'dropped'
         ? droppedResult(task)

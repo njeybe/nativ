@@ -29,6 +29,15 @@ export interface CheckRun {
   seed?: number;
 }
 
+/** What a check did on the commit the task started from; `run` is null when that run never happened. */
+export interface RegressionRun {
+  name: string;
+  run: CheckRun | null;
+  /** Set when there was nothing to compare with, so the entry is missing, not failed. */
+  missing?: boolean;
+  reason?: string;
+}
+
 export interface ReviewDecision {
   id: string;
   result: 'pass' | 'fail';
@@ -91,7 +100,53 @@ function judgeCases(
   return build('passed', `Check ${name} passed ${matched.length} matching test(s).`, name, names);
 }
 
+function judgeRegression(
+  entry: EvidenceEntry, check: AcceptanceCheck, tests: string[] | undefined, reg: RegressionRun | undefined,
+): Judgement {
+  const name = entry.check;
+  const lead = `Regression proof for check ${name}: `;
+  const old = reg?.run;
+  if (reg?.missing) return build('missing', `${lead}${reg.reason ?? 'no start commit to compare with'}.`, name);
+  if (!old) return build('failed', `${lead}${reg?.reason ?? 'the check did not run on the start commit'}.`, name);
+  if (check.report === undefined) return build('failed', `${lead}the check has no report to read.`, name);
+  if (old.error || old.cases === null) {
+    const why = old.error ?? `it errored before running the tests (exit code ${old.exitCode})`;
+    return build('failed', `${lead}${why}.`, name);
+  }
+  const texts = tests ?? [];
+  const matched = old.cases.filter((c) => !texts.length || texts.some((t) => c.name.includes(t)));
+  if (matched.length === 0) {
+    return build('failed', `${lead}the matching tests are absent on the start commit.`, name);
+  }
+  const names = matched.map((c) => c.name);
+  if (matched.some((c) => c.status !== 'failed')) {
+    const reason = `${lead}the test passes without the fix, so it does not prove it.`;
+    return build('failed', reason, name, names);
+  }
+  return build('passed', `${lead}${matched.length} matching test(s) failed before the fix and pass now.`, name, names);
+}
+
+function withRerun(judged: Judgement, run: CheckRun | undefined, check: AcceptanceCheck): Judgement {
+  if (judged.outcome !== 'failed' || run?.seed === undefined) return judged;
+  return { ...judged, reason: `${judged.reason} Rerun: NATIV_TEST_SEED=${run.seed} ${check.run}` };
+}
+
 function judgeEntry(
+  entry: EvidenceEntry,
+  req: CriterionRequirement,
+  checks: Record<string, AcceptanceCheck>,
+  runs: CheckRun[],
+  regressions: RegressionRun[],
+): Judgement {
+  const now = judgeNow(entry, req, checks, runs);
+  const check = checks[entry.check];
+  const run = runs.find((r) => r.name === entry.check);
+  if (!check || now.outcome !== 'passed' || !entry.regression) return withRerun(now, run, check);
+  const reg = regressions.find((r) => r.name === entry.check);
+  return judgeRegression(entry, check, entry.tests ?? req.tests, reg);
+}
+
+function judgeNow(
   entry: EvidenceEntry,
   req: CriterionRequirement,
   checks: Record<string, AcceptanceCheck>,
@@ -141,6 +196,7 @@ function judgeCriterion(
   req: CriterionRequirement | undefined,
   checks: Record<string, AcceptanceCheck>,
   runs: CheckRun[],
+  regressions: RegressionRun[],
   decision: ReviewDecision | undefined,
 ): Judgement {
   if (req?.review !== undefined) {
@@ -153,7 +209,7 @@ function judgeCriterion(
     return alone('missing', reason, 'Map this criterion to a check in the acceptance map.');
   }
   const items = req.evidence.map((entry) => {
-    return withNext(judgeEntry(entry, req, checks, runs), entry, checks[entry.check]);
+    return withNext(judgeEntry(entry, req, checks, runs, regressions), entry, checks[entry.check]);
   });
   return worst(items);
 }
@@ -162,12 +218,13 @@ export function evaluate(
   task: Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap'>,
   runs: CheckRun[],
   reviews: ReviewDecision[],
+  regressions: RegressionRun[] = [],
 ): CriterionResult[] {
   const map = task.acceptanceMap;
   return taskCriteria(task).map(({ id, text }) => {
     const req = map?.criteria[id];
     const decision = reviews.find((r) => r.id === id);
-    const judged = judgeCriterion(req, map?.checks ?? {}, runs, decision);
+    const judged = judgeCriterion(req, map?.checks ?? {}, runs, regressions, decision);
     const next = req?.hint && judged.outcome !== 'passed' && judged.outcome !== 'review' ? req.hint : judged.next;
     const result: CriterionResult = { id, text, ...judged };
     if (next) result.next = next;

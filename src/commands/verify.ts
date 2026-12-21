@@ -18,6 +18,7 @@ export interface VerifyOptions {
   timeout?: number;
   isolation?: string;
   clean?: boolean;
+  seed?: number;
 }
 
 function printAcceptance(result: Parameters<typeof resultAcceptanceText>[0]): void {
