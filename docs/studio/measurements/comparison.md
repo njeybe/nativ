@@ -1,13 +1,13 @@
 # Studio Phase 1: before and after
 
-Before: 833702fff3ac1f8a5bc9c6d54ce52e413e97532a (v3.8.2). After: fed52399be73ff605742bc0703c2d53dd1cf5ef6 (v3.8.2).
+Before: 833702fff3ac1f8a5bc9c6d54ce52e413e97532a (v3.8.2). After: 14f4cd9fe09b47dd7d242dbbb10ff4a955444d71 (v3.8.2).
 
 | Metric | Before | After | Delta | Delta % |
 | --- | --- | --- | --- | --- |
-| CLI --version median (ms) | 202.83 | 210.45 | +7.62 | 3.76% |
-| CLI status median (ms) | 211.34 | 217.77 | +6.43 | 3.04% |
-| CLI task next median (ms) | 281.37 | 291.1 | +9.73 | 3.46% |
-| task start+complete median (ms) | 624.73 | 667.61 | +42.88 | 6.86% |
+| CLI --version median (ms) | 202.83 | 212.23 | +9.4 | 4.63% |
+| CLI status median (ms) | 211.34 | 217.85 | +6.51 | 3.08% |
+| CLI task next median (ms) | 281.37 | 300.22 | +18.85 | 6.7% |
+| task start+complete median (ms) | 624.73 | 685.82 | +61.09 | 9.78% |
 | packed size (bytes) | 1317168 | 1320333 | +3165 | 0.24% |
 | unpacked size (bytes) | 4380008 | 4396639 | +16631 | 0.38% |
 | package file count | 1307 | 1309 | +2 | 0.15% |
