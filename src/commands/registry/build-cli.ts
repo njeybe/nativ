@@ -31,6 +31,15 @@ function addRecord(parent: Command, record: CommandRecord): void {
   if (!cli) return;
   const cmd = cli.isDefault ? parent.command(cli.usage, { isDefault: true }) : parent.command(cli.usage);
   for (const alias of cli.aliases ?? []) cmd.alias(alias);
+  if (cli.path[0] === 'run' || record.id === 'config') cmd.allowExcessArguments(false);
+  if (record.id === 'run') {
+    cmd.helpCommand(true);
+    // Commander accepts parent options on either side of a subcommand.
+    cmd.hook('preSubcommand', (run, control) => {
+      const startFlag = run.options.find((opt) => run.getOptionValueSource(opt.attributeName()) === 'cli');
+      if (startFlag) run.error(`error: ${startFlag.long} is for starting a run, invalid for run ${control.name()}`);
+    });
+  }
   cmd.description(cli.description);
   for (const option of cli.options) addOption(cmd, option);
   cmd.action(async (...args: unknown[]) => {

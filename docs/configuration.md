@@ -2,6 +2,11 @@
 
 This page covers Studio, hands-free runs, how strict nativ is, models and safety. Every setting is listed in the [full reference](reference.md#configuration).
 
+Run `nativ config` for a read-only overview of the active profile, models by role, optional parts,
+project check count and routing settings. Use `nativ profile` and `nativ parts` to inspect or
+switch them. The owner can change models with `nativ models set` and other supported settings with
+`nativ settings set` in a terminal.
+
 ## Studio
 
 `nativ studio` opens a dashboard in your browser at <http://localhost:4983>. It runs on your machine and loads nothing from the internet.
@@ -14,7 +19,7 @@ This page covers Studio, hands-free runs, how strict nativ is, models and safety
 
 ## Run it hands-free
 
-`nativ queue start --detach` works through the plan in the background, with no chat open. It runs several workers at once, merges each finished task into a branch for its milestone, checks the milestone, updates the docs and archives it. At a usage limit it pauses, then picks up again when the limit resets. It never changes the branch you have checked out: you merge each milestone branch yourself. More in [queue.md](queue.md).
+`nativ run --detach` works through the plan in the background, with no chat open. It runs several workers at once, merges each finished task into a branch for its milestone, checks the milestone, updates the docs and archives it. At a usage limit it pauses, then picks up again when the limit resets. It never changes the branch you have checked out: you merge each milestone branch yourself. More in [queue.md](queue.md).
 
 ## Choose how strict
 
@@ -42,6 +47,8 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 | :--- | :--- |
 | `nativ init` | Set nativ up in a project |
 | `nativ doctor` | Check that everything is connected; `--fix` repairs what it can |
+| `nativ` | See the active milestone, blockers and next steps |
+| `nativ config` | Inspect settings and find the commands that change them |
 | `nativ status` | Progress for each milestone |
 | `nativ task next` | The next task, with only the context it needs |
 | `nativ task quick "<goal>"` | Add and start a small one-off task in one step |
@@ -51,7 +58,7 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 | `nativ risk <id>` | The changed files, riskiest first, with the reasons |
 | `nativ scorecard` | How often each role and model got it right the first time, and what it cost |
 | `nativ studio` | Open the dashboard |
-| `nativ queue start` | Work through the plan in the background |
+| `nativ run` | Start the queue, also available as `nativ queue start` |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
 | `nativ delegate grant` | Let the project manager decide held items for a set time (24 hours by default, 14 days at most); you run it in a terminal |
 
