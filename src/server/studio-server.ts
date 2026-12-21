@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -60,6 +61,7 @@ import { handleReviewBulk, handleReviewBulkUndo } from './routes/review-bulk-rou
 import { handleAttention, handleAttentionAct } from './routes/attention-routes.js';
 import { handleInbox, handleInboxSend } from './routes/inbox-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
+import { handleProofArtifact, handleProofDecide, handleProofs } from './routes/proof-routes.js';
 import { handleRisk } from './routes/risk-routes.js';
 import { ActivityFeed } from './activity-feed.js';
 import {
@@ -409,6 +411,24 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/queue/stop':
           requireHuman(req, human);
           return sendJson(res, 200, handleQueueStop(root, await readJsonBody(req)));
+        case 'GET /api/pipeline/proofs':
+          return sendJson(res, 200, handleProofs(root, url.searchParams));
+        case 'GET /api/pipeline/proofs/artifact': {
+          requireHuman(req, human);
+          const artifact = handleProofArtifact(root, url.searchParams);
+          const bytes = fs.readFileSync(artifact.file);
+          res.writeHead(200, {
+            'Content-Type': artifact.contentType,
+            'Content-Length': bytes.length,
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          res.end(bytes);
+          return;
+        }
+        case 'POST /api/pipeline/proofs/decide':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleProofDecide(root, await readJsonBody(req)));
         case 'GET /api/pipeline/agents':
           return sendJson(res, 200, handleAgents(root, feed));
         case 'GET /api/pipeline/attention':
@@ -498,6 +518,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
           '/api/pipeline/agents', '/api/pipeline/inbox',
+          '/api/pipeline/proofs', '/api/pipeline/proofs/artifact', '/api/pipeline/proofs/decide',
           '/api/pipeline/review/bulk', '/api/pipeline/review/bulk/undo',
           '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',

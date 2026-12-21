@@ -68,7 +68,11 @@ function makeProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-studio-contract-'));
   fs.mkdirSync(path.join(dir, '.ai'));
   fs.mkdirSync(path.join(dir, '.nativ'));
-  const task = { id: 'task-1', title: 'T', description: 'd', status: 'pending', dependencies: [] };
+  const task = {
+    id: 'task-1', title: 'T', description: 'd', status: 'pending', dependencies: [],
+    acceptanceCriteria: ['AC-01: Looks right'],
+    acceptanceMap: { criteria: { 'AC-01': { review: 'Looks right' } }, checks: {} },
+  };
   const milestone = { id: 'm1', name: 'M', status: 'pending', tasks: [task] };
   const plan = {
     projectName: 'demo', overallStatus: 'in_progress', activeMilestoneId: 'm1', milestones: [milestone],
@@ -129,6 +133,11 @@ await test('every contract route returns a body the schemas accept', async () =>
       ['GET', '/api/pipeline/providers', {}],
       ['GET', '/api/pipeline/settings', {}],
       ['PUT', '/api/pipeline/settings', { cookie, body: { settings: {} } }],
+      ['GET', '/api/pipeline/proofs?task=task-1', {}],
+      [
+        'POST', '/api/pipeline/proofs/decide',
+        { cookie, body: { task: 'task-1', criterion: 'AC-01', result: 'pass' } },
+      ],
     ];
     for (const [method, url, options] of routes) {
       const route = `${method} ${url.split('?')[0]}`;
@@ -155,6 +164,14 @@ function assertAll(schema, items, label) {
     assert.ok(parsed.success, `${label}: ${parsed.success ? '' : parsed.error.message}`);
   }
 }
+
+await test('deciding a proof without the human session is refused', async () => {
+  await withStudio(async (studio) => {
+    const body = { task: 'task-1', criterion: 'AC-01', result: 'pass' };
+    const res = await request(studio.url, 'POST', '/api/pipeline/proofs/decide', { body });
+    assert.equal(res.status, 403);
+  });
+});
 
 await test('real escalations, lanes and events pass the item schemas', async () => {
   await withStudio(async (studio) => {
