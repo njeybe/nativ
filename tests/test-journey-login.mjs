@@ -13,20 +13,20 @@ import { loadProof } from '../dist/modules/gate/index.js';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixture = path.join(repo, 'tests', 'fixtures', 'journey-login');
 const studioModules = path.join(repo, 'studio', 'node_modules');
-const tmpBase = fs.realpathSync(os.tmpdir());
+// A private temp folder, so journey suites running in parallel cannot add folders to the check.
+const tmpBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-login-tmp-')));
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = tmpBase;
 process.env.GIT_CEILING_DIRECTORIES = tmpBase;
 process.env.NATIV_AGENT_ID = 'a1';
 
 const FILES = ['app.mjs', 'playwright.config.mjs', 'journey.spec.mjs'];
 const MARKER = `journey-marker-${process.pid}`;
-const made = [];
 const journeyDirs = () => fs.readdirSync(tmpBase).filter((n) => n.startsWith('nativ-journey-'));
 const before = new Set(journeyDirs());
 
 /** A temp git repo with the fixture. `lockout` false starts the app with NO_LOCKOUT=1. */
 function project({ lockout, linkTool }) {
   const dir = fs.mkdtempSync(path.join(tmpBase, 'nativ-login-journey-'));
-  made.push(dir);
   for (const file of FILES) fs.copyFileSync(path.join(fixture, file), path.join(dir, file));
   const { task, featureMap } = JSON.parse(fs.readFileSync(path.join(fixture, 'task.json'), 'utf8'));
   const plan = {
@@ -98,7 +98,7 @@ function playwrightReady() {
 
 if (!playwrightReady()) {
   console.log('SKIP: Playwright is not installed (studio/node_modules or its browser is missing).');
-  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(tmpBase, { recursive: true, force: true });
   process.exit(0);
 }
 
@@ -131,5 +131,5 @@ if (!playwrightReady()) {
   console.log('  with the lockout the journey passes, completes and keeps its artifacts');
 }
 
-for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(tmpBase, { recursive: true, force: true });
 console.log('journey login tests passed');
