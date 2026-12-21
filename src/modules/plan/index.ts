@@ -9,3 +9,4 @@ export * as planStore from './plan-store.js';
 export * from '../../core/skills/plugin-dirs.js';
 export * from '../../core/acceptance-map/criteria.js';
 export * from '../../core/acceptance-map/loosen.js';
+export * from '../../core/acceptance-map/features.js';

@@ -58,7 +58,14 @@ export interface TaskDrop {
   at: string;
 }
 
-export type CheckKind = 'unit' | 'integration' | 'static-config' | 'docs' | 'probe';
+export type CheckKind = 'unit' | 'integration' | 'static-config' | 'docs' | 'probe' | 'journey';
+
+export type JourneyDriver = 'web' | 'api' | 'cli';
+
+export interface JourneyCheck {
+  feature: string;
+  driver: JourneyDriver;
+}
 
 export interface CheckReport {
   format: 'junit' | 'tap';
@@ -72,6 +79,7 @@ export interface AcceptanceCheck {
   report?: CheckReport;
   files?: string[];
   seed?: boolean;
+  journey?: JourneyCheck;
 }
 
 export interface EvidenceEntry {
@@ -86,6 +94,26 @@ export interface CriterionRequirement {
   kind?: CheckKind;
   review?: string;
   hint?: string;
+  /** Feature id from the feature map; for readers, the check decides the proof. */
+  feature?: string;
+}
+
+export type FeatureReach =
+  | { kind: 'web'; path: string }
+  | { kind: 'api'; route: string }
+  | { kind: 'cli'; command: string };
+
+export interface Feature {
+  title?: string;
+  code: string[];
+  reach: FeatureReach;
+}
+
+export interface FeatureMap {
+  version: number;
+  approvedAt?: string;
+  approvedBy?: string;
+  features: Record<string, Feature>;
 }
 
 /** Which checks prove which criteria; written by the architect through plan commands. */
@@ -309,6 +337,7 @@ export interface MasterPlan {
   overallStatus: 'pending' | 'in_progress' | 'completed';
   activeMilestoneId: string;
   milestones: MasterPlanMilestone[];
+  featureMap?: FeatureMap;
 }
 
 export const ESCALATION_TYPES = [
