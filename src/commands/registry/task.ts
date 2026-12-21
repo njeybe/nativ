@@ -367,7 +367,11 @@ export const VERDICT_RECORDS: CommandRecord[] = [
   record({
     id: 'verdict', path: ['verdict'], usage: 'verdict <taskId> [targetDir]',
     description: 'Record the verifier\'s verdict on a task; a fail needs a finding filed since the task completed',
-    options: [{ flags: '--result <result>', help: 'pass or fail', required: true }],
+    options: [
+      { flags: '--result <result>', help: 'pass or fail', required: true },
+      { flags: '--criterion <id>', help: 'Decide this review criterion of the task instead' },
+      { flags: '--note <text>', help: 'A short note with the decision, at most 300 characters' },
+    ],
     load: async () => (await findingMod()).runVerdict as Fn,
   }),
 ];

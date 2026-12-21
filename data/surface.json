@@ -1547,6 +1547,8 @@
         "targetDir?"
       ],
       "options": [
+        "--criterion <id>",
+        "--note <text>",
         "--result <result>"
       ]
     },
@@ -2638,6 +2640,16 @@
     {
       "name": "nativ_verdict",
       "input": {
+        "criterion": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Decide this review criterion of the task instead",
+          "type": "string"
+        },
+        "note": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "A short note with a criterion decision, at most 300 characters",
+          "type": "string"
+        },
         "result": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "string",

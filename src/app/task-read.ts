@@ -4,6 +4,7 @@ import path from 'node:path';
 import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import { doneTaskIds } from '../modules/plan/index.js';
+import { currentProof, gapsFirst, type ProofCriterion } from '../modules/gate/index.js';
 import { refused, type Refused } from './task-shared.js';
 
 export * from './task-read-next.js';
@@ -104,7 +105,15 @@ export function listTasks(input: ListInput, parts: ListParts): ListResult {
 export interface ShowInput { root: string; taskId: string }
 export type ShowResult =
   | Refused
-  | { ok: true; task: MasterPlanTask; milestoneId: string; archived: boolean; json: Record<string, unknown> };
+  | {
+      ok: true;
+      task: MasterPlanTask;
+      milestoneId: string;
+      archived: boolean;
+      /** Each criterion with its proof, gaps first; the same list as the evidence pack. */
+      criteria: ProofCriterion[];
+      json: Record<string, unknown>;
+    };
 
 function readFromArchive(root: string, plan: MasterPlan, taskId: string) {
   const milestone = plan.milestones.find((m) => m.archived?.taskIds.includes(taskId));
@@ -141,6 +150,7 @@ export function showTask(input: ShowInput): ShowResult {
   if (!found) {
     return refused('not_found', `Task [${taskId}] not found in .ai/master_plan.json`);
   }
-  const json = { ...found.task, milestoneId: found.milestoneId, archived: found.archived };
-  return { ok: true, ...found, json };
+  const criteria = gapsFirst(currentProof(root, found.task).criteria);
+  const json = { ...found.task, milestoneId: found.milestoneId, archived: found.archived, criteria };
+  return { ok: true, ...found, criteria, json };
 }

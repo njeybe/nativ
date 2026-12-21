@@ -14,6 +14,7 @@ import {
 import { escalationStore } from '../modules/governance/index.js';
 import { checkContractDrift, loadContractDriftSettings, type DriftIssue } from '../modules/guards/index.js';
 import { findArchivedMilestoneId } from '../modules/plan/index.js';
+import { currentProof, gapsFirst, type ProofCriterion } from '../modules/gate/index.js';
 import { describeOverrides, refused, withoutBookkeeping, type OverrideView, type Refused } from './task-shared.js';
 import { loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskSummary } from './risk.js';
 
@@ -21,7 +22,7 @@ export { describeOverrides };
 
 const run = promisify(execFile);
 
-export const EVIDENCE_FORMAT_VERSION = 1;
+export const EVIDENCE_FORMAT_VERSION = 2;
 
 /** Distinct paths kept per hook rule, so a noisy agent cannot bloat the pack. */
 const MAX_GUARD_PATHS = 20;
@@ -67,6 +68,8 @@ export interface EvidenceTask {
   role: string;
   completedAt?: string;
   acceptanceCriteria: string[];
+  /** Each criterion with its proof, gaps first; stale when the code changed since it ran. */
+  criteria: ProofCriterion[];
   targetFiles: string[];
   verificationCommand: string;
   gate: EvidenceGate;
@@ -173,7 +176,7 @@ function verdictOf(events: ActivityEvent[]): EvidenceTask['verdict'] {
   let latest: EvidenceTask['verdict'] = null;
   for (const e of events) {
     if (e.kind === 'task' && e.data.action === 'complete') completedAt = e.at;
-    if (e.kind === 'verdict') latest = { result: e.data.result, at: e.at, findings: e.data.findings, stale: false };
+    if (e.kind === 'verdict' && !('criterion' in e.data)) latest = { result: e.data.result, at: e.at, findings: e.data.findings, stale: false };
   }
   if (latest && completedAt > latest.at) latest.stale = true;
   return latest;
@@ -324,6 +327,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
       role: task.assignedSubagent,
       ...(task.completedAt ? { completedAt: task.completedAt } : {}),
       acceptanceCriteria: task.acceptanceCriteria ?? [],
+      criteria: gapsFirst(currentProof(root, task).criteria),
       targetFiles: task.targetFiles,
       verificationCommand: task.verificationCommand,
       gate: gateOf(mine),
@@ -407,6 +411,19 @@ function costCell(c: EvidenceCost | null): string {
   return '-';
 }
 
+function proofRows(criteria: ProofCriterion[]): string[] {
+  if (!criteria.length) return [];
+  return [
+    '**Acceptance proof**',
+    '',
+    '| Criterion | Outcome | Why | Checks | At |',
+    '| :--- | :--- | :--- | :--- | :--- |',
+    ...criteria.map((c) => `| ${c.id}: ${cell(c.text)} | ${c.outcome} | ${cell(c.reason)} | `
+      + `${c.checks.length ? cell(c.checks.join(', ')) : '-'} | ${c.at ?? '-'} |`),
+    '',
+  ];
+}
+
 function taskSection(t: EvidenceTask): string[] {
   const out = [`### ${t.id}: ${cell(t.title)}`, ''];
   out.push(`Milestone ${code(t.milestoneId)} · ${t.role} · ${t.status}`
@@ -416,6 +433,7 @@ function taskSection(t: EvidenceTask): string[] {
   if (t.acceptanceCriteria.length) out.push(...t.acceptanceCriteria.map((c) => `- ${c}`));
   else out.push('- None written in the plan.');
   out.push('');
+  out.push(...proofRows(t.criteria));
 
   const g = t.gate;
   const check = t.verificationCommand ? code(t.verificationCommand) : 'no task check';

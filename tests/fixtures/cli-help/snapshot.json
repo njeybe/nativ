@@ -3970,9 +3970,35 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--criterion <id>",
+        "description": "Decide this review criterion of the task instead",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--note <text>",
+        "description": "A short note with the decision, at most 300 characters",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  -h, --help         display help for command\n"
+    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  --criterion <id>   Decide this review criterion of the task instead\n  --note <text>      A short note with the decision, at most 300 characters\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ scorecard",

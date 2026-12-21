@@ -1,7 +1,10 @@
 // Finding use cases: file one finding against a task, and record the verifier's verdict. No free text is stored.
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { loadPlan, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
+import {
+  loadPlan, redactSecrets, resolveMainRoot, resolveState, statePath, type MasterPlanTask,
+} from '../modules/state/index.js';
+import { criterionFingerprint, recordReview } from '../modules/gate/index.js';
 import { appendEvent, EVENT_LOG_VERSION, readEvents } from '../modules/insights/index.js';
 import { FINDING_OUTCOMES, FINDING_REASON_KINDS } from '../modules/insights/index.js';
 import type { FindingAnswerData, FindingData, VerdictData } from '../modules/insights/index.js';
@@ -64,7 +67,13 @@ export interface VerdictInput {
   dir?: string;
   taskId: string;
   result?: string;
+  /** Decides this review criterion of the task instead of the task as a whole. */
+  criterion?: string;
+  note?: string;
 }
+
+const NOTE_MAX = 300;
+const NOT_DECIDER = 'Only the verifier, the project manager or the owner decides a review criterion.';
 
 export type VerdictResult = { ok: true; data: VerdictData } | Refused;
 
@@ -141,6 +150,52 @@ export function answerFinding(input: FindingAnswerInput): FindingResult {
   return { ok: true, id: findingId };
 }
 
+/** The verifier, the PM or a person at a terminal; not a worker and not a runner child. */
+function mayDecideCriterion(): boolean {
+  const role = process.env.NATIV_ROLE?.trim();
+  if (role) return role === 'verifier' || role === 'pm';
+  return !process.env.NATIV_RUN_ID?.trim() && !process.env.NATIV_TASK_ID?.trim();
+}
+
+function liveTask(root: string, taskId: string): MasterPlanTask | undefined {
+  const plan = loadPlan(statePath(resolveState(root), 'plan'));
+  return plan?.milestones.flatMap((m) => m.tasks).find((t) => t.id === taskId);
+}
+
+function cleanNote(note: string | undefined): string | undefined {
+  const text = redactSecrets((note ?? '').replace(/\s+/g, ' ').trim()).slice(0, NOTE_MAX);
+  return text || undefined;
+}
+
+/** Records a decision on one review criterion; its fingerprint ties it to the code it judged. */
+function decideCriterion(root: string, input: VerdictInput, id: string): VerdictResult {
+  const { taskId, result } = input;
+  if (!mayDecideCriterion()) return refused('not_decider', NOT_DECIDER);
+  const task = liveTask(root, taskId);
+  if (!task) return refused('not_found', `Task [${taskId}] is not in the live plan.`);
+  if (task.acceptanceMap?.criteria[id]?.review === undefined) {
+    return refused('not_review', `[${id}] is not a review criterion of task [${taskId}].`);
+  }
+  const decision = result as VerdictData['result'];
+  const note = cleanNote(input.note);
+  const by = process.env.NATIV_ROLE?.trim() || 'owner';
+  const fingerprint = criterionFingerprint(root, task, id);
+  recordReview(root, taskId, {
+    id, result: decision, at: new Date().toISOString(), by, fingerprint, ...(note ? { note } : {}),
+  });
+  const data = { result: decision, findings: roundFindings(root, taskId), criterion: id } as VerdictData;
+  appendEvent(root, {
+    v: EVENT_LOG_VERSION,
+    at: new Date().toISOString(),
+    src: 'cli',
+    lane: { id: `cli:${process.env.NATIV_AGENT_ID || 'terminal'}` },
+    task: { id: taskId, via: 'command' },
+    kind: 'verdict',
+    data,
+  });
+  return { ok: true, data };
+}
+
 /**
  * Records the verifier's verdict on a task. A fail must point at filed findings, so it is refused
  * until at least one finding was filed since the task last completed. No free text is stored.
@@ -154,6 +209,7 @@ export function addVerdict(input: VerdictInput): VerdictResult {
   if (!taskExists(root, taskId)) {
     return refused('not_found', `Task [${taskId}] not found in the plan or its archives`);
   }
+  if (input.criterion) return decideCriterion(root, input, input.criterion);
   const findings = roundFindings(root, taskId);
   if (result === 'fail' && findings.high + findings.medium + findings.low === 0) {
     return refused('no_findings', `File each defect first with nativ finding add ${taskId}; a fail verdict `

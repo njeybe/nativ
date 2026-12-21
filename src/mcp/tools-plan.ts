@@ -123,11 +123,13 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID you verified'),
         result: z.enum(VERDICT_RESULTS).describe('pass or fail'),
+        criterion: z.string().optional().describe('Decide this review criterion of the task instead'),
+        note: z.string().optional().describe('A short note with a criterion decision, at most 300 characters'),
       },
     },
-    ({ taskId, result }) =>
+    ({ taskId, result, criterion, note }) =>
       captureOutput(async () => {
-        const res = addVerdict({ dir: targetDir, taskId, result });
+        const res = addVerdict({ dir: targetDir, taskId, result, criterion, note });
         if (res.ok) console.log(`Verdict ${res.data.result} recorded for [${taskId}]`);
         else printRendered(renderRefused(res));
       }),
