@@ -322,7 +322,7 @@ test('an invalid Core response names the route instead of crashing the host', as
   const { state, request, pair } = await host(t)
   await pair(false)
   assert.equal((await request('snapshot')).status, 200)
-  for (const route of ['tasks', 'attention']) {
+  for (const route of ['tasks', 'attention', 'activity', 'escalations']) {
     state.broken = route
     const response = await request('snapshot')
     assert.equal(response.status, 502)

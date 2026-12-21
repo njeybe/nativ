@@ -93,10 +93,57 @@ export const settingsSaveResponse = open({
   settings: z.record(z.string(), z.unknown()),
 });
 
+const taskRefSchema = open({ id: z.string() });
+
+const activityLaneSchema = open({
+  id: z.string(),
+  kind: z.string(),
+  status: z.string(),
+  role: z.string().nullable(),
+  model: z.string().nullable(),
+  effort: z.string().nullish(),
+  startedAt: z.string(),
+  lastAt: z.string(),
+  task: taskRefSchema.nullable(),
+});
+
+const activityEventSchema = open({
+  at: z.string(),
+  kind: z.string(),
+  lane: open({ id: z.string(), role: z.string().nullish() }),
+  task: taskRefSchema.nullish(),
+  data: z.record(z.string(), z.unknown()),
+});
+
+export const activityResponse = open({
+  ok: z.literal(true),
+  lanes: z.array(activityLaneSchema),
+  events: z.array(activityEventSchema),
+});
+
+const escalationSchema = open({
+  id: z.string(),
+  taskId: z.string(),
+  status: z.string(),
+  type: z.string(),
+  timestamp: z.string(),
+  summary: z.string().nullish(),
+  classification: z.string().nullish(),
+  triage: open({ classification: z.string().nullish() }).nullish(),
+  humanDecision: z.unknown().optional(),
+});
+
+export const escalationsResponse = open({
+  ok: z.literal(true),
+  escalations: z.array(escalationSchema),
+});
+
 export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/version': versionResponse,
   'GET /api/pipeline/session': sessionResponse,
   'GET /api/pipeline/tasks': tasksResponse,
+  'GET /api/pipeline/activity': activityResponse,
+  'GET /api/pipeline/escalations': escalationsResponse,
   'GET /api/pipeline/attention': attentionResponse,
   'POST /api/pipeline/attention/act': attentionActResponse,
   'GET /api/pipeline/providers': providersResponse,

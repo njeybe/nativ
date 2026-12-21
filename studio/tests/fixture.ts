@@ -150,8 +150,9 @@ export async function fixture(origin?: string, options: Options = {}) {
         ],
       },
       attention: { cards: [], ...shape('attention') },
-      escalations: { escalations: state.escalations },
+      escalations: { escalations: state.escalations, ...shape('escalations') },
       activity: {
+        ...shape('activity'),
         lanes: tasks
           .filter((t) => t.status === 'in_progress')
           .map((t) => ({

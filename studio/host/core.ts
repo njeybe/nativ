@@ -226,9 +226,13 @@ export class Core {
   private async read(): Promise<Snapshot> {
     const [plan, activity, attention, escalations, roles] = await Promise.all([
       this.plan(),
-      this.api('activity?windowMinutes=60&limit=300'),
+      this.api('activity?windowMinutes=60&limit=300').then((raw) =>
+        validated('GET /api/pipeline/activity', raw),
+      ),
       this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
-      this.api('escalations?status=pending_review'),
+      this.api('escalations?status=pending_review').then((raw) =>
+        validated('GET /api/pipeline/escalations', raw),
+      ),
       this.readRoles(),
     ])
     return snapshotSchema.parse({

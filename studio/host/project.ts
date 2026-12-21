@@ -1,10 +1,17 @@
 import type { z } from 'zod'
 import { createHash } from 'node:crypto'
-import type { attentionResponse, tasksResponse } from '../../src/modules/studio-api/index.ts'
+import type {
+  activityResponse,
+  attentionResponse,
+  escalationsResponse,
+  tasksResponse,
+} from '../../src/modules/studio-api/index.ts'
 import type { Entry, Lane, RequestCard, Work } from '../src/live/contract.ts'
 
 type Plan = z.infer<typeof tasksResponse>
 type Cards = z.infer<typeof attentionResponse>
+type Feed = z.infer<typeof activityResponse>
+type Escalations = z.infer<typeof escalationsResponse>
 type Loose = Record<string, unknown>
 
 const ID_PATTERN = /^[\w./:@+-]+$/
@@ -180,17 +187,16 @@ export function projectData(plan: Plan) {
 
 type RawEvent = { at: number; kind: string; lane: { id: string; role: string | null }; taskId: string | null; data: Loose }
 
-function taskRef(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  return checkedId(record(value, 'task').id, 'task id')
+function taskRef(value: { id: string } | null | undefined): string | null {
+  if (!value) return null
+  return checkedId(value.id, 'task id')
 }
 
-function readLane(raw: unknown) {
-  const lane = record(raw, 'lane')
+function readLane(lane: Feed['lanes'][number]) {
   return {
-    id: text(lane.id, 'lane id'),
-    kind: text(lane.kind, 'lane kind'),
-    status: text(lane.status, 'lane status'),
+    id: lane.id,
+    kind: lane.kind,
+    status: lane.status,
     role: optionalId(lane.role, 'lane role'),
     model: recorded(lane.model, 'lane model'),
     effort: optionalId(lane.effort, 'lane effort'),
@@ -200,15 +206,13 @@ function readLane(raw: unknown) {
   }
 }
 
-function readEvent(raw: unknown): RawEvent {
-  const event = record(raw, 'event')
-  const lane = record(event.lane, 'event lane')
+function readEvent(event: Feed['events'][number]): RawEvent {
   return {
     at: moment(event.at, 'event time'),
-    kind: text(event.kind, 'event kind'),
-    lane: { id: text(lane.id, 'lane id'), role: optionalId(lane.role, 'lane role') },
+    kind: event.kind,
+    lane: { id: event.lane.id, role: optionalId(event.lane.role, 'lane role') },
     taskId: taskRef(event.task),
-    data: record(event.data, 'event data'),
+    data: event.data,
   }
 }
 
@@ -245,16 +249,11 @@ function eventInfo({ kind, data }: RawEvent): [string, Entry['state']] | undefin
   }
 }
 
-function readActivity(input: unknown) {
-  const feed = record(input, 'activity response')
-  if (feed.ok !== true) reject('activity response')
-  return {
-    lanes: list(feed.lanes, 'lanes').map(readLane),
-    events: list(feed.events, 'events').map(readEvent),
-  }
+function readActivity(feed: Feed) {
+  return { lanes: feed.lanes.map(readLane), events: feed.events.map(readEvent) }
 }
 
-export function activityData(input: unknown) {
+export function activityData(input: Feed) {
   const feed = readActivity(input)
   const latest = new Map<string, string>()
   const events: Entry[] = []
@@ -306,18 +305,16 @@ export function activityData(input: unknown) {
   return { lanes, events: events.sort((a, b) => b.at - a.at).slice(0, 100) }
 }
 
-function readEscalation(raw: unknown) {
-  const item = record(raw, 'escalation')
-  const triage = isRecord(item.triage) ? item.triage : {}
+function readEscalation(item: Escalations['escalations'][number]) {
   return {
     id: checkedId(item.id, 'escalation id'),
     taskId: checkedId(item.taskId, 'escalation task'),
-    status: text(item.status, 'escalation status'),
-    type: text(item.type, 'escalation type'),
+    status: item.status,
+    type: item.type,
     timestamp: moment(item.timestamp, 'escalation time'),
     decided: !!item.humanDecision,
     summary: optionalText(item.summary, 'escalation summary'),
-    classification: optionalText(triage.classification ?? item.classification, 'classification'),
+    classification: item.triage?.classification ?? item.classification ?? null,
   }
 }
 
@@ -331,13 +328,7 @@ function readCard(card: Cards['cards'][number]) {
   }
 }
 
-function readEscalations(input: unknown) {
-  const response = record(input, 'escalations response')
-  if (response.ok !== true) reject('escalations response')
-  return list(response.escalations, 'escalations').map(readEscalation)
-}
-
-export function ownerRequests(cards: Cards, escalations: unknown): RequestCard[] {
+export function ownerRequests(cards: Cards, escalations: Escalations): RequestCard[] {
   const items: RequestCard[] = []
   for (const card of cards.cards.map(readCard)) {
     if (card.resolved || !['provider_auth', 'locked_model'].includes(card.kind)) continue
@@ -352,7 +343,7 @@ export function ownerRequests(cards: Cards, escalations: unknown): RequestCard[]
         : 'The configured model is locked. Check provider access on the host.',
     })
   }
-  for (const item of readEscalations(escalations)) {
+  for (const item of escalations.escalations.map(readEscalation)) {
     if (item.status !== 'pending_review' || item.decided) continue
     if (item.classification !== 'REQUIRE_HUMAN_DECISION' && item.type !== 'missing_credential')
       continue

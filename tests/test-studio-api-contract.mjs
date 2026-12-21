@@ -100,6 +100,8 @@ await test('every contract route returns a body the schemas accept', async () =>
       ['GET', '/api/pipeline/version', {}],
       ['GET', '/api/pipeline/session', { cookie }],
       ['GET', '/api/pipeline/tasks', {}],
+      ['GET', '/api/pipeline/activity?windowMinutes=60&limit=300', {}],
+      ['GET', '/api/pipeline/escalations?status=pending_review', {}],
       ['GET', '/api/pipeline/attention', {}],
       ['POST', '/api/pipeline/attention/act', { cookie, body: { cardId: card.id, action: 'sign_in' } }],
       ['GET', '/api/pipeline/providers', {}],
@@ -107,7 +109,7 @@ await test('every contract route returns a body the schemas accept', async () =>
       ['PUT', '/api/pipeline/settings', { cookie, body: { settings: {} } }],
     ];
     for (const [method, url, options] of routes) {
-      const route = `${method} ${url}`;
+      const route = `${method} ${url.split('?')[0]}`;
       validate(route, await request(studio.url, method, url, options));
     }
     assert.equal(Object.keys(STUDIO_API_SCHEMAS).length, routes.length);
