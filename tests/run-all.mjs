@@ -125,9 +125,13 @@ const NODE_SUITES = [
   'delegate-command', 'delegation', 'delegation-decide', 'delegation-lessons', 'delegation-status',
   'module-new-files',
   'owner-profile', 'studio-boundaries', 'package-contents', 'cli-no-studio',
+  'feature-map', 'feature-map-store', 'journey-map', 'journey-settings', 'journey-driver',
+  'journey-artifacts', 'journey-run', 'journey-stale', 'journey-text', 'journey-text-callers',
+  'journey-login', 'journey-evidence', 'journey-followup',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
+  'studio-proofs-routes',
   'worktree-lifecycle',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
