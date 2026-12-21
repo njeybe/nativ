@@ -6,7 +6,8 @@ import { loadSettings } from '../../modules/settings/index.js';
 import { executeVerification } from '../verifier/executor.js';
 import { openIsolation, type IsolationPlan } from '../verifier/isolation.js';
 import { saveFullLog } from '../verifier/output-digest.js';
-import { evaluate, type CheckRun, type CriterionResult } from './evaluate.js';
+import { evaluate, type CheckRun, type CriterionResult, type RegressionRun } from './evaluate.js';
+import { withStartCopy } from './regression.js';
 import { criterionFingerprint } from './fingerprint.js';
 import type { CheckSummary } from './proof-store.js';
 import { readJunit, readTap, type ReadCases, type TestCase } from './reports.js';
@@ -75,14 +76,21 @@ interface Ran {
   summary: CheckSummary;
 }
 
-async function runCheck(
-  task: RunTask, name: string, check: AcceptanceCheck, plan: IsolationPlan, o: AcceptanceOptions,
+interface Place {
+  dir: string;
+  env: NodeJS.ProcessEnv | undefined;
+  /** Names the log file and the summary; differs from the check name off the current code. */
+  label: string;
+}
+
+async function runIn(
+  task: RunTask, name: string, check: AcceptanceCheck, place: Place, o: AcceptanceOptions,
+  seed: number | undefined,
 ): Promise<Ran> {
-  const dir = plan.dir ?? o.cwd;
-  const seed = check.seed ? (o.seed ?? randomInt(1, 2 ** 31)) : undefined;
+  const { dir } = place;
   const reportPath = check.report?.path;
   const clearError = reportPath ? clearReport(path.join(dir, reportPath)) : null;
-  const res = await executeVerification(check.run, dir, o.timeout, { env: envFor(plan, seed) });
+  const res = await executeVerification(check.run, dir, o.timeout, { env: place.env });
   const read = clearError ?? readReport(check, dir, res.stdout);
   const cases = typeof read === 'string' ? null : read;
   const readError = typeof read === 'string' && res.success ? read : undefined;
@@ -90,9 +98,42 @@ async function runCheck(
   const run: CheckRun = { name, exitCode: res.exitCode, cases, durationMs: res.durationMs };
   if (error) run.error = error;
   if (seed !== undefined) run.seed = seed;
-  const logTask = `${task.id}-acceptance-${name}`;
+  const logTask = `${task.id}-acceptance-${place.label}`.replace(/[^\w.-]/g, '_');
   const logFile = res.success && !error ? null : saveFullLog(o.cwd, logTask, res);
-  return { run, summary: summarize(run, res.stderr, cases?.cut, logFile) };
+  const summary = summarize(run, res.stderr, cases?.cut, logFile);
+  summary.name = place.label;
+  return { run, summary };
+}
+
+function runCheck(
+  task: RunTask, name: string, check: AcceptanceCheck, plan: IsolationPlan, o: AcceptanceOptions,
+): Promise<Ran> {
+  const seed = check.seed ? (o.seed ?? randomInt(1, 2 ** 31)) : undefined;
+  const place = { dir: plan.dir ?? o.cwd, env: envFor(plan, seed), label: name };
+  return runIn(task, name, check, place, o, seed);
+}
+
+function regressionChecks(task: RunTask): string[] {
+  const names = new Set<string>();
+  for (const req of Object.values(task.acceptanceMap?.criteria ?? {})) {
+    for (const entry of req.evidence ?? []) {
+      if (entry.regression) names.add(entry.check);
+    }
+  }
+  return [...names].sort();
+}
+
+async function runRegression(
+  task: RunTask, name: string, check: AcceptanceCheck, current: Ran | undefined, o: AcceptanceOptions,
+): Promise<{ reg: RegressionRun; ran?: Ran }> {
+  const seed = current?.run.seed;
+  const copy = { cwd: o.cwd, configDir: o.configDir, taskId: task.id, files: check.files ?? [], seed };
+  const label = `${name} (start commit)`;
+  const done = await withStartCopy(copy, ({ dir, env }) => {
+    return runIn(task, name, check, { dir, env, label }, o, seed);
+  });
+  if (!done.ok) return { reg: { name, run: null, missing: done.missing, reason: done.reason } };
+  return { reg: { name, run: done.value.run }, ran: done.value };
 }
 
 function count(cases: TestCase[] | null, status: TestCase['status']): number {
@@ -141,10 +182,19 @@ export async function runAcceptance(
   } finally {
     await plan.dispose?.();
   }
-  const results = evaluate(task, ran.map((r) => r.run), []);
+  const regressions: RegressionRun[] = [];
+  const old: Ran[] = [];
+  for (const name of regressionChecks(task)) {
+    const check = map.checks[name];
+    if (!check) continue;
+    const done = await runRegression(task, name, check, ran.find((r) => r.run.name === name), options);
+    regressions.push(done.reg);
+    if (done.ran) old.push(done.ran);
+  }
+  const results = evaluate(task, ran.map((r) => r.run), [], regressions);
   const fingerprints: Record<string, string> = {};
   for (const { id } of results) fingerprints[id] = criterionFingerprint(options.cwd, task, id);
   return {
-    mode, results, checks: ran.map((r) => r.summary), fingerprints, counts: countsOf(results),
+    mode, results, checks: [...ran, ...old].map((r) => r.summary), fingerprints, counts: countsOf(results),
   };
 }

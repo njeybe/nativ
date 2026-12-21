@@ -1,0 +1,44 @@
+{
+  "id": "task-1",
+  "title": "Count 18 as an adult",
+  "description": "isAdult(18) must be true.",
+  "assignedSubagent": "backend",
+  "dependencies": [],
+  "targetFiles": ["age.mjs", "age.test.mjs", "seed.test.mjs", "noseed.test.mjs"],
+  "status": "in_progress",
+  "verificationCommand": "node --version",
+  "notes": "",
+  "acceptanceCriteria": [
+    "AC-01: 18 counts as an adult",
+    "AC-02: The adult rule holds for any seed",
+    "AC-03: A check without a seed sees none"
+  ],
+  "acceptanceMap": {
+    "checks": {
+      "age": {
+        "run": "node --test --test-reporter=junit --test-reporter-destination=age-report.xml age.test.mjs",
+        "kind": "unit",
+        "report": { "format": "junit", "path": "age-report.xml" },
+        "files": ["age.test.mjs"]
+      },
+      "prop": {
+        "run": "node --test --test-reporter=junit --test-reporter-destination=prop-report.xml seed.test.mjs",
+        "kind": "unit",
+        "seed": true,
+        "report": { "format": "junit", "path": "prop-report.xml" },
+        "files": ["seed.test.mjs"]
+      },
+      "plain": {
+        "run": "node --test --test-reporter=junit --test-reporter-destination=plain-report.xml noseed.test.mjs",
+        "kind": "unit",
+        "report": { "format": "junit", "path": "plain-report.xml" },
+        "files": ["noseed.test.mjs"]
+      }
+    },
+    "criteria": {
+      "AC-01": { "evidence": [{ "check": "age", "tests": ["treats 18 as an adult"], "regression": true }] },
+      "AC-02": { "evidence": [{ "check": "prop", "tests": ["adult rule holds"] }] },
+      "AC-03": { "evidence": [{ "check": "plain", "tests": ["sees no seed"] }] }
+    }
+  }
+}

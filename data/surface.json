@@ -1561,6 +1561,7 @@
         "--clean",
         "--isolation <mode>",
         "--json",
+        "--seed <n>",
         "--timeout <ms>",
         "-a, --all",
         "-m, --milestone <id>"
@@ -2675,6 +2676,13 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Filter by milestone ID or name",
           "type": "string"
+        },
+        "seed": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Reuse this seed for acceptance checks with seed: true",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

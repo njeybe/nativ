@@ -272,11 +272,13 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         milestone: z.string().optional().describe('Filter by milestone ID or name'),
         all: z.boolean().optional().describe('Run verification commands for all completed tasks to detect regressions'),
         isolation: z.enum(['none', 'clean']).optional().describe('In place or clean copy; default is the profile'),
+        seed: z.number().int().min(1).max(2147483647).optional()
+          .describe('Reuse this seed for acceptance checks with seed: true'),
       },
     },
-    ({ taskId, milestone, all, isolation }) =>
+    ({ taskId, milestone, all, isolation, seed }) =>
       captureOutput(async () => {
-        const batch = await verifyTasks({ root: targetDir, taskId, milestone, all, isolation });
+        const batch = await verifyTasks({ root: targetDir, taskId, milestone, all, isolation, seed });
         printRendered(renderVerifyJson(batch, targetDir));
       }),
   );

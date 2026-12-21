@@ -1813,9 +1813,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--seed <n>",
+        "description": "Reuse this seed for every acceptance check with seed: true",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ bench",

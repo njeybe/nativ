@@ -32,6 +32,8 @@ export interface VerificationResult {
 /** Who asked for the check; set, it makes the gate record the acceptance attempt. */
 export interface AcceptanceRunOptions {
   acceptanceSource?: ProofAttempt['source'];
+  /** Reused for every check with `seed: true`. */
+  seed?: number;
 }
 
 export interface PhaseResult {

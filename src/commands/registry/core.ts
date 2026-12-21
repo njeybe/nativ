@@ -431,6 +431,10 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       },
       { flags: '--isolation <mode>', help: 'Run checks in place (none) or in a clean copy (clean)' },
       { flags: '--clean', help: 'Short for --isolation clean' },
+      {
+        flags: '--seed <n>', parser: (v: string) => parseInt(v),
+        help: 'Reuse this seed for every acceptance check with seed: true',
+      },
     ],
     load: async () => (await import('../verify.js')).runVerify as Fn,
   }),
