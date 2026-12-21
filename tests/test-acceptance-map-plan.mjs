@@ -11,6 +11,7 @@ import { runReviews } from '../dist/core/review/review-run.js';
 import { bulkApprove, lowRiskItems } from '../dist/core/review/bulk.js';
 import { listDigest } from '../dist/core/review-digest.js';
 import { undoDigestEntry } from '../dist/core/review/undo.js';
+import { runPlanList } from '../dist/commands/plan.js';
 
 delete process.env.NATIV_ROLE;
 delete process.env.NATIV_RUN_ID;
@@ -157,6 +158,21 @@ try {
   const stored = loadPlanChanges(root).changes.filter((c) => loose.includes(c.id));
   assert.ok(stored.every((c) => c.status === 'proposed' && c.review?.held === true));
   assert.deepEqual(taskOf('t1').acceptanceMap, baseMap());
+  // The held record carries every reason, and plan list shows them.
+  const withNote = stored.filter((c) => typeof c.review.note === 'string' && c.review.note.length > 0);
+  assert.equal(withNote.length, loose.length);
+  assert.ok(stored.every((c) => c.review.note.length <= 300));
+  assert.match(stored.find((c) => c.id === loose[0]).review.note, /AC-01/);
+  assert.equal(held.find((o) => o.ref === loose[0]).note, stored.find((c) => c.id === loose[0]).review.note);
+  const printed = [];
+  const realLog = console.log;
+  console.log = (...args) => printed.push(args.join(' '));
+  try {
+    await runPlanList(root, { status: 'proposed' });
+  } finally {
+    console.log = realLog;
+  }
+  for (const c of stored) assert.ok(printed.join('\n').includes(c.review.note), c.id);
 
   // Bulk approval skips them, and a notes change on a task without a map is still low risk.
   const notesOnly = proposePlanChange(root, { taskId: 't2', notes: 'new', reason: 'notes' });
@@ -182,6 +198,26 @@ try {
   const entry = listDigest(root, {}).value.entries.find((e) => e.ref === adding.id);
   assert.equal(undoDigestEntry(root, entry.id, 'Ann').ok, true);
   assert.deepEqual(taskOf('t1').acceptanceMap, baseMap());
+
+  // An undo that fails leaves the map as the change set it, and the change stays approved.
+  writePlan([withMap('t6', { notes: 'n' })]);
+  const both = editPlanDirect(root, { taskId: 't6', acceptanceMap: added, notes: 'new', reason: 'map and notes' });
+  assert.equal(isRefusal(both), false, JSON.stringify(both));
+  const bothEntry = listDigest(root, {}).value.entries.find((e) => e.ref === both.id);
+  const edit = readPlan();
+  edit.milestones[0].tasks[0].notes = 'edited by hand';
+  fs.writeFileSync(ai('master_plan.json'), JSON.stringify(edit));
+  assert.equal(undoDigestEntry(root, bothEntry.id, 'Ann').ok, false);
+  assert.deepEqual(taskOf('t6').acceptanceMap, added);
+  assert.equal(taskOf('t6').notes, 'edited by hand');
+  assert.equal(loadPlanChanges(root).changes.find((c) => c.id === both.id).status, 'applied');
+  const mapEdit = readPlan();
+  mapEdit.milestones[0].tasks[0].notes = 'new';
+  mapEdit.milestones[0].tasks[0].acceptanceMap = baseMap();
+  fs.writeFileSync(ai('master_plan.json'), JSON.stringify(mapEdit));
+  assert.equal(undoDigestEntry(root, bothEntry.id, 'Ann').ok, false);
+  assert.equal(taskOf('t6').notes, 'new');
+  assert.deepEqual(taskOf('t6').acceptanceMap, baseMap());
 
   // Approval after a criterion changed is refused.
   writePlan([withMap('t3')]);
