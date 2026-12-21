@@ -204,6 +204,12 @@ export const PLAN_RECORDS: CommandRecord[] = [
     load: async () => (await planMod()).runPlanAgree as Fn,
   }),
   record({
+    id: 'plan.features', path: ['plan', 'features'], usage: 'features <file> [targetDir]',
+    description: 'Write the feature map from a JSON file (owner only, interactive terminal only)',
+    options: [YES, JSON_OPT],
+    load: async () => (await planMod()).runPlanFeatures as Fn,
+  }),
+  record({
     id: 'plan.list', path: ['plan', 'list'], usage: 'list [targetDir]',
     description: 'List plan changes; proposed ones show a fresh check',
     options: [STATUS, { flags: '--task <taskId>', help: 'Only changes to this task' }, JSON_OPT],

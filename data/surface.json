@@ -876,6 +876,18 @@
       ]
     },
     {
+      "name": "plan features",
+      "aliases": [],
+      "arguments": [
+        "file",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-y, --yes"
+      ]
+    },
+    {
       "name": "plan list",
       "aliases": [],
       "arguments": [
@@ -1511,6 +1523,7 @@
         "--clean",
         "--isolation <mode>",
         "--json",
+        "--seed <n>",
         "--timeout <ms>",
         "-a, --all",
         "-m, --milestone <id>"
@@ -2868,6 +2881,7 @@
     "planAgreement": "state:plan_agreement.json",
     "planChanges": "state:plan_changes.json",
     "prodAudit": "settings:prod_audit.log",
+    "proofArtifacts": "settings:proof-artifacts",
     "proofs": "settings:proofs",
     "providerState": "settings:provider-state.json",
     "queue": "settings:queue.json",

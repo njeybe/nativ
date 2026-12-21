@@ -26,7 +26,9 @@ import {
   type PlanChangeDecision,
   type PlanChangeStatus,
 } from '../core/plan-changes.js';
+import { checkFeatureMap, loosensFeatureMap, planStore } from '../modules/plan/index.js';
 import { readAcceptanceMapArg } from '../modules/app/index.js';
+import type { FeatureMap } from '../modules/state/index.js';
 import type { AcceptanceMap, MasterPlan } from '../scanner/types.js';
 
 export interface PlanProposeOptions {
@@ -303,6 +305,49 @@ export async function runPlanAgree(targetDirArg?: string, options: PlanAgreeOpti
     by: resolvePerson(root) ?? null,
   });
   console.log(pc.green('\n✔ Plan agreed\n'));
+}
+
+export interface PlanFeaturesOptions {
+  yes?: boolean;
+  json?: boolean;
+}
+
+function readFeatureFile(file: string): unknown {
+  try {
+    return parseJsonLoose(fs.readFileSync(path.resolve(file), 'utf8'));
+  } catch (error) {
+    fail(`The feature map file cannot be read: ${(error as Error).message}`);
+    return null;
+  }
+}
+
+export async function runPlanFeatures(file: string, targetDirArg?: string, options: PlanFeaturesOptions = {}) {
+  if (refuseHeadless('nativ plan features', 'Ask the owner to run it in a terminal.')) return;
+  const root = rootOf(targetDirArg);
+  const map = readFeatureFile(file);
+  if (map === null) return;
+  const problems = checkFeatureMap(map);
+  if (problems.length) {
+    fail(`The feature map is invalid:\n${problems.map((p) => `  ${p.path}: ${p.message}`).join('\n')}`);
+    return;
+  }
+  const next = map as FeatureMap;
+  const known = planStore.readPlan(root)?.featureMap?.features ?? {};
+  const added = Object.keys(next.features).filter((id) => !(id in known));
+  console.log(`\n  Features added: ${added.length ? added.join(', ') : 'none'}`);
+  const loosened = loosensFeatureMap(planStore.readPlan(root)?.featureMap, next);
+  for (const reason of loosened) console.log(pc.yellow(`  Loosens: ${reason}`));
+  if (!options.yes && !(await confirm('\n  Write this feature map? [y/N] '))) {
+    console.log(pc.dim('  Nothing changed.\n'));
+    return;
+  }
+  const result = await planStore.setFeatureMap(root, next, resolvePerson(root) ?? 'owner');
+  if (!result.ok) {
+    fail(result.reason);
+    return;
+  }
+  if (options.json) console.log(JSON.stringify({ added, loosened }, null, 2));
+  else console.log(pc.green('\n✔ Feature map written\n'));
 }
 
 export interface PlanEditOptions {

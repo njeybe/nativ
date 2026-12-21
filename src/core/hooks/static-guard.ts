@@ -12,6 +12,7 @@ export type StaticVerdict =
 // Verbs only a person may run, on top of the shared human-only list.
 export const EXTRA_HUMAN_COMMANDS = [
   'plan agree',
+  'plan features',
   'release publish',
   'eval rate',
   'settings set',
