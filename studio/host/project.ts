@@ -6,7 +6,7 @@ import type {
   escalationsResponse,
   tasksResponse,
 } from '../../src/modules/studio-api/index.ts'
-import type { Entry, Lane, RequestCard, Work } from '../src/live/contract.ts'
+import type { Entry, Lane, PastRun, RequestCard, Verdict, Work } from '../src/live/contract.ts'
 
 type Plan = z.infer<typeof tasksResponse>
 type Cards = z.infer<typeof attentionResponse>
@@ -185,7 +185,13 @@ export function projectData(plan: Plan) {
   return { project: display(name, 'Project'), active: active?.id ?? null, milestones, tasks }
 }
 
-type RawEvent = { at: number; kind: string; lane: { id: string; role: string | null }; taskId: string | null; data: Loose }
+type RawEvent = {
+  at: number
+  kind: string
+  lane: { id: string; role: string | null }
+  taskId: string | null
+  data: Loose
+}
 
 function taskRef(value: { id: string } | null | undefined): string | null {
   if (!value) return null
@@ -249,6 +255,51 @@ function eventInfo({ kind, data }: RawEvent): [string, Entry['state']] | undefin
   }
 }
 
+const runResults: Record<string, PastRun['result']> = { completed: 'Completed', aborted: 'Aborted' }
+
+function pastRole(lane: ReturnType<typeof readLane>): string | null {
+  if (lane.role && lane.role !== 'main') return lane.role
+  return lane.kind === 'main' ? 'pm' : null
+}
+
+// A stop alone proves nothing, so only a recorded run status names a result.
+function pastRuns(feed: ReturnType<typeof readActivity>): PastRun[] {
+  const statuses = new Map<string, string>()
+  for (const event of feed.events) {
+    if (event.kind === 'run' && typeof event.data.status === 'string')
+      statuses.set(event.lane.id, event.data.status)
+  }
+  return feed.lanes
+    .filter((l) => l.kind !== 'cli' && l.status === 'stopped')
+    .map((l) => ({
+      id: createHash('sha256').update(l.id).digest('hex').slice(0, 20),
+      role: pastRole(l),
+      task: l.taskId,
+      model: l.model,
+      effort: l.effort,
+      result: runResults[statuses.get(l.id) ?? ''] ?? 'Stopped',
+      started: l.startedAt,
+      ended: l.lastAt,
+      subagent: l.kind === 'subagent',
+    }))
+    .sort((a, b) => b.ended - a.ended)
+    .slice(0, 50)
+}
+
+// The actor is only known from a non-CLI lane's own role; a CLI lane id says nothing about who decided.
+function readVerdict(event: RawEvent): Verdict | undefined {
+  if (event.kind !== 'verdict' || !event.taskId) return undefined
+  const { criterion, result } = event.data
+  if (criterion === undefined || (result !== 'pass' && result !== 'fail')) return undefined
+  return {
+    at: event.at,
+    task: event.taskId,
+    criterion: checkedId(criterion, 'criterion id'),
+    result,
+    actor: event.lane.id.startsWith('cli:') ? null : event.lane.role,
+  }
+}
+
 function readActivity(feed: Feed) {
   return { lanes: feed.lanes.map(readLane), events: feed.events.map(readEvent) }
 }
@@ -302,7 +353,13 @@ export function activityData(input: Feed) {
       updated: l.lastAt,
       step: latest.get(l.id) ?? 'Session active',
     }))
-  return { lanes, events: events.sort((a, b) => b.at - a.at).slice(0, 100) }
+  const verdicts = feed.events.flatMap((e) => readVerdict(e) ?? [])
+  return {
+    lanes,
+    events: events.sort((a, b) => b.at - a.at).slice(0, 100),
+    past: pastRuns(feed),
+    verdicts: verdicts.sort((a, b) => b.at - a.at).slice(0, 100),
+  }
 }
 
 function readEscalation(item: Escalations['escalations'][number]) {

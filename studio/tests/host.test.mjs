@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
-import { fixture } from './fixture.ts'
+import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
@@ -82,6 +82,48 @@ test('the host restricts origins, endpoints and credentials, including after rev
   )
   pairing.revoke(payload.device)
   assert.equal((await request('snapshot')).status, 401)
+})
+
+test('stopped runs and criterion decisions stay history and never count as active', async (t) => {
+  const { state, request, pair } = await host(t)
+  await pair(false)
+  const before = await (await request('snapshot')).json()
+  Object.assign(state, finishedActivity())
+  const response = await request('snapshot')
+  const { snapshot } = await response.json()
+  assert.deepEqual(
+    snapshot.lanes.map((l) => l.id),
+    before.snapshot.lanes.map((l) => l.id),
+  )
+  assert.equal(snapshot.lanes.length, 2)
+  const byTask = Object.fromEntries(snapshot.past.map((p) => [p.task, p]))
+  assert.equal(byTask['task-86'].result, 'Completed')
+  assert.equal(byTask['task-86'].model, 'gpt-4.1')
+  assert.equal(byTask['task-86'].effort, 'low')
+  assert.equal(byTask['task-89'].result, 'Aborted')
+  assert.equal(byTask['task-89'].model, null)
+  assert.equal(byTask['task-89'].effort, null)
+  assert.equal(byTask['task-91'].result, 'Stopped')
+  const decisions = Object.fromEntries(snapshot.verdicts.map((v) => [v.criterion, v]))
+  assert.equal(decisions['AC-01'].result, 'pass')
+  assert.equal(decisions['AC-01'].task, 'task-86')
+  assert.equal(decisions['AC-01'].actor, null)
+  assert.equal(decisions['AC-02'].result, 'fail')
+  assert.equal(decisions['AC-02'].actor, null)
+  assert.equal(decisions['AC-03'].actor, 'verifier')
+  assert.equal(snapshot.tasks.find((x) => x.id === 'task-86').status, 'Done')
+  assert.doesNotMatch(JSON.stringify(snapshot), /sensitive-|cli:|worker-7|terminal|raw tool/)
+})
+
+test('a stopped subagent run with no recorded role keeps its role null', async (t) => {
+  const { state, request, pair } = await host(t)
+  await pair(false)
+  const activity = finishedActivity()
+  activity.lanes = activity.lanes.map((l) => ({ ...l, kind: 'subagent', role: null }))
+  Object.assign(state, activity)
+  const { snapshot } = await (await request('snapshot')).json()
+  assert.equal(snapshot.past.length, 3)
+  for (const run of snapshot.past) assert.equal(run.role, null)
 })
 
 test('only an authenticated owner can make narrow, fresh, supported model changes', async (t) => {
@@ -394,7 +436,7 @@ async function proofHost(t, options = {}) {
     ok: true,
     task: 'task-7',
     attempt: '2026-12-21T10_00_00.000Z',
-    criteria: [
+    criteria: options.criteria ?? [
       {
         id: 'AC-01',
         text: 'Locks out',
@@ -457,7 +499,7 @@ async function proofHost(t, options = {}) {
     const response = await request('pair', { code: pairing.issue(owner ? grant : undefined) })
     cookie = response.headers.get('set-cookie').split(';')[0]
   }
-  return { request, pair, calls }
+  return { request, pair, calls, pairing }
 }
 
 const file = 'proof-file?task=task-7&attempt=2026-12-21T10_00_00.000Z&check=login&file=shot.png'
@@ -491,7 +533,8 @@ test('a paired owner reads a proof and its file; others are refused', async (t) 
 test('odd identifiers and file names are refused before Core is called', async (t) => {
   const { request, pair, calls } = await proofHost(t)
   await pair(true)
-  const before = calls.length
+  const proofCalls = () => calls.filter((call) => !call.includes('/session')).length
+  const before = proofCalls()
   for (const bad of [
     'proofs?task=..%2Fx',
     'proofs?task=a%20b',
@@ -504,7 +547,7 @@ test('odd identifiers and file names are refused before Core is called', async (
     assert.equal((await request(bad)).status, 400, bad)
   const odd = { task: '../x', criterion: 'AC-01', result: 'pass' }
   assert.equal((await request('proofs/decide', odd)).status, 400)
-  assert.equal(calls.length, before)
+  assert.equal(proofCalls(), before)
 })
 
 test('a proof that breaks the shared schema names the route', async (t) => {
@@ -513,4 +556,54 @@ test('a proof that breaks the shared schema names the route', async (t) => {
   const response = await request('proofs?task=task-7')
   assert.equal(response.status, 502)
   assert.match((await response.json()).error, /GET \/api\/pipeline\/proofs/)
+})
+
+test('manual criteria open for a decision only while pending or stale', async (t) => {
+  const row = (id, outcome, stale, extra) => ({ id, text: id, outcome, reason: null, stale, artifacts: [], ...extra })
+  const criteria = [
+    row('pending', 'review', false, { manualReview: true }),
+    row('stale-manual', 'stale', true, { manualReview: true }),
+    row('stale-check', 'stale', true, { manualReview: false }),
+    row('decided', 'passed', false, { manualReview: true }),
+    row('failed-decided', 'failed', false, { manualReview: true }),
+  ]
+  const { request, pair } = await proofHost(t, { criteria })
+  await pair(true)
+  const proof = await (await request('proofs?task=task-7')).json()
+  const flags = Object.fromEntries(proof.criteria.map((c) => [c.id, c.review]))
+  assert.deepEqual(flags, {
+    pending: true,
+    'stale-manual': true,
+    'stale-check': false,
+    decided: false,
+    'failed-decided': false,
+  })
+})
+
+test('an older Core without manualReview keeps pending reviews and never guesses stale ones', async (t) => {
+  const row = (id, outcome, stale, reason) => ({ id, text: id, outcome, reason, stale, artifacts: [] })
+  const criteria = [
+    row('pending', 'review', false, null),
+    row('stale-decision', 'stale', true, 'The code or the check changed since the decision; decide again.'),
+    row('stale-check', 'stale', true, 'The code or the check changed since it ran; verify again.'),
+  ]
+  const { request, pair } = await proofHost(t, { criteria })
+  await pair(true)
+  const proof = await (await request('proofs?task=task-7')).json()
+  assert.deepEqual(
+    proof.criteria.map((c) => c.review),
+    [true, false, false],
+  )
+})
+
+test('proof metadata is refused once owner authorization expires', async (t) => {
+  const { request, pair, calls, pairing } = await proofHost(t)
+  await pair(true)
+  assert.equal((await request('proofs?task=task-7')).status, 200)
+  const before = calls.filter((call) => call.includes('/proofs')).length
+  pairing.active()[0].ownerCookie = 'nativ_studio_key=' + 'f'.repeat(64)
+  const response = await request('proofs?task=task-7')
+  assert.equal(response.status, 403)
+  assert.match((await response.json()).error, /expired/)
+  assert.equal(calls.filter((call) => call.includes('/proofs')).length, before)
 })

@@ -4,7 +4,7 @@ import { Card } from '../components/ui/Card'
 import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
-import { label } from './summary'
+import { label, stamp } from './summary'
 import type { View } from './view'
 
 export function Runs({ view, compact = false }: { view: View; compact?: boolean }) {
@@ -55,7 +55,26 @@ export function Runs({ view, compact = false }: { view: View; compact?: boolean 
           <b>{label(t.role)}</b> · No run reported
         </ListRow>
       ))}
-      {!lanes.length && !unreported.length && (
+      {!compact &&
+        data.past.map((p) => {
+          const task = data.tasks.find((t) => t.id === p.task)
+          return (
+            <ListRow
+              key={p.id}
+              onClick={() => open({ kind: 'lane', id: p.id })}
+              leading={p.role && <RoleMark role={p.role} />}
+              description={[task?.title ?? p.task, stamp(p.ended)].filter(Boolean).join(' · ')}
+              trailing={<span className="run-state Stopped">{p.result}</span>}
+            >
+              <b>{p.role ? label(p.role) : 'Role not reported'}</b>
+              <span className="run-model">
+                {p.model ?? 'Model unreported'}
+                {p.effort && ' · ' + p.effort}
+              </span>
+            </ListRow>
+          )
+        })}
+      {!lanes.length && !unreported.length && !(!compact && data.past.length) && (
         <EmptyState title="No agents running" icon={<Radio size={24} />}>
           <Button variant="link" onClick={() => navigate('Tasks')}>
             View tasks

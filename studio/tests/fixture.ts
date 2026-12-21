@@ -57,10 +57,20 @@ export async function fixture(origin?: string, options: Options = {}) {
     },
     { id: 'task-86', assignedSubagent: 'documenter', status: 'completed', title: 'Write the changelog' },
   ]
+  const later = [
+    {
+      id: 'task-91',
+      assignedSubagent: 'backend',
+      status: 'blocked',
+      title: 'Migrate pairing store',
+      notes: 'Waiting for the storage owner.',
+    },
+  ]
   const state = {
     project: 'nativ',
     current,
     tasks,
+    later,
     offline: false,
     human: true,
     writes: 0,
@@ -70,6 +80,34 @@ export async function fixture(origin?: string, options: Options = {}) {
     omitVersion: options.omitVersion ?? false,
     broken: options.broken,
     failing: new Set<string>(),
+    proofReads: 0,
+    // Extra raw Core lanes and events, in the shapes the activity feed returns.
+    lanes: [] as Record<string, unknown>[],
+    events: [] as Record<string, unknown>[],
+    decisions: [] as { task: string; criterion: string; result: string; note?: string }[],
+    proof: {
+      attempt: '2026-12-21T10_00_00.000Z',
+      criteria: [
+        {
+          id: 'AC-01',
+          text: 'Owners can pass manual evidence',
+          outcome: 'stale',
+          reason: 'The code changed since the decision; decide again.',
+          stale: true,
+          manualReview: true,
+          artifacts: [],
+        },
+        {
+          id: 'AC-02',
+          text: 'The login check stays green',
+          outcome: 'stale',
+          reason: 'The code changed since it ran; verify again.',
+          stale: true,
+          manualReview: false,
+          artifacts: [],
+        },
+      ] as Record<string, unknown>[],
+    },
     escalations: [
       {
         id: 'esc-1',
@@ -109,11 +147,30 @@ export async function fixture(origin?: string, options: Options = {}) {
       res.end(JSON.stringify({ ok: true, settings: { roles: roles() }, ...shape('settings') }))
       return
     }
+    if (req.method === 'POST' && path === 'proofs/decide' && human) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      const item = state.proof.criteria.find((c) => c.id === input.criterion)
+      if (!item?.manualReview) {
+        res.writeHead(400).end('{}')
+        return
+      }
+      state.decisions.push(input)
+      Object.assign(item, {
+        outcome: input.result === 'pass' ? 'passed' : 'failed',
+        stale: false,
+        reason: input.note ?? null,
+      })
+      res.end(JSON.stringify({ ok: true, ...input, message: 'Decision recorded.' }))
+      return
+    }
     if (req.method === 'GET' && state.failing.has(path)) {
       res.writeHead(500).end('{}')
       return
     }
     if (req.method !== 'GET') state.unauthorizedWrites++
+    if (path === 'proofs') state.proofReads++
     if (path === 'version') {
       if (state.omitVersion) {
         res.writeHead(404).end('{}')
@@ -152,6 +209,17 @@ export async function fixture(origin?: string, options: Options = {}) {
               description: 'internal-only',
             })),
           },
+          {
+            id: 'm3',
+            name: 'Release hardening',
+            status: 'in_progress',
+            progressPercentage: 0,
+            tasks: later.map((t) => ({
+              isAvailable: true,
+              ...t,
+              recommendedModel: state.current.model,
+            })),
+          },
         ],
       },
       attention: { cards: [], ...shape('attention') },
@@ -171,14 +239,18 @@ export async function fixture(origin?: string, options: Options = {}) {
             startedAt: at,
             lastAt: at,
             last: { text: 'raw tool output' },
-          })),
+          }))
+          .concat(state.lanes as never[]),
         events: [
           { kind: 'task', task: { id: 'task-87' }, data: { action: 'start' } },
           { kind: 'verify', task: { id: 'task-89' }, data: { pass: false } },
           { kind: 'queue', task: { id: 'task-89' }, data: { action: 'retry' } },
           { kind: 'tool', task: { id: 'task-87' }, data: { name: 'Edit', path: 'private/path' } },
-        ].map((e) => ({ ...e, at, lane: { id: 'sensitive-session/' + e.task.id, role: 'backend' } })),
+        ]
+          .map((e) => ({ ...e, at, lane: { id: 'sensitive-session/' + e.task.id, role: 'backend' } }))
+          .concat(state.events as never[]),
       },
+      proofs: { task: new URL(req.url!, 'http://127.0.0.1').searchParams.get('task'), ...state.proof },
       settings: {
         settings: { roles: roles(), unrelated: 'internal-only' },
         defaults: {},
@@ -246,5 +318,57 @@ export async function fixture(origin?: string, options: Options = {}) {
         s.closeAllConnections()
       }
     },
+  }
+}
+
+const stamp = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString()
+
+/** Raw Core lanes and events, shaped like the activity feed, for runs that already stopped. */
+export function finishedActivity() {
+  const lane = (id: string, task: string, model: string | null, minutes: number) => ({
+    id,
+    kind: 'runner',
+    status: 'stopped',
+    role: 'backend',
+    model,
+    effort: model ? 'low' : null,
+    startedAt: stamp(minutes + 5),
+    lastAt: stamp(minutes),
+    task: { id: task },
+  })
+  const run = (id: string, task: string, status: string, minutes: number) => ({
+    kind: 'run',
+    at: stamp(minutes),
+    lane: { id, role: 'backend' },
+    task: { id: task, via: 'env' },
+    data: { runId: 'run-' + id, status, engine: 'codex' },
+  })
+  const verdict = (id: string, criterion: string, result: string, minutes: number, role?: string) => ({
+    kind: 'verdict',
+    at: stamp(minutes),
+    lane: { id, ...(role ? { role } : {}) },
+    task: { id: 'task-86', via: 'command' },
+    data: { result, findings: { high: 0, medium: 0, low: 0 }, criterion },
+  })
+  return {
+    lanes: [
+      lane('sensitive-done', 'task-86', 'gpt-4.1', 30),
+      lane('sensitive-aborted', 'task-89', null, 20),
+      lane('sensitive-stop', 'task-91', 'gpt-4.1-mini', 10),
+    ],
+    events: [
+      run('sensitive-done', 'task-86', 'completed', 30),
+      run('sensitive-aborted', 'task-89', 'aborted', 20),
+      {
+        kind: 'agent',
+        at: stamp(10),
+        lane: { id: 'sensitive-stop', role: 'backend' },
+        task: { id: 'task-91', via: 'env' },
+        data: { phase: 'stop' },
+      },
+      verdict('cli:terminal', 'AC-01', 'pass', 8),
+      verdict('cli:worker-7', 'AC-02', 'fail', 6),
+      verdict('sensitive-verifier', 'AC-03', 'pass', 4, 'verifier'),
+    ],
   }
 }

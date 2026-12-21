@@ -35,7 +35,7 @@ function liveTask(root: string, taskId: string) {
 
 const safeName = (text: string): string => text.replace(/[^\w.-]/g, '_');
 
-/** GET /api/pipeline/proofs?task=<id>: each criterion with outcome, reason, stale flag and artifacts. */
+/** GET /api/pipeline/proofs?task=<id>: each criterion with outcome, reason, stale, manual flag and artifacts. */
 export function handleProofs(root: string, params: URLSearchParams) {
   const taskId = parseTaskId(params.get('task'));
   const task = liveTask(root, taskId);
@@ -47,6 +47,7 @@ export function handleProofs(root: string, params: URLSearchParams) {
     outcome: c.outcome,
     reason: c.reason,
     stale: c.stale,
+    manualReview: task.acceptanceMap?.criteria[c.id]?.review !== undefined,
     artifacts: c.artifacts ?? [],
   }));
   return { ok: true, task: taskId, attempt: latest ? artifactKey(latest.at) : null, criteria };

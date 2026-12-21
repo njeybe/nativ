@@ -194,6 +194,10 @@ Studio is the separate `studio/` workspace (#64). It reads Core through the vers
   outcome, reason, stale flag and artifact list), `GET /api/pipeline/proofs/artifact?task&attempt&check&file`
   (the file, with a fixed content type, path checked, owner session only) and `POST /api/pipeline/proofs/decide`
   (human only; `{ task, criterion, result, note? }`, through `addVerdict`, so the fingerprint rule of #69 holds).
+- A later MINOR bump (1.1.0 to 1.2.0) adds an optional `manualReview` boolean to each criterion in
+  `GET /api/pipeline/proofs`. It is true when the task's acceptance map records a review for the criterion, whatever
+  its outcome or freshness, so a stale manual criterion can still take a new decision. Older Cores omit it, and the
+  host then treats no criterion as a stale manual one.
 - The host proxies them, validates the answers with the shared schemas and keeps its own browser-facing shape in
   `studio/src/live/contract.ts`.
 - The UI shows each criterion's screenshot and recording and **Pass** and **Fail** for review criteria. It

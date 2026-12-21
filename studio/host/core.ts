@@ -197,7 +197,8 @@ function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
     outcome: checkedId(c.outcome, 'outcome'),
     reason: c.reason ?? null,
     stale: c.stale,
-    review: c.outcome === 'review',
+    // A stale manual criterion needs a new decision; an older Core omits manualReview.
+    review: c.outcome === 'review' || (c.manualReview === true && c.stale),
     artifacts: c.artifacts.map((a) => {
       const raw = record(a, 'artifact')
       return {

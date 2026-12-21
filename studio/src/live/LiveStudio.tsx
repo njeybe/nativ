@@ -34,6 +34,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   const { status, baseline, refresh, forget, cacheFailed, reconnect } = monitor
   const [page, setPage] = useState<Page>('Overview')
   const [filter, setFilter] = useState<Filter>('All')
+  const [milestone, setMilestone] = useState<string>()
   const [stack, setStack] = useState<Panel[]>([])
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,9 +54,10 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         ? 'No available models. Check providers on the host.'
         : undefined
 
-  function navigate(next: Page, filter: Filter = 'All') {
+  function navigate(next: Page, filter: Filter = 'All', scope?: string) {
     setPage(next)
     setFilter(filter)
+    setMilestone(scope)
     setNotice('')
     window.scrollTo(0, 0)
   }
@@ -134,10 +136,10 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       )}
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
-      <div key={page + '-' + filter} className="page">
+      <div key={[page, filter, milestone].join('-')} className="page">
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
         {page === 'Agents' && <Runs view={view} />}
-        {page === 'Tasks' && <LiveTasks view={view} initial={filter} />}
+        {page === 'Tasks' && <LiveTasks view={view} initial={filter} scope={milestone} />}
         {page === 'Activity' && <LiveActivity view={view} />}
         {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
       </div>
@@ -156,7 +158,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           {role ? (
             <ModelEditor key={role.role} initial={role} data={data} locked={locked} save={save} />
           ) : (
-            <Details panel={panel} view={view} />
+            <Details panel={panel} view={view} owner={session.owner} />
           )}
         </Inspector>
       )}

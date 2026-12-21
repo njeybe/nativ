@@ -136,7 +136,12 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
     if (!owned.includes(route)) throw new HostError(404, 'Not found.')
     if (!auth) throw new HostError(403, 'Owner access is required.')
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
-    if (route === 'GET /api/proofs') return json(res, await core.proofs(query.get('task')))
+    if (route === 'GET /api/proofs') {
+      if (!(await core.human(auth)) || !paired()) throw new HostError(403, 'Owner access expired.')
+      const proof = await core.proofs(query.get('task'))
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, proof)
+    }
     if (route === 'GET /api/proof-file') {
       const file = await core.proofFile(auth, query)
       if (!paired()) throw new HostError(401, 'Pair again.')

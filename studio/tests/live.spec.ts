@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { fixture } from './fixture.ts'
+import { fixture, finishedActivity } from './fixture.ts'
 
 let host: Awaited<ReturnType<typeof fixture>>
 
@@ -231,4 +231,169 @@ test('an owner can opt in, open an alert with fresh data, and opt out on a phone
   await page.goto(host.address + '/?review=requests')
   await expect(page.getByRole('dialog')).toContainText('No decisions waiting')
   expect(host.state.writes).toBe(0)
+})
+
+async function openReview(page: Page) {
+  await nav(page, 'Tasks').click()
+  await page.getByRole('button', { name: /Show escalation notes/ }).click()
+  await page.getByRole('button', { name: 'Review', exact: true }).click()
+}
+
+function signal(page: Page, name: 'online' | 'offline') {
+  return page.evaluate((type) => window.dispatchEvent(new Event(type)), name)
+}
+
+test('viewers and disconnected owners are told why review is unavailable and nothing is fetched', async ({
+  page,
+}) => {
+  await connect(page)
+  await openReview(page)
+  await expect(page.getByRole('dialog')).toContainText('Only an owner can review evidence')
+  await expect(page.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
+  expect(host.state.proofReads).toBe(0)
+})
+
+test('an owner decides stale manual evidence while stale automated checks only ask for a rerun', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await openReview(page)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('The evidence changed. Decide again.')
+  await expect(dialog).toContainText('Run the check again for current evidence.')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: 'Fail' })).toHaveCount(1)
+  await dialog.getByLabel('Note (optional)').fill('Looks right')
+  await dialog.getByRole('button', { name: 'Pass' }).click()
+  await expect(dialog.locator('[data-outcome="passed"]')).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toHaveCount(0)
+  expect(host.state.decisions).toEqual([
+    { task: 'task-88', criterion: 'AC-01', result: 'pass', note: 'Looks right' },
+  ])
+})
+
+test('review closes when connectivity or owner access is lost and reloads evidence on return', async ({
+  page,
+}) => {
+  const writes: string[] = []
+  page.on('request', (r) => r.method() === 'POST' && writes.push(r.url()))
+  await connect(page, true)
+  await openReview(page)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toBeVisible()
+  const reads = host.state.proofReads
+
+  host.state.offline = true
+  await signal(page, 'offline')
+  await expect(dialog).toContainText('Reconnect to review evidence')
+  await expect(dialog.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
+  host.state.proof.criteria[0].text = 'Owners can pass changed evidence'
+  host.state.offline = false
+  await signal(page, 'online')
+  await expect(dialog).toContainText('Owners can pass changed evidence')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toBeVisible()
+  expect(host.state.proofReads).toBeGreaterThan(reads)
+
+  host.state.human = false
+  await signal(page, 'online')
+  await expect(dialog).toContainText('Only an owner can review evidence')
+  await expect(dialog.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
+  const lost = host.state.proofReads
+  host.state.human = true
+  await signal(page, 'online')
+  await expect(dialog.getByRole('button', { name: 'Pass' })).toBeVisible()
+  expect(host.state.proofReads).toBeGreaterThan(lost)
+  expect(host.state.decisions).toHaveLength(0)
+  expect(writes.filter((url) => url.includes('/api/proofs/decide'))).toHaveLength(0)
+})
+
+test('Blocked tasks opens every milestone filtered to Blocked and keeps its scope through details', async ({
+  page,
+}) => {
+  await connect(page)
+  await expect(page.locator('.work-queue')).toContainText('Migrate pairing store')
+  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await page.getByRole('searchbox').fill('pairing')
+  await page.locator('.tasks .line').click()
+  await expect(page.getByRole('dialog')).toContainText('Migrate pairing store')
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Milestone')).toHaveValue('')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await expect(page.getByRole('searchbox')).toHaveValue('pairing')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+})
+
+test('Up next opens Queued for the active milestone only and progress keeps that scope', async ({
+  page,
+}) => {
+  host.state.tasks[2].status = 'completed'
+  host.state.later[0].status = 'pending'
+  await connect(page)
+  await expect(page.locator('.work-queue h2')).toHaveText('Up next')
+  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.tasks')).toContainText('Add dev link CLI')
+  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
+  await page.locator('.tasks .line').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
+
+  await nav(page, 'Overview').click()
+  await page.locator('.progress .totals .Done').click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
+})
+
+test('ordinary Tasks navigation starts with the active milestone and every status', async ({
+  page,
+}) => {
+  await connect(page)
+  await nav(page, 'Tasks').click()
+  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('All')
+  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
+})
+
+test('finished runs and criterion decisions stay in history after the future model changes', async ({
+  page,
+}) => {
+  await connect(page, true)
+  Object.assign(host.state, finishedActivity())
+  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
+  await page.reload()
+  await expect(page.locator('.source-menu:visible')).toHaveText('Live')
+  await nav(page, 'Agents').click()
+  await expect(page.locator('.monitor-runs')).toContainText('2 active')
+  await expect(page.locator('.monitor-runs')).toContainText('Completed')
+  await expect(page.locator('.monitor-runs')).toContainText('Aborted')
+  await expect(page.locator('.monitor-runs')).toContainText('Stopped')
+  await expect(page.locator('.run-state.Working')).toHaveCount(2)
+  await page.getByRole('button', { name: /Write the changelog/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Finished run')
+  await expect(dialog).toContainText('gpt-4.1 · low')
+  await expect(dialog).toContainText('Criterion AC-01 passed · Actor unknown')
+  await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
+  await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
+  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Aborted/ }).click()
+  await expect(dialog).toContainText('Not reported')
+  await page.keyboard.press('Escape')
+  await nav(page, 'Tasks').click()
+  await page.getByRole('searchbox').fill('gpt-4.1')
+  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.tasks .line')).toContainText('task-86')
+  await page.getByRole('searchbox').fill('gpt-5.2')
+  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await nav(page, 'Activity').click()
+  await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
+  await expect(page.locator('.activity')).toContainText('Actor unknown')
+  await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
 })

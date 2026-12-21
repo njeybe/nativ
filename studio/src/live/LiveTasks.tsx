@@ -12,19 +12,29 @@ import { label } from './summary'
 import type { Filter, View } from './view'
 import type { Work } from './contract'
 
-export function LiveTasks({ view, initial }: { view: View; initial: Filter }) {
+export function LiveTasks({
+  view,
+  initial,
+  scope,
+}: {
+  view: View
+  initial: Filter
+  scope?: string
+}) {
   const { data, open } = view
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>(initial)
-  const [milestone, setMilestone] = useState(data.active ?? '')
+  const [milestone, setMilestone] = useState(scope ?? data.active ?? '')
   const selected = data.milestones.find((m) => m.id === milestone)
   const q = query.trim().toLowerCase().replace(/^#/, '')
   function modelsFor(task: Work) {
     if (task.status === 'Queued') return task.planned
-    const models = data.lanes
-      .filter((l) => l.task === task.id && (task.status !== 'Running' || l.state !== 'Waiting'))
-      .map((l) => l.model)
-      .filter(Boolean)
+    const active = data.lanes.filter(
+      (l) => l.task === task.id && (task.status !== 'Running' || l.state !== 'Waiting'),
+    )
+    // Finished runs only describe tasks that are no longer running.
+    const finished = task.status === 'Running' ? [] : data.past.filter((p) => p.task === task.id)
+    const models = [...active, ...finished].map((l) => l.model).filter(Boolean)
     return [...new Set(models)].join(', ')
   }
   const matches = data.tasks.filter(

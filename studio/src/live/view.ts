@@ -8,5 +8,6 @@ export interface View {
   data: Snapshot
   offline: boolean
   open: (panel: Panel) => void
-  navigate: (page: Page, filter?: Filter) => void
+  // milestone: undefined opens the active one, '' opens all milestones
+  navigate: (page: Page, filter?: Filter, milestone?: string) => void
 }
