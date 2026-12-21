@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire as requireFrom } from 'node:module';
 import path from 'node:path';
 import { loadSettings, loadVerifySettings } from '../../modules/settings/index.js';
 import { resolveMainRoot, type AcceptanceCheck } from '../../modules/state/index.js';
@@ -59,7 +59,7 @@ export function readCheckReport(
 
 function hasPlaywright(dir: string): boolean {
   try {
-    createRequire(path.join(dir, 'noop.js')).resolve('@playwright/test', { paths: [dir] });
+    requireFrom(path.join(dir, 'noop.js')).resolve('@playwright/test', { paths: [dir] });
     return true;
   } catch {
     return false;
