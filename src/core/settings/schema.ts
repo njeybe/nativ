@@ -32,7 +32,32 @@ export interface Settings {
   parts: string[];
   studio: { home: { tiles: string[] | null; density: 'comfortable' | 'compact' } };
   acceptance: { mode: AcceptanceMode; policy: PolicyRule[] };
+  journeys: JourneySettings;
 }
+
+export const JOURNEY_DRIVERS = ['web', 'api'] as const;
+export type JourneyDriverName = (typeof JOURNEY_DRIVERS)[number];
+
+export interface JourneyDriverSetting {
+  start?: string;
+  health?: string;
+  readyMs: number;
+}
+
+export interface JourneyLimits {
+  screenshotBytes: number;
+  recordingBytes: number;
+  logBytes: number;
+  totalBytes: number;
+}
+
+export interface JourneySettings {
+  drivers: Partial<Record<JourneyDriverName, JourneyDriverSetting>>;
+  limits: JourneyLimits;
+}
+
+const JOURNEY_READY_MS = 30000;
+const JOURNEY_MAX_BYTES = 1073741824;
 
 export const ACCEPTANCE_MODES = ['warn', 'block', 'off'] as const;
 export type AcceptanceMode = (typeof ACCEPTANCE_MODES)[number];
@@ -82,6 +107,15 @@ export const SETTINGS_DEFAULTS: Settings = {
   parts: [...PART_IDS],
   studio: { home: { tiles: null, density: 'comfortable' } },
   acceptance: { mode: 'warn', policy: [] },
+  journeys: {
+    drivers: {},
+    limits: {
+      screenshotBytes: 2097152,
+      recordingBytes: 10485760,
+      logBytes: 524288,
+      totalBytes: 26214400,
+    },
+  },
 };
 
 type Raw = Record<string, unknown>;
@@ -277,6 +311,53 @@ function readAcceptance(root: Raw): Settings['acceptance'] {
   return { mode: mode as AcceptanceMode, policy: readPolicy(section) };
 }
 
+function readDriverText(driver: Raw, field: 'start' | 'health', key: string): string | undefined {
+  const value = driver[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`Setting ${key}.${field} must be a non-empty string.`);
+  }
+  return value;
+}
+
+function readDriver(name: JourneyDriverName, raw: unknown): JourneyDriverSetting {
+  const key = `journeys.drivers.${name}`;
+  if (!isRecord(raw)) throw new Error(`Setting ${key} must be an object.`);
+  const out: JourneyDriverSetting = {
+    readyMs: readInt(raw, 'readyMs', `${key}.readyMs`, 1000, 300000, JOURNEY_READY_MS),
+  };
+  const start = readDriverText(raw, 'start', key);
+  const health = readDriverText(raw, 'health', key);
+  if (start !== undefined) out.start = start;
+  if (health !== undefined) out.health = health;
+  return out;
+}
+
+function readJourneyLimits(section: Raw): JourneyLimits {
+  const dflt = SETTINGS_DEFAULTS.journeys.limits;
+  const read = (field: keyof JourneyLimits) =>
+    readInt(section, field, `journeys.limits.${field}`, 1, JOURNEY_MAX_BYTES, dflt[field]);
+  return {
+    screenshotBytes: read('screenshotBytes'),
+    recordingBytes: read('recordingBytes'),
+    logBytes: read('logBytes'),
+    totalBytes: read('totalBytes'),
+  };
+}
+
+function readJourneys(root: Raw): JourneySettings {
+  const section = readSection(root, 'journeys');
+  const rawDrivers = section.drivers ?? {};
+  if (!isRecord(rawDrivers)) throw new Error('Setting journeys.drivers must be an object.');
+  const drivers: JourneySettings['drivers'] = {};
+  for (const name of JOURNEY_DRIVERS) {
+    if (rawDrivers[name] !== undefined) drivers[name] = readDriver(name, rawDrivers[name]);
+  }
+  const limits = section.limits ?? {};
+  if (!isRecord(limits)) throw new Error('Setting journeys.limits must be an object.');
+  return { drivers, limits: readJourneyLimits(limits) };
+}
+
 function readParts(root: Raw): string[] {
   const parts = root.parts;
   if (parts === undefined) return [...PART_IDS];
@@ -355,5 +436,6 @@ export function parseSettings(rawConfig: unknown): Settings {
     parts: readParts(root),
     studio: readStudio(root),
     acceptance: readAcceptance(root),
+    journeys: readJourneys(root),
   };
 }
