@@ -21,6 +21,7 @@ This page covers Studio, hands-free runs, how strict nativ is, models and safety
 - **Profiles** set the overall pace: `prototype` for spikes and hackathons, `solo` for everyday work (the default) and `enterprise` for strict review. Switch with `nativ profile solo`.
 - **Enforcement** decides what happens when an agent steps outside its task. `block` (the default) stops the change and tells the agent why. `warn` lets it through with the reason, as the `prototype` profile does. The check cannot be switched off: a stored `off` reads as `warn`. The setting is `enforcement` in the project's config.json (in `local/` inside the state folder that `nativ where` prints; `.nativ/config.json` when the project keeps its state in the repo).
 - **Parts** let you switch off what you do not use, such as the database tools or Studio: `nativ parts off db`.
+- **Acceptance** (`acceptance.mode`) decides whether a task's acceptance criteria must be proven by tests. It starts at `warn`, which only shows results. Turn on `block` once the tasks that matter have a map. See [evidence.md](evidence.md) for how to map criteria, read results and switch the mode step by step.
 
 ## Models
 
