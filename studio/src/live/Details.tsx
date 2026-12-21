@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { Proofs } from './Proofs'
 import { Monitor, SlidersHorizontal } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { ListRow } from '../components/ui/ListRow'
@@ -5,6 +7,18 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
 import { label, settingFor, taskRole, stamp, time } from './summary'
 import type { Panel, View } from './view'
+
+function TaskReview({ task }: { task: string }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <>
+      <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Hide review' : 'Review'}
+      </Button>
+      {expanded && <Proofs task={task} />}
+    </>
+  )
+}
 
 export function Details({ panel, view }: { panel: Panel; view: View }) {
   const { data, open } = view
@@ -61,6 +75,7 @@ export function Details({ panel, view }: { panel: Panel; view: View }) {
           {task.milestone} · {task.id}
         </small>
       )}
+      {panel.kind === 'task' && task && <TaskReview key={task.id} task={task.id} />}
       {task?.reason && (
         <section>
           <h3>Why it’s blocked</h3>
