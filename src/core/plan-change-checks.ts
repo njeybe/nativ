@@ -1,11 +1,12 @@
 import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
 import { isSettled } from './plan-status.js';
+import { checkAcceptanceMap } from '../modules/plan/index.js';
 import type { PlanChangeBody, Rewire } from './plan-changes.js';
 
 /** The checks a plan change must pass against the live plan, with no I/O. */
 
 // Plan edit keys that may change on an in-progress task.
-export const LIVE_PLAN_KEYS = ['notes', 'addTargetFiles', 'skills'];
+export const LIVE_PLAN_KEYS = ['notes', 'addTargetFiles', 'skills', 'acceptanceMap'];
 
 export interface PlanIndex {
   live: Map<string, MasterPlanTask>;
@@ -50,6 +51,14 @@ function checkDeps(idx: PlanIndex, task: MasterPlanTask, c: PlanChangeBody): str
   }
   const missing = (c.removeDependencies ?? []).find((d) => !task.dependencies.includes(d));
   return missing ? `${task.id} does not depend on ${missing}.` : null;
+}
+
+/** A map replaces the whole old one, so it is checked against the task's criteria as they are now. */
+function checkMap(task: MasterPlanTask, c: PlanChangeBody): string | null {
+  if (c.acceptanceMap === undefined) return null;
+  if (!task.acceptanceCriteria?.length) return `${task.id} has no acceptance criteria, so it cannot have a map.`;
+  const problems = checkAcceptanceMap({ acceptanceCriteria: task.acceptanceCriteria, acceptanceMap: c.acceptanceMap });
+  return problems.length ? `The acceptance map is refused: ${problems.join('; ')}` : null;
 }
 
 const BAD_FILE = /^(\/|[A-Za-z]:)|(^|\/)\.\.(\/|$)|^\.ai(\/|$)|(^|\/)\.env/;
@@ -109,7 +118,7 @@ export function checkPlanChange(
   const live = Object.keys(c).every((k) => LIVE_PLAN_KEYS.includes(k));
   if (task.status === 'in_progress' && !live) return `${taskId} is in progress; only its notes and files can change.`;
   if (c.release && task.status !== 'blocked') return `${taskId} is ${task.status}, not blocked; it cannot be released.`;
-  const refusal = checkDeps(idx, task, c) ?? checkFiles(task, c) ?? checkDrop(idx, task, c);
+  const refusal = checkDeps(idx, task, c) ?? checkFiles(task, c) ?? checkDrop(idx, task, c) ?? checkMap(task, c);
   if (refusal) return refusal;
   const { deps, rewired } = project(idx, task, c);
   if (hasCycle(deps)) return `The change to ${taskId} would create a dependency cycle.`;

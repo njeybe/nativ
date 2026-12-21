@@ -836,6 +836,7 @@
         "targetDir?"
       ],
       "options": [
+        "--acceptance-map <json or file>",
         "--add-deps <ids>",
         "--add-files <paths>",
         "--change <kind>",
@@ -871,6 +872,7 @@
         "targetDir?"
       ],
       "options": [
+        "--acceptance-map <json or file>",
         "--add-deps <ids>",
         "--add-files <paths>",
         "--by <who>",
@@ -1239,6 +1241,7 @@
       ],
       "options": [
         "--accept <text>",
+        "--acceptance-map <json or file>",
         "--change <kind>",
         "--complexity <level>",
         "--deps <ids>",
@@ -1979,6 +1982,32 @@
     {
       "name": "nativ_plan_propose",
       "input": {
+        "acceptanceMap": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Replaces the whole acceptance map; one that loosens it waits for the owner",
+          "type": "object",
+          "properties": {
+            "checks": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "criteria": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "checks",
+            "criteria"
+          ],
+          "additionalProperties": false
+        },
         "addDependencies": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Task ids to add as dependencies",
@@ -2167,6 +2196,32 @@
           "items": {
             "type": "string"
           }
+        },
+        "acceptanceMap": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Which checks prove which acceptanceCriteria: { checks, criteria }",
+          "type": "object",
+          "properties": {
+            "checks": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "criteria": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "checks",
+            "criteria"
+          ],
+          "additionalProperties": false
         },
         "assignedSubagent": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

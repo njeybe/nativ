@@ -17,6 +17,7 @@ import type { Decider } from '../decider.js';
  */
 
 export const BULK_UNDO_MS = 10 * 60 * 1000;
+// A change with an acceptanceMap is never low risk: only dependencies and notes qualify.
 const LOW_RISK_CHANGE_KEYS = ['addDependencies', 'removeDependencies', 'notes'];
 
 export interface BulkItem { kind: 'lesson' | 'plan_change'; ref: string; digestId: string }
@@ -108,6 +109,7 @@ function planBefore(root: string, c: PlanChange): Json {
   };
   if (typeof task.notes === 'string') before.notes = task.notes;
   if (task.retiresTests) before.retiresTests = [...task.retiresTests];
+  if (task.acceptanceMap) before.acceptanceMap = structuredClone(task.acceptanceMap);
   return before;
 }
 
