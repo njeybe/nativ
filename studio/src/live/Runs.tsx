@@ -62,11 +62,11 @@ export function Runs({ view, compact = false }: { view: View; compact?: boolean 
             <ListRow
               key={p.id}
               onClick={() => open({ kind: 'lane', id: p.id })}
-              leading={<RoleMark role={p.role} />}
+              leading={p.role && <RoleMark role={p.role} />}
               description={[task?.title ?? p.task, stamp(p.ended)].filter(Boolean).join(' · ')}
               trailing={<span className="run-state Stopped">{p.result}</span>}
             >
-              <b>{label(p.role)}</b>
+              <b>{p.role ? label(p.role) : 'Role not reported'}</b>
               <span className="run-model">
                 {p.model ?? 'Model unreported'}
                 {p.effort && ' · ' + p.effort}

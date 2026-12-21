@@ -41,7 +41,7 @@ export function Overview({ view, baseline }: { view: View; baseline?: Snapshot }
           <Button
             variant="link"
             onClick={() =>
-              blocked.length ? navigate('Tasks', 'Blocked', '') : navigate('Tasks', 'Queued', data.active ?? '')
+              blocked.length ? navigate('Tasks', 'Blocked', '') : navigate('Tasks', 'Queued')
             }
           >
             Tasks <ArrowRight size={16} />

@@ -73,8 +73,9 @@ export function Details({
   const taskId = panel.kind === 'task' ? panel.id : (lane ?? finished)?.task
   const task = data.tasks.find((t) => t.id === taskId)
   if (!task && !lane && !finished) return <h2 id="detail-title">No longer in the current snapshot</h2>
-  const role = lane?.role ?? finished?.role ?? task!.role
-  const assignment = settingFor(!lane && task ? taskRole(task) : role, data.roles)
+  const role = finished ? finished.role : (lane?.role ?? task!.role)
+  const assigned = !lane && task ? taskRole(task) : role
+  const assignment = assigned ? settingFor(assigned, data.roles) : undefined
   const planned = task && (!lane || taskRole(task) === assignment?.role) ? task.planned : null
   const runs = lane || finished ? (lane ? [lane] : []) : data.lanes.filter((l) => l.task === task?.id)
   const past = finished ? [finished] : data.past.filter((p) => p.task === task?.id)
@@ -84,8 +85,8 @@ export function Details({
     <>
       <header>
         <span className="flex">
-          <RoleMark role={role} />
-          <b>{label(role)}</b>
+          {role && <RoleMark role={role} />}
+          <b>{role ? label(role) : 'Role not reported'}</b>
         </span>
         <small>{lane?.state ?? finished?.result ?? task?.status}</small>
       </header>
@@ -121,7 +122,7 @@ export function Details({
           {past.map((run) => (
             <div key={run.id}>
               <dt>
-                Finished run · {label(run.role)} · {run.result}
+                Finished run · {run.role ? label(run.role) : 'Role not reported'} · {run.result}
               </dt>
               <dd>
                 {run.model ?? 'Not reported'}

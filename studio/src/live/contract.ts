@@ -43,7 +43,7 @@ const event = z.object({
 })
 const past = z.object({
   id: text,
-  role: text,
+  role: text.nullable(),
   task: text.nullable(),
   model: text.nullable(),
   effort: text.nullable(),

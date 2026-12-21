@@ -115,6 +115,17 @@ test('stopped runs and criterion decisions stay history and never count as activ
   assert.doesNotMatch(JSON.stringify(snapshot), /sensitive-|cli:|worker-7|terminal|raw tool/)
 })
 
+test('a stopped subagent run with no recorded role keeps its role null', async (t) => {
+  const { state, request, pair } = await host(t)
+  await pair(false)
+  const activity = finishedActivity()
+  activity.lanes = activity.lanes.map((l) => ({ ...l, kind: 'subagent', role: null }))
+  Object.assign(state, activity)
+  const { snapshot } = await (await request('snapshot')).json()
+  assert.equal(snapshot.past.length, 3)
+  for (const run of snapshot.past) assert.equal(run.role, null)
+})
+
 test('only an authenticated owner can make narrow, fresh, supported model changes', async (t) => {
   const { state, request, pair } = await host(t)
   await pair(true)

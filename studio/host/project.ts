@@ -185,7 +185,13 @@ export function projectData(plan: Plan) {
   return { project: display(name, 'Project'), active: active?.id ?? null, milestones, tasks }
 }
 
-type RawEvent = { at: number; kind: string; lane: { id: string; role: string | null }; taskId: string | null; data: Loose }
+type RawEvent = {
+  at: number
+  kind: string
+  lane: { id: string; role: string | null }
+  taskId: string | null
+  data: Loose
+}
 
 function taskRef(value: { id: string } | null | undefined): string | null {
   if (!value) return null
@@ -251,6 +257,11 @@ function eventInfo({ kind, data }: RawEvent): [string, Entry['state']] | undefin
 
 const runResults: Record<string, PastRun['result']> = { completed: 'Completed', aborted: 'Aborted' }
 
+function pastRole(lane: ReturnType<typeof readLane>): string | null {
+  if (lane.role && lane.role !== 'main') return lane.role
+  return lane.kind === 'main' ? 'pm' : null
+}
+
 // A stop alone proves nothing, so only a recorded run status names a result.
 function pastRuns(feed: ReturnType<typeof readActivity>): PastRun[] {
   const statuses = new Map<string, string>()
@@ -262,7 +273,7 @@ function pastRuns(feed: ReturnType<typeof readActivity>): PastRun[] {
     .filter((l) => l.kind !== 'cli' && l.status === 'stopped')
     .map((l) => ({
       id: createHash('sha256').update(l.id).digest('hex').slice(0, 20),
-      role: l.role && l.role !== 'main' ? l.role : l.kind === 'main' ? 'pm' : 'worker',
+      role: pastRole(l),
       task: l.taskId,
       model: l.model,
       effort: l.effort,
