@@ -216,7 +216,7 @@ export async function runGate(
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
     command: task.verificationCommand, warnings: vResult.warnings ?? [],
     staticText: staticCheckText(vResult),
-    acceptanceText: resultAcceptanceText(vResult) || undefined,
+    acceptanceText: resultAcceptanceText(vResult, taskId) || undefined,
   };
   return { vResult, note };
 }
@@ -350,7 +350,7 @@ async function verifyFailed(
     status: task.status,
     staticText: staticCheckText(vResult),
     ruleFindings: vResult.ruleFindings,
-    acceptanceText: resultAcceptanceText(vResult) || undefined,
+    acceptanceText: resultAcceptanceText(vResult, taskId) || undefined,
   };
   const blocked = exhausted
     ? await blockTask({ taskId, reason: 'Verification failed after 3 attempts (gate)', root: targetDir })

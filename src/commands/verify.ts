@@ -21,8 +21,8 @@ export interface VerifyOptions {
   seed?: number;
 }
 
-function printAcceptance(result: Parameters<typeof resultAcceptanceText>[0]): void {
-  const text = resultAcceptanceText(result);
+function printAcceptance(result: Parameters<typeof resultAcceptanceText>[0], taskId: string): void {
+  const text = resultAcceptanceText(result, taskId);
   if (text) console.error(text);
 }
 
@@ -84,7 +84,7 @@ export async function runVerify(
       );
       printStatic(t.result);
       for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
-      printAcceptance(t.result);
+      printAcceptance(t.result, t.taskId);
       if (t.result.phases?.length) {
         console.log(pc.dim(`    Phases passed: ${t.result.phases.map((p) => p.name).join(', ')}`));
       }
@@ -96,7 +96,7 @@ export async function runVerify(
       );
       printStatic(t.result);
       for (const w of t.result.warnings ?? []) console.log(pc.yellow(`    ⚠ ${w}`));
-      printAcceptance(t.result);
+      printAcceptance(t.result, t.taskId);
       const failedPhase = t.result.phases?.find((p) => !p.success);
       if (failedPhase) console.log(pc.red(`    Failed in phase "${failedPhase.name}"`));
 
