@@ -9,6 +9,7 @@ import type { JourneyLimits } from '../../modules/settings/index.js';
 export const MAX_ARTIFACT_FILES = 30;
 const MIN_SECRET_LENGTH = 4;
 const REDACTED = '[redacted]';
+const SECRET_KEY = /PASSWORD|PASSWD|PASS|SECRET|TOKEN|KEY|PIN|CREDENTIAL|AUTH|PRIVATE/i;
 
 export type ArtifactKind = 'screenshot' | 'recording' | 'requests' | 'console';
 
@@ -48,10 +49,18 @@ function limitOf(kind: ArtifactKind, limits: JourneyLimits): number {
   return limits.logBytes;
 }
 
-// Very short values (a port, "true") would mangle a log, so they are left alone.
+function isRedactable(key: string, value: string): boolean {
+  if (value.length === 0) return false;
+  if (SECRET_KEY.test(key)) return true;
+  return value.length >= MIN_SECRET_LENGTH;
+}
+
+// Secret-named keys are redacted at any length; other values under 4 characters
+// (a port, DEBUG=1) are left alone because they would mangle a log.
 function redactText(text: string, root: string): string {
-  const values = Object.values(loadEnvFiles(root))
-    .filter((v) => v.length >= MIN_SECRET_LENGTH)
+  const values = Object.entries(loadEnvFiles(root))
+    .filter(([key, value]) => isRedactable(key, value))
+    .map(([, value]) => value)
     .sort((a, b) => b.length - a.length);
   let out = text;
   for (const value of values) out = out.split(value).join(REDACTED);

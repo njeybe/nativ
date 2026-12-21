@@ -10,7 +10,12 @@ process.env.NATIV_HOME = home;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-art-root-'));
 const from = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-art-from-'));
 const FAKE = 'fake-env-value-12345';
-fs.writeFileSync(path.join(root, '.env'), `API_THING=${FAKE}\n`);
+const SHORT_PIN = '913';
+const SHORT_PASSWORD = 'Q7';
+fs.writeFileSync(
+  path.join(root, '.env'),
+  `API_THING=${FAKE}\nUSER_PIN=${SHORT_PIN}\nDB_PASSWORD=${SHORT_PASSWORD}\nDEBUG=zz\n`,
+);
 const put = (name, body) => fs.writeFileSync(path.join(from, name), body);
 const limits = { screenshotBytes: 100, recordingBytes: 200, logBytes: 300, totalBytes: 1000 };
 
@@ -19,7 +24,7 @@ put('big.png', Buffer.alloc(150));
 put('run.webm', Buffer.alloc(150));
 put('notes.txt', 'ignored');
 put('trace.zip', 'ignored');
-put('requests.json', `[{"url":"/x","h":"${FAKE}"}]`);
+put('requests.json', `[{"url":"/x","h":"${FAKE}","pin":"${SHORT_PIN}","pw":"${SHORT_PASSWORD}","d":"zz"}]`);
 put('console.json', JSON.stringify(['x'.repeat(500)]));
 const out = collectArtifacts(root, 'task-1', '2026-01-01T00:00:00Z', 'lockout', from, limits);
 const files = out.artifacts.map((a) => a.file).sort();
@@ -38,10 +43,15 @@ walk(home);
 const mine = stored.filter((f) => f.includes('proof-artifacts'));
 assert.equal(mine.length, 4);
 for (const f of mine.filter((x) => x.endsWith('.json'))) {
-  assert.ok(!fs.readFileSync(f, 'utf8').includes(FAKE), 'env value is redacted');
+  const text = fs.readFileSync(f, 'utf8');
+  assert.ok(!text.includes(FAKE), 'env value is redacted');
+  assert.ok(!text.includes(SHORT_PIN), 'short PIN is redacted');
+  assert.ok(!text.includes(SHORT_PASSWORD), 'short password is redacted');
 }
 const requests = mine.find((f) => f.endsWith('requests.json'));
-assert.ok(fs.readFileSync(requests, 'utf8').includes('[redacted]'));
+const requestsText = fs.readFileSync(requests, 'utf8');
+assert.ok(requestsText.includes('[redacted]'));
+assert.ok(requestsText.includes('"d":"zz"'), 'short non-secret value is kept');
 
 // total cap
 const capped = collectArtifacts(root, 'task-2', 'a1', 'c', from, { ...limits, totalBytes: 60 });
