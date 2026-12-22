@@ -815,3 +815,80 @@ test('Checks, Evidence and Decisions explain empty task histories', async ({ pag
     await expect(dialog.getByRole('tabpanel')).toContainText(message)
   }
 })
+
+test('Agents, Tasks, Activity and Needs you open the same task inspector', async ({ page }) => {
+  Object.assign(host.state.escalations[0], {
+    classification: 'REQUIRE_HUMAN_DECISION',
+    taskId: 'task-87',
+  })
+  await connect(page)
+  const dialog = page.getByRole('dialog')
+  for (const screen of ['Agents', 'Tasks', 'Activity', 'Overview']) {
+    await nav(page, screen).click()
+    if (screen === 'Overview') await page.getByRole('button', { name: 'Review request' }).click()
+    const source = screen === 'Overview' ? dialog : page
+    await source.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
+    await expect(dialog).toContainText('m2 · task-87')
+    await expect(dialog.getByRole('tab')).toHaveText([
+      'Overview', 'Transcript', 'Changes', 'Checks', 'Evidence', 'Decisions',
+    ])
+    await dialog.getByRole('tab', { name: 'Decisions' }).click()
+    await expect(dialog).toContainText('The proposed change needs owner review.')
+    await page.goBack()
+    if (screen === 'Overview') {
+      await expect(dialog).toHaveAccessibleName('Needs you')
+      await page.goBack()
+    }
+    await expect(dialog).toHaveCount(0)
+  }
+})
+
+test('a Tasks link restores the milestone, filter, task and inspector tab across Back and Forward', async ({
+  page,
+}) => {
+  await connect(page)
+  await nav(page, 'Tasks').click()
+  await page.getByLabel('Milestone').selectOption('m3')
+  await page.getByLabel('Filter tasks').selectOption('Blocked')
+  await page.getByRole('button', { name: /Migrate pairing store/ }).click()
+  const dialog = page.getByRole('dialog')
+  const evidence = dialog.getByRole('tab', { name: 'Evidence' })
+  await evidence.click()
+  const link = page.url()
+  expect(link).toContain('tasks=board')
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Tasks')
+  await expect(dialog).toHaveAccessibleName('Migrate pairing store')
+  await expect(evidence).toHaveAttribute('aria-selected', 'true')
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
+  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await page.goForward()
+  await expect(page).toHaveURL(link)
+  await expect(evidence).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a taskless Activity event opens the same run as the Agents lane', async ({ page }) => {
+  const at = host.state.startedAt
+  const lane = { id: 'inspector-session', role: 'verifier' }
+  host.state.lanes.push({
+    ...lane, kind: 'subagent', status: 'active', model: 'gpt-4.1', task: null, startedAt: at, lastAt: at,
+  })
+  host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
+  await connect(page)
+  await nav(page, 'Agents').click()
+  await page.getByRole('button', { name: /Verifier/ }).click()
+  const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
+  expect(run).toBeTruthy()
+  await page.goBack()
+  await nav(page, 'Activity').click()
+  await page.getByRole('button', { name: /Run started/ }).click()
+  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')).toBe(run)
+  await page.reload()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName('Run started')
+  await expect(dialog).toContainText('This run · Verifier')
+  await expect(dialog).toContainText('gpt-4.1')
+})

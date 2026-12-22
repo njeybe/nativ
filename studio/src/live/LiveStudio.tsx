@@ -18,7 +18,7 @@ import { useMonitor } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, time, label } from './summary'
 import type { Change, Session } from './contract'
-import type { Filter, Panel, View } from './view'
+import { readRoute, routeHash, type Filter, type Route, type View } from './view'
 import type { Page } from '../studio'
 import './live.css'
 
@@ -33,10 +33,8 @@ export default function LiveStudio() {
 
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
   const { status, baseline, refresh, forget, cacheFailed, reconnect } = monitor
-  const [page, setPage] = useState<Page>('Overview')
-  const [filter, setFilter] = useState<Filter>('All')
-  const [milestone, setMilestone] = useState<string>()
-  const [stack, setStack] = useState<Panel[]>([])
+  const [route, setRoute] = useState(readRoute)
+  const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [review, setReview] = useState(
@@ -55,13 +53,43 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         ? 'No available models. Check providers on the host.'
         : undefined
 
+  function visit(next: Route, replace = false) {
+    const hash = routeHash(next)
+    if (hash === location.hash) return
+    if (replace) history.replaceState(history.state, '', hash)
+    else {
+      const depth = Math.min(next.stack.length, (history.state?.depth ?? 0) + 1)
+      history.pushState({ depth }, '', hash)
+    }
+    setRoute(next)
+  }
+
   function navigate(next: Page, filter: Filter = 'All', scope?: string) {
-    setPage(next)
-    setFilter(filter)
-    setMilestone(scope)
+    const milestone = next === 'Tasks' ? scope ?? data.active ?? '' : undefined
+    visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
     setNotice('')
     window.scrollTo(0, 0)
   }
+
+  function dismiss(count: number) {
+    // A pasted link may have no matching browser history behind it.
+    if (history.state?.depth >= count) history.go(-count)
+    else visit({ ...route, stack: stack.slice(0, -count) }, true)
+  }
+
+  useEffect(() => {
+    // Give a fresh inspector link a page to return to, without adding entries on reload.
+    const initial = readRoute()
+    if (initial.stack.length === 1 && !history.state?.depth) {
+      history.replaceState({ depth: 0 }, '', routeHash({ ...initial, stack: [] }))
+      history.pushState({ depth: 1 }, '', routeHash(initial))
+    }
+    function restore() {
+      setRoute(readRoute())
+    }
+    window.addEventListener('hashchange', restore)
+    return () => window.removeEventListener('hashchange', restore)
+  }, [])
 
   useEffect(() => {
     function message(event: MessageEvent) {
@@ -76,9 +104,11 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   useEffect(() => {
     if (!review || offline || busy) return
     setReview(false)
-    history.replaceState(null, '', location.pathname)
-    setStack([{ kind: 'requests' }])
-  }, [review, offline, busy])
+    const url = new URL(location.href)
+    url.searchParams.delete('review')
+    history.replaceState(history.state, '', url)
+    visit({ ...route, stack: [{ kind: 'requests' }] })
+  }, [review, offline, busy, route])
 
   async function save(change: Change) {
     if (locked || busy) return
@@ -94,14 +124,19 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         )
       }
       await refresh()
-      setStack([])
+      if (location.hash === routeHash(route)) dismiss(stack.length)
       setNotice(label(change.next.role) + ' will use ' + change.next.model + ' on future runs.')
     } finally {
       setBusy(false)
     }
   }
 
-  const view: View = { data, offline, navigate, open: (panel) => setStack((old) => [...old, panel]) }
+  const view: View = {
+    data,
+    offline,
+    navigate,
+    open: (panel) => visit({ ...route, stack: [...stack, panel] }),
+  }
   const state = offline
     ? status === 'checking'
       ? 'Syncing'
@@ -138,11 +173,20 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       )}
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
-      <div key={[page, filter, milestone].join('-')} className="page">
+      <div key={page} className="page">
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
         {page === 'Agents' && <Runs view={view} />}
         {page === 'Tasks' && (
-          <LiveTasks owner={session.owner} view={view} initial={filter} scope={milestone} />
+          <LiveTasks
+            owner={session.owner}
+            view={view}
+            filter={filter}
+            milestone={milestone ?? data.active ?? ''}
+            tab={tasksTab}
+            onChange={(filter, milestone, tab) =>
+              visit({ ...route, filter, milestone, tasksTab: tab })
+            }
+          />
         )}
         {page === 'Activity' && <LiveActivity view={view} />}
         {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
@@ -152,17 +196,26 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           label={parent ? titles[parent.kind] : page}
           editing={!!role}
           close={() => {
-            if (!busy) setStack([])
+            if (!busy) dismiss(stack.length)
           }}
           back={() => {
-            if (!busy) setStack((stack) => stack.slice(0, -1))
+            if (!busy) dismiss(1)
           }}
         >
           {offline && <Notice>Last update · {stamp(data.at)}</Notice>}
           {role ? (
             <ModelEditor key={role.role} initial={role} data={data} locked={locked} save={save} />
           ) : (
-            <Details refresh={refresh} panel={panel} view={view} owner={session.owner} />
+            <Details
+              refresh={refresh}
+              panel={panel}
+              view={view}
+              owner={session.owner}
+              onTabChange={(tab) => {
+                if (panel.kind !== 'task' && panel.kind !== 'lane') return
+                visit({ ...route, stack: [...stack.slice(0, -1), { ...panel, tab }] }, true)
+              }}
+            />
           )}
         </Inspector>
       )}

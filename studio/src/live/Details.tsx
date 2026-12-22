@@ -18,7 +18,7 @@ import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
 import { label, stamp } from './summary'
-import type { Panel, View } from './view'
+import type { InspectorTab, Panel, View } from './view'
 
 type Refresh = () => Promise<unknown>
 
@@ -65,9 +65,15 @@ function TaskControls({ task, refresh }: { task: Work; refresh: Refresh }) {
   )
 }
 
-type DetailsProps = { panel: Panel; view: View; owner: boolean; refresh: Refresh }
+type DetailsProps = {
+  panel: Panel
+  view: View
+  owner: boolean
+  refresh: Refresh
+  onTabChange: (tab: InspectorTab) => void
+}
 
-export function Details({ panel, view, owner, refresh }: DetailsProps) {
+export function Details({ panel, view, owner, refresh, onTabChange }: DetailsProps) {
   const { data, open, offline } = view
   const unavailable = offline
     ? 'Reconnect to review evidence.'
@@ -102,7 +108,8 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
       )}
       <Tabs
         key={[panel.kind, panel.id, taskId].join('/')}
-        defaultValue="overview"
+        value={panel.tab ?? 'overview'}
+        onValueChange={(value) => onTabChange(value as InspectorTab)}
         style={{ marginTop: 'var(--space-4)' }}
       >
         <TabsList

@@ -10,7 +10,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Status } from '../components/Status'
 import { states } from '../data/tasks'
 import { label } from './summary'
-import type { Filter, View } from './view'
+import type { Filter, TasksTab, View } from './view'
 import type { Work } from './contract'
 
 function AddTask() {
@@ -64,18 +64,20 @@ function AddTask() {
 export function LiveTasks({
   owner,
   view,
-  initial,
-  scope,
+  filter,
+  milestone,
+  tab,
+  onChange,
 }: {
   owner: boolean
   view: View
-  initial: Filter
-  scope?: string
+  filter: Filter
+  milestone: string
+  tab: TasksTab
+  onChange: (filter: Filter, milestone: string, tab: TasksTab) => void
 }) {
   const { data, open } = view
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>(initial)
-  const [milestone, setMilestone] = useState(scope ?? data.active ?? '')
   const selected = data.milestones.find((m) => m.id === milestone)
   const q = query.trim().toLowerCase().replace(/^#/, '')
   function modelsFor(task: Work) {
@@ -99,7 +101,11 @@ export function LiveTasks({
   return (
     <Card className="tasks">
       {owner && !view.offline && <AddTask />}
-      <Select label="Milestone" value={milestone} onChange={(event) => setMilestone(event.target.value)}>
+      <Select
+        label="Milestone"
+        value={milestone}
+        onChange={(event) => onChange(filter, event.target.value, tab)}
+      >
         <option value="">All milestones</option>
         {data.milestones.map((m) => (
           <option key={m.id} value={m.id}>
@@ -123,7 +129,7 @@ export function LiveTasks({
           label="Filter tasks"
           layout="hiddenLabel"
           value={filter}
-          onChange={(e) => setFilter(e.target.value as Filter)}
+          onChange={(e) => onChange(e.target.value as Filter, milestone, tab)}
         >
           {['All', ...states, 'Dropped'].map((s) => (
             <option key={s}>{s}</option>
@@ -154,8 +160,7 @@ export function LiveTasks({
             variant="link"
             onClick={() => {
               setQuery('')
-              setFilter('All')
-              setMilestone('')
+              onChange('All', '', tab)
             }}
           >
             Show all tasks
