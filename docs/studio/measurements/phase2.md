@@ -19,16 +19,24 @@ Windows: commit b49dc3f9 (pushed), CI run 51103365353, job `launch-windows`, Nod
 | installed package count | 138 | 138 | 0 | 0% |
 | tests passed / total | 586 / 586 | not measured | | |
 
-Rerun of the CLI medians (same commit, `--skip-tests`, scratchpad copy, not committed):
+The CLI rows above mix code and machine conditions: the before and after runs were on different days.
 
-| Metric | Run 1 | Run 2 (rerun) | Before |
-| --- | --- | --- | --- |
-| CLI --version median (ms) | 249.36 | 250.24 | 202.83 |
-| CLI status median (ms) | 253.81 | 252.15 | 211.34 |
-| CLI task next median (ms) | 341.06 | 345.86 | 281.37 |
-| task start+complete median (ms) | 790.93 | 783.43 | 624.73 |
+### CLI speed side by side (2026-12-23)
 
-Over the limit in `comparison.md` (startup over 10% and 15 ms). The rerun is still over, so the slowdown is real. Cause not measured here: the CLI path was not profiled in this task.
+Four commits run side by side on the same machine and scratch project, interleaved. Each has 25 counted runs after 2 warm-ups. Values are medians in ms.
+
+| Metric | 833702f (before Phase 1) | 21db1ca (end of Phase 1) | 479e1388 (dev before milestone C) | 0109febf (milestone C) |
+| --- | --- | --- | --- | --- |
+| CLI --version median (ms) | 232.2 | 230.9 | 256.2 | 251.7 |
+| CLI status median (ms) | 233.5 | 235.1 | 260.6 | 255.7 |
+| CLI task next median (ms) | 317.1 | 315.9 | 346.8 | 342.5 |
+
+The task start+complete row was not part of this run, so it has no side-by-side value.
+
+- 833702f is about 30 ms slower than its figure in `before.json`. Most of the difference is the machine, not the code.
+- The code adds about 20 to 25 ms (8 to 10%). That is inside the comparison limit, which is over 10% and over 15 ms together.
+- The added time came in between 21db1ca and 479e1388, from work merged into dev in that span. Which change caused it was not measured.
+- Milestone C adds no CLI time: 0109febf is level with 479e1388 or faster.
 
 Size: over the limit (growth over the studio-api module plus wiring, 17314 bytes). Cause: `dist/studio` ships since milestone A. It is 898298 bytes unpacked, about 71% of the 1257960-byte unpacked growth. The remaining growth is not attributed.
 
