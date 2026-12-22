@@ -15,6 +15,7 @@ const REQUIRED_PATHS = [
   'src/server/**',
   'scripts/build-studio.mjs',
   'scripts/check-studio-launch.mjs',
+  'scripts/check-studio-crash.mjs',
   '.github/workflows/studio.yml',
 ];
 
@@ -26,6 +27,7 @@ const REQUIRED_STEPS = [
   { run: /^- run: npm run build-studio$/, dir: null },
   { run: /^- run: node scripts\/build-studio\.mjs --check$/, dir: null },
   { run: /^- run: node scripts\/check-studio-launch\.mjs$/, dir: null },
+  { run: /^- run: node scripts\/check-studio-crash\.mjs$/, dir: null },
 ];
 
 // From the job's two-space key to the next two-space key or the end.
@@ -112,7 +114,7 @@ breaks('ubuntu runner', (t) => t.replace(
   'launch-windows:\n    runs-on: windows-latest', 'launch-windows:\n    runs-on: ubuntu-latest'),
 'runs-on');
 breaks('launch step removed', (t) => t.replace(
-  windowsJob, windowsJob.replace(/\n {6}- run: node scripts\/check-studio-launch\.mjs\s*$/, '\n')),
+  windowsJob, windowsJob.replace(/ {6}- run: node scripts\/check-studio-launch\.mjs\n/, '')),
 'step missing');
 breaks('other timeout', (t) => t.replace(
   windowsJob, windowsJob.replace('timeout-minutes: 20', 'timeout-minutes: 30')), 'timeout-minutes');
