@@ -395,7 +395,6 @@ const SENSITIVE_TYPES = [
   'contract_drift',
   'schema_flaw',
 ]
-const SENSITIVE_WORDS = /credential|access|spend|billing|cost|destructive|drop|delete|release|publish/i
 
 type Inbox = { plan: Plan; changes: PlanChanges; learnings: Learnings }
 type Item = Omit<RequestCard, 'matched'>
@@ -438,8 +437,7 @@ function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<stri
       ? 'Owner decision required'
       : display(item.summary ?? '', 'Escalation for ' + item.taskId),
     reason: credential ? 'Finish setting up access on the host.' : summary,
-    sensitive:
-      SENSITIVE_TYPES.includes(item.type) || SENSITIVE_WORDS.test(item.summary ?? ''),
+    sensitive: SENSITIVE_TYPES.includes(item.type),
     bulk: false,
     change: credential ? 'Add the missing credential on the host.' : summary,
     impact: 'Task ' + item.taskId + ' stays blocked until this is decided.',
@@ -485,8 +483,7 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
   const rewired = raw.effects?.rewired.length ?? 0
   const refused = check && !check.ok
   const taskId = checkedId(raw.taskId, 'plan change task')
-  const destructive = !!(body.drop || body.release || body.removeDependencies || body.retiresTests)
-  const sensitive = destructive || SENSITIVE_WORDS.test(JSON.stringify(body))
+  const sensitive = !!(body.drop || body.release || body.removeDependencies || body.retiresTests)
   return {
     id: 'plan/' + checkedId(raw.id, 'plan change id'),
     source: 'plan-change',
