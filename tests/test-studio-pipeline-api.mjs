@@ -302,8 +302,18 @@ async function withTimeout(promise, ms, label) {
   }
 }
 
+// Task claim, run and stop need the owner key; `anonymous` sends the request without it.
+const OWNER_ROUTES = new Set(['/api/pipeline/tasks/action', '/api/pipeline/tasks/dispatch']);
+let ownerCookie;
+const anonymous = { 'x-test-anonymous': '1' };
+
 async function requestJson(baseUrl, method, pathname, payload, extraHeaders = {}) {
-  const init = { method, headers: { ...extraHeaders } };
+  const { 'x-test-anonymous': skipOwner, ...rest } = extraHeaders;
+  const headers = { ...rest };
+  if (!skipOwner && ownerCookie && OWNER_ROUTES.has(pathname) && !headers.Cookie) {
+    headers.Cookie = ownerCookie;
+  }
+  const init = { method, headers };
   if (payload !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(payload);
@@ -554,6 +564,7 @@ try {
   const human = createStudioSession();
   const humanKey = new URL(human.launchUrl('http://127.0.0.1:1/')).searchParams.get('key');
   const sessionForKey = human;
+  ownerCookie = `nativ_studio_key=${humanKey}`;
   const studio = await startStudioServer({
     port: 0,
     cwd: fullDir,
@@ -724,6 +735,28 @@ try {
     console.log(
       '✔ POST /api/pipeline/tasks/action rejects invalid actions and unknown task IDs with HTTP 400',
     );
+  }
+
+  // 6b. Without the owner key claim, run and stop are refused and change nothing
+  {
+    const planFile = path.join(fullDir, '.ai', 'master_plan.json');
+    const before = fs.readFileSync(planFile);
+    const refused = [
+      await requestJson(studio.url, 'POST', '/api/pipeline/tasks/action',
+        { action: 'start', taskId: 'task-d' }, anonymous),
+      await requestJson(studio.url, 'POST', '/api/pipeline/tasks/dispatch',
+        { taskId: 'task-d', useWorktree: false }, anonymous),
+      await requestJson(studio.url, 'POST', '/api/pipeline/stop', { taskId: 'task-d' }),
+    ];
+    for (const r of refused) {
+      assert.equal(r.status, 403);
+      assert.equal(r.body.code, 'HUMAN_KEY_REQUIRED');
+    }
+    assert.deepEqual(fs.readFileSync(planFile), before, 'a refused request leaves the plan byte-identical');
+    assert.ok(!fs.existsSync(path.join(fullDir, '.nativ', 'stop.json')), 'no stop flag is written');
+    const { runs } = await getOk(studio.url, '/api/pipeline/tasks/runs');
+    assert.ok(!runs.some((r) => r.taskId === 'task-d'), 'no run is started');
+    console.log('✔ tasks/action, tasks/dispatch and stop without the owner key answer 403 HUMAN_KEY_REQUIRED');
   }
 
   // 7. Concurrent start + block both persist (plan lock prevents lost updates) and stream plan_change

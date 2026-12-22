@@ -253,12 +253,34 @@ await test('status counts dropped and leaves it out of totals and percentages', 
 });
 
 await test('dispatch refuses a dropped or completed task', async () => {
-  await withStudio(createStudioSession(), async (studio) => {
+  const human = createStudioSession();
+  await withStudio(human, async (studio) => {
     for (const taskId of ['t6', 't4']) {
-      const r = await request(studio.url, 'POST', '/api/pipeline/tasks/dispatch', { body: { taskId } });
+      const r = await request(studio.url, 'POST', '/api/pipeline/tasks/dispatch', {
+        body: { taskId },
+        cookie: cookieOf(human),
+      });
       assert.equal(r.status, 400);
       assert.equal(r.body.code, 'INVALID_TRANSITION');
     }
+  });
+});
+
+await test('dispatch and task action without the owner key are refused and change nothing', async () => {
+  await withStudio(createStudioSession(), async (studio, cwd) => {
+    const planFile = path.join(cwd, '.ai', 'master_plan.json');
+    const before = fs.readFileSync(planFile);
+    const dispatch = await request(studio.url, 'POST', '/api/pipeline/tasks/dispatch', {
+      body: { taskId: 't1' },
+    });
+    const action = await request(studio.url, 'POST', '/api/pipeline/tasks/action', {
+      body: { taskId: 't1', action: 'start' },
+    });
+    for (const r of [dispatch, action]) {
+      assert.equal(r.status, 403);
+      assert.equal(r.body.code, 'HUMAN_KEY_REQUIRED');
+    }
+    assert.deepEqual(fs.readFileSync(planFile), before);
   });
 });
 

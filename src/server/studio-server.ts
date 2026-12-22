@@ -317,8 +317,10 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/pipeline/tasks':
           return sendJson(res, 200, handlePipelineTasks(root));
         case 'POST /api/pipeline/tasks/action':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleTaskAction(root, await readJsonBody(req)));
         case 'POST /api/pipeline/tasks/dispatch':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleTaskDispatch(supervisor, await readJsonBody(req), root));
         case 'POST /api/pipeline/tasks/abort':
           requireHuman(req, human);
@@ -494,6 +496,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, reply.status, reply.body);
         }
         case 'POST /api/pipeline/stop':
+          requireHuman(req, human);
           return sendJson(res, 200, handleStop(root, await readJsonBody(req)));
         case 'GET /favicon.ico':
           res.writeHead(204).end();
