@@ -1,6 +1,8 @@
 // Studio launch: per-platform browser command and the plain, linkable URL line.
 import assert from 'node:assert/strict';
-import { browserCommand, isWsl, launchLines } from '../dist/commands/db.js';
+import { browserCommand, isWsl, launchLines, windowsOpener } from '../dist/commands/db.js';
+
+const PS = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
 
 let failures = 0;
 function test(name, fn) {
@@ -50,9 +52,9 @@ test('non-win32 options do not set windowsVerbatimArguments', () => {
   assert.notEqual(browserCommand(URL_KEYED, 'linux').options.windowsVerbatimArguments, true);
 });
 
-test('WSL uses powershell.exe Start-Process', () => {
-  const c = browserCommand(URL_KEYED, 'linux', true);
-  assert.equal(c.command, 'powershell.exe');
+test('WSL uses the full PowerShell path with Start-Process', () => {
+  const c = browserCommand(URL_KEYED, 'linux', PS);
+  assert.equal(c.command, PS);
   assert.deepEqual(c.args, [
     '-NoProfile',
     '-NonInteractive',
@@ -62,7 +64,7 @@ test('WSL uses powershell.exe Start-Process', () => {
 });
 
 test('WSL doubles single quotes in the URL', () => {
-  const c = browserCommand("http://127.0.0.1:4983/?a='b", 'linux', true);
+  const c = browserCommand("http://127.0.0.1:4983/?a='b", 'linux', PS);
   assert.equal(c.args[3], "Start-Process 'http://127.0.0.1:4983/?a=''b'");
 });
 
@@ -70,7 +72,22 @@ test('non-http URLs are refused on every platform', () => {
   for (const platform of ['win32', 'darwin', 'linux']) {
     assert.throws(() => browserCommand('file:///etc/passwd', platform));
   }
-  assert.throws(() => browserCommand('javascript:alert(1)', 'linux', true));
+  assert.throws(() => browserCommand('javascript:alert(1)', 'linux', PS));
+});
+
+test('windowsOpener returns the full path on WSL when the file exists', () => {
+  assert.equal(windowsOpener(true, (file) => file === PS), PS);
+});
+
+test('windowsOpener is null on WSL without the file, so xdg-open is used', () => {
+  assert.equal(windowsOpener(true, () => false), null);
+  assert.equal(browserCommand(URL_KEYED, 'linux', null).command, 'xdg-open');
+});
+
+test('windowsOpener is null outside WSL without calling exists', () => {
+  let called = false;
+  assert.equal(windowsOpener(false, () => (called = true)), null);
+  assert.equal(called, false);
 });
 
 test('isWsl detects WSL 1, WSL 2 and plain Linux', () => {
