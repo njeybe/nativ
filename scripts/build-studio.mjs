@@ -45,6 +45,13 @@ export function checkStudioDir(dir) {
       if (!files.includes(`web/${clean}`)) problems.push(`index.html names ${ref} but it is not there.`);
     }
   }
+  const shipsWorkbox = files.some((file) => /(^|\/)workbox-[^/]*\.js$/.test(file));
+  if (shipsWorkbox && files.includes('THIRD_PARTY_LICENSES.md')) {
+    const licenses = fs.readFileSync(path.join(dir, 'THIRD_PARTY_LICENSES.md'), 'utf8');
+    if (!/^## workbox-/m.test(licenses)) {
+      problems.push('A workbox-*.js file ships but THIRD_PARTY_LICENSES.md has no workbox section.');
+    }
+  }
   for (const file of files) {
     if (file.endsWith('.map')) problems.push(`Source map ${file} must not ship.`);
     if (file.endsWith('.tsx')) problems.push(`Source file ${file} must not ship.`);
@@ -107,6 +114,38 @@ function fontLicenseSection(webDir) {
   return `\n## @fontsource-variable/inter - ${version} (OFL-1.1)\n\n${text}\n`;
 }
 
+// Workbox leaves "workbox:<name>:<version>" markers in the code it ships in sw.js and workbox-*.js.
+export function workboxPackages(webDir) {
+  const files = listFiles(webDir).filter((file) => /(^|\/)(sw|workbox-[^/]*)\.js$/.test(file));
+  const found = new Map();
+  for (const file of files) {
+    const code = fs.readFileSync(path.join(webDir, file), 'utf8');
+    const markers = [...code.matchAll(/workbox:([a-z-]+):(\d[\w.-]*)/g)];
+    if (markers.length === 0 && /workbox-[^/]*\.js$/.test(file)) {
+      throw new Error(`${file} ships Workbox code but has no workbox:<name>:<version> marker.`);
+    }
+    for (const [, name, version] of markers) found.set(`workbox-${name}`, version);
+  }
+  return [...found].map(([name, version]) => ({ name, version }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function workboxLicenseSection(webDir) {
+  const sections = workboxPackages(webDir).map(({ name }) => {
+    const pkgDir = path.join(studioDir, 'node_modules', name);
+    if (!fs.existsSync(pkgDir)) fail(`Workbox package ${name} is not in studio/node_modules.`);
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
+    if (!pkg.license) fail(`Workbox package ${name} declares no license.`);
+    const licenseFile = ['LICENSE', 'LICENSE.md', 'LICENSE.txt']
+      .map((file) => path.join(pkgDir, file))
+      .find((file) => fs.existsSync(file));
+    if (!licenseFile) fail(`Workbox package ${name} has no license file.`);
+    const text = fs.readFileSync(licenseFile, 'utf8').trim();
+    return `\n## ${name} - ${pkg.version} (${pkg.license})\n\n${text}\n`;
+  });
+  return sections.join('');
+}
+
 function assertLicenseText(report) {
   const sections = report.split(/^## /m).slice(1);
   if (sections.length === 0) fail('The Studio license report lists no packages.');
@@ -147,7 +186,8 @@ async function runBuild() {
   const webDir = path.join(outDir, 'web');
   fs.cpSync(path.join(studioDir, 'dist'), webDir, { recursive: true });
   await bundleHost(path.join(outDir, 'host.mjs'));
-  const licenses = report.trimEnd() + '\n' + fontLicenseSection(webDir);
+  const licenses = report.trimEnd() + '\n' + fontLicenseSection(webDir)
+    + workboxLicenseSection(webDir);
   assertLicenseText(licenses);
   fs.writeFileSync(path.join(outDir, 'THIRD_PARTY_LICENSES.md'), licenses);
   runCheck();
