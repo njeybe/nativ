@@ -192,7 +192,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       <div key={page} className="page">
         {page === 'Settings' && <LiveSettings {...device} />}
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
-        {page === 'Agents' && <Runs view={view} />}
+        {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
         {page === 'Tasks' && (
           <LiveTasks
             owner={session.owner}

@@ -994,7 +994,7 @@ test('a taskless Activity event opens the same run as the Agents lane', async ({
   host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
   await connect(page)
   await nav(page, 'Agents').click()
-  await page.getByRole('button', { name: /Verifier/ }).click()
+  await page.locator('.timeline-row', { hasText: 'Verifier' }).click()
   const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
   expect(run).toBeTruthy()
   await page.goBack()
@@ -1347,3 +1347,33 @@ for (const width of [320, 390, 820, 1440]) {
     await expect(stamp).toContainText(/\d{4}|\d{1,2}\/\d{1,2}/)
   })
 }
+
+test('Agents directory lists reported roles, finds tasks and shows only future models', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await nav(page, 'Agents').click()
+  await expect(page.locator('.next-models')).toContainText('Manage')
+  await expect(page.locator('.next-models')).toContainText('Inherited')
+  await page.getByRole('tab', { name: /Directory/ }).click()
+  const search = page.getByLabel('Search directory')
+  await expect(page.locator('.role-groups .line')).toHaveCount(5)
+  await search.fill('#87')
+  await expect(page.locator('.role-groups .line')).toHaveCount(1)
+  await page.locator('.role-groups .line').click()
+  await expect(page.getByRole('dialog')).toContainText('task-87')
+  await page.keyboard.press('Escape')
+  await search.fill('no such agent')
+  await expect(page.getByText('No matching agents')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(page.locator('.role-groups .line')).toHaveCount(5)
+  await page.locator('.role-groups .line', { hasText: 'Documenter' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Documenter')
+})
+
+test('Agents hides Manage from viewers', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Agents').click()
+  await expect(page.locator('.next-models')).toBeVisible()
+  await expect(page.locator('.next-models').getByRole('button', { name: /Manage/ })).toHaveCount(0)
+})

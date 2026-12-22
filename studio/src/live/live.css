@@ -687,3 +687,8 @@
     display: none;
   }
 }
+@media (max-width: 680px) {
+  .live .run-summary .milestone {
+    display: none;
+  }
+}
