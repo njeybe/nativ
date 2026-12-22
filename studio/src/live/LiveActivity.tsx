@@ -1,11 +1,25 @@
-import { ArrowRight } from 'lucide-react'
+import { useState } from 'react'
+import { Clock3, History, Search, X } from 'lucide-react'
 import { icons } from '../components/Status'
+import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
+import { FilterSelect } from '../components/ui/FilterSelect'
 import { ListRow } from '../components/ui/ListRow'
-import { IconButton } from '../components/ui/IconButton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
+import { ByAgent } from './activity/ByAgent'
+import {
+  agentNames,
+  buckets as bucketize,
+  inBucket,
+  mergeHistory,
+  narrow,
+  sameDay,
+  type Item,
+} from './activity/history'
+import { LiveChart } from './activity/LiveChart'
 import { label, stamp, time } from './summary'
-import type { Entry, Snapshot, Verdict } from './contract'
+import type { Verdict } from './contract'
 import type { Panel, View } from './view'
 
 export function verdictLabel(v: Verdict) {
@@ -16,80 +30,167 @@ export function verdictActor(v: Verdict) {
   return v.actor ? 'Decided by ' + label(v.actor) : 'Actor unknown'
 }
 
-function eventRun(data: Snapshot, event: Entry): Panel | undefined {
-  // The snapshot omits the lane id on events. Only link an unambiguous role and time.
-  const role = event.role === 'main' ? 'pm' : event.role
-  const matches = [...data.lanes, ...data.past].filter((run) => {
-    const end = 'ended' in run ? run.ended : run.updated
-    return (run.role ?? 'worker') === role && run.started <= event.at && event.at <= end
-  })
-  if (matches.length === 1) return { kind: 'lane', id: matches[0].id }
+interface Props {
+  view: View
+  query: string
+  setQuery: (query: string) => void
 }
 
-export function LiveActivity({ view, compact = false }: { view: View; compact?: boolean }) {
-  const { data, open, navigate } = view
-  const verdicts = data.verdicts.map((v) => ({
-    at: v.at,
-    task: v.task,
-    label: verdictLabel(v),
-    state: v.result === 'pass' ? ('Done' as const) : ('Blocked' as const),
-    who: verdictActor(v),
-    run: undefined,
-  }))
-  const entries = data.events.map((event) => ({
-    ...event,
-    who: label(event.role),
-    run: event.task ? undefined : eventRun(data, event),
-  }))
-  const merged = [...entries, ...verdicts].sort((a, b) => b.at - a.at)
-  const events = compact ? merged.slice(0, 4) : merged
+function Row({ item, at, panel, open }: { item: Item; at: number; panel?: Panel; open: View['open'] }) {
+  const Icon = icons[item.state]
+  const moment = sameDay(item.at, at) ? time(item.at) : stamp(item.at)
+  const leading = (
+    <>
+      <time dateTime={new Date(item.at).toISOString()}>{moment}</time>
+      <span className="event-icon">
+        <Icon size={17} />
+      </span>
+    </>
+  )
+  const description = (
+    <>
+      {item.task && (
+        <>
+          {item.title} <span className="task-id">{item.task}</span>
+        </>
+      )}
+      <span className="event-role">{item.who}</span>
+    </>
+  )
+  const trailing = <span className="event-owner">{item.who}</span>
+  const className = 'event-row ' + item.state
+  if (panel) {
+    return (
+      <ListRow
+        className={className}
+        leading={leading}
+        description={description}
+        trailing={trailing}
+        onClick={() => open(panel)}
+      >
+        <b>{item.label}</b>
+      </ListRow>
+    )
+  }
   return (
-    <Card className="activity">
-      <header>
-        <h2>{compact ? 'Recent activity' : 'Activity log'}</h2>
-        {compact && (
-          <IconButton variant="link" label="Full activity" onClick={() => navigate('Activity')}>
-            <ArrowRight size={18} />
-          </IconButton>
-        )}
-      </header>
-      {events.map((event, index) => {
-        const Icon = icons[event.state]
-        const task = data.tasks.find((t) => t.id === event.task)
-        const panel: Panel | undefined = task ? { kind: 'task', id: task.id } : event.run
-        const key = event.at + '-' + index
-        const description = [event.who, event.task, !compact && task?.title]
-          .filter(Boolean)
-          .join(' · ')
-        const at = (
-          <time dateTime={new Date(event.at).toISOString()}>
-            {compact ? time(event.at) : stamp(event.at)}
-          </time>
-        )
-        return panel ? (
-          <ListRow
-            key={key}
-            className={event.state}
-            leading={<Icon size={17} />}
-            trailing={at}
-            description={description}
-            chevron={!compact}
-            onClick={() => open(panel)}
-          >
-            {event.label}
-          </ListRow>
+    <div className={'line ' + className}>
+      {leading}
+      <span className="grow">
+        <b>{item.label}</b>
+        <small>{description}</small>
+      </span>
+      {trailing}
+      <span />
+    </div>
+  )
+}
+
+export function LiveActivity({ view, query, setQuery }: Props) {
+  const { data, open, offline } = view
+  const [tab, setTab] = useState('all')
+  const [agent, setAgent] = useState('')
+  const [period, setPeriod] = useState<number>()
+  const items = mergeHistory(data)
+  const agents = agentNames(items)
+  const searched = narrow(items, { query, agent: '' })
+  const byAgent = narrow(items, { query, agent })
+  const failuresOnly = tab === 'failed'
+  const byTab = (item: Item) => !failuresOnly || item.failed
+  const buckets = bucketize(byAgent.filter(byTab), data.at)
+  const range = period === undefined ? undefined : buckets[period]
+  const matches = byAgent.filter((item) => inBucket(item, range))
+  const failures = matches.filter((item) => item.failed)
+  const totals = searched.filter((item) => inBucket(item, range)).filter(byTab)
+  const panelFor = (item: Item): Panel | undefined => {
+    if (item.task && data.tasks.some((task) => task.id === item.task)) {
+      return { kind: 'task', id: item.task }
+    }
+    return item.run ? { kind: 'lane', id: item.run } : undefined
+  }
+  function reset() {
+    setPeriod(undefined)
+    setTab('all')
+    setAgent('')
+    setQuery('')
+  }
+  function feed(list: Item[]) {
+    if (!list.length) return <Empty total={items.length} reset={reset} />
+    return (
+      <div className="history-feed live-history">
+        {list.map((item) => (
+          <Row key={item.key} item={item} at={data.at} panel={panelFor(item)} open={open} />
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="dashboard activity-board">
+      <div className="dashboard-meta">
+        {range ? (
+          <Button onClick={() => setPeriod(undefined)} aria-label="Clear time filter">
+            <Clock3 size={16} />
+            {time(range.start)}–{time(range.end)}
+            <X size={14} />
+          </Button>
         ) : (
-          <div key={key} className={'line ' + event.state}>
-            <Icon size={17} />
-            <span className="grow">
-              {event.label}
-              <small>{description}</small>
-            </span>
-            {at}
-          </div>
-        )
-      })}
-      {!events.length && <EmptyState title="No recent activity" />}
-    </Card>
+          <span>
+            <History size={16} />
+            {offline ? 'Saved ' + stamp(data.at) : 'Snapshot from ' + time(data.at)}
+          </span>
+        )}
+        <FilterSelect
+          label="Filter activity by agent"
+          value={agent}
+          onChange={(e) => setAgent(e.target.value)}
+        >
+          <option value="">All agents</option>
+          {agents.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </FilterSelect>
+      </div>
+      <Card className="activity">
+        <Tabs value={tab} onValueChange={setTab}>
+          <header>
+            <h2>Run history</h2>
+            <TabsList aria-label="Activity type">
+              <TabsTrigger value="all">
+                All <span>{matches.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="failed">
+                Failures <span className={failures.length ? 'failure-total' : undefined}>{failures.length}</span>
+              </TabsTrigger>
+            </TabsList>
+          </header>
+          <TabsContent value="all">{feed(matches)}</TabsContent>
+          <TabsContent value="failed">{feed(failures)}</TabsContent>
+        </Tabs>
+      </Card>
+      {items.length > 0 && (
+        <div className="dashboard-side">
+          <LiveChart buckets={buckets} at={data.at} selected={period} select={setPeriod} />
+          <ByAgent items={totals} agents={agents} selected={agent} select={setAgent} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Empty({ total, reset }: { total: number; reset: () => void }) {
+  if (!total) {
+    return (
+      <EmptyState icon={<History />} title="No recent activity">
+        <p>New events will appear here.</p>
+      </EmptyState>
+    )
+  }
+  return (
+    <EmptyState icon={<Search />} title="No matching events">
+      <p>Try another search or clear your filters.</p>
+      <Button variant="link" onClick={reset}>
+        Clear filters
+      </Button>
+    </EmptyState>
   )
 }

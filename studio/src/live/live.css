@@ -781,3 +781,22 @@
     transform: translate(-50%, -50%);
   }
 }
+.live-history .event-row > time {
+  white-space: nowrap;
+}
+@container dashboard (min-width: 636px) {
+  .live-history .event-row {
+    grid-template-columns: 76px 18px minmax(0, 1fr) clamp(120px, 14cqi, 160px) 16px;
+  }
+}
+@container dashboard (max-width: 635px) {
+  .live-history .event-role {
+    display: block;
+    margin: 2px 0 0;
+  }
+  .live-history .event-icon {
+    display: block;
+    align-self: start;
+    margin-top: 8px;
+  }
+}

@@ -183,7 +183,14 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         )
       }
       searchField={
-        page === 'Tasks' && tasksTab !== 'worktrees' ? (
+        page === 'Activity' ? (
+          <DashboardSearch
+            label="Search activity"
+            placeholder="Search events, tasks, agents"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : page === 'Tasks' && tasksTab !== 'worktrees' ? (
           <DashboardSearch
             label="Search tasks, agents, models"
             placeholder="Search tasks, agents, models"
@@ -221,7 +228,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             }
           />
         )}
-        {page === 'Activity' && <LiveActivity view={view} />}
+        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} />}
         {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
       </div>
       {panel && (
