@@ -6,12 +6,18 @@ on:
     paths:
       - 'studio/**'
       - 'src/modules/studio-api/**'
+      - 'src/commands/studio.ts'
+      - 'scripts/build-studio.mjs'
+      - 'scripts/check-studio-launch.mjs'
       - '.github/workflows/studio.yml'
   pull_request:
     branches: [main, dev]
     paths:
       - 'studio/**'
       - 'src/modules/studio-api/**'
+      - 'src/commands/studio.ts'
+      - 'scripts/build-studio.mjs'
+      - 'scripts/check-studio-launch.mjs'
       - '.github/workflows/studio.yml'
 
 permissions:
@@ -48,3 +54,7 @@ jobs:
         working-directory: studio
       - run: npm run test:storybook
         working-directory: studio
+      - run: npm run build
+      - run: npm run build-studio
+      - run: node scripts/build-studio.mjs --check
+      - run: node scripts/check-studio-launch.mjs
