@@ -190,6 +190,13 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             query={query}
             setQuery={setQuery}
           />
+        ) : page === 'Models' ? (
+          <DashboardSearch
+            label="Search model assignments"
+            placeholder="Search roles, models, providers"
+            query={query}
+            setQuery={setQuery}
+          />
         ) : page === 'Tasks' && tasksTab !== 'worktrees' ? (
           <DashboardSearch
             label="Search tasks, agents, models"
@@ -229,7 +236,15 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           />
         )}
         {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} />}
-        {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
+        {page === 'Models' && (
+          <LiveModels
+            view={view}
+            session={session}
+            query={query}
+            clear={() => setQuery('')}
+            refresh={refresh}
+          />
+        )}
       </div>
       {panel && (
         <Inspector

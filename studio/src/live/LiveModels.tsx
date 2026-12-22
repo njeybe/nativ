@@ -1,58 +1,265 @@
+import { useState, type ReactNode } from 'react'
+import {
+  ArrowRight,
+  Clock3,
+  CloudOff,
+  Eye,
+  PackageX,
+  RefreshCw,
+  Search,
+  Unplug,
+  UsersRound,
+} from 'lucide-react'
+import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
+import { FilterSelect } from '../components/ui/FilterSelect'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/shadcn/Tabs'
 import { RoleMark } from './RoleMark'
-import { describe, label, inheritedRoles } from './summary'
+import { RoleGroup, EffortBars, type RoleRow } from './models/RoleGroup'
+import { ProviderCounts, providerCounts } from './models/ProviderCounts'
+import { inheritedRoles, label, settingFor } from './summary'
+import type { Session } from './contract'
 import type { View } from './view'
 
-export function LiveModels({ view, canEdit }: { view: View; canEdit: boolean }) {
-  const { data, open } = view
+const groups = ['Subagents', 'Agents'] as const
+const primary = [
+  'worker', 'architect', 'pm', 'main', 'verifier', 'explorer', 'researcher', 'documenter', 'triage',
+]
+
+interface Props {
+  view: View
+  session: Session
+  query: string
+  clear: () => void
+  refresh: () => unknown
+}
+
+interface Reason {
+  icon: ReactNode
+  title?: string
+  text: string
+  refresh?: boolean
+}
+
+// One precise reason at a time: the host signal first, then the generic ones.
+function accessReason(session: Session, offline: boolean): Reason | undefined {
+  if (offline) return undefined
+  if (!session.owner)
+    return { icon: <Eye size={21} />, text: 'Viewer access. Only an owner can change models.' }
+  if (session.providers === 'failed')
+    return {
+      icon: <CloudOff size={21} />,
+      title: 'Couldn’t load providers.',
+      text: 'Assignments are still visible. Model changes are paused.',
+      refresh: true,
+    }
+  if (session.providers === 'none')
+    return {
+      icon: <Unplug size={21} />,
+      title: 'No provider connected.',
+      text: 'Connect a provider on the host to change models.',
+    }
+  if (session.canEdit) return undefined
+  return {
+    icon: <PackageX size={21} />,
+    title: 'No models available.',
+    text: 'Check providers on the host to change models.',
+  }
+}
+
+function ModelNotice({ reason, refresh }: { reason: Reason; refresh: () => unknown }) {
+  return (
+    <div className="message model-notice" role="status">
+      {reason.icon}
+      <span className="grow">
+        {reason.title && <b>{reason.title}</b>}
+        <span>{reason.text}</span>
+      </span>
+      {reason.refresh && (
+        <Button onClick={() => void refresh()}>
+          <RefreshCw size={17} />
+          Refresh
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function DefaultCard({ row, count, canEdit, open }: DefaultProps) {
+  return (
+    <Card className="default-model" onClick={() => open('worker')}>
+      <span className="default-title">
+        <RoleMark role="worker" />
+        Worker default
+      </span>
+      <span className="default-choice">
+        <b>{row.model ?? 'Provider default'}</b>
+        <EffortBars effort={row.effort} />
+      </span>
+      <span className="inheritance-count">
+        {count} {count === 1 ? 'subagent uses' : 'subagents use'} this default.
+      </span>
+      <span className="link">
+        {canEdit ? 'Edit' : 'View'} default <ArrowRight size={16} />
+      </span>
+    </Card>
+  )
+}
+
+interface DefaultProps {
+  row: RoleRow
+  count: number
+  canEdit: boolean
+  open: (role: string) => void
+}
+
+export function LiveModels({ view, session, query, clear, refresh }: Props) {
+  const { data, offline } = view
+  const [group, setGroup] = useState<string>('Subagents')
+  const [provider, setProvider] = useState('')
   if (!data.roles.length)
     return (
       <Card>
         <EmptyState title="Model settings unavailable">
-          <p>Check the provider connection on the host.</p>
+          <p>Check model settings on the host.</p>
+          <Button variant="link" onClick={() => void refresh()}>
+            Refresh
+          </Button>
         </EmptyState>
       </Card>
     )
-  const inherited = inheritedRoles(data)
-  return (
-    <Card className="models">
-      <header>
-        <h2>Future runs</h2>
-        <small>{canEdit ? 'Owner' : 'View only'}</small>
-      </header>
-      <div className="model-list">
-        {data.roles.map((role) => (
-          <ListRow
-            key={role.role}
-            leading={<RoleMark role={role.role} />}
-            description={describe(role)}
-            onClick={() => open({ kind: 'model', role: role.role })}
-          >
-            <b>{label(role.role)}</b>
-          </ListRow>
-        ))}
-      </div>
-      {inherited.length > 0 && (
-        <>
-          <h3>Inherited assignments</h3>
-          <p>Core routes these specialties through Worker. Changes apply to all of them.</p>
-          <div className="model-list">
-            {inherited.map((role) => (
-              <ListRow
-                key={role}
-                leading={<RoleMark role={role} />}
-                trailing={<small>Worker</small>}
-                description={data.roles.find((s) => s.role === 'worker')?.model ?? 'Provider default'}
-                onClick={() => open({ kind: 'model', role: 'worker' })}
-              >
-                <b>{label(role)}</b>
-              </ListRow>
-            ))}
-          </div>
-        </>
+  const canEdit = !offline && session.owner && session.canEdit
+  const reason = accessReason(session, offline)
+  const notice = reason && <ModelNotice reason={reason} refresh={refresh} />
+  const open = (role: string) => view.open({ kind: 'model', role })
+  const worker = settingFor('worker', data.roles)!
+  const fromWorker = (role: string): RoleRow => ({ ...worker, role, inherited: true })
+  const set = data.roles.map((setting) => ({ ...setting, inherited: false }))
+  const custom = set.filter((row) => !primary.includes(row.role))
+  const inherited = inheritedRoles(data).map(fromWorker)
+  const all = [...set.filter((row) => primary.includes(row.role)), ...custom, ...inherited]
+  const search = query.trim().toLowerCase().replace(/^#/, '')
+  const text = (row: RoleRow) =>
+    [row.role, label(row.role), row.model, row.provider, row.effort].join(' ').toLowerCase()
+  const tabRows = (name: string) =>
+    name === 'Agents' ? set.filter((row) => primary.includes(row.role)) : [...custom, ...inherited]
+  const members = search ? all : tabRows(group)
+  const matches = members.filter((row) => text(row).includes(search))
+  const counts = providerCounts(
+    [...data.models.map((m) => m.provider), ...all.map((row) => row.provider)],
+    matches,
+  )
+  const rows = matches.filter((row) => !provider || row.provider === provider)
+  const agents = rows.filter((row) => primary.includes(row.role))
+  const customRows = rows.filter((row) => !row.inherited && !primary.includes(row.role))
+  const inheritedRows = rows.filter((row) => row.inherited)
+  const showDefault = group === 'Subagents' && !search
+  const list = rows.length ? (
+    <>
+      {notice}
+      {!!agents.length && <RoleGroup title="Agents" rows={agents} canEdit={canEdit} open={open} />}
+      {!!customRows.length && (
+        <RoleGroup title="Custom" rows={customRows} canEdit={canEdit} open={open} />
       )}
-    </Card>
+      {(!!inheritedRows.length || (showDefault && !provider)) && (
+        <RoleGroup title="From Worker" rows={inheritedRows} canEdit={canEdit} open={open} inherited />
+      )}
+    </>
+  ) : (
+    <>
+      {notice}
+      <EmptyState icon={<Search />} title="No matching roles">
+      <p>Try another search or clear your filters.</p>
+      <Button
+        variant="link"
+        onClick={() => {
+          setProvider('')
+          clear()
+        }}
+      >
+        Clear filters
+      </Button>
+    </EmptyState>
+    </>
+  )
+  const body: ReactNode = search ? (
+    <>
+      <header>
+        <h2>
+          Matching roles <span className="agent-count">{rows.length}</span>
+        </h2>
+      </header>
+      {list}
+    </>
+  ) : (
+    <Tabs
+      value={group}
+      onValueChange={(value) => {
+        setGroup(value)
+        setProvider('')
+      }}
+    >
+      <header>
+        <TabsList variant="line" aria-label="Role group">
+          {groups.map((name) => (
+            <TabsTrigger value={name} key={name}>
+              {name}
+              <span>{tabRows(name).length}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </header>
+      {groups.map((name) => (
+        <TabsContent value={name} key={name}>
+          {group === name && list}
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+  return (
+    <div className="dashboard model-board models">
+      <div className="dashboard-meta">
+        <span>
+          <Clock3 size={16} />
+          Future runs only
+        </span>
+        {canEdit ? (
+          <span className="desktop-meta">
+            <UsersRound size={16} />
+            Project settings
+          </span>
+        ) : (
+          <span className="desktop-meta">
+            <Eye size={16} />
+            View only
+          </span>
+        )}
+        <FilterSelect
+          label="Filter roles by provider"
+          value={provider}
+          onChange={(e) => setProvider(e.target.value)}
+        >
+          <option value="">All providers</option>
+          {counts.map(({ name }) => (
+            <option key={name}>{name}</option>
+          ))}
+        </FilterSelect>
+      </div>
+      <Card className="assignments">
+        {body}
+      </Card>
+      <div className="dashboard-side">
+        {showDefault && (
+          <DefaultCard
+            row={fromWorker('worker')}
+            count={inherited.length}
+            canEdit={canEdit}
+            open={open}
+          />
+        )}
+        <ProviderCounts counts={counts} selected={provider} select={setProvider} />
+      </div>
+    </div>
   )
 }

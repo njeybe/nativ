@@ -158,8 +158,30 @@
 .live .model-list {
   margin-top: var(--space-2);
 }
-.live .models h3 {
-  margin-top: var(--space-6);
+.live .model-notice .grow {
+  flex: 1 1 15rem;
+}
+.live .model-notice {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+}
+.live .model-notice > svg {
+  flex: none;
+}
+.live .model-notice b,
+.live .model-notice .grow > span {
+  display: block;
+}
+.live .model-notice .grow > span {
+  color: var(--soft);
+}
+.live .model-notice .button {
+  flex: none;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
 }
 .live .field select {
   max-width: 100%;

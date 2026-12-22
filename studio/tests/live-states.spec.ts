@@ -402,3 +402,79 @@ test('Flow keeps the prerequisite when only the waiting task matches the search'
   await expect(group.getByText('task-87')).toBeVisible()
   await expect(group.getByText('task-90')).toBeVisible()
 })
+
+async function connectOwner(page: Page) {
+  await page.goto(host.address)
+  await page.getByLabel('One-time code').fill(host.issue(true))
+  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
+}
+
+test.describe('Models states', () => {
+  test('a failed provider read keeps assignments visible and says changes are paused', async ({
+    page,
+  }) => {
+    host.state.failing.add('providers')
+    await connectOwner(page)
+    await page.goto(host.address + '/#page=Models')
+    const models = page.locator('.models')
+    await expect(models).toContainText('Couldn’t load providers.')
+    await expect(models).toContainText('Assignments are still visible. Model changes are paused.')
+    await expect(models.getByRole('button', { name: 'Refresh' })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models).not.toContainText('No provider connected.')
+  })
+
+  test('no connected provider is a different message from a failed read', async ({ page }) => {
+    await page.route('**/api/snapshot', async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      await route.fulfill({ response, json: { ...body, providers: 'none', canEdit: false } })
+    })
+    await connectOwner(page)
+    await page.goto(host.address + '/#page=Models')
+    const models = page.locator('.models')
+    await expect(models).toContainText('No provider connected.')
+    await expect(models).toContainText('Connect a provider on the host to change models.')
+    await expect(models).not.toContainText('Couldn’t load providers.')
+    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+  })
+
+  test('an unknown reason with no models says no models are available', async ({ page }) => {
+    await page.route('**/api/snapshot', async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      await route.fulfill({ response, json: { ...body, providers: 'ok', canEdit: false } })
+    })
+    await connectOwner(page)
+    await page.goto(host.address + '/#page=Models')
+    const models = page.locator('.models')
+    await expect(models).toContainText('No models available.')
+    await expect(models).toContainText('Check providers on the host to change models.')
+    await expect(models.getByRole('button', { name: /View default/ }).first()).toBeVisible()
+  })
+
+  test('a viewer sees the viewer wording and provider counts that describe assignments', async ({
+    page,
+  }) => {
+    await connect(page)
+    await page.goto(host.address + '/#page=Models')
+    const models = page.locator('.models')
+    await expect(models).toContainText('Viewer access. Only an owner can change models.')
+    await expect(models.locator('.default-model')).toContainText('View default')
+    const counts = models.locator('.provider-filter')
+    await expect(counts).toContainText('By provider')
+    await expect(counts.getByRole('button', { name: /codex-cli/ })).toContainText('3')
+    await expect(counts.getByRole('button', { name: /claude-cli/ })).toContainText('0')
+  })
+
+  test('a search with no match offers to clear the filters', async ({ page }) => {
+    await connectOwner(page)
+    await page.goto(host.address + '/#page=Models')
+    await page.getByRole('searchbox').fill('zzzz')
+    const models = page.locator('.models')
+    await expect(models).toContainText('No matching roles')
+    await models.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+  })
+})
