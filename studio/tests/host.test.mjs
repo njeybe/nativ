@@ -933,3 +933,153 @@ test('An unreadable Core error body is refused with its status', async (t) => {
   assert.equal(run.status, 502)
   assert.match((await run.json()).error, /unreadable error \(status 500\)/)
 })
+
+async function detailHost(t) {
+  const key = 'a'.repeat(64)
+  const calls = []
+  const missing = (res, code) =>
+    res.writeHead(400).end(JSON.stringify({ ok: false, error: 'No such item', code }))
+  const source = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    calls.push(req.method + ' ' + url.pathname + url.search)
+    const human = req.headers.cookie === 'nativ_studio_key=' + key
+    const route = url.pathname.replace('/api/pipeline/', '')
+    const task = url.searchParams.get('taskId') ?? url.searchParams.get('id')
+    res.setHeader('Content-Type', 'application/json')
+    if (route === 'session') return res.end(JSON.stringify({ ok: true, human }))
+    if (route === 'tasks')
+      return res.end(
+        JSON.stringify({ ok: true, projectName: 'nativ', overallStatus: 'in_progress', activeMilestoneId: null, milestones: [] }),
+      )
+    if (task === 'task-404') return missing(res, 'TASK_NOT_FOUND')
+    const replies = {
+      'tasks/runs': { ok: true, runs: [] },
+      'tasks/logs': { ok: true, taskId: 'task-7', runId: null, status: 'done', totalBytes: 2, log: 'hi', truncated: false },
+      'tasks/changes': { ok: true, taskId: 'task-7', scope: 'branch', base: null, files: [], bookkeepingHidden: 0 },
+      'transcripts/lane': { ok: true, events: [] },
+      'runs/transcript': { ok: true, runId: 'r1', taskId: 'task-7', events: 0, text: '' },
+      worktrees: { ok: true, worktrees: [], baseBranch: null },
+      'worktrees/diff': { ok: true, taskId: null, branch: 'feat/x', hasChanges: false, filesChanged: [], bookkeepingHidden: 0, diff: '' },
+      'scorecard/task': { ok: true, task: { taskId: 'task-7', milestoneId: 'm1', doer: { role: null, model: null, lane: null }, attempts: [], firstTry: null, attemptsToPass: null, violations: {}, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, fresh: 0 }, costUsd: null, shape: { issues: 0, byKind: {} }, lines: null, findings: {}, fixedBy: [] } },
+      'studio/home': { ok: true, tiles: ['agents'], density: 'compact' },
+    }
+    if (route === 'studio/home' && req.method === 'PUT') {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const saved = JSON.parse(Buffer.concat(chunks).toString())
+      return res.end(JSON.stringify({ ok: true, ...saved }))
+    }
+    if (replies[route]) return res.end(JSON.stringify(replies[route]))
+    res.writeHead(404).end('{}')
+  })
+  await new Promise((resolve) => source.listen(0, '127.0.0.1', resolve))
+  const core = new Core(source.address().port, 'nativ')
+  const grant = await core.authorize('http://127.0.0.1:' + source.address().port + '/?key=' + key)
+  const pairing = new Pairing()
+  const server = studioHost({ core, pairing, dist: '.' })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    for (const s of [server, source]) {
+      s.close()
+      s.closeAllConnections()
+    }
+  })
+  const address = 'http://127.0.0.1:' + server.address().port
+  let cookie = ''
+  const request = (path, method = 'GET', payload) =>
+    fetch(address + '/api/' + path, {
+      method,
+      headers: { origin: address, 'Content-Type': 'application/json', 'X-Studio': '1', cookie },
+      body: payload ? JSON.stringify(payload) : undefined,
+    })
+  async function pair(owner) {
+    const response = await fetch(address + '/api/pair', {
+      method: 'POST',
+      headers: { origin: address, 'Content-Type': 'application/json', 'X-Studio': '1' },
+      body: JSON.stringify({ code: pairing.issue(owner ? grant : undefined) }),
+    })
+    cookie = response.headers.get('set-cookie').split(';')[0]
+  }
+  return { request, pair, calls }
+}
+
+const detailRoutes = [
+  ['runs?task=task-7', 'runs'],
+  ['logs?task=task-7&tail=50', 'log'],
+  ['changes?task=task-7&full=1', 'files'],
+  ['transcript?run=r1', 'events'],
+  ['lane-transcript?id=lane-1&after=2&kinds=say,tool', 'events'],
+  ['worktrees', 'worktrees'],
+  ['worktree-diff?task=task-7', 'diff'],
+  ['scorecard?task=task-7', 'task'],
+  ['home', 'tiles'],
+]
+
+test('an owner reads every detail route and a viewer is refused', async (t) => {
+  const { request, pair, calls } = await detailHost(t)
+  await pair(false)
+  for (const [path] of detailRoutes) assert.equal((await request(path)).status, 403, path)
+  assert.equal((await request('home', 'PUT', { tiles: [], density: 'compact' })).status, 403)
+  assert.equal(calls.filter((call) => !/session|pipeline\/tasks$/.test(call)).length, 0)
+  await pair(true)
+  for (const [path, field] of detailRoutes) {
+    const response = await request(path)
+    assert.equal(response.status, 200, path)
+    assert.ok(field in (await response.json()), path)
+  }
+  assert.ok(calls.includes('GET /api/pipeline/tasks/logs?taskId=task-7&tailLines=50'))
+  assert.ok(calls.includes('GET /api/pipeline/tasks/changes?taskId=task-7&full=true'))
+  assert.ok(calls.includes('GET /api/pipeline/transcripts/lane?id=lane-1&after=2&kinds=say%2Ctool'))
+})
+
+test('an owner saves the home layout and bad layouts never reach Core', async (t) => {
+  const { request, pair, calls } = await detailHost(t)
+  await pair(true)
+  const saved = await request('home', 'PUT', { tiles: ['agents', 'feed'], density: 'compact' })
+  assert.equal(saved.status, 200)
+  assert.deepEqual((await saved.json()).tiles, ['agents', 'feed'])
+  const before = calls.length
+  assert.equal((await request('home', 'PUT', { tiles: 'all', density: 'compact' })).status, 400)
+  assert.equal((await request('home', 'PUT', { tiles: [], density: 'x', extra: 1 })).status, 400)
+  assert.equal(calls.length, before)
+})
+
+test('an unknown task is 404 and bad queries are 400 before Core is called', async (t) => {
+  const { request, pair, calls } = await detailHost(t)
+  await pair(true)
+  for (const path of ['logs?task=task-404', 'changes?task=task-404', 'scorecard?task=task-404'])
+    assert.equal((await request(path)).status, 404, path)
+  const before = calls.length
+  for (const path of [
+    'worktree-diff',
+    'worktree-diff?task=task-7&branch=feat/x',
+    'worktree-diff?branch=..%2Fx',
+    'worktree-diff?branch=a%20b',
+    'logs?task=task-7&tail=abc',
+    'logs',
+    'lane-transcript?id=lane-1&kinds=secret',
+  ])
+    assert.equal((await request(path)).status, 400, path)
+  assert.equal(calls.length, before)
+  assert.equal((await request('worktree-diff?branch=feat/x')).status, 200)
+  assert.ok(calls.includes('GET /api/pipeline/worktrees/diff?branch=feat%2Fx'))
+})
+
+test('proof artifact kinds are kept, not turned into screenshots', async (t) => {
+  const kinds = ['screenshot', 'recording', 'requests', 'console']
+  const files = ['a.png', 'b.webm', 'c.json', 'd.json']
+  const criteria = [
+    {
+      id: 'AC-01',
+      text: 'x',
+      outcome: 'pass',
+      reason: null,
+      stale: false,
+      artifacts: kinds.map((kind, i) => ({ check: 'login', kind, file: files[i], bytes: 1 })),
+    },
+  ]
+  const { request, pair } = await proofHost(t, { criteria })
+  await pair(true)
+  const proof = await (await request('proofs?task=task-7')).json()
+  assert.deepEqual(proof.criteria[0].artifacts.map((a) => a.kind), kinds)
+})
