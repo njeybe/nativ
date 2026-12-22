@@ -28,6 +28,15 @@ export type Host = HostInfo & {
 
 const COMMANDS = 'Commands: pair (viewer), owner (model changes), list, open, revoke <device|all>, quit.'
 
+const CODE_HINT = 'Enter it in the browser of the other device, not here.'
+
+// Answer for a line that is not a command; it never repeats a typed code.
+export function promptAnswer(line: string) {
+  if (/^\d{8}$/.test(line))
+    return 'Enter the code in the browser of the device you want to pair. On this computer, type open instead.'
+  return 'Use pair, owner, list, open, revoke <device|all>, or quit.'
+}
+
 async function listen(server: ReturnType<typeof studioHost>, port: number) {
   const last = port === 0 ? 0 : port + 9
   for (let next = port; ; next++) {
@@ -132,6 +141,7 @@ async function terminal(session: Session) {
     const access = owner ? (grant ?? (await pasted())) : undefined
     if (owner && !access) return
     console.log(owner ? 'Owner' : 'Viewer', '· One-time code', pairing.issue(access), '· Expires in two minutes.')
+    console.log(CODE_HINT)
   }
 
   while (!ended) {
@@ -152,7 +162,7 @@ async function terminal(session: Session) {
       else console.log('Sign-in link (single use, five minutes):', session.link())
     } else if (line === 'pair' || line === 'owner') {
       await code(line === 'owner')
-    } else console.log('Use pair, owner, list, open, revoke <device|all>, or quit.')
+    } else console.log(promptAnswer(line))
   }
   prompt.close()
 }

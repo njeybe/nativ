@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
+import { promptAnswer } from '../host/run.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
@@ -1243,4 +1244,69 @@ test('hosts on different ports use different cookie names', async (t) => {
     return response.headers.get('set-cookie').split('=')[0]
   }
   assert.notEqual(await name(a), await name(b))
+})
+
+function rawRequest(address, headers, path, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const url = new URL(address)
+    const sent = Object.fromEntries(Object.entries(headers).filter(([, v]) => v !== undefined))
+    httpRequest({ host: url.hostname, port: url.port, path, method, headers: sent }, (res) => {
+      res.resume()
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers }))
+    })
+      .on('error', reject)
+      .end()
+  })
+}
+
+test('the host works through localhost, with Host and Origin matching each other', async (t) => {
+  const f = await host(t)
+  const port = new URL(f.address).port
+  const local = 'localhost:' + port
+  const opened = await rawRequest(
+    f.address,
+    { host: local },
+    '/api/open?token=' + f.pairing.issueLink(),
+  )
+  assert.equal(opened.status, 303)
+  const cookie = opened.headers['set-cookie'][0].split(';')[0]
+  const studio = (path, origin, hostHeader, method = 'GET') =>
+    rawRequest(
+      f.address,
+      { host: hostHeader, origin, 'x-studio': '1', cookie },
+      '/api/' + path,
+      method,
+    )
+  assert.equal((await studio('snapshot', 'http://' + local, local)).status, 200)
+  assert.equal((await studio('snapshot', undefined, local)).status, 200)
+  assert.equal((await studio('forget', 'http://' + local, local, 'POST')).status, 200)
+  const refused = [
+    ['http://127.0.0.1:' + port, local],
+    ['http://' + local, '127.0.0.1:' + port],
+    ['http://localhost:1', 'localhost:1'],
+    ['http://localhost', 'localhost'],
+    ['http://localhost.evil.example:' + port, 'localhost.evil.example:' + port],
+    ['https://' + local, local],
+  ]
+  for (const [origin, hostHeader] of refused)
+    assert.equal((await studio('snapshot', origin, hostHeader)).status, 403, origin + hostHeader)
+})
+
+test('an external-origin host refuses to be addressed as localhost', async (t) => {
+  const external = await fixture('https://studio.example')
+  t.after(external.close)
+  const port = new URL(external.address).port
+  for (const hostHeader of ['localhost:' + port, '127.0.0.1:' + port]) {
+    const response = await rawRequest(external.address, { host: hostHeader }, '/')
+    assert.equal(response.status, 403)
+  }
+})
+
+test('the prompt explains where a code goes and never repeats the digits', () => {
+  const answer = promptAnswer('12345678')
+  assert.match(answer, /browser of the device you want to pair/)
+  assert.match(answer, /type open instead/)
+  assert.doesNotMatch(answer, /12345678/)
+  assert.match(promptAnswer('nonsense'), /^Use pair, owner/)
+  assert.match(promptAnswer('1234567'), /^Use pair, owner/)
 })

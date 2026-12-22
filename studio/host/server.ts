@@ -113,11 +113,13 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const address = server.address()
     if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
-    const expected = external ?? new URL('http://127.0.0.1:' + address.port)
-    if (
-      req.headers.host !== expected.host ||
-      (req.headers.origin && req.headers.origin !== expected.origin)
-    )
+    const loopback = ['127.0.0.1:' + address.port, 'localhost:' + address.port]
+    const host = req.headers.host ?? ''
+    // Without an external origin, expected follows the request's own Host, so Origin must match it.
+    const expected = external ?? (loopback.includes(host) ? new URL('http://' + host) : null)
+    if (!expected || host !== expected.host)
+      throw new HostError(403, 'Request origin refused.')
+    if (req.headers.origin && req.headers.origin !== expected.origin)
       throw new HostError(403, 'Request origin refused.')
     const path = req.url?.split('?')[0] ?? ''
     if (req.method === 'GET' && path === '/api/open') return openLink(req, res)
