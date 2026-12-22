@@ -1,4 +1,4 @@
-import { generateVAPIDKeys, sendNotification, type PushSubscription } from 'web-push'
+import type { PushSubscription } from 'web-push'
 import { z } from 'zod'
 import { HostError } from './core.ts'
 import type { Device } from './pairing.ts'
@@ -28,13 +28,32 @@ const subscription = z.object({
   }),
 })
 
-export function pushService(subject: string) {
+const missingPackage =
+  'Decision alerts need the web-push package. Install it with npm install -g web-push, ' +
+  'or start without --contact.'
+
+// web-push is optional, so it loads only when alerts are asked for.
+async function loadWebPush() {
+  try {
+    return (await import('web-push')).default
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ERR_MODULE_NOT_FOUND') throw Error(missingPackage)
+    throw err
+  }
+}
+
+export async function pushService(subject: string) {
   if (!/^mailto:[^@\s]+@[^@\s]+$/.test(subject)) throw Error('Provide a mailto: contact for Web Push.')
-  const keys = generateVAPIDKeys()
+  const webPush = await loadWebPush()
+  const keys = webPush.generateVAPIDKeys()
   return {
     publicKey: keys.publicKey,
     send: async (sub: PushSubscription) => {
-      await sendNotification(sub, '{}', { vapidDetails: { ...keys, subject }, TTL: 120, timeout: 8000 })
+      await webPush.sendNotification(sub, '{}', {
+        vapidDetails: { ...keys, subject },
+        TTL: 120,
+        timeout: 8000,
+      })
     },
   }
 }

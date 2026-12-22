@@ -22,7 +22,7 @@ type Options = {
   pairing: Pairing
   dist: string
   origin?: string
-  push?: ReturnType<typeof pushService>
+  push?: Awaited<ReturnType<typeof pushService>>
 }
 
 const types: Record<string, string> = {
