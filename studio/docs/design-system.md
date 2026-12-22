@@ -62,7 +62,8 @@ to see its waiting tasks, or search for a waiting task to see its prerequisite. 
 its status filter when you switch views. Open any task for details. The model shown for queued
 work is the planned assignment, while earlier runs keep their recorded models.
 
-This design uses the sample release only. The live project view is separate.
+This design uses the sample release only. The live screens use the same layouts. See
+[live states](live-states.md).
 
 ## Activity prototype
 
@@ -86,7 +87,8 @@ The effort bars correspond to Low, Medium, High and Max. Model choices apply to 
 runs on this device. Running and finished tasks retain their recorded models. Viewer and
 offline sessions can inspect assignments.
 
-These prototypes use demo data. The separate live project views keep their existing behavior.
+These prototypes use demo data. The live screens use the same layouts with live data. See
+[live states](live-states.md).
 
 ## Settings prototype
 

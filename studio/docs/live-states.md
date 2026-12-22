@@ -3,6 +3,17 @@
 [Review the frames](../design/live-states.html) · Choose a scenario or switch themes. Desktop images are 1440 px wide and phones are 390 px wide. Each pair uses the section anchor as its filename suffix. Tall captures include the whole scroll area and dock.
 All values in the review are illustrative. The live app must render validated data only. The approved pages and timeline layout stand.
 
+**Status: approved design spec.** The shipped live screens follow it. Where the shipped behavior
+differs, this list wins:
+
+- Version signals exist. The host sends a browser-outdated reply when this browser's client is too
+  old. It sends a core-incompatible reply when a replaced Core fails the Studio check. The
+  connection rules below describe both cases.
+- Provider state exists. The snapshot carries the provider read result. Models shows **No provider
+  connected.** or **Couldn’t load providers.** from that result, not from the model list alone.
+- The run timeline draws one plain bar per run, from start to last report. The phase intervals and
+  checking bands in this spec are not drawn. Overview's active rows show a short segmented track.
+
 ## Shared rules
 
 - Use StudioShell, Navigation, the approved page grids, Inter, Mark or RoleMark, Lucide and current tokens.css. Dark by default. Solid --surface panels on --canvas. Glass only on navigation and controls. No gradients.

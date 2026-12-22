@@ -18,7 +18,7 @@ Status words:
 | Review | Relocated, in part | **Needs you** in the inspector. See [live monitoring](live-monitoring.md#decide-and-control-as-an-owner). The risk-ranked code changes list stays in Core. |
 | Tasks (Board, Flow, Worktrees) | Retained, in part | **Tasks** with the same three tabs. Releasing a blocked task, and merging or removing a worktree, stay in Core. |
 | Agents | Retained, in part | **Agents**. A run opens in the inspector. Messaging an agent stays in Core. |
-| Transcripts | Relocated | **Activity**, and the **Transcript** tab of a task or run. |
+| Transcripts | Relocated | The **Transcript** tab of a task or run, opened from **Agents**, **Tasks** or **Activity**. |
 | Benchmarks | Deferred | Per-task results show in the **Checks** tab. The project benchmark page and running a benchmark stay in Core. |
 | Models & providers | Retained, in part | **Models** sets roles for future runs. Provider credentials stay on the host. Refreshing the provider list stays in Core. |
 | Database | Deferred | Host only. **Settings → Host tools** tells you how to open it: run `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac), type Database, choose Go to Database. |
@@ -30,7 +30,7 @@ Status words:
 
 | Legacy tool | Status | Where it lives now |
 | --- | --- | --- |
-| Plan run, pause, resume and stop | Relocated | **Plan controls** above every page except Settings. Owners only. |
+| Plan run, pause, resume and stop | Relocated | **Plan controls** beside the page title on every page except Settings. Owners only. |
 | Claim, run and stop one task | Relocated | **Task controls** in the task inspector. Owners only. |
 | Stop chat agents | Relocated | **Plan controls**. It asks for confirmation. |
 | Needs-you panel and decisions | Relocated | **Needs you** in the inspector. |
