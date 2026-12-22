@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { PROJECT_SETTINGS } from '../src/live/project-settings.ts'
 import { fixture, finishedActivity } from './fixture.ts'
 
 let host: Awaited<ReturnType<typeof fixture>>
@@ -985,4 +986,149 @@ test('each Tasks deep link restores its tab and focused task on reload', async (
     await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tabpanel', { name })).toBeVisible()
   }
+})
+
+async function openSettings(page: Page, owner = true) {
+  await connect(page, owner)
+  await page.locator('.source-menu:visible').click()
+  await page.getByRole('link', { name: 'Open Settings' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await expect(page).toHaveURL(/#page=Settings$/)
+}
+
+test('live Settings shares browser preferences, keeps five destinations and restores its link', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await openSettings(page)
+  const browser = page.getByRole('region', { name: 'This browser' })
+  await expect(browser).toContainText('Appearance stays in this browser')
+  await expect(page.getByRole('region', { name: 'Project', exact: true })).toContainText(
+    'Changes apply to everyone',
+  )
+  await expect(page.locator('nav button')).toHaveCount(5)
+  await expect(page.locator('nav [aria-current]')).toHaveCount(0)
+  await browser.getByRole('radio', { name: 'Light' }).check()
+  await browser.getByRole('switch', { name: 'Reduce motion' }).click()
+  await page.locator('.source-menu:visible').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('switch', { name: 'Dark mode' })).not.toBeChecked()
+  await dialog.getByRole('switch', { name: 'Reduce transparency' }).click()
+  await page.keyboard.press('Escape')
+  await expect(browser.getByRole('switch', { name: 'Reduce transparency' })).toBeChecked()
+  await page.goBack()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await page.goto(host.address + '/#page=Settings')
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await expect(page.locator('.studio')).toHaveClass(/light solid reduce-motion/)
+  expect(await page.evaluate(() => localStorage.getItem('nativ-studio.demo.appearance.v1'))).toBeNull()
+  await expect(page.getByLabel('Density')).toHaveValue('comfortable')
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      String(width),
+    ).toBe(true)
+  }
+})
+
+test('project settings validate bounds and confirm only the changed values', async ({ page }) => {
+  await openSettings(page)
+  const field = page.getByRole('spinbutton', { name: 'Parallel tasks' })
+  const save = page.getByRole('button', { name: 'Save project settings' })
+  await expect(page.getByRole('spinbutton')).toHaveCount(PROJECT_SETTINGS.length)
+  await expect(field).toHaveValue('2')
+  for (const value of ['0', '9', '1.5', '']) {
+    await field.fill(value)
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByRole('alert')).toContainText('whole number from 1 to 8')
+    await expect(save).toBeDisabled()
+  }
+  await field.fill('4')
+  await save.click()
+  const dialog = page.getByRole('dialog', { name: 'Save changes for everyone?' })
+  await expect(dialog).toContainText('Parallel tasks will change from 2 to 4 tasks.')
+  await expect(dialog).not.toContainText('Check timeout')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(host.state.writes).toBe(0)
+  host.state.numeric.activity.retainDays = 25
+  await save.click()
+  await dialog.getByRole('button', { name: 'Save for everyone' }).click()
+  await expect(page.getByText('Project settings saved for everyone.')).toBeVisible()
+  expect(host.state.numeric.queue.concurrency).toBe(4)
+  await expect(page.getByLabel('Keep activity')).toHaveValue('25')
+  await expect(save).toBeDisabled()
+  expect(host.state.writes).toBe(1)
+})
+
+test('Home layout saves density and tile choices for everyone', async ({ page }) => {
+  await openSettings(page)
+  const density = page.getByLabel('Density')
+  await density.selectOption('compact')
+  await page.getByRole('switch', { name: 'Agents' }).click()
+  const worktrees = page.getByRole('switch', { name: 'Worktrees' })
+  await worktrees.click()
+  await page.getByRole('button', { name: 'Save Home layout' }).click()
+  await expect(page.getByRole('dialog')).toContainText(
+    'compact density and show Activity feed, Worktrees',
+  )
+  await page.getByRole('button', { name: 'Save for everyone' }).click()
+  await expect(page.getByText('Home layout saved for everyone.')).toBeVisible()
+  expect(host.state.home).toEqual({ density: 'compact', tiles: ['feed', 'worktrees'] })
+  await page.reload()
+  await expect(density).toHaveValue('compact')
+  await expect(worktrees).toBeChecked()
+})
+
+test('viewers can read project values without requesting the owner-only layout', async ({ page }) => {
+  const reads: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/home')) reads.push(request.url())
+  })
+  await openSettings(page, false)
+  await expect(page.getByText(/Viewer access is read-only/)).toBeVisible()
+  await expect(page.getByLabel('Parallel tasks')).toHaveValue('2')
+  await expect(page.getByLabel('Parallel tasks')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
+  await expect(page.getByText('Only an owner can view or change the Home layout.')).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Reduce transparency' })).toBeEnabled()
+  expect(reads).toEqual([])
+  expect(host.state.writes).toBe(0)
+})
+
+test('offline owners keep the saved values and cannot submit a pending change', async ({ page }) => {
+  await openSettings(page)
+  await expect(page.getByLabel('Density')).toHaveValue('comfortable')
+  const tasks = page.getByLabel('Parallel tasks')
+  await tasks.fill('3')
+  await page.getByRole('button', { name: 'Save project settings' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  host.state.offline = true
+  await signal(page, 'offline')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(tasks).toBeDisabled()
+  await expect(tasks).toHaveValue('2')
+  await expect(page.getByLabel('Density')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save Home layout' })).toBeDisabled()
+  host.state.offline = false
+  await signal(page, 'online')
+  await expect(tasks).toBeEnabled()
+  expect(host.state.writes).toBe(0)
+})
+
+test('a lost project save reply requires a fresh read before editing again', async ({ page }) => {
+  await openSettings(page)
+  const tasks = page.getByLabel('Parallel tasks')
+  await tasks.fill('5')
+  await page.getByRole('button', { name: 'Save project settings' }).click()
+  host.state.lostResponse = true
+  await page.getByRole('button', { name: 'Save for everyone' }).click()
+  await expect(page.getByRole('alert')).toContainText('Save outcome unknown')
+  await expect(tasks).toBeDisabled()
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(tasks).toBeEnabled()
+  await expect(tasks).toHaveValue('5')
+  expect(host.state.writes).toBe(1)
 })

@@ -4,7 +4,7 @@ import logo from '../wordmark.svg'
 import { pages, type Page } from '../studio'
 import { Settings } from './Settings'
 import type { DemoControls } from './settings/DemoStateSelect'
-import { useAppearance } from './settings/useAppearance'
+import { AppearanceContext, useAppearance } from './settings/useAppearance'
 import { SettingsPage } from './settings/SettingsPage'
 import { SettingsButton } from './settings/SettingsButton'
 import { Navigation } from './Navigation'
@@ -16,11 +16,11 @@ import { IconButton } from './ui/IconButton'
 interface Props {
   state: string
   offline: boolean
-  page: Page
+  page: Page | 'Settings'
   navigate: (page: Page) => void
   children: ReactNode
   demo?: DemoControls & { initialSettings?: boolean }
-  preferences?: ReactNode
+  preferences?: (close: () => void) => ReactNode
   searchField?: ReactNode
   inspecting?: boolean
 }
@@ -38,6 +38,7 @@ export function StudioShell({
 }: Props) {
   const appearance = useAppearance(!!demo)
   const { dark, solid } = appearance
+  const liveSettings = page === 'Settings'
   const [showSettings, setShowSettings] = useState(demo?.initialSettings ?? false)
   const heading = useRef<HTMLHeadingElement>(null)
   const previous = useRef<{ scroll: number; focus: Element | null }>({ scroll: 0, focus: null })
@@ -47,6 +48,10 @@ export function StudioShell({
   useEffect(() => {
     if (inspecting) setSettings(false)
   }, [inspecting])
+
+  useEffect(() => {
+    if (liveSettings) heading.current?.focus()
+  }, [liveSettings])
 
   const swipe = useRef<{ x: number; y: number } | null>(null)
   function toggleSettings() {
@@ -118,11 +123,20 @@ export function StudioShell({
         demo ? 'demo' : 'live',
         dark ? 'dark' : 'light',
         solid ? 'solid' : '',
-        demo && appearance.reduceMotion ? 'reduce-motion' : '',
-        showSettings ? 'in-settings' : '',
+        appearance.reduceMotion ? 'reduce-motion' : '',
+        showSettings || liveSettings ? 'in-settings' : '',
         folded ? 'folded' : '',
       ].join(' ')}
     >
+      {!demo && (
+        <style>{`
+          .live.in-settings .lens { display: none }
+          .live.reduce-motion *, .live.reduce-motion *::before, .live.reduce-motion *::after {
+            transition: none !important;
+            animation: none !important;
+          }
+        `}</style>
+      )}
       <Ribbons />
       <GlassContainer as="aside">
         <header>
@@ -135,7 +149,11 @@ export function StudioShell({
             <PanelLeft size={19} />
           </IconButton>
         </header>
-        <Navigation page={page} navigate={goTo} inactive={showSettings} />
+        <Navigation
+          page={liveSettings ? 'Overview' : page}
+          navigate={goTo}
+          inactive={showSettings || liveSettings}
+        />
         <div className="sidebar-bottom">
           {status}
           {demo ? (
@@ -163,13 +181,14 @@ export function StudioShell({
             if (dx > 0) toggleSettings()
             return
           }
+          if (liveSettings) return
           const target = pages[pages.indexOf(page) + (dx > 0 ? -1 : 1)]
           if (target) navigate(target)
         }}
       >
         <div className="top">
           <img src={logo} alt="nativ" />
-          <h1 ref={heading} tabIndex={showSettings ? -1 : undefined}>
+          <h1 ref={heading} tabIndex={showSettings || liveSettings ? -1 : undefined}>
             {showSettings ? 'Settings' : page}
           </h1>
           {showSettings && (
@@ -195,7 +214,11 @@ export function StudioShell({
           </div>
         </div>
         {showSettings && demo && <SettingsPage appearance={appearance} demo={demo} navigate={goTo} />}
-        {demo ? <div hidden={showSettings}>{children}</div> : children}
+        {demo ? (
+          <div hidden={showSettings}>{children}</div>
+        ) : (
+          <AppearanceContext.Provider value={appearance}>{children}</AppearanceContext.Provider>
+        )}
       </main>
       {settings && !inspecting && (
         <Settings
@@ -206,8 +229,8 @@ export function StudioShell({
           demo={demo}
           close={() => setSettings(false)}
         >
-          {demo && appearance.warning && <small role="alert">{appearance.warning}</small>}
-          {preferences}
+          {appearance.warning && <small role="alert">{appearance.warning}</small>}
+          {preferences?.(() => setSettings(false))}
         </Settings>
       )}
     </div>

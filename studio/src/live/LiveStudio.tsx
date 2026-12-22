@@ -13,6 +13,7 @@ import { LiveModels } from './LiveModels'
 import { ModelEditor } from './ModelEditor'
 import { PlanControls } from './PlanControls'
 import { Details } from './Details'
+import { LiveSettings } from './LiveSettings'
 import { DeviceSettings } from './DeviceSettings'
 import { useMonitor } from './useMonitor'
 import { api, ApiError } from './client'
@@ -42,6 +43,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   )
   const data = session.snapshot
   const offline = status !== 'live'
+  const device = { session, offline, forget, refresh }
   const panel = stack.at(-1)
   const parent = stack.at(-2)
   const role = panel?.kind === 'model' ? data.roles.find((r) => r.role === panel.role) : undefined
@@ -151,9 +153,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       navigate={navigate}
       state={state}
       offline={offline}
-      preferences={
-        <DeviceSettings session={session} offline={offline} forget={forget} refresh={refresh} />
-      }
+      preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
     >
       <div className="project-bar">
         <b>{data.project}</b>
@@ -163,7 +163,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           <RefreshCw size={17} />
         </IconButton>
       </div>
-      {session.owner && !offline && <PlanControls plan={data.plan} refresh={refresh} />}
+      {page !== 'Settings' && session.owner && !offline && (
+        <PlanControls plan={data.plan} refresh={refresh} />
+      )}
       {offline && (
         <Notice>
           {status === 'checking'
@@ -174,6 +176,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div key={page} className="page">
+        {page === 'Settings' && <LiveSettings {...device} />}
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
         {page === 'Agents' && <Runs view={view} />}
         {page === 'Tasks' && (

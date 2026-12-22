@@ -2,6 +2,7 @@ import { pages, type Page } from '../studio'
 import { states } from '../data/tasks'
 import type { Snapshot, Work } from './contract'
 
+const destinations = [...pages, 'Settings'] as const
 const tabs = ['overview', 'transcript', 'changes', 'checks', 'evidence', 'decisions'] as const
 const taskTabs = ['board', 'flow', 'worktrees'] as const
 const filters = ['All', ...states, 'Dropped'] as const
@@ -22,7 +23,7 @@ export interface View {
 }
 
 export interface Route {
-  page: Page
+  page: (typeof destinations)[number]
   tasksTab: TasksTab
   filter: Filter
   milestone?: string
@@ -47,7 +48,7 @@ export function readRoute(): Route {
     }
   }
   return {
-    page: pages.find((page) => page === params.get('page')) ?? 'Overview',
+    page: destinations.find((page) => page === params.get('page')) ?? 'Overview',
     tasksTab: taskTabs.find((tab) => tab === params.get('tasks')) ?? 'board',
     filter: filters.find((filter) => filter === params.get('filter')) ?? 'All',
     milestone: params.get('milestone') ?? undefined,

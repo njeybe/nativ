@@ -268,6 +268,14 @@ export async function fixture(origin?: string, options: Options = {}) {
     offline: false,
     human: true,
     writes: 0,
+    numeric: {
+      queue: { concurrency: 2 },
+      checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30 },
+      review: { timeoutSeconds: 120 },
+      benchmarks: { minRate: 5, fewTasks: 10 },
+      activity: { retainDays: 14, retainMegabytes: 100 },
+    } as Record<string, Record<string, number>>,
+    home: { tiles: ['agents', 'feed'], density: 'comfortable' },
     unauthorizedWrites: 0,
     lostResponse: false,
     version: options.version ?? STUDIO_API_VERSION,
@@ -349,12 +357,23 @@ export async function fixture(origin?: string, options: Options = {}) {
       for await (const chunk of req) buffers.push(chunk)
       const patch = JSON.parse(Buffer.concat(buffers).toString()).settings
       state.writes++
-      state.current = patch.roles.worker
+      if (patch.roles) state.current = patch.roles.worker
+      else {
+        for (const [group, values] of Object.entries(patch)) Object.assign(state.numeric[group], values)
+      }
       if (state.lostResponse) {
         res.destroy()
         return
       }
-      res.end(JSON.stringify({ ok: true, settings: { roles: roles() }, ...shape('settings') }))
+      res.end(JSON.stringify({ ok: true, settings: { ...state.numeric, roles: roles() }, ...shape('settings') }))
+      return
+    }
+    if (req.method === 'PUT' && path === 'studio/home' && human) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      state.home = JSON.parse(Buffer.concat(buffers).toString())
+      state.writes++
+      res.end(JSON.stringify({ ok: true, ...state.home }))
       return
     }
     if (req.method === 'POST' && path === 'proofs/decide' && human) {
@@ -434,6 +453,7 @@ export async function fixture(origin?: string, options: Options = {}) {
     if (Object.hasOwn(details, path)) state.detailReads.push(path + url.search)
     const routes: Record<string, unknown> = {
       ...details,
+      'studio/home': state.home,
       session: { human, ...shape('session') },
       queue: { queue: queueView(state.queue) },
       tasks: {
@@ -509,7 +529,7 @@ export async function fixture(origin?: string, options: Options = {}) {
       },
       proofs: { task: new URL(req.url!, 'http://127.0.0.1').searchParams.get('task'), ...state.proof },
       settings: {
-        settings: { roles: roles(), unrelated: 'internal-only' },
+        settings: { ...state.numeric, roles: roles(), unrelated: 'internal-only' },
         defaults: {},
         issues: [],
         ...shape('settings'),
