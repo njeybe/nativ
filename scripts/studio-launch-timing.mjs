@@ -29,10 +29,12 @@ const ROUTES = [
   ['escalations', 'escalations?status=pending_review'],
   ['planChanges', 'plan-changes?status=all'],
   ['learnings', 'learnings'],
-  ['settings', 'settings'],
+  ['settings', 'settings?check=0'],
   ['queue', 'queue'],
   ['providers', 'providers'],
 ];
+// The snapshot reads these in the background, so they are not waited for.
+const BACKGROUND_ROUTES = new Set(['providers']);
 const METRICS = [
   ['start to sign-in link (ms)', 'startToLinkMs'],
   ['first snapshot (ms)', 'firstSnapshotMs'],
@@ -366,7 +368,7 @@ async function measureRun(tmp, index) {
 }
 
 function slowestRoute(routes) {
-  const names = Object.keys(routes);
+  const names = Object.keys(routes).filter((name) => !BACKGROUND_ROUTES.has(name));
   return names.reduce((worst, name) => (routes[name].median > routes[worst].median ? name : worst));
 }
 
@@ -389,9 +391,13 @@ function renderTable(title, rows) {
   return lines.join('\n');
 }
 
+function routeLabel(name) {
+  return BACKGROUND_ROUTES.has(name) ? `${name} (read in background)` : name;
+}
+
 function printReport(report) {
   const metricRows = METRICS.map(([label, key]) => [label, report.metrics[key]]);
-  const routeRows = Object.entries(report.routes).map(([name, stat]) => [name, stat]);
+  const routeRows = Object.entries(report.routes).map(([name, stat]) => [routeLabel(name), stat]);
   console.log(renderTable('Measure', metricRows));
   console.log('');
   console.log(renderTable('Core route, first snapshot calls', routeRows));
