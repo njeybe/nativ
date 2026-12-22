@@ -276,8 +276,7 @@ const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string
 function planState(queue: Parsed<'GET /api/pipeline/queue'>['queue']): PlanState {
   if (!queue.running) return planSchema.parse({ state: 'idle' })
   if (queue.state === 'stopping') return planSchema.parse({ state: 'stopping' })
-  // Core saves 'paused_owner'; 'paused' is the older name the test host still sends.
-  if (queue.state === 'paused_owner' || queue.state === 'paused') return planSchema.parse({ state: 'paused' })
+  if (queue.state === 'paused_owner') return planSchema.parse({ state: 'paused' })
   return planSchema.parse({ state: 'running' })
 }
 
@@ -286,8 +285,16 @@ function matches(a: Assignment, b: Assignment) {
 }
 
 // Core's own words for a refused control action, when it sent a short plain message.
-async function refusal(response: Response) {
-  const raw = await response.json().catch(() => null)
+async function refusal(response: Response, failed: Map<string, string>, path: string) {
+  const text = await response.text()
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    const message = 'Core sent an unreadable error (status ' + response.status + ').'
+    reportRoute(failed, path, Error(message))
+    throw new HostError(502, message)
+  }
   const message = isRecord(raw) ? raw.error : undefined
   return typeof message === 'string' && message.length <= 300 ? message : undefined
 }
@@ -322,7 +329,7 @@ export class Core {
     })
     if (!response.ok) {
       const refused = body && CONTROL_PATHS.some((p) => path.startsWith(p))
-      const reason = refused ? await refusal(response) : undefined
+      const reason = refused ? await refusal(response, this.failed, path) : undefined
       if (!refused) await response.body?.cancel()
       if (reason && [400, 404, 409].includes(response.status))
         throw new HostError(response.status === 409 ? 409 : 422, reason)

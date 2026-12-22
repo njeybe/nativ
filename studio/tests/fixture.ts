@@ -60,7 +60,7 @@ function controlReply(
 ) {
   if (path === 'queue/start') state.queue = { running: true, state: 'running' }
   if (path === 'queue/pause')
-    state.queue = { running: true, state: input.resume ? 'running' : 'paused' }
+    state.queue = { running: true, state: input.resume ? 'running' : 'paused_owner' }
   if (path === 'queue/stop') state.queue = { running: true, state: 'stopping' }
   if (path.startsWith('queue/')) return { ok: true, queue: queueView(state.queue) }
   if (path === 'stop') return { ok: true, active: true, taskId: input.taskId ?? null }
@@ -213,6 +213,8 @@ export async function fixture(origin?: string, options: Options = {}) {
     controls: [] as string[],
     // Core's refusal for a control path, as status and message.
     refuse: {} as Record<string, { status: number; message: string }>,
+    // Control paths whose Core error body is not JSON.
+    unreadable: [] as string[],
     batches: [] as { id: string; refs: string[]; undone: boolean }[],
     decisions: [] as { task: string; criterion: string; result: string; note?: string }[],
     proof: {
@@ -315,6 +317,10 @@ export async function fixture(origin?: string, options: Options = {}) {
       for await (const chunk of req) buffers.push(chunk)
       const input = JSON.parse(Buffer.concat(buffers).toString())
       state.controls.push(path + ' ' + JSON.stringify(input))
+      if (state.unreadable.includes(path)) {
+        res.writeHead(500).end('<html>boom</html>')
+        return
+      }
       const refusal = state.refuse[path]
       if (refusal) {
         res.writeHead(refusal.status).end(JSON.stringify({ ok: false, error: refusal.message }))

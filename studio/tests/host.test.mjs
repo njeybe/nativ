@@ -884,3 +884,12 @@ test('Core refusals reach the owner with their message', async (t) => {
   assert.equal(dispatch.status, 422)
   assert.match((await dispatch.json()).error, /Task is done/)
 })
+
+test('An unreadable Core error body is refused with its status', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(true)
+  state.unreadable.push('queue/start')
+  const run = await request('plan', { action: 'run' })
+  assert.equal(run.status, 502)
+  assert.match((await run.json()).error, /unreadable error \(status 500\)/)
+})
