@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeStream } from 'node:stream/web'
-import type { z } from 'zod'
+import { z } from 'zod'
 import {
   changeSchema,
   decisionSchema,
@@ -9,6 +9,7 @@ import {
   type Assignment,
   type CatalogItem,
   type Proof,
+  type RequestCard,
   type Snapshot,
 } from '../src/live/contract.ts'
 import {
@@ -217,6 +218,40 @@ function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
   })
 }
 
+const UNDO_ERRORS: Record<number, string> = {
+  404: 'Core has no such batch.',
+  409: 'This batch was already undone.',
+  410: 'The undo window has passed.',
+}
+
+const STATES = {
+  Running: 'running',
+  Queued: 'waiting',
+  Blocked: 'blocked',
+  Done: 'done',
+  Dropped: 'dropped',
+} as const
+
+const decideInput = z.strictObject({
+  id: z.string().min(1).max(220),
+  decision: z.enum(['approve', 'reject']),
+  note: z.string().max(500).optional(),
+  // The stamp the owner saw; a different one means the item changed since.
+  version: z.string().max(512).optional(),
+})
+const bulkInput = z.strictObject({ ids: z.array(z.string().min(1).max(220)).min(1).max(100) })
+const undoInput = z.strictObject({ batchId: z.string().min(1).max(200) })
+// Notes and added dependencies only; Core's wider low-risk list also drops dependencies.
+const LOW_RISK_KEYS = ['addDependencies', 'notes']
+
+function splitId(value: string) {
+  const [prefix, ...rest] = value.split('/')
+  const known = ['access', 'review', 'plan', 'lesson'].includes(prefix)
+  if (!known || rest.length !== 1) throw new HostError(400, 'Invalid request id.')
+  if (prefix === 'access') throw new HostError(403, 'Review on host')
+  return { prefix, raw: segment(rest[0], 'request id') }
+}
+
 function matches(a: Assignment, b: Assignment) {
   return a.role === b.role && a.model === b.model && a.provider === b.provider && a.effort === b.effort
 }
@@ -256,6 +291,10 @@ export class Core {
         throw new HostError(404, 'Core has no such proof.')
       if (path.startsWith('proofs') && response.status === 400)
         throw new HostError(422, 'Core declined this request.')
+      if (path === 'review/bulk/undo' && response.status in UNDO_ERRORS)
+        throw new HostError(response.status, UNDO_ERRORS[response.status])
+      if (body && response.status === 400 && path !== 'settings')
+        throw new HostError(422, 'Core declined this request. Reopen the inbox.')
       if (body && response.status === 400)
         throw new HostError(422, 'Core declined this assignment. Check available models.')
       throw new HostError(503, 'Core is unavailable.')
@@ -423,5 +462,119 @@ export class Core {
       throw new HostError(403, 'Owner access expired.')
     const raw = await this.api('proofs/decide', cookie, body, 'POST')
     validated('POST /api/pipeline/proofs/decide', raw)
+  }
+
+  private async inbox() {
+    const [plan, cards, escalations, changes, learnings] = await Promise.all([
+      this.plan(),
+      this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
+      this.api('escalations?status=pending_review').then((raw) =>
+        validated('GET /api/pipeline/escalations', raw),
+      ),
+      this.api('plan-changes?status=all').then((raw) =>
+        validated('GET /api/pipeline/plan-changes', raw),
+      ),
+      this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
+    ])
+    const requests = ownerRequests(cards, escalations, { plan, changes, learnings })
+    return { plan, changes, requests }
+  }
+
+  private async owner(cookie: string, stillPaired: () => boolean) {
+    if (!(await this.human(cookie)) || !stillPaired())
+      throw new HostError(403, 'Owner access expired.')
+  }
+
+  /** The current state of each task, read after a decision so the owner sees its effect. */
+  private async taskStates(ids: string[]) {
+    const { tasks } = projectData(await this.plan())
+    return tasks
+      .filter((t) => ids.includes(t.id))
+      .map((t) => ({ id: t.id, state: STATES[t.status] }))
+  }
+
+  private pendingItem(requests: RequestCard[], id: string) {
+    const item = requests.find((r) => r.id === id)
+    if (!item) throw new HostError(409, 'This request was already decided or changed.')
+    if (item.sensitive) throw new HostError(403, 'Review on host')
+    return item
+  }
+
+  async decideRequest(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = decideInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid decision.')
+    const { id, decision, note, version } = parsed.data
+    const { prefix, raw } = splitId(id)
+    const item = this.pendingItem((await this.inbox()).requests, id)
+    if (version !== undefined && version !== item.version)
+      throw new HostError(409, 'This request changed. Review it again.')
+    await this.owner(cookie, stillPaired)
+    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, item.version)
+    return { ok: true, message, tasks: await this.taskStates(item.tasks) }
+  }
+
+  private async forwardDecision(
+    cookie: string,
+    prefix: string,
+    id: string,
+    decision: 'approve' | 'reject',
+    note: string | undefined,
+    seen: string | null,
+  ) {
+    if (prefix === 'review') {
+      const body = { escalationId: id, decision, notes: note }
+      const raw = await this.api('escalations/resolve', cookie, body, 'POST')
+      return validated('POST /api/pipeline/escalations/resolve', raw).message
+    }
+    if (!seen) throw new HostError(409, 'This request changed. Review it again.')
+    const body = { id, decision, seen, note }
+    if (prefix === 'plan') {
+      const raw = await this.api('plan-changes/decide', cookie, body, 'POST')
+      return validated('POST /api/pipeline/plan-changes/decide', raw).message
+    }
+    const raw = await this.api('learnings/decide', cookie, body, 'POST')
+    return validated('POST /api/pipeline/learnings/decide', raw).message
+  }
+
+  async bulkReview(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = bulkInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid bulk request.')
+    const parts = parsed.data.ids.map(splitId)
+    const { requests, changes } = await this.inbox()
+    const items = parsed.data.ids.map((id) => this.pendingItem(requests, id))
+    const proposed = new Map(changes.changes.map((c) => [String(c.id), c.change]))
+    const lowRisk = parts.every(({ prefix, raw }) => {
+      if (prefix === 'lesson') return true
+      const keys = prefix === 'plan' ? Object.keys(record(proposed.get(raw), 'plan change')) : []
+      return keys.length > 0 && keys.every((key) => LOW_RISK_KEYS.includes(key))
+    })
+    if (!lowRisk) throw new HostError(422, 'Only low-risk lessons and plan changes can go together.')
+    await this.owner(cookie, stillPaired)
+    const body = { ids: parts.map((p) => p.raw) }
+    const raw = await this.api('review/bulk', cookie, body, 'POST')
+    const outcome = validated('POST /api/pipeline/review/bulk', raw)
+    const tasks = await this.taskStates(items.flatMap((item) => item.tasks))
+    return {
+      ok: true,
+      batchId: outcome.batchId,
+      approved: outcome.approved,
+      skipped: outcome.skipped.map(({ id, reason }) => ({ id, reason })),
+      undoUntil: outcome.undoUntil,
+      tasks,
+    }
+  }
+
+  async undoBulk(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = undoInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid batch.')
+    const batchId = segment(parsed.data.batchId, 'batch')
+    await this.owner(cookie, stillPaired)
+    const raw = await this.api('review/bulk/undo', cookie, { batchId }, 'POST')
+    const outcome = validated('POST /api/pipeline/review/bulk/undo', raw)
+    return {
+      ok: true,
+      reverted: outcome.reverted.filter((ref) => typeof ref === 'string'),
+      failed: outcome.failed.length,
+    }
   }
 }

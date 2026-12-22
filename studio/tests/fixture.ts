@@ -22,6 +22,77 @@ type Options = {
   broken?: string
 }
 
+const REVIEW_WRITES = [
+  'escalations/resolve',
+  'plan-changes/decide',
+  'learnings/decide',
+  'review/bulk',
+  'review/bulk/undo',
+]
+
+type Row = Record<string, unknown>
+type ReviewState = {
+  tasks: Row[]
+  escalations: Row[]
+  changes: Row[]
+  learnings: Row[]
+  batches: { id: string; refs: string[]; undone: boolean }[]
+}
+
+const refused = { status: 400, body: {} }
+
+function setStatus(rows: Row[], id: unknown, status: string) {
+  const row = rows.find((r) => r.id === id)
+  if (row) row.status = status
+  return row
+}
+
+function reviewWrite(state: ReviewState, path: string, input: Row) {
+  const status = input.decision === 'approve' ? 'approved' : 'rejected'
+  if (path === 'escalations/resolve') {
+    const row = state.escalations.find((e) => e.id === input.escalationId)
+    if (!row || row.status !== 'pending_review') return refused
+    row.status = status === 'approved' ? 'resolved' : 'dismissed'
+    const task = state.tasks.find((t) => t.id === row.taskId)
+    if (task && status === 'approved') task.status = 'pending'
+    const unblockedTaskId = task && status === 'approved' ? row.taskId : null
+    return { status: 200, body: { ok: true, message: 'Resolved.', unblockedTaskId } }
+  }
+  if (path === 'plan-changes/decide' || path === 'learnings/decide') {
+    const rows = path === 'learnings/decide' ? state.learnings : state.changes
+    const row = rows.find((r) => r.id === input.id)
+    if (!row || row.status !== 'proposed' || row.seen !== input.seen) return refused
+    row.status = status
+    const key = path === 'learnings/decide' ? 'learning' : 'change'
+    return { status: 200, body: { ok: true, [key]: row, message: input.id + ' ' + status + '.' } }
+  }
+  if (path === 'review/bulk') {
+    const ids = input.ids as string[]
+    const refs = ids.filter((id) => setStatus(state.learnings, id, 'approved') ??
+      setStatus(state.changes, id, 'approved'))
+    const id = 'batch-' + (state.batches.length + 1)
+    if (refs.length) state.batches.push({ id, refs, undone: false })
+    const undoUntil = new Date(Date.now() + 600000).toISOString()
+    const body = {
+      ok: true,
+      batchId: refs.length ? id : null,
+      approved: refs,
+      skipped: ids.filter((i) => !refs.includes(i)).map((i) => ({ id: i, reason: 'Not pending.' })),
+      undoUntil: refs.length ? undoUntil : null,
+    }
+    return { status: 200, body }
+  }
+  const batch = state.batches.find((b) => b.id === input.batchId)
+  if (!batch) return { status: 404, body: {} }
+  if (batch.undone) return { status: 409, body: {} }
+  batch.undone = true
+  for (const ref of batch.refs) {
+    setStatus(state.learnings, ref, 'proposed')
+    setStatus(state.changes, ref, 'proposed')
+  }
+  return { status: 200, body: { ok: true, reverted: batch.refs, failed: [] } }
+}
+
 export async function fixture(origin?: string, options: Options = {}) {
   const key = randomBytes(32).toString('hex')
   const expectedCookie = 'nativ_studio_key=' + key
@@ -84,6 +155,9 @@ export async function fixture(origin?: string, options: Options = {}) {
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
     events: [] as Record<string, unknown>[],
+    // Review writes that reached Core, as 'path' strings, in order.
+    forwarded: [] as string[],
+    batches: [] as { id: string; refs: string[]; undone: boolean }[],
     decisions: [] as { task: string; criterion: string; result: string; note?: string }[],
     proof: {
       attempt: '2026-12-21T10_00_00.000Z',
@@ -165,6 +239,15 @@ export async function fixture(origin?: string, options: Options = {}) {
         reason: input.note ?? null,
       })
       res.end(JSON.stringify({ ok: true, ...input, message: 'Decision recorded.' }))
+      return
+    }
+    if (req.method === 'POST' && human && REVIEW_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.forwarded.push(path)
+      const reply = reviewWrite(state, path, input)
+      res.writeHead(reply.status).end(JSON.stringify(reply.body))
       return
     }
     if (req.method === 'GET' && state.failing.has(path)) {

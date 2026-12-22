@@ -691,3 +691,111 @@ test('retries and dependency waits never become requests', async (t) => {
   assert.equal(snapshot.requests.length, 0)
   assert.ok(snapshot.tasks.some((task) => task.waiting.length > 0))
 })
+
+async function reviewHost(t) {
+  const h = await host(t)
+  const at = new Date().toISOString()
+  const escalation = (id, type, summary) => ({
+    id,
+    taskId: 'task-89',
+    type,
+    classification: 'REQUIRE_HUMAN_DECISION',
+    status: 'pending_review',
+    timestamp: at,
+    summary,
+  })
+  const change = (id, body) => ({
+    id,
+    status: 'proposed',
+    taskId: 'task-90',
+    change: body,
+    reason: 'Needed',
+    createdAt: at,
+    seen: 'seen-' + id,
+  })
+  const lesson = (id) => ({
+    id,
+    status: 'proposed',
+    insight: 'Run the focused test first.',
+    createdAt: at,
+    seen: 'seen-' + id,
+  })
+  h.state.escalations.push(
+    escalation('esc-2', 'dependency_conflict', 'Pick the older package.'),
+    escalation('esc-3', 'schema_flaw', 'A column is missing.'),
+  )
+  h.state.changes.push(
+    change('pc-1', { notes: 'Updated notes' }),
+    change('pc-2', { addDependencies: ['task-87'] }),
+    change('pc-3', { addTargetFiles: ['src/a.ts'] }),
+    change('pc-4', { drop: { reason: 'obsolete' } }),
+  )
+  h.state.learnings.push(lesson('learn-1'), lesson('learn-2'))
+  const reads = (path) => h.state.forwarded.filter((p) => p === path).length
+  return { ...h, reads }
+}
+
+test('an owner approves or rejects one non-sensitive request and sees the task state', async (t) => {
+  const { request, pair, state, reads } = await reviewHost(t)
+  await pair(true)
+  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve' })).json()
+  assert.deepEqual(approved.tasks, [{ id: 'task-89', state: 'waiting' }])
+  assert.equal(reads('escalations/resolve'), 1)
+  const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No' })
+  assert.equal(rejected.status, 200)
+  assert.deepEqual((await rejected.json()).tasks, [{ id: 'task-90', state: 'waiting' }])
+  assert.equal(state.changes.find((c) => c.id === 'pc-3').status, 'rejected')
+  const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve' })
+  assert.equal(lesson.status, 200)
+  assert.equal(state.learnings.find((l) => l.id === 'learn-1').status, 'approved')
+})
+
+test('sensitive, stale and viewer decisions never reach Core', async (t) => {
+  const { request, pair, state } = await reviewHost(t)
+  await pair(false)
+  assert.equal((await request('decide', { id: 'lesson/learn-1', decision: 'approve' })).status, 403)
+  assert.equal((await request('review/bulk', { ids: ['lesson/learn-1'] })).status, 403)
+  await pair(true)
+  const refuse = async (body, status, message) => {
+    const response = await request('decide', body)
+    assert.equal(response.status, status, JSON.stringify(body))
+    if (message) assert.match((await response.json()).error, message)
+  }
+  await refuse({ id: 'review/esc-3', decision: 'approve' }, 403, /Review on host/)
+  await refuse({ id: 'plan/pc-4', decision: 'approve' }, 403, /Review on host/)
+  await refuse({ id: 'access/card-1', decision: 'approve' }, 403, /Review on host/)
+  await refuse({ id: 'lesson/gone', decision: 'approve' }, 409)
+  await refuse({ id: 'lesson/learn-1', decision: 'approve', version: 'old' }, 409)
+  await refuse({ id: 'lesson/learn-1', decision: 'maybe' }, 400)
+  await refuse({ id: 'task/learn-1', decision: 'approve' }, 400)
+  state.learnings[0].status = 'approved'
+  await refuse({ id: 'lesson/learn-1', decision: 'approve' }, 409)
+  assert.deepEqual(state.forwarded, [])
+})
+
+test('bulk approval takes only low-risk items and undo reverses the batch', async (t) => {
+  const { request, pair, state } = await reviewHost(t)
+  await pair(true)
+  for (const ids of [
+    ['plan/pc-3'],
+    ['lesson/learn-1', 'review/esc-2'],
+    ['lesson/learn-1', 'plan/pc-4'],
+    ['access/card-1'],
+  ])
+    assert.ok([403, 422].includes((await request('review/bulk', { ids })).status), ids.join())
+  assert.equal((await request('review/bulk', { ids: ['lesson/gone'] })).status, 409)
+  assert.equal((await request('review/bulk', { ids: [] })).status, 400)
+  assert.deepEqual(state.forwarded, [])
+  const done = await request('review/bulk', { ids: ['lesson/learn-1', 'plan/pc-1', 'plan/pc-2'] })
+  assert.equal(done.status, 200)
+  const outcome = await done.json()
+  assert.deepEqual(outcome.approved, ['learn-1', 'pc-1', 'pc-2'])
+  assert.equal(outcome.batchId, 'batch-1')
+  assert.equal(state.changes.find((c) => c.id === 'pc-1').status, 'approved')
+  const undone = await request('review/bulk/undo', { batchId: outcome.batchId })
+  assert.equal(undone.status, 200)
+  assert.deepEqual((await undone.json()).reverted, ['learn-1', 'pc-1', 'pc-2'])
+  assert.equal(state.changes.find((c) => c.id === 'pc-1').status, 'proposed')
+  assert.equal((await request('review/bulk/undo', { batchId: outcome.batchId })).status, 409)
+  assert.equal((await request('review/bulk/undo', { batchId: 'batch-9' })).status, 404)
+})
