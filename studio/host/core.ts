@@ -21,6 +21,7 @@ import {
   activityData,
   checkedId,
   checkedModel,
+  decidedHistory,
   list,
   ownerRequests,
   projectData,
@@ -319,7 +320,7 @@ export class Core {
   }
 
   private async read(): Promise<Snapshot> {
-    const [plan, activity, attention, escalations, roles] = await Promise.all([
+    const [plan, activity, attention, escalations, changes, learnings, roles] = await Promise.all([
       this.plan(),
       this.api('activity?windowMinutes=60&limit=300').then((raw) =>
         validated('GET /api/pipeline/activity', raw),
@@ -328,12 +329,17 @@ export class Core {
       this.api('escalations?status=pending_review').then((raw) =>
         validated('GET /api/pipeline/escalations', raw),
       ),
+      this.api('plan-changes?status=all').then((raw) =>
+        validated('GET /api/pipeline/plan-changes', raw),
+      ),
+      this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
       this.readRoles(),
     ])
     return snapshotSchema.parse({
       ...projectData(plan),
       ...activityData(activity),
-      requests: ownerRequests(attention, escalations),
+      requests: ownerRequests(attention, escalations, { plan, changes, learnings }),
+      history: decidedHistory(changes, learnings),
       roles,
       models: [],
       at: Date.now(),

@@ -108,6 +108,8 @@ export async function fixture(origin?: string, options: Options = {}) {
         },
       ] as Record<string, unknown>[],
     },
+    changes: [] as Record<string, unknown>[],
+    learnings: [] as Record<string, unknown>[],
     escalations: [
       {
         id: 'esc-1',
@@ -224,6 +226,8 @@ export async function fixture(origin?: string, options: Options = {}) {
       },
       attention: { cards: [], ...shape('attention') },
       escalations: { escalations: state.escalations, ...shape('escalations') },
+      'plan-changes': { changes: state.changes, human, ...shape('plan-changes') },
+      learnings: { learnings: state.learnings, ...shape('learnings') },
       activity: {
         ...shape('activity'),
         lanes: tasks

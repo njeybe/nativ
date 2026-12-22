@@ -178,7 +178,8 @@ test('only open human requests trigger opt-in notifications, once per device', a
   assert.deepEqual(sent, [push])
   assert.match(changes(before, after), /1 new request/)
   const answered = { ...state.escalations[0], humanDecision: { optionId: 'ok' } }
-  assert.deepEqual(ownerRequests({ ok: true, cards: [] }, { ok: true, escalations: [answered] }), [])
+  const none = { plan: tasksResponse.parse({ ok: true, projectName: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1', milestones: [] }), changes: { ok: true, changes: [], human: true }, learnings: { ok: true, learnings: [] } }
+  assert.deepEqual(ownerRequests({ ok: true, cards: [] }, { ok: true, escalations: [answered] }, none), [])
 })
 
 test('malformed projects fail closed and sensitive details stay on the host', () => {
@@ -277,6 +278,11 @@ test('provider access prompts carry only the task reference and generic advice',
         },
       ],
     },
+    {
+      plan: tasksResponse.parse({ ok: true, projectName: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1', milestones: [] }),
+      changes: { ok: true, changes: [], human: true },
+      learnings: { ok: true, learnings: [] },
+    },
   )
   assert.equal(requests.length, 2)
   assert.doesNotMatch(JSON.stringify(requests), /internal-only|task-2/)
@@ -365,7 +371,7 @@ test('an invalid Core response names the route instead of crashing the host', as
   const { state, request, pair } = await host(t)
   await pair(false)
   assert.equal((await request('snapshot')).status, 200)
-  for (const route of ['tasks', 'attention', 'activity', 'escalations']) {
+  for (const route of ['tasks', 'attention', 'activity', 'escalations', 'plan-changes', 'learnings']) {
     state.broken = route
     const response = await request('snapshot')
     assert.equal(response.status, 502)
@@ -606,4 +612,82 @@ test('proof metadata is refused once owner authorization expires', async (t) => 
   assert.equal(response.status, 403)
   assert.match((await response.json()).error, /expired/)
   assert.equal(calls.filter((call) => call.includes('/proofs')).length, before)
+})
+
+test('the inbox holds every source with sensitivity, match, change, impact and history', async (t) => {
+  const { state, core, close } = await fixture()
+  t.after(close)
+  const at = new Date().toISOString()
+  state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  state.escalations.push(
+    {
+      id: 'esc-2',
+      taskId: 'task-404',
+      type: 'architectural_ambiguity',
+      classification: 'REQUIRE_HUMAN_DECISION',
+      status: 'pending_review',
+      timestamp: at,
+      summary: 'Gone task needs a key.',
+    },
+    {
+      id: 'esc-3',
+      taskId: 'task-90',
+      type: 'dependency_conflict',
+      classification: 'AUTO_RESOLVE',
+      status: 'pending_review',
+      timestamp: at,
+    },
+  )
+  state.changes.push(
+    {
+      id: 'chg-1',
+      status: 'proposed',
+      taskId: 'task-90',
+      change: { addDependencies: ['task-86'], drop: { reason: 'Replaced' } },
+      reason: 'Order the work.',
+      createdAt: at,
+      seen: 'stamp-1',
+      check: { ok: true, reason: null },
+      effects: { rewired: [{}, {}] },
+    },
+    {
+      id: 'chg-2',
+      status: 'approved',
+      taskId: 'task-90',
+      change: {},
+      reason: 'Old',
+      createdAt: at,
+      decidedAt: at,
+      decidedBy: 'owner',
+    },
+  )
+  state.learnings.push(
+    { id: 'les-1', status: 'proposed', insight: 'Run the check first.', createdAt: at, seen: 'stamp-2' },
+    { id: 'les-2', status: 'rejected', insight: 'Old.', createdAt: at, decidedAt: at, seen: 'x' },
+  )
+  const snapshot = await core.snapshot()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(byId).sort(), ['lesson/les-1', 'plan/chg-1', 'review/esc-1', 'review/esc-2'])
+  assert.equal(byId['review/esc-1'].matched, true)
+  assert.equal(byId['review/esc-2'].matched, false)
+  assert.equal(byId['review/esc-2'].title, 'Gone task needs a key.')
+  assert.equal(byId['review/esc-2'].sensitive, true)
+  assert.equal(byId['plan/chg-1'].sensitive, true)
+  assert.match(byId['plan/chg-1'].change, /Add dependencies: task-86/)
+  assert.match(byId['plan/chg-1'].impact, /2 other tasks/)
+  assert.equal(byId['plan/chg-1'].version, 'stamp-1')
+  assert.equal(byId['lesson/les-1'].source, 'lesson')
+  assert.equal(byId['lesson/les-1'].sensitive, false)
+  assert.deepEqual(snapshot.history.map((h) => [h.id, h.decision, h.actor]).sort(), [
+    ['lesson/les-2', 'rejected', null],
+    ['plan/chg-2', 'approved', 'owner'],
+  ])
+})
+
+test('retries and dependency waits never become requests', async (t) => {
+  const { core, close } = await fixture()
+  t.after(close)
+  const snapshot = await core.snapshot()
+  assert.equal(snapshot.requests.length, 0)
+  assert.ok(snapshot.tasks.some((task) => task.waiting.length > 0))
 })
