@@ -8,7 +8,7 @@ import { z } from 'zod';
  * - Adding an optional field or a route is a MINOR bump.
  * - Removing or renaming a field or a route, or changing a type, is a MAJOR bump.
  */
-export const STUDIO_API_VERSION = '1.3.0';
+export const STUDIO_API_VERSION = '1.4.0';
 
 export const STUDIO_API_CHANGE_RULES = {
   minor: ['add an optional field', 'add a route'],
@@ -289,6 +289,144 @@ export const reviewBulkUndoResponse = open({
   failed: z.array(z.unknown()),
 });
 
+const runViewSchema = open({
+  runId: z.string(),
+  taskId: z.string(),
+  status: z.string(),
+  engine: z.string(),
+  model: z.string().nullable(),
+  branch: z.string().nullable(),
+  worktreeDir: z.string(),
+  command: z.string(),
+  startedAt: z.string(),
+  endedAt: z.string().nullable(),
+  durationMs: z.number().nullable(),
+  exitCode: z.number().nullable(),
+  timedOut: z.boolean(),
+  logBytes: z.number(),
+  error: z.string().nullable(),
+  usage: z.unknown(),
+});
+
+export const taskRunsResponse = open({ ok: z.literal(true), runs: z.array(runViewSchema) });
+
+export const taskLogsResponse = open({
+  ok: z.literal(true),
+  taskId: z.string(),
+  runId: z.string().nullable(),
+  status: z.string(),
+  totalBytes: z.number(),
+  log: z.string(),
+  truncated: z.boolean(),
+});
+
+const changedFileSchema = open({
+  path: z.string(),
+  added: z.number(),
+  removed: z.number(),
+  status: z.string(),
+});
+
+export const taskChangesResponse = open({
+  ok: z.literal(true),
+  taskId: z.string(),
+  scope: z.string(),
+  base: z.string().nullable(),
+  files: z.array(changedFileSchema),
+  diff: z.string().optional(),
+  diffTruncated: z.boolean().optional(),
+  bookkeepingHidden: z.number(),
+});
+
+const transcriptEventSchema = open({
+  v: z.number(),
+  seq: z.number(),
+  at: z.string(),
+  step: z.number(),
+  kind: z.string(),
+});
+
+export const laneTranscriptResponse = open({
+  ok: z.literal(true),
+  events: z.array(transcriptEventSchema),
+});
+
+export const runTranscriptResponse = open({
+  ok: z.literal(true),
+  runId: z.string(),
+  taskId: z.string().nullable(),
+  events: z.number(),
+  text: z.string(),
+});
+
+const worktreeSchema = open({
+  path: z.string(),
+  head: z.string(),
+  branch: z.string(),
+  isAgentWorktree: z.boolean(),
+  taskId: z.string().optional(),
+  taskStatus: z.string().nullable(),
+  mergeEligible: z.boolean(),
+  mergeBlockedReason: z.string().nullable(),
+  agent: z.string().nullable(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  filesChanged: z.number(),
+  aheadOfDev: z.number(),
+  baseBranch: z.string(),
+  gitError: z.string().nullable(),
+  state: z.string(),
+});
+
+export const worktreesResponse = open({
+  ok: z.literal(true),
+  worktrees: z.array(worktreeSchema),
+  baseBranch: z.string().nullable(),
+});
+
+// Exactly one of taskId or branch selects the worktree; the reply names both.
+export const worktreeDiffResponse = open({
+  ok: z.literal(true),
+  taskId: z.string().nullable(),
+  branch: z.string(),
+  hasChanges: z.boolean(),
+  filesChanged: z.array(z.string()),
+  bookkeepingHidden: z.number(),
+  diff: z.string(),
+});
+
+const tokenTotalsSchema = open({
+  input: z.number(),
+  output: z.number(),
+  cacheRead: z.number(),
+  cacheWrite: z.number(),
+  fresh: z.number(),
+});
+
+const taskScoreSchema = open({
+  taskId: z.string(),
+  milestoneId: z.string(),
+  doer: open({ role: z.string().nullable(), model: z.string().nullable(), lane: z.string().nullable() }),
+  attempts: z.array(open({ at: z.string(), pass: z.boolean(), class: z.string() })),
+  firstTry: z.boolean().nullable(),
+  attemptsToPass: z.number().nullable(),
+  violations: z.record(z.string(), z.number()),
+  tokens: tokenTotalsSchema,
+  costUsd: z.number().nullable(),
+  shape: open({ issues: z.number(), byKind: z.record(z.string(), z.number()) }),
+  lines: open({ added: z.number(), removed: z.number() }).nullable(),
+  findings: z.record(z.string(), open({ high: z.number(), medium: z.number(), low: z.number() })),
+  fixedBy: z.array(open({ taskId: z.string(), reason: z.string() })),
+});
+
+export const scorecardTaskResponse = open({ ok: z.literal(true), task: taskScoreSchema });
+
+export const homeResponse = open({
+  ok: z.literal(true),
+  tiles: z.array(z.string()),
+  density: z.string(),
+});
+
 export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/version': versionResponse,
   'GET /api/pipeline/session': sessionResponse,
@@ -317,6 +455,16 @@ export const STUDIO_API_SCHEMAS = {
   'POST /api/pipeline/tasks/abort': taskAbortResponse,
   'POST /api/pipeline/review/bulk': reviewBulkResponse,
   'POST /api/pipeline/review/bulk/undo': reviewBulkUndoResponse,
+  'GET /api/pipeline/tasks/runs': taskRunsResponse,
+  'GET /api/pipeline/tasks/logs': taskLogsResponse,
+  'GET /api/pipeline/tasks/changes': taskChangesResponse,
+  'GET /api/pipeline/transcripts/lane': laneTranscriptResponse,
+  'GET /api/pipeline/runs/transcript': runTranscriptResponse,
+  'GET /api/pipeline/worktrees': worktreesResponse,
+  'GET /api/pipeline/worktrees/diff': worktreeDiffResponse,
+  'GET /api/pipeline/scorecard/task': scorecardTaskResponse,
+  'GET /api/pipeline/studio/home': homeResponse,
+  'PUT /api/pipeline/studio/home': homeResponse,
 } as const;
 
 export type CompatibilityResult = { ok: true } | { ok: false; reason: string };

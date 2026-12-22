@@ -1,5 +1,6 @@
 // Studio API contract: every route Studio uses answers with a body the shared zod schemas accept.
 import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,8 @@ import { appendEvent } from '../dist/core/activity/event-log.js';
 import { escalationStore } from '../dist/modules/governance/index.js';
 import { proposeLearning } from '../dist/core/learnings.js';
 import { proposePlanChange } from '../dist/core/plan-changes.js';
+import { resolveState, worktreeDirFor } from '../dist/modules/state/index.js';
+import { transcriptDir } from '../dist/runner/transcript.js';
 import { acquireOrchestrator } from '../dist/runner/orchestrator.js';
 import {
   STUDIO_API_SCHEMAS, STUDIO_API_VERSION, activityResponse, checkCompatibility, escalationsResponse,
@@ -210,6 +213,53 @@ await test('task action, dispatch and abort return bodies the schemas accept', a
   });
 });
 
+await test('run, log, diff, worktree, scorecard and home routes return bodies the schemas accept', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    const sh = (cmd) => execSync(cmd, { cwd, stdio: 'ignore' });
+    sh('git init -q -b main && git config user.email t@t && git config user.name t');
+    sh('git add -A && git commit -qm init');
+    const wtDir = worktreeDirFor(resolveState(cwd), 'task-1');
+    sh(`git worktree add -q "${wtDir}" -b agent/task-task-1`);
+    fs.writeFileSync(path.join(wtDir, 'work.txt'), 'hello\n');
+
+    const dir = transcriptDir(cwd);
+    fs.mkdirSync(dir, { recursive: true });
+    const at = new Date().toISOString();
+    const lines = [
+      { v: 2, seq: 1, at, step: 0, kind: 'status', state: 'running', taskId: 'task-1', engine: 'cli' },
+      { v: 2, seq: 2, at, step: 1, kind: 'say', text: 'hello' },
+    ];
+    fs.writeFileSync(path.join(dir, 'run-1.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+
+    const verify = {
+      v: 1, at, kind: 'verify', src: 'hook', lane: { id: 'agent-1', role: 'backend' },
+      task: { id: 'task-1', via: 'env' }, data: { pass: true, durationMs: 5 },
+    };
+    assert.ok(appendEvent(cwd, verify), 'verify event written');
+
+    const call = async (method, url, body) => {
+      const route = `${method} ${url.split('?')[0]}`;
+      validate(route, await request(studio.url, method, url, { cookie, body }));
+    };
+    await call('POST', '/api/pipeline/tasks/dispatch', {
+      taskId: 'task-1', runnerEngine: 'cli', runnerCommand: 'node -e "console.log(1)"',
+      useWorktree: false, verify: false,
+    });
+    await call('GET', '/api/pipeline/tasks/runs?taskId=task-1');
+    await call('GET', '/api/pipeline/tasks/logs?taskId=task-1');
+    await call('GET', '/api/pipeline/tasks/changes?taskId=task-1&full=1');
+    await call('GET', '/api/pipeline/transcripts/lane?id=run-1');
+    await call('GET', '/api/pipeline/runs/transcript?run=run-1');
+    await call('GET', '/api/pipeline/worktrees');
+    await call('GET', '/api/pipeline/worktrees/diff?taskId=task-1');
+    await call('GET', '/api/pipeline/scorecard/task?id=task-1');
+    await call('GET', '/api/pipeline/studio/home');
+    await call('PUT', '/api/pipeline/studio/home', { tiles: ['agents', 'feed'], density: 'compact' });
+    const diff = await request(studio.url, 'GET', '/api/pipeline/worktrees/diff?branch=agent/task-task-1');
+    assert.ok(STUDIO_API_SCHEMAS['GET /api/pipeline/worktrees/diff'].safeParse(diff.body).success);
+  });
+});
+
 await test('every schema was checked against a real Core reply', () => {
   const missing = Object.keys(STUDIO_API_SCHEMAS).filter((route) => !covered.has(route));
   assert.deepEqual(missing, []);
@@ -277,7 +327,7 @@ await test('a schema rejects a body missing a required field', () => {
 });
 
 await test('checkCompatibility follows the major and minor rule', () => {
-  assert.deepEqual(checkCompatibility('1.3.0', '1.0.0'), { ok: true });
+  assert.deepEqual(checkCompatibility('1.4.0', '1.0.0'), { ok: true });
   assert.deepEqual(checkCompatibility('1.0.5', '1.0.0'), { ok: true });
   assert.equal(checkCompatibility('2.0.0', '1.0.0').ok, false);
   assert.equal(checkCompatibility('1.0.0', '2.0.0').ok, false);
