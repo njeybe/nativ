@@ -103,6 +103,19 @@ this browser when storage is available. **Reset** only affects appearance. The d
 motion preference takes priority over animation. **Demo state** changes the sample release
 for this visit. The quick controls in the status menu share the same values.
 
+## Live inspector and Settings
+
+The live PWA opens the [Inspector](../src/components/Inspector.tsx) for a task, an agent run,
+a model or **Needs you**. It is a side panel on desktop and a full-screen sheet on phones.
+A task or run shows six tabs built on the shared Tabs: Overview, Transcript, Changes, Checks,
+Evidence and Decisions. The route keeps the open panels and tab in the URL hash, and Escape
+returns to the parent.
+
+The live [Settings page](../src/live/LiveSettings.tsx) is the sixth destination, not a dock
+item. It uses Cards in three groups: **This browser**, **Project** and **Host tools**. It
+reuses the shared Switch, Select and Dialog, and the same appearance card as the demo.
+Writes ask for confirmation. Viewer and offline states disable the fields.
+
 ## Reuse a control
 
 [DashboardSearch](../src/components/ui/DashboardSearch.tsx) provides the header search field
