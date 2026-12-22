@@ -337,3 +337,43 @@ test.describe('with the service worker', () => {
     expect(registered).toBe(true)
   })
 })
+
+test.describe('Tasks board states', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('an archived milestone with no tasks offers every task again', async ({ page }) => {
+    await connect(page)
+    await page.goto(host.address + '/#page=Tasks&milestone=m1')
+    await expect(page.getByText('Milestone archived')).toBeVisible()
+    await expect(page.getByText('No tasks from this milestone are in the snapshot.')).toBeVisible()
+    await page.getByRole('button', { name: 'Show all tasks' }).click()
+    await expect(page.getByLabel('Milestone')).toHaveValue('')
+    await expect(page.locator('.tasks .line').first()).toBeVisible()
+  })
+
+  test('a search with no match keeps through Settings and clears back to the board', async ({
+    page,
+  }) => {
+    await connect(page)
+    await page.goto(host.address + '/#page=Tasks&milestone=m2')
+    const search = page.getByRole('searchbox')
+    await search.fill('zzz-nothing')
+    await expect(page.getByText('No matching tasks')).toBeVisible()
+    await page.locator('.settings-entry:visible').click()
+    await expect(page.locator('h1')).toHaveText('Settings')
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(search).toHaveValue('zzz-nothing')
+    await page.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(search).toHaveValue('')
+    await expect(page.getByLabel('Milestone')).toHaveValue('m2')
+    await expect(page.locator('.tasks .line').first()).toBeVisible()
+  })
+
+  test('completed tasks stay folded until asked for', async ({ page }) => {
+    await connect(page)
+    await page.goto(host.address + '/#page=Tasks&milestone=m2')
+    await expect(page.getByText('Write the changelog')).toHaveCount(0)
+    await page.getByRole('button', { name: /Show 1 completed task/ }).click()
+    await expect(page.getByText('Write the changelog')).toBeVisible()
+  })
+})

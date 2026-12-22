@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { StudioShell } from '../components/StudioShell'
 import { Inspector } from '../components/Inspector'
 import { Notice } from '../components/ui/Notice'
+import { DashboardSearch } from '../components/ui/DashboardSearch'
 import { Connect } from './Connect'
 import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
 import { ProjectStamp } from './ProjectStamp'
@@ -41,6 +42,8 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   const [route, setRoute] = useState(readRoute)
   const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
+  // Lives here so the search survives a visit to Settings.
+  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [review, setReview] = useState(
     () => new URLSearchParams(location.search).get('review') === 'requests',
@@ -74,6 +77,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     const milestone = next === 'Tasks' ? scope ?? data.active ?? '' : undefined
     visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
     setNotice('')
+    setQuery('')
     window.scrollTo(0, 0)
   }
 
@@ -178,6 +182,16 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           <PlanStatus plan={data.plan} offline={offline} />
         )
       }
+      searchField={
+        page === 'Tasks' && tasksTab !== 'worktrees' ? (
+          <DashboardSearch
+            label="Search tasks, agents, models"
+            placeholder="Search tasks, agents, models"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : undefined
+      }
       stamp={
         <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
       }
@@ -200,6 +214,8 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             filter={filter}
             milestone={milestone ?? data.active ?? ''}
             tab={tasksTab}
+            query={query}
+            setQuery={setQuery}
             onChange={(filter, milestone, tab) =>
               visit({ ...route, filter, milestone, tasksTab: tab })
             }

@@ -1,90 +1,83 @@
-import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { Archive, ChevronDown, CircleCheck, GitBranch, GitFork, Layers, List, SearchX } from 'lucide-react'
 import { Button } from '../components/ui/Button'
-import { Dialog } from '../components/ui/Dialog'
 import { Card } from '../components/ui/Card'
-import { Input } from '../components/ui/Input'
-import { Select } from '../components/ui/Select'
-import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
+import { FilterSelect } from '../components/ui/FilterSelect'
+import { Select } from '../components/ui/Select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
 import { TaskFlow } from './TaskFlow'
 import { Worktrees } from './Worktrees'
-import { Status } from '../components/Status'
-import { states } from '../data/tasks'
+import { AddTask } from './tasks/AddTask'
+import { TaskBoard } from './tasks/TaskBoard'
 import { label } from './summary'
-import type { Filter, TasksTab, View } from './view'
 import type { Work } from './contract'
+import type { Filter, TasksTab, View } from './view'
 
-function AddTask() {
-  const [open, setOpen] = useState(false)
-  const [feedback, setFeedback] = useState('')
-  const command = 'nativ task add "Task title"'
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command)
-      setFeedback('Command copied.')
-    } catch {
-      setFeedback('Select the command above and copy it manually.')
-    }
-  }
-  return (
-    <>
-      <Button
-        variant="secondary"
-        onClick={() => {
-          setFeedback('')
-          setOpen(true)
-        }}
-      >
-        Add task
-      </Button>
-      {open && (
-        <Dialog label="Add task" onClose={() => setOpen(false)}>
-          <div className="card" style={{ maxWidth: '26rem' }}>
-            <h2>Add task</h2>
-            <p>
-              Ask the architect to plan the task, or run this command in the project on the host. Replace
-              the title first.
-            </p>
-            <p>
-              <code style={{ userSelect: 'all' }}>{command}</code>
-            </p>
-            <div className="flex" style={{ flexWrap: 'wrap' }}>
-              <Button variant="secondary" onClick={copy}>
-                Copy command
-              </Button>
-              <Button onClick={() => setOpen(false)}>Done</Button>
-            </div>
-            <small role="status">{feedback}</small>
-          </div>
-        </Dialog>
-      )}
-    </>
-  )
-}
-
-export function LiveTasks({
-  owner,
-  view,
-  filter,
-  milestone,
-  tab,
-  onChange,
-}: {
+type Props = {
   owner: boolean
   view: View
   filter: Filter
   milestone: string
   tab: TasksTab
+  query: string
+  setQuery: (query: string) => void
   onChange: (filter: Filter, milestone: string, tab: TasksTab) => void
+}
+
+const statuses = ['Blocked', 'Running', 'Queued', 'Done', 'Dropped']
+
+function Scope({ view, milestone, tasks, add, pick }: {
+  view: View
+  milestone: string
+  tasks: Work[]
+  add: boolean
+  pick: (milestone: string) => void
 }) {
-  const { data, open } = view
-  const [query, setQuery] = useState('')
+  const counted = tasks.filter((task) => task.status !== 'Dropped')
+  const done = counted.filter((task) => task.status === 'Done').length
+  return (
+    <div className="task-summary live-scope">
+      <div className="dashboard-filter milestone-picker">
+        <Layers size={17} />
+        <Select
+          label="Milestone"
+          layout="hiddenLabel"
+          value={milestone}
+          onChange={(event) => pick(event.target.value)}
+        >
+          <option value="">All milestones</option>
+          {view.data.milestones.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id} · {m.name}
+              {m.archived ? ' (archived)' : ''}
+            </option>
+          ))}
+        </Select>
+        <ChevronDown size={15} />
+      </div>
+      {counted.length > 0 && (
+        <>
+          <div className="completion-strip" aria-hidden="true">
+            {counted.map((task, index) => (
+              <i key={task.id} className={index < done ? 'Done' : undefined} />
+            ))}
+          </div>
+          <span className="scope-count">
+            {done} of {counted.length} done
+          </span>
+        </>
+      )}
+      {add && <div className="scope-add"><AddTask /></div>}
+    </div>
+  )
+}
+
+export function LiveTasks({ owner, view, filter, milestone, tab, query, setQuery, onChange }: Props) {
+  const { data } = view
   const selected = data.milestones.find((m) => m.id === milestone)
   const q = query.trim().toLowerCase().replace(/^#/, '')
   function modelsFor(task: Work) {
-    if (task.status === 'Queued') return task.planned
+    if (task.status === 'Queued') return task.planned ?? ''
     const active = data.lanes.filter(
       (l) => l.task === task.id && (task.status !== 'Running' || l.state !== 'Waiting'),
     )
@@ -98,109 +91,123 @@ export function LiveTasks({
     (t) =>
       (filter === 'All' || t.status === filter) &&
       [t.title, label(t.role), t.role, t.id, modelsFor(t)].some((value) =>
-        value?.toLowerCase().includes(q),
+        value.toLowerCase().includes(q),
       ),
   )
-  const controls = (
-    <>
-      <Select
-        label="Milestone"
-        value={milestone}
-        onChange={(event) => onChange(filter, event.target.value, tab)}
-      >
-        <option value="">All milestones</option>
-        {data.milestones.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.id} · {m.name}
-            {m.archived ? ' (archived)' : ''}
-          </option>
-        ))}
-      </Select>
-      <div className="task-search">
-        <Input
-          label="Find a task, agent or model"
-          type="search"
-          id="find"
-          layout="hiddenLabel"
-          placeholder="Search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          icon={<Search size={17} />}
-        />
-        <Select
-          label="Filter tasks"
-          layout="hiddenLabel"
-          value={filter}
-          onChange={(e) => onChange(e.target.value as Filter, milestone, tab)}
-        >
-          {['All', ...states, 'Dropped'].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </Select>
-      </div>
-    </>
-  )
-  const empty = (
-    <EmptyState title={selected?.archived ? 'Milestone archived' : 'No matching tasks'}>
-      <Button
-        variant="link"
-        onClick={() => {
-          setQuery('')
-          onChange('All', '', tab)
-        }}
-      >
-        Show all tasks
-      </Button>
-    </EmptyState>
-  )
+  const counted = tasks.filter((t) => t.status !== 'Dropped')
+  const allComplete = counted.length > 0 && counted.every((t) => t.status === 'Done')
+  const collapseDone = filter === 'All' && !q && !allComplete
+
+  function clear() {
+    setQuery('')
+    onChange('All', milestone, tab)
+  }
+
+  function showAll() {
+    setQuery('')
+    onChange('All', '', tab)
+  }
+
+  function empty() {
+    if (selected?.archived && !tasks.length) {
+      return (
+        <EmptyState icon={<Archive />} title="Milestone archived">
+          <p>No tasks from this milestone are in the snapshot.</p>
+          <Button variant="secondary" onClick={showAll}>
+            Show all tasks
+          </Button>
+        </EmptyState>
+      )
+    }
+    if (!tasks.length && filter === 'All' && !q) {
+      return (
+        <EmptyState icon={<List />} title="No tasks yet">
+          <p>Ask the architect to plan your first task.</p>
+        </EmptyState>
+      )
+    }
+    return (
+      <EmptyState icon={<SearchX />} title="No matching tasks">
+        <p>Try another search or clear your filters.</p>
+        <Button variant="secondary" onClick={clear}>
+          Clear filters
+        </Button>
+      </EmptyState>
+    )
+  }
+
+  const browsing = tab !== 'worktrees'
+  const canAdd = owner && !view.offline
   return (
-    <Card className="tasks">
-      <Tabs value={tab} onValueChange={(next) => onChange(filter, milestone, next as TasksTab)}>
-        <header style={{ flexWrap: 'wrap' }}>
-          <TabsList variant="line" aria-label="Tasks">
-            <TabsTrigger value="board">Board</TabsTrigger>
-            <TabsTrigger value="flow">Flow</TabsTrigger>
-            <TabsTrigger value="worktrees">Worktrees</TabsTrigger>
-          </TabsList>
-          {owner && !view.offline && tab !== 'worktrees' && <AddTask />}
-        </header>
-        {tab !== 'worktrees' && controls}
-        <TabsContent value="board">
-          <small>
-            {matches.length} matching · {data.milestones.filter((m) => m.completed).length} of{' '}
-            {data.milestones.length} milestones complete
-          </small>
-          {matches.map((t) => {
-            const model = modelsFor(t)
-            const detail = t.reason ?? (t.waiting.length ? 'Waiting on ' + t.waiting.join(', ') : model)
-            return (
-              <ListRow
-                key={t.id}
-                onClick={() => open({ kind: 'task', id: t.id })}
-                description={[t.id, label(t.role), detail].filter(Boolean).join(' · ')}
-                trailing={t.status === 'Dropped' ? <small>Dropped</small> : <Status state={t.status} />}
+    <div className="dashboard task-board">
+      {browsing && (
+        <Scope
+          view={view}
+          milestone={milestone}
+          tasks={tasks}
+          add={canAdd}
+          pick={(next) => onChange(filter, next, tab)}
+        />
+      )}
+      <Card className="tasks">
+        <Tabs value={tab} onValueChange={(next) => onChange(filter, milestone, next as TasksTab)}>
+          <header className="live-tasks-head">
+            <TabsList variant="line" aria-label="Tasks">
+              <TabsTrigger value="board">
+                <List size={18} />
+                Board
+              </TabsTrigger>
+              <TabsTrigger value="flow">
+                <GitFork size={17} />
+                Flow
+              </TabsTrigger>
+              <TabsTrigger value="worktrees">
+                <GitBranch size={17} />
+                Worktrees
+              </TabsTrigger>
+            </TabsList>
+            {browsing && (
+              <FilterSelect
+                label="Filter tasks"
+                value={filter}
+                data-active={filter === 'All' ? undefined : ''}
+                onChange={(e) => onChange(e.target.value as Filter, milestone, tab)}
               >
-                <b>{t.title}</b>
-              </ListRow>
-            )
-          })}
-          {!matches.length && empty}
-        </TabsContent>
-        <TabsContent value="flow">
-          {matches.length ? <TaskFlow view={view} tasks={tasks} matches={matches} /> : empty}
-        </TabsContent>
-        <TabsContent value="worktrees">
-          {!owner || view.offline ? (
-            <p role="status">
-              {view.offline
-                ? 'Reconnect to view worktrees.'
-                : 'Viewer access. Only an owner can view worktrees.'}
-            </p>
-          ) : (
-            <Worktrees view={view} />
-          )}
-        </TabsContent>
-      </Tabs>
-    </Card>
+                <option value="All">All statuses</option>
+                {statuses.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </FilterSelect>
+            )}
+          </header>
+          <TabsContent value="board">
+            {allComplete && matches.length > 0 && (
+              <p className="all-complete">
+                <CircleCheck size={17} /> All tasks complete
+              </p>
+            )}
+            {matches.length ? (
+              <TaskBoard view={view} rows={matches} models={modelsFor} collapseDone={collapseDone} />
+            ) : (
+              empty()
+            )}
+          </TabsContent>
+          <TabsContent value="flow">
+            {matches.length ? <TaskFlow view={view} tasks={tasks} matches={matches} /> : empty()}
+          </TabsContent>
+          <TabsContent value="worktrees">
+            {!owner || view.offline ? (
+              <p role="status">
+                {view.offline
+                  ? 'Reconnect to view worktrees.'
+                  : 'Viewer access. Only an owner can view worktrees. You can still browse Board and Flow.'}
+              </p>
+            ) : (
+              <Worktrees view={view} />
+            )}
+          </TabsContent>
+        </Tabs>
+      </Card>
+    </div>
   )
 }

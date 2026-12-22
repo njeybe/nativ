@@ -692,3 +692,77 @@
     display: none;
   }
 }
+
+.live-scope {
+  flex-wrap: wrap;
+  padding-inline: 0;
+}
+.milestone-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, 24rem);
+}
+.milestone-picker select {
+  text-overflow: ellipsis;
+  min-height: var(--target);
+}
+.milestone-picker select,
+.add-task {
+  border-radius: var(--radius-control);
+}
+.task-board:not(:has(.live-scope)) .tasks {
+  margin-top: var(--gap);
+}
+.scope-add {
+  margin-left: auto;
+}
+.add-task svg {
+  flex: none;
+}
+.live-tasks-head {
+  flex-wrap: wrap;
+}
+.all-complete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  margin: 0;
+  color: var(--teal);
+  font-size: var(--text-small);
+  font-weight: 560;
+}
+@container dashboard (max-width: 635px) {
+  .live-scope {
+    flex-wrap: nowrap;
+  }
+  .live-scope .completion-strip,
+  .live-scope .scope-count {
+    display: none;
+  }
+  .milestone-picker {
+    flex: 1 1 0;
+  }
+}
+@media (max-width: 680px) {
+  .milestone-picker > svg:first-child {
+    display: block;
+  }
+  .milestone-picker select {
+    padding-inline: 37px 30px;
+  }
+  .tasks .dashboard-filter select:not([data-active]) {
+    width: var(--target);
+    min-height: var(--target);
+    padding: 0;
+    color: transparent;
+  }
+  .tasks .dashboard-filter:has(select:not([data-active])) > svg:last-child {
+    display: none;
+  }
+  .tasks .dashboard-filter:has(select:not([data-active])) > svg:first-child {
+    display: block;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
