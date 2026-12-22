@@ -169,7 +169,9 @@ await test('resolve with the cookie goes through', async () => {
   const human = createStudioSession();
   await withStudio(human, async (studio, cwd) => {
     const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
-    const r = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: resolveBody, cookie });
+    const listed = await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie });
+    const seen = json(listed).escalations[0].seen;
+    const r = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen }, cookie });
     assert.equal(r.status, 200, r.text);
     assert.equal(json(r).ok, true);
     assert.ok(!escFile(cwd).includes(keyOf(human)));
@@ -245,6 +247,14 @@ await test('escalation stamp is stable, tracks the proposal, and gates resolve',
     const bad = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: 5 }, cookie });
     assert.equal(bad.status, 400);
     assert.equal(escFile(cwd), before);
+
+    for (const body of [resolveBody, { ...resolveBody, seen: '' }]) {
+      const missing = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body, cookie });
+      assert.equal(missing.status, 400);
+      assert.equal(json(missing).code, 'VALIDATION_ERROR');
+      assert.match(json(missing).error, /seen/);
+      assert.equal(escFile(cwd), before);
+    }
 
     const ok = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: second }, cookie });
     assert.equal(ok.status, 200, ok.text);

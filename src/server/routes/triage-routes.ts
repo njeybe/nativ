@@ -126,10 +126,10 @@ export async function handleEscalationResolve(root: string, body: Record<string,
   if (body.notes !== undefined && body.notes !== null && typeof body.notes !== 'string') {
     throw new HttpError(400, 'VALIDATION_ERROR', '"notes" must be a string');
   }
-  if (body.seen !== undefined && typeof body.seen !== 'string') {
-    throw new HttpError(400, 'VALIDATION_ERROR', '"seen" must be a string');
+  const seen = typeof body.seen === 'string' ? body.seen.trim() : '';
+  if (!seen) {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"seen" is required: the version stamp from the escalation list');
   }
-  const seen = body.seen;
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   if (notes.length > MAX_REASON_LENGTH) {
     throw new HttpError(400, 'VALIDATION_ERROR', `"notes" must be at most ${MAX_REASON_LENGTH} characters`);
@@ -146,7 +146,7 @@ export async function handleEscalationResolve(root: string, body: Record<string,
       throw new HttpError(400, 'ESCALATION_ALREADY_RESOLVED', `Escalation "${escalationId}" is already ${record.status}`);
     }
 
-    if (seen !== undefined && seen !== escalationContent(record as TriagedEscalationRecord)) {
+    if (seen !== escalationContent(record as TriagedEscalationRecord)) {
       throw new HttpError(409, 'ESCALATION_CHANGED', `Escalation "${escalationId}" changed after you opened it; reload and decide again`);
     }
 

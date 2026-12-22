@@ -1416,6 +1416,12 @@ try {
     const resolveRoute = '/api/pipeline/escalations/resolve';
     const keyCookie = { Cookie: `nativ_studio_key=${humanKey}` };
     const resolve = (payload) => requestJson(studio.url, 'POST', resolveRoute, payload, keyCookie);
+    // A decision carries the version stamp the owner saw in the list.
+    const resolveSeen = async (payload) => {
+      const { escalations: all } = await listEscalations('?status=all');
+      const seen = all.find((e) => e.id === payload.escalationId)?.seen;
+      return resolve({ ...payload, seen });
+    };
     const trip = async (taskId, column) => {
       for (let i = 0; i < 3; i++) {
         ContractGovernor.evaluate(fullDir, {
@@ -1515,10 +1521,15 @@ try {
     assert.equal(anon.body.code, 'HUMAN_KEY_REQUIRED', 'the refusal names the missing human key');
     assert.ok(fs.readFileSync(escFile).equals(escBytes), 'a refused resolve leaves escalation.json unchanged');
 
+    const unstamped = await resolve({ escalationId: escF.id, decision: 'approve' });
+    assertContractError('resolve without the version stamp', unstamped);
+    assert.match(unstamped.body.error, /seen/);
+    assert.ok(fs.readFileSync(escFile).equals(escBytes), 'a refused resolve leaves escalation.json unchanged');
+
     // Approve: the proven candidate is applied, the breaker reset and the task unblocked — streamed as plan_change.
     await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
-    const approved = await resolve({ escalationId: escF.id, decision: 'approve', notes: 'Deprecate, never drop' });
+    const approved = await resolveSeen({ escalationId: escF.id, decision: 'approve', notes: 'Deprecate, never drop' });
     assert.equal(approved.status, 200, `approve → HTTP ${approved.status}: ${JSON.stringify(approved.body)}`);
     assert.equal(approved.body.ok, true);
     assert.equal(approved.body.unblockedTaskId, 'task-f');
@@ -1544,11 +1555,11 @@ try {
     assert.equal(resolvedF.resolution.proposalApplied, true);
     assertContractError(
       'resolving the same escalation twice',
-      await resolve({ escalationId: escF.id, decision: 'approve' }),
+      await resolveSeen({ escalationId: escF.id, decision: 'approve' }),
     );
 
     // escH was proven against the contract before escF changed it: approval must refuse instead of applying blindly.
-    const stale = await resolve({ escalationId: escH.id, decision: 'approve' });
+    const stale = await resolveSeen({ escalationId: escH.id, decision: 'approve' });
     assertContractError('approving a stale proposal', stale);
     assert.match(stale.body.error, /changed after proposal/);
     assert.equal(
@@ -1558,7 +1569,7 @@ try {
     );
     assert.equal(readPlanTask(fullDir, 'task-h').status, 'blocked');
 
-    const rejected = await resolve({ escalationId: escH.id, decision: 'reject' });
+    const rejected = await resolveSeen({ escalationId: escH.id, decision: 'reject' });
     assert.equal(rejected.status, 200, `reject → HTTP ${rejected.status}: ${JSON.stringify(rejected.body)}`);
     assert.equal(rejected.body.unblockedTaskId, null);
     assert.equal(readPlanTask(fullDir, 'task-h').status, 'blocked', 'rejecting a proposal keeps the task blocked');
