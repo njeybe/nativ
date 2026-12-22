@@ -296,16 +296,22 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/diff':
           return sendJson(res, 200, await handleDiff(session, cwd, url.searchParams.get('target'), fresh));
         case 'POST /api/connect':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleConnect(session, await readJsonBody(req)));
         case 'POST /api/export-contract':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleExportContract(session, cwd, await readJsonBody(req)));
         case 'GET /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataGet(session, url.searchParams));
         case 'POST /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataPost(session, cwd, await readJsonBody(req), req));
         case 'PUT /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataPut(session, cwd, await readJsonBody(req), req));
         case 'DELETE /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataDelete(session, cwd, await readJsonBody(req), req));
         case 'POST /api/tests/generate':
           return sendJson(res, 200, handleTestGenerate(cwd, await readJsonBody(req)));

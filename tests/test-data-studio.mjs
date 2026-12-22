@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeTmpRoot } from './helpers/tmp-root.mjs';
+import { createStudioSession } from '../dist/server/studio-session.js';
 import { startStudioServer } from '../dist/server/studio-server.js';
 import { renderStudioHtml } from '../dist/server/studio-ui.js';
 import { resolveState, statePath } from '../dist/modules/state/index.js';
@@ -27,6 +28,8 @@ if (!sqlite) {
   process.exit(0);
 }
 const { DatabaseSync } = sqlite;
+const human = createStudioSession();
+const ownerCookie = human.cookie().split(';')[0];
 
 // 1. Create temporary SQLite databases for Dev and Prod
 const tmpDir = path.join(projectRoot, 'test_tmp');
@@ -73,12 +76,46 @@ const studio = await startStudioServer({
   port: 0,
   connections: { dev: devUrl, prod: prodUrl },
   cwd: projectRoot,
+  human,
 });
 console.log('✔ Studio server started at:', studio.url);
 
+function ownerFetch(url, init = {}) {
+  return fetch(url, { ...init, headers: { ...init.headers, Cookie: ownerCookie } });
+}
+
 try {
+  // Test 0: no owner cookie means 403, no rows and no change
+  const countRows = () => new DatabaseSync(devDbPath).prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  const rowsBefore = countRows();
+  const refusals = [
+    ['GET', '/api/data?env=dev&entity=users&limit=10', undefined],
+    ['POST', '/api/data', { env: 'dev', entity: 'users', record: { username: 'sneak', email: 's@t.com' } }],
+    ['PUT', '/api/data', { env: 'dev', entity: 'users', primaryKey: 1, updates: { email: 'x@y.com' } }],
+    ['DELETE', '/api/data', { env: 'dev', entity: 'users', primaryKey: 1 }],
+    ['POST', '/api/connect', { env: 'dev', connectionUrl: devUrl }],
+    ['POST', '/api/export-contract', { env: 'dev' }],
+  ];
+  const contractFile = path.join(projectRoot, '.ai', 'db_schema.json');
+  for (const [method, route, payload] of refusals) {
+    const res = await fetch(`${studio.url}${route}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    const text = await res.text();
+    assert.strictEqual(res.status, 403, `${method} ${route} without the cookie is 403`);
+    assert.strictEqual(JSON.parse(text).error.code, 'HUMAN_KEY_REQUIRED');
+    assert.ok(!text.includes('alice'), `${method} ${route} returns no row data`);
+  }
+  assert.strictEqual(countRows(), rowsBefore, 'a refused request changes no record');
+  assert.strictEqual(fs.existsSync(contractFile), false, 'a refused export writes no contract');
+  const schemaRes = await fetch(`${studio.url}/api/schema?env=dev`);
+  assert.strictEqual(schemaRes.status, 200, 'schema reads stay open');
+  console.log('✔ Record, connect and export routes refuse a request without the owner cookie');
+
   // Test A: GET /api/data on Dev
-  const getRes = await fetch(`${studio.url}/api/data?env=dev&entity=users&limit=10`);
+  const getRes = await ownerFetch(`${studio.url}/api/data?env=dev&entity=users&limit=10`);
   assert.strictEqual(getRes.status, 200, 'GET /api/data returned 200');
   const data = await getRes.json();
   assert.strictEqual(data.entity, 'users');
@@ -88,19 +125,19 @@ try {
   console.log('✔ GET /api/data retrieved paginated records successfully');
 
   // Test B: Sorting & Searching
-  const sortRes = await fetch(`${studio.url}/api/data?env=dev&entity=users&sort=username&order=desc`);
+  const sortRes = await ownerFetch(`${studio.url}/api/data?env=dev&entity=users&sort=username&order=desc`);
   const sortData = await sortRes.json();
   assert.strictEqual(sortData.rows[0].username, 'charlie');
   console.log('✔ GET /api/data with sort=username&order=desc verified');
 
-  const searchRes = await fetch(`${studio.url}/api/data?env=dev&entity=users&search=alice`);
+  const searchRes = await ownerFetch(`${studio.url}/api/data?env=dev&entity=users&search=alice`);
   const searchData = await searchRes.json();
   assert.strictEqual(searchData.totalCount, 1);
   assert.strictEqual(searchData.rows[0].username, 'alice');
   console.log('✔ GET /api/data with search filter verified');
 
   // Test C: POST /api/data on Dev (Insert)
-  const insertRes = await fetch(`${studio.url}/api/data`, {
+  const insertRes = await ownerFetch(`${studio.url}/api/data`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -116,7 +153,7 @@ try {
   console.log('✔ POST /api/data inserted record into Dev');
 
   // Test D: PUT /api/data on Dev (Update)
-  const updateRes = await fetch(`${studio.url}/api/data`, {
+  const updateRes = await ownerFetch(`${studio.url}/api/data`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -133,7 +170,7 @@ try {
   console.log('✔ PUT /api/data updated record in Dev');
 
   // Test E: DELETE /api/data on Dev (Delete)
-  const deleteRes = await fetch(`${studio.url}/api/data`, {
+  const deleteRes = await ownerFetch(`${studio.url}/api/data`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -149,7 +186,7 @@ try {
   console.log('✔ DELETE /api/data deleted record from Dev');
 
   // Test F: Production Guardrail - Rejection without Challenge
-  const prodRejectRes = await fetch(`${studio.url}/api/data`, {
+  const prodRejectRes = await ownerFetch(`${studio.url}/api/data`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -167,7 +204,7 @@ try {
   const prodAuditFile = statePath(resolveState(projectRoot), 'prodAudit');
   try { fs.unlinkSync(prodAuditFile); } catch {}
 
-  const prodAllowRes = await fetch(`${studio.url}/api/data`, {
+  const prodAllowRes = await ownerFetch(`${studio.url}/api/data`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
