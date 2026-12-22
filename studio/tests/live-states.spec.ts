@@ -377,3 +377,28 @@ test.describe('Tasks board states', () => {
     await expect(page.getByText('Write the changelog')).toBeVisible()
   })
 })
+
+test('Worktrees is project-wide and explains viewer access without a private read', async ({
+  page,
+}) => {
+  await connect(page)
+  await page.goto(host.address + '/#page=Tasks&tasks=worktrees')
+  await expect(page.getByText('Project worktrees')).toBeVisible()
+  await expect(page.getByText('Only an owner can view worktrees.')).toBeVisible()
+  await expect(page.getByText('You can still browse Board and Flow.')).toBeVisible()
+  await expect(page.getByLabel('Milestone')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
+  await expect(page.getByLabel('Filter tasks')).toHaveCount(0)
+  expect(host.state.detailReads.some((path) => path.startsWith('worktrees'))).toBe(false)
+})
+
+test('Flow keeps the prerequisite when only the waiting task matches the search', async ({
+  page,
+}) => {
+  await connect(page)
+  await page.goto(host.address + '/#page=Tasks&tasks=flow&milestone=m2')
+  await page.getByRole('searchbox').fill('task-90')
+  const group = page.locator('.dependency-group')
+  await expect(group.getByText('task-87')).toBeVisible()
+  await expect(group.getByText('task-90')).toBeVisible()
+})

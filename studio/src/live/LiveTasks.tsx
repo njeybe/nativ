@@ -140,6 +140,11 @@ export function LiveTasks({ owner, view, filter, milestone, tab, query, setQuery
   const canAdd = owner && !view.offline
   return (
     <div className="dashboard task-board">
+      {!browsing && (
+        <p className="project-worktrees">
+          <GitFork size={16} /> Project worktrees
+        </p>
+      )}
       {browsing && (
         <Scope
           view={view}
@@ -196,12 +201,12 @@ export function LiveTasks({ owner, view, filter, milestone, tab, query, setQuery
             {matches.length ? <TaskFlow view={view} tasks={tasks} matches={matches} /> : empty()}
           </TabsContent>
           <TabsContent value="worktrees">
-            {!owner || view.offline ? (
-              <p role="status">
-                {view.offline
-                  ? 'Reconnect to view worktrees.'
-                  : 'Viewer access. Only an owner can view worktrees. You can still browse Board and Flow.'}
-              </p>
+            {view.offline ? (
+              <EmptyState icon={<GitBranch />} title="Reconnect to view worktrees." />
+            ) : !owner ? (
+              <EmptyState icon={<GitBranch />} title="Viewer access. Only an owner can view worktrees.">
+                <p>You can still browse Board and Flow.</p>
+              </EmptyState>
             ) : (
               <Worktrees view={view} />
             )}

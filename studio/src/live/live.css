@@ -716,8 +716,23 @@
 .scope-add {
   margin-left: auto;
 }
+.add-task {
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--line);
+  background: transparent;
+}
 .add-task svg {
   flex: none;
+}
+.project-worktrees {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  margin: 0;
+  color: var(--soft);
+  font-size: var(--text-small);
 }
 .live-tasks-head {
   flex-wrap: wrap;
