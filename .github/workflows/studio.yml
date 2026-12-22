@@ -13,6 +13,7 @@ on:
       - 'scripts/build-studio.mjs'
       - 'scripts/check-studio-launch.mjs'
       - 'scripts/check-studio-crash.mjs'
+      - 'scripts/studio-launch-timing.mjs'
       - '.github/workflows/studio.yml'
   pull_request:
     branches: [main, dev]
@@ -26,6 +27,7 @@ on:
       - 'scripts/build-studio.mjs'
       - 'scripts/check-studio-launch.mjs'
       - 'scripts/check-studio-crash.mjs'
+      - 'scripts/studio-launch-timing.mjs'
       - '.github/workflows/studio.yml'
 
 permissions:
@@ -67,6 +69,7 @@ jobs:
       - run: node scripts/build-studio.mjs --check
       - run: node scripts/check-studio-launch.mjs
       - run: node scripts/check-studio-crash.mjs
+      - run: node scripts/studio-launch-timing.mjs --runs 3
 
   launch-windows:
     runs-on: windows-latest
@@ -88,3 +91,4 @@ jobs:
       - run: node scripts/build-studio.mjs --check
       - run: node scripts/check-studio-launch.mjs
       - run: node scripts/check-studio-crash.mjs
+      - run: node scripts/studio-launch-timing.mjs --runs 3

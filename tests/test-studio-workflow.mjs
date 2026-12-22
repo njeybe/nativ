@@ -16,8 +16,12 @@ const REQUIRED_PATHS = [
   'scripts/build-studio.mjs',
   'scripts/check-studio-launch.mjs',
   'scripts/check-studio-crash.mjs',
+  'scripts/studio-launch-timing.mjs',
   '.github/workflows/studio.yml',
 ];
+
+// Timings only: the step must run last in both jobs and never set continue-on-error.
+const TIMING_STEP = /^- run: node scripts\/studio-launch-timing\.mjs --runs 3$/;
 
 // dir is the step's working-directory value, or null for the repo root.
 const REQUIRED_STEPS = [
@@ -76,6 +80,12 @@ function stepProblems(job) {
   return problems;
 }
 
+function timingProblems(job, name) {
+  const last = cutSteps(job).at(-1);
+  if (last && TIMING_STEP.test(last.head)) return [];
+  return [`${name} does not end with the timing step`];
+}
+
 export function workflowProblems(rawText) {
   const text = rawText.replace(/\r\n/g, '\n')
     .split('\n')
@@ -88,13 +98,16 @@ export function workflowProblems(rawText) {
       if (!filter.includes(`- '${entry}'`)) problems.push(`${event} paths lack ${entry}`);
     }
   }
+  const studioJob = cutJob(text, 'studio');
+  if (studioJob === null) problems.push('studio job is missing');
+  else problems.push(...timingProblems(studioJob, 'studio'));
   const job = cutJob(text, 'launch-windows');
   if (job === null) return [...problems, 'launch-windows job is missing'];
   if (!/^ {4}runs-on: windows-latest\s*$/m.test(job)) problems.push('runs-on is not windows-latest');
   if (!/^ {4}timeout-minutes: 20\s*$/m.test(job)) problems.push('timeout-minutes is not 20');
   if (/continue-on-error/.test(job)) problems.push('launch-windows uses continue-on-error');
   if (/^ {4}if:/m.test(job)) problems.push('launch-windows has a job-level if');
-  return [...problems, ...stepProblems(job)];
+  return [...problems, ...stepProblems(job), ...timingProblems(job, 'launch-windows')];
 }
 
 const workflow = read('.github/workflows/studio.yml');
@@ -175,6 +188,20 @@ breaks('path moved out of push paths', (t) => t.replace(
   "      - 'src/server/**'\n", '').replace('  pull_request:\n', "      - 'src/server/**'\n  pull_request:\n")
   .replace("    paths:\n      - 'studio/**'", "    paths-ignore:\n      - 'studio/**'"), 'push paths lack');
 breaks('job removed', (t) => t.replace(windowsJob, '').replace('  launch-windows:\n', ''), 'job is missing');
+breaks('timing step removed from studio', (t) => t.replace(
+  '      - run: node scripts/studio-launch-timing.mjs --runs 3\n\n', '\n'), 'studio does not end with');
+breaks('timing step removed from launch-windows', (t) => t.replace(
+  windowsJob, windowsJob.replace('      - run: node scripts/studio-launch-timing.mjs --runs 3\n', '')),
+'launch-windows does not end with');
+breaks('timing step not last in launch-windows', (t) => t.replace(
+  windowsJob, windowsJob.replace('      - run: node scripts/studio-launch-timing.mjs --runs 3\n', '')
+    .replace('      - run: node scripts/check-studio-crash.mjs\n',
+      '      - run: node scripts/check-studio-crash.mjs\n      - run: node scripts/studio-launch-timing.mjs --runs 3\n'
+      + '      - run: npm test\n')), 'launch-windows does not end with');
+breaks('timing path missing from pull_request only', (t) => {
+  const at = t.indexOf('  pull_request:');
+  return t.slice(0, at) + t.slice(at).replace("      - 'scripts/studio-launch-timing.mjs'\n", '');
+}, 'pull_request paths lack scripts/studio-launch-timing.mjs');
 
 // The launch check must wait for the killed process and retry the folder cleanup.
 export function launchProblems(rawText) {
