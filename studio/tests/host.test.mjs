@@ -12,6 +12,9 @@ import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
 import { notify, subscribe } from '../host/alerts.ts'
 import { changes } from '../src/live/summary.ts'
+import { STUDIO_CLIENT } from '../src/live/contract.ts'
+
+const client = String(STUDIO_CLIENT)
 
 async function host(t) {
   const f = await fixture()
@@ -24,6 +27,7 @@ async function host(t) {
         origin: f.address,
         'Content-Type': 'application/json',
         'X-Studio': '1',
+        'X-Studio-Client': client,
         cookie,
         ...headers,
       },
@@ -499,7 +503,13 @@ async function proofHost(t, options = {}) {
   const request = (path, payload) =>
     fetch(address + '/api/' + path, {
       method: payload ? 'POST' : 'GET',
-      headers: { origin: address, 'Content-Type': 'application/json', 'X-Studio': '1', cookie },
+      headers: {
+        origin: address,
+        'Content-Type': 'application/json',
+        'X-Studio': '1',
+        'X-Studio-Client': client,
+        cookie,
+      },
       body: payload ? JSON.stringify(payload) : undefined,
     })
   async function pair(owner) {
@@ -1037,7 +1047,13 @@ async function detailHost(t) {
   const request = (path, method = 'GET', payload) =>
     fetch(address + '/api/' + path, {
       method,
-      headers: { origin: address, 'Content-Type': 'application/json', 'X-Studio': '1', cookie },
+      headers: {
+        origin: address,
+        'Content-Type': 'application/json',
+        'X-Studio': '1',
+        'X-Studio-Client': client,
+        cookie,
+      },
       body: payload ? JSON.stringify(payload) : undefined,
     })
   async function pair(owner) {
@@ -1273,7 +1289,7 @@ test('the host works through localhost, with Host and Origin matching each other
   const studio = (path, origin, hostHeader, method = 'GET') =>
     rawRequest(
       f.address,
-      { host: hostHeader, origin, 'x-studio': '1', cookie },
+      { host: hostHeader, origin, 'x-studio': '1', 'x-studio-client': client, cookie },
       '/api/' + path,
       method,
     )
@@ -1309,4 +1325,115 @@ test('the prompt explains where a code goes and never repeats the digits', () =>
   assert.doesNotMatch(answer, /12345678/)
   assert.match(promptAnswer('nonsense'), /^Use pair, owner/)
   assert.match(promptAnswer('1234567'), /^Use pair, owner/)
+})
+
+const providerList = (state) => ({
+  ok: true,
+  providers: [{ id: 'codex-cli', family: 'codex', label: 'Codex', state, models: [] }],
+})
+
+// Changes what Core answers or whether it can be reached; undefined passes the call through.
+function interceptCore(t, core, answer) {
+  const original = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    const target = String(url)
+    const replaced = target.startsWith(core.origin) ? answer(target) : undefined
+    return replaced ?? original(url, init)
+  })
+}
+
+test('an unreachable Core answers core-unavailable, never core-incompatible', async (t) => {
+  const { core, request, pair } = await host(t)
+  await pair(false)
+  assert.equal((await request('snapshot')).status, 200)
+  interceptCore(t, core, () => Promise.reject(new TypeError('fetch failed')))
+  const response = await request('snapshot')
+  assert.equal(response.status, 503)
+  assert.equal((await response.json()).code, 'core-unavailable')
+})
+
+test('a Core that answers a read with a 5xx is named core-unavailable, other refusals are not', async (t) => {
+  const { core, request, pair } = await host(t)
+  await pair(false)
+  interceptCore(t, core, (url) =>
+    url.includes('/tasks') ? Promise.resolve(new Response('{}', { status: 500 })) : undefined,
+  )
+  const down = await request('snapshot')
+  assert.equal(down.status, 503)
+  assert.equal((await down.json()).code, 'core-unavailable')
+})
+
+test('a Core with another API major is refused after the check interval and when a read fails', async (t) => {
+  const [major] = STUDIO_API_VERSION.split('.').map(Number)
+  const { state, request, pair } = await host(t)
+  await pair(false)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  state.version = major + 1 + '.0.0'
+  assert.equal((await request('snapshot')).status, 200)
+  t.mock.timers.tick(31000)
+  const refused = await request('snapshot')
+  assert.equal(refused.status, 503)
+  assert.equal((await refused.json()).code, 'core-incompatible')
+  state.version = STUDIO_API_VERSION
+  t.mock.timers.tick(31000)
+  assert.equal((await request('snapshot')).status, 200)
+  state.version = major + 1 + '.0.0'
+  state.broken = 'tasks'
+  const failed = await request('snapshot')
+  assert.equal(failed.status, 503)
+  assert.equal((await failed.json()).code, 'core-incompatible')
+})
+
+test('a failed read with an unreadable or missing version never proves incompatibility', async (t) => {
+  const { core, state, request, pair } = await host(t)
+  await pair(false)
+  state.broken = 'tasks'
+  state.omitVersion = true
+  const missing = await request('snapshot')
+  assert.equal(missing.status, 502)
+  assert.equal((await missing.json()).code, undefined)
+  state.omitVersion = false
+  interceptCore(t, core, (url) =>
+    url.endsWith('/version') ? Promise.resolve(Response.json({ ok: true })) : undefined,
+  )
+  assert.equal((await request('snapshot')).status, 502)
+})
+
+test('an older browser gets 426 with browser-outdated and stays paired', async (t) => {
+  const { request, pair } = await host(t)
+  assert.equal((await request('snapshot', undefined, { 'X-Studio-Client': '0' })).status, 401)
+  await pair(false)
+  for (const value of ['', '0', String(STUDIO_CLIENT - 1), 'x']) {
+    const response = await request('snapshot', undefined, { 'X-Studio-Client': value })
+    assert.equal(response.status, 426, value)
+    assert.equal((await response.json()).code, 'browser-outdated')
+  }
+  assert.equal((await request('snapshot')).status, 200)
+  assert.equal((await request('snapshot', undefined, { 'X-Studio-Client': '99' })).status, 200)
+})
+
+test('the session says whether providers worked, found none or failed, for owners only', async (t) => {
+  const { request, pair } = await host(t)
+  await pair(true)
+  assert.equal((await (await request('snapshot')).json()).providers, 'ok')
+  const failing = await host(t)
+  await failing.pair(true)
+  failing.state.failing.add('providers')
+  const failed = await (await failing.request('snapshot')).json()
+  assert.equal(failed.providers, 'failed')
+  assert.equal(failed.canEdit, false)
+  const empty = await host(t)
+  await empty.pair(true)
+  interceptCore(t, empty.core, (url) =>
+    url.endsWith('/providers')
+      ? Promise.resolve(Response.json(providerList('disconnected')))
+      : undefined,
+  )
+  const none = await (await empty.request('snapshot')).json()
+  assert.equal(none.providers, 'none')
+  assert.deepEqual(none.snapshot.models, [])
+  const viewer = await host(t)
+  await viewer.pair(false)
+  const reply = await (await viewer.request('snapshot')).json()
+  assert.equal('providers' in reply, false)
 })

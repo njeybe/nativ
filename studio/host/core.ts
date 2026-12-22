@@ -38,11 +38,15 @@ import {
 
 export class HostError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
+
+export type ProviderState = 'ok' | 'failed' | 'none'
 
 type Route = keyof typeof STUDIO_API_SCHEMAS
 type Parsed<R extends Route> = z.infer<(typeof STUDIO_API_SCHEMAS)[R]>
@@ -52,6 +56,11 @@ export function validated<R extends Route>(route: R, raw: unknown): Parsed<R> {
   const result = STUDIO_API_SCHEMAS[route].safeParse(raw)
   if (result.success) return result.data as Parsed<R>
   throw new HostError(502, 'Core sent an unexpected response for ' + route + '. Update nativ.')
+}
+
+// A Core that fails or cannot be reached is named as such; other refusals stay unnamed.
+function coreDown(status: number) {
+  return new HostError(503, 'Core is unavailable.', status >= 500 ? 'core-unavailable' : undefined)
 }
 
 function rethrowContract(err: unknown) {
@@ -100,6 +109,31 @@ export async function checkCoreVersion(origin: string) {
   )
 }
 
+/** True or false only when Core sent a readable API version; null when it could not tell. */
+async function incompatibleCore(origin: string) {
+  try {
+    const response = await fetch(origin + '/api/pipeline/version', {
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) {
+      await response.body?.cancel()
+      return null
+    }
+    const parsed = versionResponse.safeParse(await response.json())
+    if (!parsed.success) return null
+    return !checkCompatibility(parsed.data.api, STUDIO_API_VERSION).ok
+  } catch {
+    // A network failure or malformed body never proves a version problem.
+    return null
+  }
+}
+
+function failedValidation(err: unknown) {
+  if (err instanceof z.ZodError) return true
+  return err instanceof HostError && err.status === 502
+}
+
 /** Reads the project name from Core's tasks route; a bad shape names the route. */
 export async function readProjectName(origin: string) {
   const response = await fetch(origin + '/api/pipeline/tasks', {
@@ -115,6 +149,8 @@ export async function readProjectName(origin: string) {
   const raw = await response.json().catch(() => null)
   return projectName(validated('GET /api/pipeline/tasks', raw))
 }
+
+type Providers = { models: CatalogItem[]; state: ProviderState }
 
 type Level = Assignment['effort'] & string
 const LEVELS: Level[] = ['low', 'medium', 'high', 'max']
@@ -161,10 +197,14 @@ function efforts(value: unknown) {
   return list(value, 'efforts').map((item) => text(item, 'effort'))
 }
 
-function catalog(parsed: Parsed<'GET /api/pipeline/providers'>): CatalogItem[] {
+function connected(parsed: Parsed<'GET /api/pipeline/providers'>) {
   return parsed.providers
     .map((p) => ({ ...p, id: checkedId(p.id, 'provider') }))
     .filter((p) => p.state === 'connected')
+}
+
+function catalog(parsed: Parsed<'GET /api/pipeline/providers'>): CatalogItem[] {
+  return connected(parsed)
     .flatMap((p) =>
       p.models
         .map((m) => ({ ...m, id: checkedModel(m.id, 'model') }))
@@ -362,8 +402,9 @@ export class Core {
   readonly project: string
   private updating = false
   private failed = new Map<string, string>()
-  private info?: { at: number; roles: Assignment[]; models?: CatalogItem[] }
+  private info?: { at: number; roles: Assignment[]; providers?: Providers }
   private pending?: Promise<Snapshot>
+  private compat = { at: Date.now(), incompatible: false }
 
   constructor(port: number, project: string) {
     if (!Number.isInteger(port) || port < 1 || port > 65535 || !project.trim())
@@ -384,6 +425,8 @@ export class Core {
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
+    }).catch(() => {
+      throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
     })
     if (!response.ok) {
       const refused = body && CONTROL_PATHS.some((p) => path.startsWith(p))
@@ -403,7 +446,7 @@ export class Core {
         throw new HostError(422, 'Core declined this request. Reopen the inbox.')
       if (body && response.status === 400)
         throw new HostError(422, 'Core declined this assignment. Check available models.')
-      throw new HostError(503, 'Core is unavailable.')
+      throw coreDown(response.status)
     }
     return response.json()
   }
@@ -442,26 +485,28 @@ export class Core {
       rethrowContract(err)
       reportRoute(this.failed, 'GET /api/pipeline/settings', err)
       // nativ-allow-fallback: the owner chose a degraded dashboard over a blank one.
-      this.info = { at: Date.now(), roles: [], models: [] }
+      this.info = { at: Date.now(), roles: [] }
       return []
     }
   }
 
-  async availableModels() {
+  /** The models owners may pick, and whether the provider read worked, found nothing or failed. */
+  async providers(): Promise<Providers> {
     const info = this.info
-    if (info?.models) return info.models
+    if (info?.providers) return info.providers
+    let found: Providers
     try {
-      const models = catalog(validated('GET /api/pipeline/providers', await this.api('providers')))
-      if (info) info.models = models
+      const parsed = validated('GET /api/pipeline/providers', await this.api('providers'))
+      const state = connected(parsed).length ? 'ok' : 'none'
+      found = { models: catalog(parsed), state }
       reportRoute(this.failed, 'GET /api/pipeline/providers')
-      return models
     } catch (err) {
       rethrowContract(err)
       reportRoute(this.failed, 'GET /api/pipeline/providers', err)
-      // nativ-allow-fallback: the owner chose a degraded dashboard over a blank one.
-      if (info) info.models = []
-      return []
+      found = { models: [], state: 'failed' }
     }
+    if (info) info.providers = found
+    return found
   }
 
   private async read(): Promise<Snapshot> {
@@ -493,8 +538,33 @@ export class Core {
     })
   }
 
+  private async recheck(force: boolean) {
+    if (!force && Date.now() - this.compat.at < 30000) return
+    const found = await incompatibleCore(this.origin)
+    this.compat.at = Date.now()
+    if (found !== null) this.compat.incompatible = found
+  }
+
+  private refuseIncompatible() {
+    if (!this.compat.incompatible) return
+    throw new HostError(503, 'Core changed and is not compatible with this Studio.', 'core-incompatible')
+  }
+
+  private async checkedRead(): Promise<Snapshot> {
+    await this.recheck(false)
+    this.refuseIncompatible()
+    try {
+      return await this.read()
+    } catch (err) {
+      if (!failedValidation(err)) throw err
+      await this.recheck(true)
+      this.refuseIncompatible()
+      throw err
+    }
+  }
+
   snapshot() {
-    this.pending ??= this.read().finally(() => {
+    this.pending ??= this.checkedRead().finally(() => {
       this.pending = undefined
     })
     return this.pending
@@ -556,7 +626,7 @@ export class Core {
       await response.body?.cancel()
       if (response.status === 404) throw new HostError(404, 'The artifact is gone.')
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
-      throw new HostError(503, 'Core is unavailable.')
+      throw coreDown(response.status)
     }
     return { body: Readable.fromWeb(response.body as NodeStream), type, length: response.headers.get('content-length') }
   }
@@ -583,7 +653,7 @@ export class Core {
       if (MISSING_CODES.includes(code)) throw new HostError(404, 'Core has no such item.')
       if (response.status === 400) throw new HostError(422, 'Core declined this request.')
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
-      throw new HostError(503, 'Core is unavailable.')
+      throw coreDown(response.status)
     }
     const raw = await response.json().catch(() => null)
     if (!stillPaired()) throw new HostError(401, 'Pair again.')

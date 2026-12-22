@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ZodError } from 'zod'
 import { api, ApiError, previous, remember } from './client'
 import { sessionSchema } from './contract'
 
 type Connection = 'checking' | 'pair' | 'live' | 'offline'
+export type Cause = 'host' | 'core' | 'unknown' | 'core-incompatible' | 'browser-outdated'
+
+// Only the host's own codes prove a version problem; a network failure never does.
+function classify(err: unknown): Cause {
+  if (err instanceof ZodError) return 'unknown'
+  if (!(err instanceof ApiError)) return 'host'
+  if (err.code === 'core-incompatible' || err.code === 'browser-outdated') return err.code
+  return err.code === 'core-unavailable' ? 'core' : 'unknown'
+}
 
 export function useMonitor() {
   const [initial] = useState(previous)
   const [session, setSession] = useState(initial)
   const [baseline, setBaseline] = useState(initial)
   const [status, setStatus] = useState<Connection>('checking')
+  const [cause, setCause] = useState<Cause>()
   const [cacheFailed, setCacheFailed] = useState(false)
   const latest = useRef(initial)
   const request = useRef(0)
@@ -21,6 +32,7 @@ export function useMonitor() {
     setSession(undefined)
     setBaseline(undefined)
     setCacheFailed(!remember())
+    setCause(undefined)
     setStatus('pair')
   }, [])
 
@@ -41,6 +53,7 @@ export function useMonitor() {
         latest.current = response
         setSession(response)
         setCacheFailed(!remember(response))
+        setCause(undefined)
         setStatus('live')
         return response
       } catch (err) {
@@ -48,6 +61,7 @@ export function useMonitor() {
         if (err instanceof ApiError && [401, 403, 409].includes(err.status)) {
           clear()
         } else {
+          setCause(classify(err))
           setStatus('offline')
         }
       } finally {
@@ -66,6 +80,7 @@ export function useMonitor() {
     const offline = () => {
       request.current++
       pending.current = false
+      setCause('host')
       setStatus('offline')
     }
     function visibility() {
@@ -110,5 +125,5 @@ export function useMonitor() {
     clear()
   }
 
-  return { session, baseline: baseline?.snapshot, status, cacheFailed, refresh, pair, forget, reconnect }
+  return { session, baseline: baseline?.snapshot, status, cause, cacheFailed, refresh, pair, forget, reconnect }
 }

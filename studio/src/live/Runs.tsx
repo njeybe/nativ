@@ -1,86 +1,124 @@
-import { ChevronRight, Radio } from 'lucide-react'
+import { useState } from 'react'
+import { Activity, ArrowUpRight, Clock3, OctagonAlert, Search } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { ListRow } from '../components/ui/ListRow'
-import { EmptyState } from '../components/ui/EmptyState'
-import { RoleMark } from './RoleMark'
-import { label, stamp } from './summary'
+import { ChoiceGroup } from '../components/ui/ChoiceGroup'
+import { Input } from '../components/ui/Input'
+import { Select } from '../components/ui/Select'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/shadcn/Tabs'
+import { LiveDirectory, directoryRoles } from './agents/LiveDirectory'
+import { LiveNextModels } from './agents/LiveNextModels'
+import { LiveTimeline } from './agents/LiveTimeline'
+import { windows, type Window } from './agents/runSpans'
+import { LiveFeed } from './overview/LiveFeed'
+import { stamp } from './summary'
 import type { View } from './view'
 
-export function Runs({ view, compact = false }: { view: View; compact?: boolean }) {
-  const { data, offline, navigate, open } = view
-  const live = data.lanes.filter((l) => l.state === 'Working' || l.state === 'Checking')
-  const lanes = compact ? live : data.lanes
-  const unreported = data.tasks.filter(
-    (t) => t.status === 'Running' && !data.lanes.some((l) => l.task === t.id),
-  )
+const choices = windows.map((w) => w + 'm')
+
+function Summary({ view }: { view: View }) {
+  const { data, offline, navigate } = view
+  const running = data.lanes.filter((l) => l.state === 'Working' || l.state === 'Checking').length
+  const blocked = data.tasks.filter((t) => t.status === 'Blocked').length
+  const milestone = data.milestones.find((m) => m.id === data.active)
   return (
-    <Card className="monitor-runs">
-      <header>
-        <h2>{offline ? 'Last known runs' : compact ? 'Active agents' : 'Agent runs'}</h2>
-        {compact ? (
-          <Button variant="link" onClick={() => navigate('Agents')}>
-            All runs <ChevronRight size={16} />
-          </Button>
-        ) : (
-          <small>{live.length} active</small>
-        )}
-      </header>
-      {lanes.map((l) => {
-        const task = data.tasks.find((t) => t.id === l.task)
-        return (
-          <ListRow
-            key={l.id}
-            onClick={() => open({ kind: 'lane', id: l.id })}
-            leading={<RoleMark role={l.role} />}
-            description={task?.title ?? l.task ?? l.step}
-            trailing={<span className={'run-state ' + l.state}>{l.state}</span>}
-          >
-            <b>{label(l.role)}</b>
-            {l.subagent && <small className="subagent">Subagent</small>}
-            <span className="run-model">
-              {l.model ?? 'Model unreported'}
-              {l.effort && ' · ' + l.effort}
-            </span>
-          </ListRow>
-        )
-      })}
-      {unreported.map((t) => (
-        <ListRow
-          key={t.id}
-          leading={<RoleMark role={t.role} />}
-          description={t.title}
-          onClick={() => open({ kind: 'task', id: t.id })}
-        >
-          <b>{label(t.role)}</b> · No run reported
-        </ListRow>
-      ))}
-      {!compact &&
-        data.past.map((p) => {
-          const task = data.tasks.find((t) => t.id === p.task)
-          return (
-            <ListRow
-              key={p.id}
-              onClick={() => open({ kind: 'lane', id: p.id })}
-              leading={p.role && <RoleMark role={p.role} />}
-              description={[task?.title ?? p.task, stamp(p.ended)].filter(Boolean).join(' · ')}
-              trailing={<span className="run-state Stopped">{p.result}</span>}
-            >
-              <b>{p.role ? label(p.role) : 'Role not reported'}</b>
-              <span className="run-model">
-                {p.model ?? 'Model unreported'}
-                {p.effort && ' · ' + p.effort}
-              </span>
-            </ListRow>
-          )
-        })}
-      {!lanes.length && !unreported.length && !(!compact && data.past.length) && (
-        <EmptyState title="No agents running" icon={<Radio size={24} />}>
-          <Button variant="link" onClick={() => navigate('Tasks')}>
-            View tasks
-          </Button>
-        </EmptyState>
+    <div className="run-summary">
+      {offline ? (
+        <span>
+          <Clock3 size={16} /> Saved {stamp(data.at)}
+        </span>
+      ) : (
+        <>
+          <span>
+            <Activity size={16} /> {running} running
+          </span>
+          {blocked > 0 && (
+            <Button variant="link" className="blocked" onClick={() => navigate('Tasks', 'Blocked', '')}>
+              <OctagonAlert size={16} />
+              {blocked} blocked {blocked === 1 ? 'task' : 'tasks'}
+            </Button>
+          )}
+        </>
       )}
-    </Card>
+      {milestone && (
+        <Button variant="link" className="milestone" onClick={() => navigate('Tasks')}>
+          {milestone.name}
+          <ArrowUpRight size={14} />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+export function Runs({ view, canEdit }: { view: View; canEdit: boolean }) {
+  const [tab, setTab] = useState('timeline')
+  const [query, setQuery] = useState('')
+  const { agents, subagents } = directoryRoles(view.data)
+  const onTimeline = tab === 'timeline'
+  const [minutes, setMinutes] = useState<Window>(15)
+  const choose = (value: string) => setMinutes(parseInt(value) as Window)
+  return (
+    <div className="dashboard agent-board">
+      <Summary view={view} />
+      <Card className="roster monitor-runs">
+        <Tabs value={tab} onValueChange={setTab}>
+          <header>
+            <TabsList variant="line" aria-label="Agent views">
+              <TabsTrigger value="timeline">Run timeline</TabsTrigger>
+              <TabsTrigger value="directory">
+                Directory <span>{agents.length + subagents.length}</span>
+              </TabsTrigger>
+            </TabsList>
+            {!onTimeline && (
+              <Input
+                type="search"
+                label="Search directory"
+                layout="hiddenLabel"
+                icon={<Search size={17} />}
+                placeholder="Search agents, models or tasks"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            )}
+            {onTimeline && (
+              <>
+                <ChoiceGroup
+                  compact
+                  label="Timeline duration"
+                  options={choices}
+                  value={minutes + 'm'}
+                  onChange={choose}
+                />
+                <Select
+                  className="small-duration"
+                  label="Timeline duration"
+                  layout="hiddenLabel"
+                  value={minutes + 'm'}
+                  onChange={(event) => choose(event.target.value)}
+                >
+                  {windows.map((w) => (
+                    <option key={w} value={w + 'm'}>
+                      {w} min
+                    </option>
+                  ))}
+                </Select>
+              </>
+            )}
+          </header>
+          <TabsContent value="timeline">
+            <LiveTimeline view={view} minutes={minutes} />
+          </TabsContent>
+          <TabsContent value="directory">
+            <LiveDirectory view={view} query={query} clear={() => setQuery('')} />
+          </TabsContent>
+        </Tabs>
+      </Card>
+      {onTimeline && (
+        <div className="agent-extras">
+          <LiveFeed view={view} />
+          <LiveNextModels view={view} canEdit={canEdit} />
+        </div>
+      )}
+    </div>
   )
 }

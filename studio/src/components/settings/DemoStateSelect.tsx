@@ -6,6 +6,7 @@ export type Mode = (typeof modes)[number]
 export interface DemoControls {
   mode: Mode
   change: (mode: Mode) => void
+  release: string
 }
 
 export function DemoStateSelect({ mode, change }: DemoControls) {

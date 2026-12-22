@@ -18,7 +18,8 @@ instead, because owner access needs a person at the terminal.
 
 The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
 `--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
-the next free port. Press Ctrl+C in the terminal to stop.
+the next free port. With `--origin`, the port is fixed: if it is busy, Studio stops and names the
+port, so your private address never reaches another Studio. Press Ctrl+C in the terminal to stop.
 
 If the Studio files are missing from the install, `nativ studio` says so and opens the previous
 Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
@@ -47,55 +48,96 @@ ends the session and clears that browser's saved project while connected.
 
 ## Reach the computer from an iPhone
 
-Use an existing private connection, such as a private VPN. Configure a trusted HTTPS reverse
-proxy on the computer to serve a dedicated private hostname at the root path. Forward requests
-to `http://127.0.0.1:4790` and preserve the original `Host` header. Restrict the endpoint to
-your devices. Keep the native Core port on loopback. Never publish either port to the internet.
+Use Tailscale, a private network that links your own devices. `tailscale serve` shares Studio
+only with devices on your tailnet. Never use `tailscale funnel`. It publishes Studio to the
+internet.
 
-Replace the example hostname with your exact HTTPS origin, without a path or trailing slash.
+On the computer, share Studio's port over your tailnet. The names below are examples. Use your
+own computer and tailnet names.
 
 ```sh
-nativ studio --origin https://studio.example.internal
+sudo tailscale serve --bg 4790
+nativ studio --origin https://<computer>.<tailnet>.ts.net
 ```
 
-With `--origin` the automatic sign-in is off, so pair with `owner` or `pair`. The host still listens on loopback and now accepts requests addressed to that private origin.
-Use the same HTTPS address on the computer. Studio does not set up networking, certificates or
-a tunnel. On iPhone, open the address in Safari, add it to the Home Screen as a web app, then
-launch and pair **inside the installed app**. Allow one online load for offline startup.
+With `--origin` the automatic sign-in is off. Then, on the iPhone:
+
+1. Turn on Tailscale.
+2. Open `https://<computer>.<tailnet>.ts.net` in Safari.
+3. On the computer, type `pair` for a viewer or `owner` at the `studio>` prompt. Enter the
+   eight-digit code on the phone.
+
+To stop sharing Studio with your phone, run this on the computer:
+
+```sh
+sudo tailscale serve --https=443 off
+```
+
+If the phone shows **Request origin refused**, the address reaches a Studio started without that
+`--origin`. Stop that Studio, then start `nativ studio` with the `--origin` for this address.
+
+Studio does not set up networking, certificates or a tunnel. The `tailscale serve` command does
+that part. Other private setups work the same way: a trusted HTTPS reverse proxy that forwards
+to `http://127.0.0.1:4790` and keeps the original `Host` header. Keep the native Core port on
+loopback. Never publish either port to the internet.
+
+On iPhone, open the address in Safari, add it to the Home Screen as a web app, then launch and
+pair **inside the installed app**. Allow one online load for offline startup.
 
 ## Read the dashboard
 
-- **Overview** shows milestone progress, active agents, blocked work and **Needs you**.
-  **Since you last checked** compares the current state with the last snapshot saved before
-  opening or returning to Studio. It summarizes changes visible in those snapshots.
-- **Overview** links go to **Tasks**. **Blocked tasks** opens all milestones filtered to
-  Blocked, so a blocker outside the active milestone is reachable. **Up next** opens the
-  active milestone filtered to Queued.
-- **Agents** shows the role, task, model and effort reported by Core. It also lists finished
-  runs with their result: Completed, Aborted or Stopped. A finished run is not counted as
-  active. Missing data shows **Not reported**, and a run with no recorded role shows
-  **Role not reported**. **Tasks** filters by milestone and status and searches IDs, roles and
-  models. A queued task can show its planned model. Running work keeps its recorded model.
-  **Tasks** has three tabs: **Board**, **Flow** and **Worktrees**. A worktree row opens the
-  task's transcript while it runs, or its changes afterward.
+- **Overview** has a check-in line, **Needs you**, **Active agents**, the milestone ring,
+  **Recent activity** and **Up next**, and a blocked card.
+  - The check-in line counts changes since your last visit on this device. On a first visit it
+    says **First check-in on this device**. Tap it to open **Activity**.
+  - **Needs you** shows how many requests wait for you. Tap it to open them.
+  - **Active agents** lists running agents with their model, task and elapsed time. A running
+    task with no matching run shows **No run reported**.
+  - **Recent activity** shows the latest events. **Up next** shows queued tasks in the active
+    milestone. **View all** opens **Activity** or the queued tasks.
+  - The blocked card shows the first blocked task and its reason. With several blocked tasks, it
+    shows the count and opens **Tasks** filtered to **Blocked**.
+- **Agents** has two tabs: **Run timeline** and **Directory**.
+  - **Run timeline** shows a 10, 15 or 30 minute window ending at the latest check. The default
+    is 15 minutes. Each run is one bar from its start to its last report. A bar includes any
+    pauses. The state shows only the latest report. Runs that ended before the window are not
+    shown. A task with no run shows **No run reported**.
+  - Missing data shows **Model not reported** or **Role not reported**.
+  - Below the timeline, **Next run models** lists the model each role uses on its next run.
+    Subagents that follow the Worker default show **Inherited**.
+  - **Directory** lists agents and subagents. Its search covers agents, models and tasks.
+- **Tasks** has a milestone picker, a status filter and a search for tasks, agents and models.
+  Its tabs are **Board**, **Flow** and **Worktrees**. Owners also see **Add task**, which copies
+  the `nativ task add` command for the host.
+  - **Worktrees** lists the project's worktrees. Only an owner can open it. A row opens the
+    task's transcript while it runs, or its changes after it finishes.
+- **Activity** has **All** and **Failures** tabs. A **Last 30 minutes** chart and a **By agent**
+  list narrow the feed. Tap a chart bar or an agent to filter.
+  - It shows up to 100 recognized events from the latest 300 Core events. The agent view uses
+    Core's 60-minute activity window.
+  - A criterion decision shows its pass or fail and **Decided by** the actor. A decision made
+    from the CLI shows **Actor unknown**.
 - **Inspector** opens beside the page on desktop and fills the screen on a phone. Open a task,
   an agent run, a model or **Needs you**. A task or run has six tabs: **Overview**,
   **Transcript**, **Changes**, **Checks**, **Evidence** and **Decisions**. The link keeps the
   tab, so a reload or a pasted link opens the same view. Escape or Back returns to the page.
 - **Evidence review** in task details needs a connected owner. A viewer, or an owner who is
-  offline, sees why instead of the decision controls ("Viewer access. Only an owner can
-  review evidence." or "Reconnect to review evidence."). On reconnect Studio loads current
-  evidence again before you can decide. A stale manual criterion offers **Pass** and **Fail**
-  with a note. A stale automated check asks for a rerun instead.
-- **Activity** shows up to 100 recognized events from the latest 300 Core events. The agent
-  view uses Core's 60-minute activity window. Criterion decisions appear with the recorded
-  pass or fail and **Decided by** the actor. A decision made from a CLI lane records no actor
-  and shows **Actor unknown**. A retry or dependency wait alone never prompts
-  the owner. Provider access issues and outstanding human decisions point to **Review on host**.
-- **Models** lists Core roles and specialties that inherit Worker. Select a role, review
-  affected work, choose a connected provider's unlocked model and supported reasoning effort,
-  then use **Save for future runs**. Core currently routes documenter tasks to Documenter and
-  other project tasks to Worker. Independent per-specialty overrides require support in Core.
+  offline, sees why instead of the decision controls ("Viewer access. Only an owner can review
+  evidence." or "Reconnect to review evidence."). On reconnect Studio loads current evidence
+  again before you can decide. A stale manual criterion offers **Pass** and **Fail** with a
+  note. A stale automated check asks for a rerun instead.
+- **Models** shows the **Worker default** card and the roles in three groups: **Agents**,
+  **Custom** and **From Worker**. Select a role to open its editor, then use **Save for future
+  runs**. A change applies to future runs only. Core routes documenter tasks to Documenter and
+  other project tasks to Worker.
+  - **By provider** counts how many roles are assigned to each provider. It does not show
+    whether a provider is connected.
+  - When no provider is connected, Models says **No provider connected.** and asks you to
+    connect one on the host.
+  - When no model can be chosen, Models says **No models available.** and asks you to check
+    providers on the host.
+  - When the provider list fails to load, Models says **Couldn't load providers.** Assignments
+    stay visible, model changes are paused, and **Refresh** reloads the snapshot.
 
 ## Decide and control as an owner
 
@@ -109,9 +151,11 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
   decide again. This includes escalations, whose stamp is a hash of the escalation.
 - Access, credential and other sensitive requests show **Review on host** and cannot be decided
   remotely.
-- **Plan controls** appear above every page except Settings. Run, pause, resume and stop the
-  plan. **Stop chat agents** asks all chat agents to stop and leaves the plan running. Both
-  stops ask for confirmation.
+- **Plan controls** sit beside the page title on wide screens. They show **Run plan**, **Pause
+  plan** or **Resume plan**, and a menu for **Stop plan** and **Stop chat agents**. On narrower
+  screens one status button opens that menu, as a sheet on a phone. Plan controls are not shown
+  on Settings. **Stop chat agents** asks all chat agents to stop and leaves the plan running.
+  Both stops ask for confirmation.
 - **Task controls** in a task's inspector offer **Claim task**, **Run task** and **Stop task**
   for that one task. Claim and run need a queued task with no unfinished dependencies. Stop
   needs a running task.
@@ -133,6 +177,8 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
   type Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
   `revoke <id>` at the `studio>` prompt.
 
+Opening Settings keeps the search text. Returning to Tasks, Activity or Models shows it again.
+
 For the Core pages these screens replace, see [the migration table](migration.md).
 
 Studio checks the foreground project every five seconds. The role and provider lists can be
@@ -141,6 +187,22 @@ owner access again. If the response is lost, Studio requests the latest state an
 automatically repeats the save. Core owns the final settings. Sensitive requests still
 require action on the host. The bridge exposes no shell or file operations. Its only task
 controls are claim, run and stop for one task, and the plan controls above.
+
+## When data is missing
+
+The banner at the top of the page says what failed. Saved data stays readable, and changes are
+paused until the connection is back. Tap **Try again** after you fix the cause.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| **Can't reach the Studio host.** | The phone cannot reach the host. | Turn on Tailscale or your private connection. Check that the computer is awake and `nativ studio` is running. |
+| **Studio can't reach nativ Core.** | The host runs but Core does not answer. | On the computer, look at the terminal where `nativ studio` runs. If it shows an error or stopped answering, press Ctrl+C and run `nativ studio` again, with the same `--origin` if you use one. Paired devices must pair again after a restart. |
+| **Core changed while Studio was open.** | Core was replaced by a version that this Studio cannot use. | On the computer, restart `nativ studio` with the version of nativ that runs Core. |
+| **Studio has been updated.** | This browser is using an older copy of Studio. | Tap **Reload Studio**. The browser loads the version on the host. |
+| **Couldn't load the project.** | The host sent data Studio cannot read. | Tap **Try again**. If it repeats, check the host terminal for errors. |
+
+With no saved project on this device, the same messages appear on a pairing card. Studio shows no
+sample project in their place.
 
 ## Optional decision alerts
 

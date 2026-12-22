@@ -1,8 +1,8 @@
 import type { Assignments, Role } from './data/models'
 import type { Task, Filter, RunEvent } from './data/tasks'
+import type { Page } from './pages'
 
-export const pages = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models'] as const
-export type Page = (typeof pages)[number]
+export { pages, type Page } from './pages'
 export type Studio = {
   tasks: Task[]
   events: RunEvent[]

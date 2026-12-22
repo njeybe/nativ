@@ -1,5 +1,5 @@
-import { pages, type Page } from '../studio'
-import { states } from '../data/tasks'
+import { pages, type Page } from '../pages'
+import { states } from '../statuses'
 import type { Snapshot, Work } from './contract'
 
 const destinations = [...pages, 'Settings'] as const

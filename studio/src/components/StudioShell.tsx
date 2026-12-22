@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { PanelLeft, Search, Check, ChevronDown, Settings2 } from 'lucide-react'
+import { PanelLeft, Search, Check, ChevronDown } from 'lucide-react'
 import logo from '../wordmark.svg'
-import { pages, type Page } from '../studio'
+import { pages, type Page } from '../pages'
 import { Settings } from './Settings'
 import type { DemoControls } from './settings/DemoStateSelect'
 import { AppearanceContext, useAppearance } from './settings/useAppearance'
@@ -23,6 +23,9 @@ interface Props {
   preferences?: (close: () => void) => ReactNode
   searchField?: ReactNode
   inspecting?: boolean
+  stamp?: ReactNode
+  plan?: ReactNode
+  onSettings?: () => void
 }
 
 export function StudioShell({
@@ -35,6 +38,9 @@ export function StudioShell({
   preferences,
   searchField,
   inspecting,
+  stamp,
+  plan,
+  onSettings,
 }: Props) {
   const appearance = useAppearance(!!demo)
   const { dark, solid } = appearance
@@ -54,20 +60,36 @@ export function StudioShell({
   }, [liveSettings])
 
   const swipe = useRef<{ x: number; y: number } | null>(null)
+  const returning = useRef(false)
+
+  function restore() {
+    const { focus, scroll } = previous.current
+    const trigger =
+      focus instanceof HTMLElement && focus !== document.body && focus.getClientRects().length
+        ? focus
+        : Array.from(document.querySelectorAll<HTMLElement>('.settings-entry')).find(
+            (button) => button.getClientRects().length,
+          )
+    trigger?.focus({ preventScroll: true })
+    window.scrollTo(0, scroll)
+  }
+
+  useEffect(() => {
+    if (liveSettings || !returning.current) return
+    returning.current = false
+    requestAnimationFrame(restore)
+  }, [liveSettings])
+
+  function toggleLive() {
+    if (liveSettings) returning.current = true
+    else previous.current = { scroll: window.scrollY, focus: document.activeElement }
+    onSettings?.()
+  }
+
   function toggleSettings() {
     if (showSettings) {
       setShowSettings(false)
-      requestAnimationFrame(() => {
-        const { focus, scroll } = previous.current
-        const trigger =
-          focus instanceof HTMLElement && focus !== document.body && focus.getClientRects().length
-            ? focus
-            : Array.from(document.querySelectorAll<HTMLElement>('.settings-entry')).find(
-                (button) => button.getClientRects().length,
-              )
-        trigger?.focus({ preventScroll: true })
-        window.scrollTo(0, scroll)
-      })
+      requestAnimationFrame(restore)
       return
     }
     previous.current = { scroll: window.scrollY, focus: document.activeElement }
@@ -89,6 +111,8 @@ export function StudioShell({
       if (searchField && input instanceof HTMLInputElement) input.select()
     })
   }
+  const inSettings = showSettings || liveSettings
+  const toggle = demo ? toggleSettings : toggleLive
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || document.querySelector('dialog[open]')) return
@@ -96,14 +120,17 @@ export function StudioShell({
       if (modifier && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         find()
-      } else if (demo && ((modifier && event.key === ',') || (showSettings && event.key === 'Escape'))) {
+      } else if (
+        (demo || onSettings) &&
+        ((modifier && event.key === ',') || (inSettings && event.key === 'Escape'))
+      ) {
         event.preventDefault()
-        toggleSettings()
+        toggle()
       }
     }
     addEventListener('keydown', shortcut)
     return () => removeEventListener('keydown', shortcut)
-  }, [navigate, searchField, demo, showSettings])
+  }, [navigate, searchField, demo, showSettings, liveSettings, onSettings])
   const status = (
     <Button
       className="source-menu"
@@ -149,6 +176,7 @@ export function StudioShell({
             <PanelLeft size={19} />
           </IconButton>
         </header>
+        <div className="stamp-side">{stamp}</div>
         <Navigation
           page={liveSettings ? 'Overview' : page}
           navigate={goTo}
@@ -156,13 +184,7 @@ export function StudioShell({
         />
         <div className="sidebar-bottom">
           {status}
-          {demo ? (
-            <SettingsButton open={showSettings} toggle={toggleSettings} />
-          ) : (
-            <IconButton label="Appearance" onClick={() => setSettings(true)}>
-              <Settings2 size={19} />
-            </IconButton>
-          )}
+          <SettingsButton open={inSettings} toggle={toggle} />
         </div>
       </GlassContainer>
       <main
@@ -181,7 +203,10 @@ export function StudioShell({
             if (dx > 0) toggleSettings()
             return
           }
-          if (liveSettings) return
+          if (liveSettings) {
+            if (dx > 0) toggleLive()
+            return
+          }
           const target = pages[pages.indexOf(page) + (dx > 0 ? -1 : 1)]
           if (target) navigate(target)
         }}
@@ -191,8 +216,9 @@ export function StudioShell({
           <h1 ref={heading} tabIndex={showSettings || liveSettings ? -1 : undefined}>
             {showSettings ? 'Settings' : page}
           </h1>
-          {showSettings && (
-            <Button className="settings-done" variant="glass" onClick={toggleSettings}>
+          {plan && !inSettings && <div className="plan-slot">{plan}</div>}
+          {inSettings && (
+            <Button className="settings-done" variant="glass" onClick={toggle}>
               <Check size={17} /> Done
             </Button>
           )}
@@ -210,9 +236,10 @@ export function StudioShell({
                 <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
               </Button>
             )}
-            {demo && <SettingsButton mobile open={showSettings} toggle={toggleSettings} />}
+            <SettingsButton mobile open={inSettings} toggle={toggle} />
           </div>
         </div>
+        {stamp && <div className="stamp-main">{stamp}</div>}
         {showSettings && demo && <SettingsPage appearance={appearance} demo={demo} navigate={goTo} />}
         {demo ? (
           <div hidden={showSettings}>{children}</div>

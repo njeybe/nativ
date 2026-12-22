@@ -1,42 +1,49 @@
 import { useState, useEffect } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { StudioShell } from '../components/StudioShell'
 import { Inspector } from '../components/Inspector'
-import { IconButton } from '../components/ui/IconButton'
 import { Notice } from '../components/ui/Notice'
+import { DashboardSearch } from '../components/ui/DashboardSearch'
 import { Connect } from './Connect'
+import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
+import { ProjectStamp } from './ProjectStamp'
 import { Overview } from './Overview'
 import { Runs } from './Runs'
 import { LiveActivity } from './LiveActivity'
 import { LiveTasks } from './LiveTasks'
 import { LiveModels } from './LiveModels'
 import { ModelEditor } from './ModelEditor'
-import { PlanControls } from './PlanControls'
+import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
 import { LiveSettings } from './LiveSettings'
 import { DeviceSettings } from './DeviceSettings'
-import { useMonitor } from './useMonitor'
+import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
-import { stamp, time, label } from './summary'
+import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
 import { readRoute, routeHash, type Filter, type Route, type View } from './view'
-import type { Page } from '../studio'
+import type { Page } from '../pages'
 import './live.css'
 
 const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }
 
+function failure(cause?: Cause) {
+  return cause === 'core' || cause === 'unknown' ? cause : 'host'
+}
+
 export default function LiveStudio() {
   const monitor = useMonitor()
-  const { session, status } = monitor
-  if (!session || status === 'pair') return <Connect monitor={monitor} />
+  const { session, status, cause } = monitor
+  if (!session || status === 'pair' || isVersionCause(cause)) return <Connect monitor={monitor} />
   return <Dashboard key={session.device} session={session} monitor={monitor} />
 }
 
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
-  const { status, baseline, refresh, forget, cacheFailed, reconnect } = monitor
+  const { status, cause, baseline, refresh, forget, cacheFailed, reconnect } = monitor
   const [route, setRoute] = useState(readRoute)
   const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
+  // Lives here so the search survives a visit to Settings.
+  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [review, setReview] = useState(
     () => new URLSearchParams(location.search).get('review') === 'requests',
@@ -70,7 +77,21 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     const milestone = next === 'Tasks' ? scope ?? data.active ?? '' : undefined
     visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
     setNotice('')
+    setQuery('')
     window.scrollTo(0, 0)
+  }
+
+  function toggleSettings() {
+    if (page !== 'Settings') {
+      const next: Route = { page: 'Settings', tasksTab, filter, milestone, stack: [] }
+      history.pushState({ depth: 0, settings: true }, '', routeHash(next))
+      setRoute(next)
+      window.scrollTo(0, 0)
+      return
+    }
+    // A pasted Settings link has no page behind it, so fall back to Overview.
+    if (history.state?.settings) history.back()
+    else navigate('Overview')
   }
 
   function dismiss(count: number) {
@@ -153,32 +174,53 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       navigate={navigate}
       state={state}
       offline={offline}
+      onSettings={toggleSettings}
+      plan={
+        session.owner && !offline ? (
+          <PlanControls plan={data.plan} refresh={refresh} />
+        ) : (
+          <PlanStatus plan={data.plan} offline={offline} />
+        )
+      }
+      searchField={
+        page === 'Activity' ? (
+          <DashboardSearch
+            label="Search activity"
+            placeholder="Search events, tasks, agents"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : page === 'Models' ? (
+          <DashboardSearch
+            label="Search model assignments"
+            placeholder="Search roles, models, providers"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : page === 'Tasks' && tasksTab !== 'worktrees' ? (
+          <DashboardSearch
+            label="Search tasks, agents, models"
+            placeholder="Search tasks, agents, models"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : undefined
+      }
+      stamp={
+        <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
+      }
       preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
     >
-      <div className="project-bar">
-        <b>{data.project}</b>
-        <span className="grow" />
-        <small aria-live="off">{offline ? 'Saved ' + stamp(data.at) : 'Updated ' + time(data.at)}</small>
-        <IconButton label="Refresh project" onClick={() => void refresh()}>
-          <RefreshCw size={17} />
-        </IconButton>
-      </div>
-      {page !== 'Settings' && session.owner && !offline && (
-        <PlanControls plan={data.plan} refresh={refresh} />
-      )}
-      {offline && (
-        <Notice>
-          {status === 'checking'
-            ? 'Checking connection…'
-            : 'Host unavailable. Showing the last saved update. Changes are paused.'}
-        </Notice>
+      {status === 'checking' && <Notice>Checking connection…</Notice>}
+      {status === 'offline' && (
+        <ConnectionNotice cause={failure(cause)} at={data.at} retry={() => void refresh()} />
       )}
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div key={page} className="page">
         {page === 'Settings' && <LiveSettings {...device} />}
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
-        {page === 'Agents' && <Runs view={view} />}
+        {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
         {page === 'Tasks' && (
           <LiveTasks
             owner={session.owner}
@@ -186,13 +228,23 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             filter={filter}
             milestone={milestone ?? data.active ?? ''}
             tab={tasksTab}
+            query={query}
+            setQuery={setQuery}
             onChange={(filter, milestone, tab) =>
               visit({ ...route, filter, milestone, tasksTab: tab })
             }
           />
         )}
-        {page === 'Activity' && <LiveActivity view={view} />}
-        {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
+        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />}
+        {page === 'Models' && (
+          <LiveModels
+            view={view}
+            session={session}
+            query={query}
+            clear={() => setQuery('')}
+            refresh={refresh}
+          />
+        )}
       </div>
       {panel && (
         <Inspector

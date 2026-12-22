@@ -8,7 +8,7 @@
 .top .settings-entry {
   display: none;
 }
-.demo .sidebar-bottom .settings-entry[aria-current] {
+:is(.demo, .live) .sidebar-bottom .settings-entry[aria-current] {
   color: var(--accent);
   background: var(--line);
 }
@@ -197,18 +197,18 @@
   background-color: var(--subtle);
 }
 @media (min-width: 1001px) {
-  .demo.folded .sidebar-bottom {
+  :is(.demo, .live).folded .sidebar-bottom {
     flex-direction: column-reverse;
   }
-  .demo.folded aside .sidebar-bottom .settings-entry {
+  :is(.demo, .live).folded aside .sidebar-bottom .settings-entry {
     display: flex;
   }
 }
 @media (min-width: 681px) and (max-width: 1000px) {
-  .demo .sidebar-bottom {
+  :is(.demo, .live) .sidebar-bottom {
     flex-direction: column-reverse;
   }
-  .demo .sidebar-bottom .settings-entry {
+  :is(.demo, .live) .sidebar-bottom .settings-entry {
     display: flex;
   }
 }
@@ -261,10 +261,10 @@
   .top .settings-entry {
     display: flex;
   }
-  .demo .top .flex {
+  :is(.demo, .live) .top .flex {
     gap: 7px;
   }
-  .demo .top .source-menu {
+  :is(.demo, .live) .top .source-menu {
     padding-inline: 11px;
     gap: 6px;
   }
@@ -301,12 +301,12 @@
   }
 }
 @media (max-width: 355px) {
-  .demo .top .source-menu {
+  :is(.demo, .live) .top .source-menu {
     font-size: var(--text-caption);
     gap: 4px;
     padding-inline: 8px;
   }
-  .demo .top .flex {
+  :is(.demo, .live) .top .flex {
     gap: 5px;
   }
   .settings-page {

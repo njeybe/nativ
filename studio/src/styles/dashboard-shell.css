@@ -1,5 +1,5 @@
-/* The demo keeps the existing rail, search shortcuts and draggable dock. */
-.demo:has(.dashboard) {
+/* The demo and live app keep the existing rail, search shortcuts and draggable dock. */
+:is(.demo, .live):has(.dashboard) {
   --panel-fill: var(--surface);
   --panel-edge: var(--line);
   --glass-shadow: inset 0 0 0 1px var(--edge);
@@ -7,46 +7,46 @@
 .demo .field select {
   border-color: var(--control-edge);
 }
-.demo.solid:has(.dashboard) {
+:is(.demo, .live).solid:has(.dashboard) {
   --glass-shadow: inset 0 0 0 1px var(--line);
 }
-.demo:has(.dashboard) main {
+:is(.demo, .live):has(.dashboard) main {
   max-width: 1270px;
   container: dashboard / inline-size;
 }
-.demo:has(.dashboard) .top {
+:is(.demo, .live):has(.dashboard) .top {
   margin-bottom: 0;
 }
-.demo:has(.dashboard) h1 {
+:is(.demo, .live):has(.dashboard) h1 {
   font-size: clamp(2rem, 2.65vw, 2.5rem);
 }
-.demo:has(.dashboard) .ribbons {
+:is(.demo, .live):has(.dashboard) .ribbons {
   display: none;
 }
 @media (min-width: 681px) {
-  .demo:has(.dashboard) {
+  :is(.demo, .live):has(.dashboard) {
     padding-bottom: 14px;
   }
-  .demo:has(.dashboard) aside {
+  :is(.demo, .live):has(.dashboard) aside {
     border-radius: var(--radius);
   }
-  .demo:has(.dashboard) nav button {
+  :is(.demo, .live):has(.dashboard) nav button {
     border-radius: 15px;
     font-size: var(--text-control);
   }
-  .demo:has(.dashboard) nav button:not([aria-current]) svg {
+  :is(.demo, .live):has(.dashboard) nav button:not([aria-current]) svg {
     color: var(--soft);
   }
-  .demo:has(.dashboard) nav button[aria-current] {
+  :is(.demo, .live):has(.dashboard) nav button[aria-current] {
     background: var(--line);
     color: var(--nav-active);
   }
-  .demo:has(.dashboard) .search {
+  :is(.demo, .live):has(.dashboard) .search {
     width: clamp(208px, 21vw, 288px);
     border-radius: 15px;
     justify-content: start;
   }
-  .demo:has(.dashboard) kbd {
+  :is(.demo, .live):has(.dashboard) kbd {
     margin-left: auto;
     border: 1px solid var(--edge);
     border-radius: 6px;
@@ -79,7 +79,7 @@
   margin: 0;
 }
 @media (min-width: 681px) and (max-width: 1000px) {
-  .demo:has(.dashboard) nav button {
+  :is(.demo, .live):has(.dashboard) nav button {
     font-size: 0.78rem;
   }
 }

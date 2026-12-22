@@ -28,8 +28,8 @@ test('live progress refreshes, reports changes since the last visit and separate
 }) => {
   await connect(page)
   await expect(page.locator('.check-in')).toContainText('No decisions waiting')
-  await expect(page.locator('.progress')).toContainText('1 of 5 tasks complete')
-  await expect(page.locator('.work-queue')).toContainText('Three checks timed out')
+  await expect(page.locator('.progress')).toContainText('1 of 5 done')
+  await expect(page.locator('.warning')).toContainText('Three checks timed out')
   host.state.tasks[1].status = 'completed'
   host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
   await page.reload()
@@ -45,10 +45,17 @@ test('live progress refreshes, reports changes since the last visit and separate
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   host.state.escalations[0].status = 'resolved'
   await expect(page.locator('.check-in')).toContainText('No decisions waiting', { timeout: 10000 })
   await nav(page, 'Activity').click()
   await expect(page.locator('.activity')).toContainText('Retrying')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  await page.getByRole('searchbox').fill('Retrying')
+  await expect(page.locator('.activity .event-row')).toHaveCount(1)
+  await page.getByRole('searchbox').fill('')
+  await nav(page, 'Tasks').click()
   await page.keyboard.press('Control+k')
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.getByRole('searchbox').fill('90')
@@ -71,9 +78,10 @@ test('owner saves through Core and the current run keeps its original model', as
   await page.getByRole('button', { name: 'Save for future runs' }).click()
   await expect(page.getByRole('status')).toContainText('Worker will use sonnet')
   await nav(page, 'Agents').click()
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
   await expect(page.locator('dd')).toHaveText(['gpt-5.2 · high', 'sonnet'])
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await nav(page, 'Tasks').click()
   await page.getByRole('searchbox').fill('sonnet')
   await expect(page.locator('.tasks .line')).toHaveCount(1)
@@ -99,22 +107,46 @@ test('a lost reply is reconciled without a second save', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Save for future runs' })).toBeDisabled()
   expect(host.state.writes).toBe(1)
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Backend/ })).toContainText('sonnet')
 })
 
-test('when Core is asleep snapshots stay readable, writes stop and revocation clears the device', async ({
+test('the progress ring has 80 ticks and the phone header keeps its counts on one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await connect(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.locator('.release-chart path')).toHaveCount(80)
+  await page.setViewportSize({ width: 320, height: 700 })
+  const compact = page.locator('.release-panel .release-compact')
+  const box = await compact.boundingBox()
+  const parts = await compact
+    .locator('span, b')
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect()
+        return r.y + r.height / 2
+      }),
+    )
+  expect(box).not.toBeNull()
+  expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
+})
+
+test('when Core is asleep snapshots stay readable,writes stop and revocation clears the device', async ({
   page,
 }) => {
   await connect(page, true)
   host.state.offline = true
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.getByRole('status')).toContainText('Host unavailable')
-  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await expect(page.getByRole('status')).toContainText('Studio can’t reach nativ Core.')
+  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
   await page.getByRole('button', { name: /Backend/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Reconnect to change models')
   await expect(page.getByRole('button', { name: 'Save for future runs' })).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   host.state.offline = false
   host.pairing.revoke('all')
   await page.getByRole('button', { name: 'Refresh project' }).click()
@@ -126,12 +158,12 @@ test('a fresh sign-in never shows another project, even offline, and keeps appea
   page,
 }) => {
   await connect(page)
-  await expect(page.locator('.project-bar')).toContainText('nativ')
+  await expect(page.locator('.project-stamp:visible')).toContainText('nativ')
   await page.evaluate(() => localStorage.setItem('nativ-studio.appearance.test', 'kept'))
   host.state.offline = true
   await page.goto(host.address + '/?opened=1&keep=2#section')
-  await expect(page.locator('.project-bar')).toHaveCount(0)
-  await expect(page.locator('body')).toContainText('Host unavailable')
+  await expect(page.locator('.project-stamp')).toHaveCount(0)
+  await expect(page.locator('body')).toContainText('Studio can’t reach nativ Core.')
   const address = new URL(page.url())
   expect(address.searchParams.has('opened')).toBe(false)
   expect(address.searchParams.get('keep')).toBe('2')
@@ -144,8 +176,8 @@ test('a reload without opened=1 still shows the saved snapshot offline', async (
   await connect(page)
   host.state.offline = true
   await page.reload()
-  await expect(page.locator('.project-bar')).toContainText('Saved')
-  await expect(page.locator('.project-bar')).toContainText('nativ')
+  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
+  await expect(page.locator('.project-stamp:visible')).toContainText('nativ')
 })
 
 test('an installed offline reload stays in the paired project and never shows demo data', async ({
@@ -162,7 +194,7 @@ test('an installed offline reload stays in the paired project and never shows de
   await page.reload()
   await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
   await expect(page.locator('.progress')).toContainText('Private project access')
-  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
   await expect(page.locator('.models')).toContainText('View only')
   await context.setOffline(false)
@@ -196,6 +228,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
   await expect(page.getByRole('dialog')).toContainText('Viewer access')
   await expect(page.locator('dialog select')).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.locator('.source-menu:visible').click()
   await expect(page.getByLabel('Demo state')).toHaveCount(0)
   await page.getByRole('button', { name: 'Unpair device' }).click()
@@ -338,8 +371,8 @@ test('Blocked tasks opens every milestone filtered to Blocked and keeps its scop
   page,
 }) => {
   await connect(page)
-  await expect(page.locator('.work-queue')).toContainText('Migrate pairing store')
-  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await expect(page.locator('.warning')).toContainText('2 blocked tasks')
+  await page.locator('.warning').click()
   await expect(page.getByLabel('Milestone')).toHaveValue('')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
   await expect(page.locator('.tasks .line')).toHaveCount(2)
@@ -347,6 +380,7 @@ test('Blocked tasks opens every milestone filtered to Blocked and keeps its scop
   await page.locator('.tasks .line').click()
   await expect(page.getByRole('dialog')).toContainText('Migrate pairing store')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByLabel('Milestone')).toHaveValue('')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
   await expect(page.getByRole('searchbox')).toHaveValue('pairing')
@@ -359,8 +393,10 @@ test('Up next opens Queued for the active milestone only and progress keeps that
   host.state.tasks[2].status = 'completed'
   host.state.later[0].status = 'pending'
   await connect(page)
-  await expect(page.locator('.work-queue h2')).toHaveText('Up next')
-  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await page.getByRole('tab', { name: /Up next/ }).click()
+  await expect(page.getByRole('tab', { name: /Up next/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.work-feed')).toContainText('Add dev link CLI')
+  await page.getByRole('button', { name: 'View all queued tasks' }).click()
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
   await expect(page.locator('.tasks .line')).toHaveCount(1)
@@ -368,6 +404,7 @@ test('Up next opens Queued for the active milestone only and progress keeps that
   await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
   await page.locator('.tasks .line').click()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
 
@@ -388,13 +425,29 @@ test('ordinary Tasks navigation starts with the active milestone and every statu
 test('finished runs and criterion decisions stay in history after the future model changes', async ({
   page,
 }) => {
+  const activity = finishedActivity()
+  const now = Date.now()
+  const endedAt = new Date(now - 26 * 60000).toISOString()
+  const finished = activity.lanes.find((lane) => lane.id === 'sensitive-done')
+  const finishedRun = activity.events.find(
+    (event) => event.kind === 'run' && event.lane.id === 'sensitive-done',
+  )
+  expect(finished).toBeTruthy()
+  expect(finishedRun).toBeTruthy()
+  // The finished run ends 26 minutes ago, inside the widest (30 minute) window.
+  finished!.lastAt = endedAt
+  finishedRun!.at = endedAt
+  Object.assign(host.state, activity)
+  await page.clock.setFixedTime(now)
   await connect(page, true)
-  Object.assign(host.state, finishedActivity())
   host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
   await page.reload()
   await expect(page.locator('.source-menu:visible')).toHaveText('Live')
   await nav(page, 'Agents').click()
-  await expect(page.locator('.monitor-runs')).toContainText('2 active')
+  await expect(page.locator('.run-summary')).toContainText('2 running')
+  await expect(page.locator('.timeline-row').first()).toContainText('Started')
+  await expect(page.locator('.monitor-runs')).not.toContainText('Completed')
+  await page.getByRole('button', { name: '30m' }).click()
   await expect(page.locator('.monitor-runs')).toContainText('Completed')
   await expect(page.locator('.monitor-runs')).toContainText('Aborted')
   await expect(page.locator('.monitor-runs')).toContainText('Stopped')
@@ -410,9 +463,11 @@ test('finished runs and criterion decisions stay in history after the future mod
   await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
   await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: /Aborted/ }).click()
   await expect(dialog).toContainText('Not reported')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await nav(page, 'Tasks').click()
   await page.getByRole('searchbox').fill('gpt-4.1')
   await expect(page.locator('.tasks .line')).toHaveCount(1)
@@ -423,6 +478,37 @@ test('finished runs and criterion decisions stay in history after the future mod
   await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
   await expect(page.locator('.activity')).toContainText('Actor unknown')
   await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
+})
+
+test('Activity keeps the chart, agent counts and feed in agreement', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Activity').click()
+  const rows = page.locator('.activity [role=tabpanel] .event-row')
+  const total = await rows.count()
+  expect(total).toBeGreaterThan(2)
+  await expect(page.getByRole('tab', { name: /^All/ })).toContainText(String(total))
+  await page.getByRole('tab', { name: /^Failures/ }).click()
+  const failed = await rows.count()
+  expect(failed).toBeGreaterThan(0)
+  expect(failed).toBeLessThan(total)
+  for (const text of await rows.allInnerTexts()) expect(text).toMatch(/Check failed|failed/)
+  await page.getByRole('tab', { name: /^All/ }).click()
+  const backend = page.locator('.agent-filter .facet', { hasText: 'Backend' })
+  const count = Number(await backend.locator('span').last().innerText())
+  await backend.click()
+  await expect(rows).toHaveCount(count)
+  await page.locator('.agent-filter').getByRole('button', { name: 'Clear' }).click()
+  await expect(rows).toHaveCount(total)
+  await page.getByRole('searchbox').fill('no such event')
+  await expect(page.locator('.activity')).toContainText('No matching events')
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(rows).toHaveCount(total)
+  const bar = page.locator('.event-bar:not(:disabled)').last()
+  const label = (await bar.getAttribute('aria-label')) ?? ''
+  await bar.click()
+  await expect(rows).toHaveCount(Number(/· (\d+) event/.exec(label)?.[1]))
+  await page.getByRole('button', { name: 'Clear time filter' }).click()
+  await expect(rows).toHaveCount(total)
 })
 
 test('an unmatched decision stays in the badge and inbox while history stays separate', async ({
@@ -448,6 +534,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   await history.press('Enter')
   await expect(dialog).toContainText('lesson/les-2 · Rejected')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   Object.assign(host.state.escalations[0], {
     taskId: 'task-999',
     classification: 'REQUIRE_HUMAN_DECISION',
@@ -575,32 +662,43 @@ test('shared plan controls follow the queue and confirm each stop separately', a
   await connect(page, true)
   const area = page.getByRole('region', { name: 'Plan controls' })
   const button = (name: string) => area.getByRole('button', { name, exact: true })
+  const actions = button('Plan actions')
   const dialog = page.getByRole('dialog')
+  await actions.click()
   await expect(button('Stop plan')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button('Stop plan')).toHaveCount(0)
   await button('Run plan').click()
   await expect(area).toContainText('Plan running')
   await nav(page, 'Agents').click()
   await expect(page.getByRole('button', { name: /Pause/ })).toHaveCount(1)
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
   await expect(dialog.getByRole('button', { name: /Pause|Stop|Claim|Run task/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await button('Pause plan').click()
   await expect(area).toContainText('Plan paused')
   await button('Resume plan').click()
   await expect(area).toContainText('Plan running')
+  await actions.click()
   await button('Stop chat agents').click()
   await expect(dialog).toContainText('plan and background runners keep running')
   await page.keyboard.press('Escape')
-  await expect(button('Stop chat agents')).toBeFocused()
+  await expect(actions).toBeFocused()
   expect(host.state.controls).toHaveLength(3)
+  await actions.click()
   await button('Stop chat agents').click()
   await dialog.getByRole('button', { name: 'Stop chat agents' }).click()
   await expect(area).toContainText('Stop requested for chat agents')
+  await actions.click()
   await button('Stop plan').click()
   await expect(dialog).toContainText('Chat agents and independent background runners keep running')
   expect(host.state.controls).toHaveLength(4)
   await dialog.getByRole('button', { name: 'Stop plan' }).click()
   await expect(area).toContainText('Plan stopping')
+  await expect(button('Run plan')).toHaveCount(0)
+  await actions.click()
   await expect(button('Stop plan')).toBeDisabled()
   expect(host.state.controls).toEqual([
     'queue/start {}',
@@ -609,6 +707,42 @@ test('shared plan controls follow the queue and confirm each stop separately', a
     'stop {}',
     'queue/stop {}',
   ])
+})
+
+for (const width of [1440, 390]) {
+  test('plan state stays on one line in one pill at ' + width + ' px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await connect(page, true)
+    const area = page.getByRole('region', { name: 'Plan controls' })
+    const label = area.getByText(/^Plan (idle|running)$/)
+    const pill = area.locator('.plan-pill')
+    await expect(label).toHaveText('Plan idle')
+    expect((await label.boundingBox())!.height).toBeLessThan(24)
+    expect((await pill.boundingBox())!.height).toBeLessThan(50)
+    if (width > 1160) {
+      await area.getByRole('button', { name: 'Run plan', exact: true }).click()
+    } else {
+      await area.getByRole('button', { name: /Plan idle/ }).click()
+      await page.getByRole('button', { name: 'Run plan', exact: true }).click()
+    }
+    await expect(label).toHaveText('Plan running')
+    expect((await label.boundingBox())!.height).toBeLessThan(24)
+    expect((await pill.boundingBox())!.height).toBeLessThan(50)
+  })
+}
+
+test('a narrow rail folds every plan action into one status menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await connect(page, true)
+  const area = page.getByRole('region', { name: 'Plan controls' })
+  await expect(area.getByRole('button')).toHaveCount(1)
+  await area.getByRole('button', { name: /Plan idle/ }).click()
+  for (const name of ['Run plan', 'Stop plan', 'Stop chat agents'])
+    await expect(area.getByRole('button', { name, exact: true })).toBeVisible()
+  await area.getByRole('button', { name: 'Run plan', exact: true }).click()
+  await expect(area).toContainText('Plan running')
+  await area.getByRole('button', { name: /Plan running/ }).click()
+  await expect(area.getByRole('button', { name: 'Pause plan', exact: true })).toBeVisible()
 })
 
 test('task actions distinguish a claim, a background run and a scoped stop', async ({ page }) => {
@@ -641,7 +775,12 @@ test('phone owners can find plan controls and copy Add task guidance', async ({ 
   await page.setViewportSize({ width: 320, height: 640 })
   await connect(page, true)
   await nav(page, 'Tasks').click()
-  await expect(page.getByRole('button', { name: 'Run plan' })).toBeVisible()
+  await page.getByRole('button', { name: /Plan idle/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Plan actions' })
+  for (const name of ['Run plan', 'Stop plan', 'Stop chat agents'])
+    await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const add = page.getByRole('button', { name: 'Add task' })
   await add.click()
@@ -665,6 +804,10 @@ for (const owner of [false, true]) {
       await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
     }
     await expect(page.getByRole('region', { name: 'Plan controls' })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Plan state' })).toContainText(
+      owner ? /Plan was \w+/ : /Plan \w+/,
+    )
+    await expect(page.getByRole('button', { name: /Run plan|Pause plan|Resume plan/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
     await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -756,6 +899,7 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
     await expect(dialog.locator('pre')).toHaveCount(0)
   }
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Worktrees' }).click()
   await expect(page.getByRole('tabpanel')).toContainText('Viewer access')
   expect(reads).toEqual([])
@@ -909,7 +1053,7 @@ test('a taskless Activity event opens the same run as the Agents lane', async ({
   host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
   await connect(page)
   await nav(page, 'Agents').click()
-  await page.getByRole('button', { name: /Verifier/ }).click()
+  await page.locator('.timeline-row', { hasText: 'Verifier' }).click()
   const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
   expect(run).toBeTruthy()
   await page.goBack()
@@ -973,6 +1117,7 @@ test('worktrees open task changes or the running transcript without loading raw 
   await expect(dialog).toContainText('+checkedId')
   expect(host.state.detailReads).toContain('tasks/changes?taskId=task-86&full=true')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: /agent\/task-87/ }).click()
   await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
   await expect(dialog.getByRole('tab', { name: 'Transcript' })).toHaveAttribute('aria-selected', 'true')
@@ -1009,6 +1154,7 @@ test('each Tasks deep link restores its tab and focused task on reload', async (
     await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
     await expect(dialog.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tabpanel', { name })).toBeVisible()
   }
@@ -1042,6 +1188,7 @@ test('live Settings shares browser preferences, keeps five destinations and rest
   await expect(dialog.getByRole('switch', { name: 'Dark mode' })).not.toBeChecked()
   await dialog.getByRole('switch', { name: 'Reduce transparency' }).click()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(browser.getByRole('switch', { name: 'Reduce transparency' })).toBeChecked()
   await page.goBack()
   await expect(page.locator('h1')).toHaveText('Overview')
@@ -1138,6 +1285,7 @@ test('offline owners keep the saved values and cannot submit a pending change', 
   await expect(tasks).toHaveValue('2')
   await expect(page.getByLabel('Density')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save Home layout' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Reload', exact: true })).toHaveCount(0)
   host.state.offline = false
   await signal(page, 'online')
   await expect(tasks).toBeEnabled()
@@ -1177,6 +1325,9 @@ for (const owner of [true, false]) {
       await expect(tools.getByText('nativ studio --legacy')).toBeVisible()
       await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
       await expect(tools.getByText('studio>')).toBeVisible()
+      const step = tools.getByRole('listitem').filter({ hasText: 'previous Studio, press' })
+      await expect(step.locator('kbd')).toHaveText(['Ctrl', 'K', 'Cmd', 'K'])
+      for (const key of await step.locator('kbd').all()) await expect(key).toBeVisible()
       await expect(tools.getByRole('link')).toHaveCount(0)
       const scan = await new AxeBuilder({ page })
         .include('[aria-labelledby="host-tools-heading"]')
@@ -1191,3 +1342,107 @@ for (const owner of [true, false]) {
     expect(requests).toEqual([])
   })
 }
+
+function gear(page: Page) {
+  return page.locator('.settings-entry:visible')
+}
+
+test('the gear opens Settings and Done, Esc and the shortcut return to the same page', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await nav(page, 'Tasks').click()
+  await page.getByRole('tab', { name: 'Flow' }).click()
+  const hash = new URL(page.url()).hash
+  for (const leave of ['Done', 'Escape', 'Control+,']) {
+    await gear(page).click()
+    await expect(page.locator('h1')).toHaveText('Settings')
+    await expect(gear(page)).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('nav [aria-current]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Run plan|Pause plan|Resume plan/ })).toHaveCount(0)
+    if (leave === 'Done') await page.getByRole('button', { name: 'Done' }).click()
+    else await page.keyboard.press(leave)
+    await expect(page.locator('h1')).toHaveText('Tasks')
+    expect(new URL(page.url()).hash).toBe(hash)
+    await expect(page.getByRole('tab', { name: 'Flow' })).toHaveAttribute('aria-selected', 'true')
+  }
+  await page.keyboard.press('Control+,')
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await page.keyboard.press('Meta+,')
+  await expect(page.locator('h1')).toHaveText('Tasks')
+})
+
+test('on a phone the gear sits in the header and a right swipe leaves Settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  await page.evaluate(() => window.scrollTo(0, 40))
+  const header = page.locator('.top')
+  await header.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await expect(page.locator('nav button')).toHaveCount(5)
+  await page.evaluate(() => {
+    const target = document.querySelector('main') as HTMLElement
+    const touch = (type: string, x: number) =>
+      target.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          touches: type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
+          changedTouches: [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
+        }),
+      )
+    touch('touchstart', 40)
+    touch('touchend', 240)
+  })
+  await expect(page.locator('h1')).toHaveText('Activity')
+})
+
+for (const width of [320, 390, 820, 1440]) {
+  test(`the project stamp stays visible without overflow at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await connect(page)
+    const stamp = page.locator('.project-stamp:visible')
+    await expect(stamp).toHaveCount(1)
+    await expect(stamp).toContainText('nativ')
+    await expect(stamp).toContainText('Updated')
+    await expect(stamp.getByRole('button', { name: 'Refresh project' })).toBeVisible()
+    const box = await stamp.boundingBox()
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await stamp.locator('.stamp-text').focus()
+    await expect(stamp).toContainText(/\d{4}|\d{1,2}\/\d{1,2}/)
+  })
+}
+
+test('Agents directory lists reported roles, finds tasks and shows only future models', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await nav(page, 'Agents').click()
+  await expect(page.locator('.next-models')).toContainText('Manage')
+  await expect(page.locator('.next-models')).toContainText('Inherited')
+  await page.getByRole('tab', { name: /Directory/ }).click()
+  const search = page.getByLabel('Search directory')
+  await expect(page.locator('.role-groups .line')).toHaveCount(5)
+  await search.fill('#87')
+  await expect(page.locator('.role-groups .line')).toHaveCount(1)
+  await expect(page.locator('.role-groups .line')).toContainText('task-87')
+  await expect(page.locator('.role-groups .line')).not.toContainText('#task-87')
+  await page.locator('.role-groups .line').click()
+  await expect(page.getByRole('dialog')).toContainText('task-87')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await search.fill('no such agent')
+  await expect(page.getByText('No matching agents')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(page.locator('.role-groups .line')).toHaveCount(5)
+  await page.locator('.role-groups .line', { hasText: 'Documenter' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Documenter')
+})
+
+test('Agents hides Manage from viewers', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Agents').click()
+  await expect(page.locator('.next-models')).toBeVisible()
+  await expect(page.locator('.next-models').getByRole('button', { name: /Manage/ })).toHaveCount(0)
+})

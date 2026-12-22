@@ -1,25 +1,6 @@
-export const agents = [
-  'Worker',
-  'Architect',
-  'Project manager',
-  'Verifier',
-  'Explorer',
-  'Researcher',
-  'Documenter',
-  'Triage',
-] as const
-export const specialties = [
-  'Frontend',
-  'Backend',
-  'QA',
-  'Security',
-  'Database',
-  'DevOps',
-  'Flutter',
-  'DB migration',
-] as const
-export const roles = [...agents, ...specialties] as const
-export type Role = (typeof roles)[number]
+import { roles, specialties, type Role } from '../roles.ts'
+
+export { agents, specialties, roles, type Role } from '../roles.ts'
 export const models = [
   { name: 'GPT-5.2', provider: 'OpenAI' },
   { name: 'GPT-5 mini', provider: 'OpenAI' },

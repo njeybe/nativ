@@ -1,10 +1,12 @@
-import { sessionSchema, type RequestCard, type Session } from './contract.ts'
+import { STUDIO_CLIENT, sessionSchema, type RequestCard, type Session } from './contract.ts'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -12,7 +14,11 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
   const result = await fetch('/api/' + path, {
     method,
     body: payload === undefined ? undefined : JSON.stringify(payload),
-    headers: { 'X-Studio': '1', 'Content-Type': 'application/json' },
+    headers: {
+      'X-Studio': '1',
+      'X-Studio-Client': String(STUDIO_CLIENT),
+      'Content-Type': 'application/json',
+    },
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',
@@ -21,7 +27,10 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
   if (!result.headers.get('content-type')?.includes('application/json'))
     throw Error('Studio host unavailable.')
   const data = await result.json()
-  if (!result.ok) throw new ApiError(result.status, data.error || 'The host declined this request.')
+  if (!result.ok) {
+    const code = typeof data.code === 'string' ? data.code : undefined
+    throw new ApiError(result.status, data.error || 'The host declined this request.', code)
+  }
   return data
 }
 
@@ -66,7 +75,13 @@ export function remember(session?: Session) {
       const snapshot = { ...session.snapshot, models: [] }
       localStorage.setItem(
         cacheKey,
-        JSON.stringify({ ...session, snapshot, canEdit: false, pushKey: null }),
+        JSON.stringify({
+          ...session,
+          snapshot,
+          canEdit: false,
+          pushKey: null,
+          providers: undefined,
+        }),
       )
     } else localStorage.removeItem(cacheKey)
     return true

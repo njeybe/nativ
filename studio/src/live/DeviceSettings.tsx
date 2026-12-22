@@ -49,6 +49,7 @@ export function DeviceSettings({ session, offline, forget, refresh, closePrefere
           onChange={(checked) => void change(() => setNotifications(checked, pushKey))}
         />
       )}
+      {!owner && <small>Decision alerts are available to owners.</small>}
       {owner && !offline && !pushKey && (
         <small>To offer alerts, start the Studio host with a Web Push contact.</small>
       )}

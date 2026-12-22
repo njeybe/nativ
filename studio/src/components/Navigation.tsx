@@ -1,7 +1,7 @@
 import { Button } from './ui/Button'
 import { LayoutGrid, UsersRound, ListChecks, Activity, SlidersHorizontal } from 'lucide-react'
 import { useRef, useState, type PointerEvent } from 'react'
-import { pages, type Page } from '../studio'
+import { pages, type Page } from '../pages'
 const symbols = [LayoutGrid, UsersRound, ListChecks, Activity, SlidersHorizontal]
 export function Navigation({
   page,

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.ts'
+import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
 const web = mkdtempSync(join(tmpdir(), 'studio-web-'))
 writeFileSync(join(web, 'index.html'), '<title>child test</title>')
@@ -58,7 +59,7 @@ async function signIn(openUrl) {
   const cookie = response.headers.get('set-cookie').split(';')[0]
   const origin = new URL(openUrl).origin
   const snapshot = await fetch(origin + '/api/snapshot', {
-    headers: { origin, cookie, 'X-Studio': '1' },
+    headers: { origin, cookie, 'X-Studio': '1', 'X-Studio-Client': String(STUDIO_CLIENT) },
   })
   return (await snapshot.json()).canEdit
 }
@@ -124,6 +125,22 @@ test('a busy port moves to the next one', async (t) => {
   const ready = await run.ready()
   const port = Number(new URL(ready.url).port)
   assert.ok(port > busy && port <= busy + 9)
+})
+
+test('with a private origin, a busy port fails and names the port instead of moving', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const blocker = createServer()
+  await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve))
+  t.after(() => blocker.close())
+  const busy = blocker.address().port
+  const run = spawn(t)
+  const origin = 'https://studio.example.internal'
+  run.child.send(startMessage(f, { port: busy, origin }).message)
+  const failed = await run.failed()
+  assert.match(failed.message, new RegExp(`Port ${busy} is already in use`))
+  assert.equal(await run.exit, 1)
+  assert.equal(run.messages.filter((m) => m.type === 'ready').length, 0)
 })
 
 test('an incompatible Core gives one failed message and exit code 1', async (t) => {
