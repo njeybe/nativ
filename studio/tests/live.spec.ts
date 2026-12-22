@@ -1149,7 +1149,7 @@ for (const owner of [true, false]) {
       await page.setViewportSize({ width, height: 844 })
       await tools.scrollIntoViewIfNeeded()
       await expect(tools.getByText('nativ studio')).toBeVisible()
-      await expect(tools.getByText('Database', { exact: true })).toBeVisible()
+      await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
       await expect(tools.getByText('studio>')).toBeVisible()
       await expect(tools.getByRole('link')).toHaveCount(0)
       const scan = await new AxeBuilder({ page })

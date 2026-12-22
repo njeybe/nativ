@@ -17,11 +17,11 @@ Status words:
 | Mission Control | Relocated | **Overview**. The tile layout moved to **Settings → Home layout**. |
 | Review | Relocated, in part | **Needs you** in the inspector. See [live monitoring](live-monitoring.md#decide-and-control-as-an-owner). The risk-ranked code changes list stays in Core. |
 | Tasks (Board, Flow, Worktrees) | Retained, in part | **Tasks** with the same three tabs. Releasing a blocked task, and merging or removing a worktree, stay in Core. |
-| Agents | Retained | **Agents**. A run opens in the inspector. |
+| Agents | Retained, in part | **Agents**. A run opens in the inspector. Messaging an agent stays in Core. |
 | Transcripts | Relocated | **Activity**, and the **Transcript** tab of a task or run. |
 | Benchmarks | Deferred | Per-task results show in the **Checks** tab. The project benchmark page and running a benchmark stay in Core. |
 | Models & providers | Retained, in part | **Models** sets roles for future runs. Provider credentials stay on the host. Refreshing the provider list stays in Core. |
-| Database | Deferred | Host only. **Settings → Host tools** tells you how to open it. |
+| Database | Deferred | Host only. **Settings → Host tools** tells you how to open it: press Ctrl K (Cmd K on a Mac), type Database, choose Go to Database. |
 | Customize home | Relocated | **Settings → Home layout**. |
 | Settings dialog | Relocated | **Settings → Project settings** and **This browser**. |
 | Flow and Worktrees as pages | Relocated | Core still registers both pages, so an old `#flow` or `#worktrees` link opens that page. Only if a page is missing does the link go to Home. Use the Tasks tabs in the PWA. |
@@ -42,8 +42,8 @@ Status words:
 | Usage and spending (usage, detailed telemetry) | Deferred | Use the Core page. |
 | Triage run and triage settings | Deferred | Use the Core page. |
 | Risk-ranked code changes on Review | Deferred | Use the Core Review page. |
-| Release a blocked task | Deferred | Use the Core Tasks page. |
-| Code style decisions | Deferred | Use the Core Review page. |
+| Release a blocked task | Deferred | Use the Core Needs you panel. |
+| Code style decisions | Deferred | Use the Core Needs you panel. |
 | Decision digest and its undo | Deferred | Use the Core page. Bulk review in **Needs you** has its own undo. |
 | Provider list refresh | Deferred | Use the Core Models page. |
 | Run a benchmark | Deferred | Use the Core Benchmarks page. |

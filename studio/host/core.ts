@@ -326,8 +326,8 @@ const PLAN_ROUTES = {
   resume: ['queue/pause', { resume: true }],
   stop: ['queue/stop', {}],
 } as const
-// Core refusals the owner can act on; their message is passed through.
 const STALE = 'This request changed. Review it again.'
+// Core refusals the owner can act on; their message is passed through.
 const CONTROL_PATHS = ['queue/', 'stop', 'tasks/action', 'tasks/dispatch', 'tasks/abort']
 const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string() })) })
 

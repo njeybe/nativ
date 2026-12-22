@@ -131,8 +131,9 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
   chooses the tiles and density of the Core home page. Viewers and offline owners read only.
 - **Host tools** lists what opens only on the computer. That is database browsing, record
   edits, provider credentials, sensitive decisions and device pairing. It shows how to open
-  the database: run `nativ studio`, open the launch link, choose **Database**. For devices, use
-  `pair`, `owner`, `list` and `revoke <id>` at the `studio>` prompt.
+  the database: run `nativ studio`, open the launch link, press Ctrl K (Cmd K on a Mac), type
+  Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
+  `revoke <id>` at the `studio>` prompt.
 
 For the Core pages these screens replace, see [the migration table](migration.md).
 

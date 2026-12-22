@@ -27,7 +27,9 @@ export function HostTools() {
             </li>
             <li>If the browser doesn’t open, open the private launch link from that terminal.</li>
             <li>
-              Choose <strong>Database</strong>.
+              In the Core Studio, press <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>Cmd</kbd> +{' '}
+              <kbd>K</kbd> on a Mac), type <strong>Database</strong>, then choose{' '}
+              <strong>Go to Database</strong>.
             </li>
           </ol>
           <p>
