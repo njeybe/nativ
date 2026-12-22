@@ -168,7 +168,7 @@ export interface BrowserCommand {
 export function browserCommand(
   url: string,
   platform: NodeJS.Platform,
-  wsl = false,
+  windowsOpener: string | null = null,
 ): BrowserCommand {
   const protocol = new URL(url).protocol;
   if (protocol !== 'http:' && protocol !== 'https:') {
@@ -182,16 +182,24 @@ export function browserCommand(
       options: { ...base, windowsVerbatimArguments: true },
     };
   }
-  if (platform === 'linux' && wsl) {
+  if (platform === 'linux' && windowsOpener) {
     const quoted = url.replace(/'/g, "''");
     return {
-      command: 'powershell.exe',
+      command: windowsOpener,
       args: ['-NoProfile', '-NonInteractive', '-Command', `Start-Process '${quoted}'`],
       options: base,
     };
   }
   const command = platform === 'darwin' ? 'open' : 'xdg-open';
   return { command, args: [url], options: base };
+}
+
+const WSL_POWERSHELL = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+
+// WSL often lacks the Windows folders on PATH, so use the full path when it exists.
+export function windowsOpener(wsl: boolean, exists: (file: string) => boolean): string | null {
+  if (!wsl) return null;
+  return exists(WSL_POWERSHELL) ? WSL_POWERSHELL : null;
 }
 
 export function isWsl(env: NodeJS.ProcessEnv, release: string): boolean {
@@ -216,7 +224,7 @@ export function openBrowser(url: string): void {
     const { command, args, options } = browserCommand(
       url,
       process.platform,
-      isWsl(process.env, os.release()),
+      windowsOpener(isWsl(process.env, os.release()), fs.existsSync),
     );
     const child = spawn(command, args, options);
     child.on('error', onFailure);
