@@ -1163,3 +1163,84 @@ test('project settings outside the definition never reach Core', async (t) => {
   assert.equal((await request('settings', 'PUT', { values: {}, extra: 1 })).status, 400)
   assert.equal(calls.length, before)
 })
+
+const linkMessage =
+  'This link has expired or was already used. Type open in the Studio terminal for a new one.'
+
+test('a single-use sign-in link opens an owner session once', async (t) => {
+  const f = await host(t)
+  const token = f.pairing.issueLink('owner-grant')
+  const open = (value) => fetch(f.address + '/api/open?token=' + value, { redirect: 'manual' })
+  const response = await open(token)
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), '/?opened=1')
+  const setCookie = response.headers.get('set-cookie')
+  assert.match(setCookie, /^studio_session_\d+=[0-9a-f]{64}; .*HttpOnly; SameSite=Strict/)
+  assert.equal(f.pairing.active()[0].ownerCookie, 'owner-grant')
+  const reused = await open(token)
+  assert.equal(reused.status, 401)
+  assert.equal(reused.headers.get('set-cookie'), null)
+  assert.equal(reused.headers.get('content-type'), 'text/html; charset=utf-8')
+  const page = await reused.text()
+  assert.match(page, /expired or was already used/)
+  assert.doesNotMatch(page, new RegExp(token + '|<script'))
+})
+
+test('a link without an owner cookie opens a viewer session', async (t) => {
+  const f = await host(t)
+  const session = f.pairing.acceptLink(f.pairing.issueLink())
+  assert.equal(f.pairing.lookup(session).ownerCookie, undefined)
+})
+
+test('bad, expired and replaced link tokens give 401 and keep the valid link', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const pairing = new Pairing()
+  const token = pairing.issueLink()
+  for (const bad of ['', 'abc', 'g'.repeat(64), '0'.repeat(64), token + '0'])
+    assert.throws(() => pairing.acceptLink(bad), { status: 401, message: linkMessage })
+  const kept = pairing.issueLink()
+  assert.throws(() => pairing.acceptLink(token), { status: 401 })
+  assert.ok(pairing.acceptLink(kept))
+  const stale = pairing.issueLink()
+  t.mock.timers.tick(5 * 60 * 1000 + 1)
+  assert.throws(() => pairing.acceptLink(stale), { status: 401, message: linkMessage })
+  const cleared = pairing.issueLink()
+  pairing.revoke('all')
+  assert.throws(() => pairing.acceptLink(cleared), { status: 401 })
+})
+
+test('the link route refuses a wrong host, is hidden behind an external origin', async (t) => {
+  const f = await host(t)
+  const token = f.pairing.issueLink()
+  const raw = (address, hostHeader, path) =>
+    new Promise((resolve, reject) => {
+      const url = new URL(address)
+      httpRequest(
+        { host: url.hostname, port: url.port, path, headers: { host: hostHeader } },
+        (res) => {
+          res.resume()
+          res.on('end', () => resolve(res.statusCode))
+        },
+      )
+        .on('error', reject)
+        .end()
+    })
+  assert.equal(await raw(f.address, 'evil.example', '/api/open?token=' + token), 403)
+  assert.ok(f.pairing.acceptLink(token))
+  const external = await fixture('https://studio.example')
+  t.after(external.close)
+  const hidden = external.pairing.issueLink()
+  assert.equal(await raw(external.address, 'studio.example', '/api/open?token=' + hidden), 404)
+  assert.ok(external.pairing.acceptLink(hidden))
+})
+
+test('hosts on different ports use different cookie names', async (t) => {
+  const [a, b] = [await host(t), await host(t)]
+  const name = async (f) => {
+    const response = await fetch(f.address + '/api/open?token=' + f.pairing.issueLink(), {
+      redirect: 'manual',
+    })
+    return response.headers.get('set-cookie').split('=')[0]
+  }
+  assert.notEqual(await name(a), await name(b))
+})

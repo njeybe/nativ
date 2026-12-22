@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { Core, HostError } from './core.ts'
-import { Pairing } from './pairing.ts'
+import { Pairing, linkMessage } from './pairing.ts'
 import { notify, subscribe, type pushService } from './alerts.ts'
 
 // Detail reads are fetched on demand for the owner and never join the offline snapshot.
@@ -79,14 +79,36 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
   const external = origin ? new URL(origin) : null
   if (external && (external.protocol !== 'https:' || external.origin !== origin))
     throw Error('Set the exact private HTTPS origin without a path.')
-  const name = external ? '__Host-studio' : 'studio_session'
+  // Browser cookies ignore ports, so the name carries the port when no external origin is set.
+  const cookieName = () => {
+    if (external) return '__Host-studio'
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
+    return 'studio_session_' + address.port
+  }
   const cookie = (id: string) =>
-    name +
+    cookieName() +
     '=' +
     id +
     '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
     (id ? 43200 : 0) +
     (external ? '; Secure' : '')
+
+  function openLink(req: IncomingMessage, res: ServerResponse) {
+    if (external) throw new HostError(404, 'Not found.')
+    const token = new URL(req.url ?? '', 'http://127.0.0.1').searchParams.get('token') ?? ''
+    try {
+      res.setHeader('Set-Cookie', cookie(pairing.acceptLink(token)))
+    } catch (err) {
+      if (!(err instanceof HostError) || err.status !== 401) throw err
+      res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end(
+        '<!doctype html><meta charset="utf-8"><title>Studio</title><p>' + linkMessage + '</p>',
+      )
+    }
+    res.writeHead(303, { Location: '/?opened=1' })
+    res.end()
+  }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const address = server.address()
@@ -98,6 +120,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
     )
       throw new HostError(403, 'Request origin refused.')
     const path = req.url?.split('?')[0] ?? ''
+    if (req.method === 'GET' && path === '/api/open') return openLink(req, res)
     if (req.method === 'GET' && !path.startsWith('/api/')) return asset(res, dist, path)
     if (
       req.headers['x-studio'] !== '1' ||
@@ -111,7 +134,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       res.setHeader('Set-Cookie', cookie(pairing.accept(input.data.code)))
       return json(res, { ok: true })
     }
-    const id = sessionId(req, name)
+    const id = sessionId(req, cookieName())
     const device = pairing.lookup(id)
     if (!device) throw new HostError(401, 'Pair with your computer to continue.')
     const paired = () => pairing.lookup(id) === device
