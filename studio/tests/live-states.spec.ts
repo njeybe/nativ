@@ -470,6 +470,24 @@ test.describe('Models states', () => {
     await expect(models).not.toContainText('No models available.')
   })
 
+  test('an owner with no role settings is not told that models are being checked', async ({
+    page,
+  }) => {
+    await page.route('**/api/snapshot', async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      delete body.providers
+      await route.fulfill({
+        response,
+        json: { ...body, canEdit: false, snapshot: { ...body.snapshot, roles: [] } },
+      })
+    })
+    await connectOwner(page)
+    await page.goto(host.address + '/#page=Models')
+    await expect(page.getByText('Model settings unavailable')).toBeVisible()
+    await expect(page.getByText('Checking which models are available.')).toHaveCount(0)
+  })
+
   test('a viewer sees the viewer wording and provider counts that describe assignments', async ({
     page,
   }) => {

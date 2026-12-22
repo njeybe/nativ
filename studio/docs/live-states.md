@@ -86,6 +86,7 @@ Use EmptyState in the affected Card or TabsContent. Retain useful neighbors, cur
 | Underlying data exists but filters exclude all | TaskList “No matching tasks”, ActivityHistory “No matching events” or AssignmentGroup “No matching roles”. “Try another search or clear your filters.” “Clear filters” resets query and local filters, preserving tab and milestone. AgentDirectory “No matching agents”, “Try another search.” and “Clear search”. |
 | roles empty | Models “Model settings unavailable” and “Check model settings on the host.” “Refresh”. No made-up defaults. Keep Settings and task history available. |
 | Live owner, roles present, models empty or canEdit false, no more precise signal | Models Notice “No models available.” “Check providers on the host to change models.” Keep AssignmentGroup and “View default”. |
+| Live owner, roles present, no providers field yet | Models Notice and locked text “Checking which models are available.” No title. Keep AssignmentGroup and “View default”. With no roles, Models stays “Model settings unavailable”. |
 | Explicit successful provider read confirms zero connected | “No provider connected.” “Connect a provider on the host to change models.” Host signal required. Never infer from models.length alone. |
 | Settings first visit | AppearanceCard defaults to Dark. Retain This browser, Project and Host tools. DeviceSettings shows alert switch only to supported owners with pushKey. Skeleton while loading, never populate fields with demo values. |
 

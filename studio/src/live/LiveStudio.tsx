@@ -59,7 +59,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     : !session.owner
       ? 'Viewer access. Only an owner can change models.'
       : !session.canEdit
-        ? session.providers === undefined
+        ? session.providers === undefined && data.roles.length > 0
           ? 'Checking which models are available.'
           : 'No available models. Check providers on the host.'
         : undefined

@@ -465,16 +465,36 @@ test('an owner snapshot answers while the providers route is still pending', asy
 })
 
 test('a later provider refresh keeps the last known models until the new list arrives', async (t) => {
-  const { state, core, request, pair } = await host(t)
+  const { core, request, pair } = await host(t)
   await pair(true)
   const before = await (await request('snapshot')).json()
   assert.equal(before.canEdit, true)
-  state.hang.push('providers')
+  const realFetch = globalThis.fetch
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  interceptCore(t, core, (url) => {
+    if (!url.includes('/providers')) return undefined
+    return gate.then(async () => {
+      const reply = await (await realFetch(url)).json()
+      reply.providers[0].models.push({ id: 'gpt-6', label: 'GPT 6', efforts: ['low'], locked: false })
+      return Response.json(reply)
+    })
+  })
   core.providerRead.at = 0
   const during = await (await request('snapshot')).json()
   assert.equal(during.providers, 'ok')
   assert.equal(during.canEdit, true)
   assert.equal(during.snapshot.models.length, 2)
+  release()
+  let after = during
+  for (let i = 0; i < 200 && after.snapshot.models.length !== 3; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    after = await (await request('snapshot')).json()
+  }
+  assert.equal(after.snapshot.models.length, 3)
+  assert.ok(after.snapshot.models.some((model) => model.id === 'gpt-6'))
 })
 
 async function proofHost(t, options = {}) {
