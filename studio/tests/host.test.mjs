@@ -752,6 +752,7 @@ async function reviewHost(t) {
     status: 'pending_review',
     timestamp: at,
     summary,
+    seen: 'seen-' + id,
   })
   const change = (id, body) => ({
     id,
@@ -787,7 +788,7 @@ async function reviewHost(t) {
 test('an owner approves or rejects one non-sensitive request and sees the task state', async (t) => {
   const { request, pair, state, reads } = await reviewHost(t)
   await pair(true)
-  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: null })).json()
+  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: 'seen-esc-2' })).json()
   assert.deepEqual(approved.tasks, [{ id: 'task-89', state: 'waiting' }])
   assert.equal(reads('escalations/resolve'), 1)
   const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No', version: 'seen-pc-3' })
@@ -797,6 +798,30 @@ test('an owner approves or rejects one non-sensitive request and sees the task s
   const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: 'seen-learn-1' })
   assert.equal(lesson.status, 200)
   assert.equal(state.learnings.find((l) => l.id === 'learn-1').status, 'approved')
+})
+
+test('a changed escalation gives 409 with no write, and a Core 409 race stays 409', async (t) => {
+  const { request, pair, state } = await reviewHost(t)
+  await pair(true)
+  const decide = (version) => request('decide', { id: 'review/esc-2', decision: 'approve', version })
+  const missing = await decide(null)
+  assert.equal(missing.status, 409)
+  assert.match((await missing.json()).error, /This request changed/)
+  const old = await decide('old')
+  assert.equal(old.status, 409)
+  assert.deepEqual(state.forwarded, [])
+  const card = (await (await request('snapshot')).json()).snapshot.requests
+    .find((r) => r.id === 'review/esc-2')
+  assert.equal(card.version, 'seen-esc-2')
+  const row = state.escalations.find((e) => e.id === 'esc-2')
+  // Core changes the record after the host read it, before the decision lands.
+  Object.defineProperty(row, 'seen', {
+    get: () => (state.forwarded.includes('escalations/resolve') ? 'seen-changed' : 'seen-esc-2'),
+  })
+  const race = await decide('seen-esc-2')
+  assert.equal(race.status, 409)
+  assert.match((await race.json()).error, /This request changed. Review it again./)
+  assert.equal(state.escalations.find((e) => e.id === 'esc-2').status, 'pending_review')
 })
 
 test('sensitive, stale and viewer decisions never reach Core', async (t) => {

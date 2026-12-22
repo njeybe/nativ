@@ -327,6 +327,7 @@ const PLAN_ROUTES = {
   stop: ['queue/stop', {}],
 } as const
 // Core refusals the owner can act on; their message is passed through.
+const STALE = 'This request changed. Review it again.'
 const CONTROL_PATHS = ['queue/', 'stop', 'tasks/action', 'tasks/dispatch', 'tasks/abort']
 const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string() })) })
 
@@ -388,6 +389,7 @@ export class Core {
       const refused = body && CONTROL_PATHS.some((p) => path.startsWith(p))
       const reason = refused ? await refusal(response, this.failed, path) : undefined
       if (!refused) await response.body?.cancel()
+      if (path === 'escalations/resolve' && response.status === 409) throw new HostError(409, STALE)
       if (reason && [400, 404, 409].includes(response.status))
         throw new HostError(response.status === 409 ? 409 : 422, reason)
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
@@ -748,7 +750,7 @@ export class Core {
     const { prefix, raw } = splitId(id)
     const item = this.pendingItem((await this.inbox()).requests, id)
     if (version !== item.version)
-      throw new HostError(409, 'This request changed. Review it again.')
+      throw new HostError(409, STALE)
     await this.owner(cookie, stillPaired)
     const message = await this.forwardDecision(cookie, prefix, raw, decision, note, version)
     return { ok: true, message, tasks: await this.taskStates(item.tasks) }
@@ -762,12 +764,12 @@ export class Core {
     note: string | undefined,
     seen: string | null,
   ) {
+    if (!seen) throw new HostError(409, STALE)
     if (prefix === 'review') {
-      const body = { escalationId: id, decision, notes: note }
+      const body = { escalationId: id, decision, notes: note, seen }
       const raw = await this.api('escalations/resolve', cookie, body, 'POST')
       return validated('POST /api/pipeline/escalations/resolve', raw).message
     }
-    if (!seen) throw new HostError(409, 'This request changed. Review it again.')
     const body = { id, decision, seen, note }
     if (prefix === 'plan') {
       const raw = await this.api('plan-changes/decide', cookie, body, 'POST')

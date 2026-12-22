@@ -102,6 +102,7 @@ function reviewWrite(state: ReviewState, path: string, input: Row) {
   if (path === 'escalations/resolve') {
     const row = state.escalations.find((e) => e.id === input.escalationId)
     if (!row || row.status !== 'pending_review') return refused
+    if (row.seen !== input.seen) return { status: 409, body: {} }
     row.status = status === 'approved' ? 'resolved' : 'dismissed'
     const task = state.tasks.find((t) => t.id === row.taskId)
     if (task && status === 'approved') task.status = 'pending'
@@ -334,6 +335,7 @@ export async function fixture(origin?: string, options: Options = {}) {
         status: 'pending_review',
         timestamp: at,
         summary: 'The proposed change needs owner review.',
+        seen: 'esc-stamp-1',
       },
     ],
   }

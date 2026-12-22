@@ -378,6 +378,7 @@ function readEscalation(item: Escalations['escalations'][number]) {
     decided: !!item.humanDecision,
     summary: optionalText(item.summary, 'escalation summary'),
     classification: item.triage?.classification ?? item.classification ?? null,
+    seen: item.seen ?? null,
   }
 }
 
@@ -445,7 +446,7 @@ function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<stri
     impact: 'Task ' + item.taskId + ' stays blocked until this is decided.',
     recommendation: null,
     alternatives: [],
-    version: null,
+    version: item.seen,
   }
 }
 
