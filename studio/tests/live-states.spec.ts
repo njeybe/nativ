@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 import { fixture, finishedActivity } from './fixture.ts'
 
 const cacheKey = 'nativ-studio.live.snapshot.v1'
@@ -478,3 +479,50 @@ test.describe('Models states', () => {
     await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
   })
 })
+
+const pages = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models', 'Settings']
+const modes = ['owner', 'viewer', 'offline'] as const
+const widths = [1440, 820, 390, 320]
+
+async function pairAs(page: Page, owner: boolean) {
+  await page.goto(host.address)
+  await page.getByLabel('One-time code').fill(host.issue(owner))
+  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+}
+
+for (const mode of modes) {
+  for (const width of widths) {
+    test(`all six pages fit and pass axe as ${mode} at ${width} px in both themes`, async ({
+      page,
+    }) => {
+      test.setTimeout(120000)
+      await page.setViewportSize({ width, height: 844 })
+      await pairAs(page, mode !== 'viewer')
+      if (mode === 'offline') {
+        host.state.offline = true
+        await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+        await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
+      }
+      for (const name of pages) {
+        await page.evaluate((hash) => (location.hash = 'page=' + hash), name)
+        await expect(page.locator('h1')).toHaveText(name)
+        for (const theme of ['dark', 'light']) {
+          await page.evaluate((next) => {
+            const root = document.querySelector('.studio') as HTMLElement
+            root.classList.remove('dark', 'light')
+            root.classList.add(next)
+          }, theme)
+          const fits = await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          )
+          expect(fits, `${name} ${theme} overflows`).toBe(true)
+          const scan = await new AxeBuilder({ page }).analyze()
+          const serious = scan.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))
+          expect(serious.map((v) => v.id + ' ' + v.nodes[0]?.target), `${name} ${theme}`).toEqual([])
+        }
+      }
+    })
+  }
+}

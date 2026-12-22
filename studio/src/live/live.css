@@ -155,9 +155,6 @@
 .live .settings {
   max-height: min(calc(100dvh - 56px), 680px);
 }
-.live .model-list {
-  margin-top: var(--space-2);
-}
 .live .model-notice .grow {
   flex: 1 1 15rem;
 }

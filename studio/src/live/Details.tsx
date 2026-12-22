@@ -144,7 +144,9 @@ export function Details({ panel, view, owner, refresh, onTabChange }: DetailsPro
         </TabsContent>
         <TabsContent value="transcript">
           {unavailable ? (
-            <p role="status">{unavailable}</p>
+            <p role="status">
+              {owner ? unavailable : 'Viewer access. Only an owner can view transcripts.'}
+            </p>
           ) : (
             <RunLog task={taskId} started={(lane ?? finished)?.started} />
           )}
@@ -272,6 +274,7 @@ function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
       <h2 id="detail-title" tabIndex={-1} ref={heading}>
         Needs you
       </h2>
+      {!owner && <Notice>Viewer access. Only an owner can decide requests.</Notice>}
       {allowed && status.busy && <Notice>Checking the decision with the host…</Notice>}
       {allowed && status.error && <Notice error>{status.error}</Notice>}
       {allowed && status.needsRefresh && (
