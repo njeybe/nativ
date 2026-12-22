@@ -7,6 +7,9 @@ on:
       - 'studio/**'
       - 'src/modules/studio-api/**'
       - 'src/commands/studio.ts'
+      - 'src/commands/db.ts'
+      - 'src/commands/registry.ts'
+      - 'src/server/**'
       - 'scripts/build-studio.mjs'
       - 'scripts/check-studio-launch.mjs'
       - '.github/workflows/studio.yml'
@@ -16,6 +19,9 @@ on:
       - 'studio/**'
       - 'src/modules/studio-api/**'
       - 'src/commands/studio.ts'
+      - 'src/commands/db.ts'
+      - 'src/commands/registry.ts'
+      - 'src/server/**'
       - 'scripts/build-studio.mjs'
       - 'scripts/check-studio-launch.mjs'
       - '.github/workflows/studio.yml'
@@ -53,6 +59,26 @@ jobs:
       - run: npm run test:e2e
         working-directory: studio
       - run: npm run test:storybook
+        working-directory: studio
+      - run: npm run build
+      - run: npm run build-studio
+      - run: node scripts/build-studio.mjs --check
+      - run: node scripts/check-studio-launch.mjs
+
+  launch-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            studio/package-lock.json
+      - run: npm ci
+      - run: npm ci
         working-directory: studio
       - run: npm run build
       - run: npm run build-studio
