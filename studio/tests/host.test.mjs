@@ -1352,6 +1352,17 @@ test('an unreachable Core answers core-unavailable, never core-incompatible', as
   assert.equal((await response.json()).code, 'core-unavailable')
 })
 
+test('a Core that answers a read with a 5xx is named core-unavailable, other refusals are not', async (t) => {
+  const { core, request, pair } = await host(t)
+  await pair(false)
+  interceptCore(t, core, (url) =>
+    url.includes('/tasks') ? Promise.resolve(new Response('{}', { status: 500 })) : undefined,
+  )
+  const down = await request('snapshot')
+  assert.equal(down.status, 503)
+  assert.equal((await down.json()).code, 'core-unavailable')
+})
+
 test('a Core with another API major is refused after the check interval and when a read fails', async (t) => {
   const [major] = STUDIO_API_VERSION.split('.').map(Number)
   const { state, request, pair } = await host(t)

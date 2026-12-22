@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ServerCrash, ServerOff, WifiOff } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import type { Cause } from './useMonitor'
 import { stamp } from './summary'
@@ -8,6 +9,8 @@ export const headlines = {
   core: 'Studio can’t reach nativ Core.',
   unknown: 'Couldn’t load the project.',
 }
+
+const icons = { host: WifiOff, core: ServerCrash, unknown: ServerOff }
 
 export function age(at: number, now: number) {
   const minutes = Math.floor((now - at) / 60000)
@@ -42,8 +45,10 @@ interface Props {
 
 export function ConnectionNotice({ cause, at, retry }: Props) {
   useMinute()
+  const Icon = icons[cause]
   return (
     <div className="message connection-notice" role="status">
+      <Icon size={20} aria-hidden="true" />
       <span>
         <b>{headlines[cause]}</b> <span>{snapshotAge(at, Date.now())}</span>
       </span>

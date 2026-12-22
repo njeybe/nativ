@@ -11,7 +11,7 @@ function classify(err: unknown): Cause {
   if (err instanceof ZodError) return 'unknown'
   if (!(err instanceof ApiError)) return 'host'
   if (err.code === 'core-incompatible' || err.code === 'browser-outdated') return err.code
-  return err.status === 503 ? 'core' : 'unknown'
+  return err.code === 'core-unavailable' ? 'core' : 'unknown'
 }
 
 export function useMonitor() {

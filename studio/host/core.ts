@@ -58,6 +58,11 @@ export function validated<R extends Route>(route: R, raw: unknown): Parsed<R> {
   throw new HostError(502, 'Core sent an unexpected response for ' + route + '. Update nativ.')
 }
 
+// A Core that fails or cannot be reached is named as such; other refusals stay unnamed.
+function coreDown(status: number) {
+  return new HostError(503, 'Core is unavailable.', status >= 500 ? 'core-unavailable' : undefined)
+}
+
 function rethrowContract(err: unknown) {
   if (err instanceof HostError && err.status === 502) throw err
 }
@@ -441,7 +446,7 @@ export class Core {
         throw new HostError(422, 'Core declined this request. Reopen the inbox.')
       if (body && response.status === 400)
         throw new HostError(422, 'Core declined this assignment. Check available models.')
-      throw new HostError(503, 'Core is unavailable.')
+      throw coreDown(response.status)
     }
     return response.json()
   }
@@ -621,7 +626,7 @@ export class Core {
       await response.body?.cancel()
       if (response.status === 404) throw new HostError(404, 'The artifact is gone.')
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
-      throw new HostError(503, 'Core is unavailable.')
+      throw coreDown(response.status)
     }
     return { body: Readable.fromWeb(response.body as NodeStream), type, length: response.headers.get('content-length') }
   }
@@ -648,7 +653,7 @@ export class Core {
       if (MISSING_CODES.includes(code)) throw new HostError(404, 'Core has no such item.')
       if (response.status === 400) throw new HostError(422, 'Core declined this request.')
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
-      throw new HostError(503, 'Core is unavailable.')
+      throw coreDown(response.status)
     }
     const raw = await response.json().catch(() => null)
     if (!stillPaired()) throw new HostError(401, 'Pair again.')

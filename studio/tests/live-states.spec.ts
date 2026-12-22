@@ -140,6 +140,15 @@ for (const size of sizes) {
       await expectNoDemo(page)
     })
 
+    test('a 503 without the Core code is not blamed on Core', async ({ page }) => {
+      await connect(page)
+      await reply(page, 503)
+      await refresh(page)
+      const notice = page.locator('.connection-notice')
+      await expect(notice).toContainText('Couldn’t load the project.')
+      await expect(notice).not.toContainText('nativ Core')
+    })
+
     test('an incompatible Core replaces the dashboard and recovery returns to live', async ({
       page,
     }) => {
@@ -195,6 +204,29 @@ for (const size of sizes) {
     })
   })
 }
+
+test('the offline notice is one row with Try again on the right on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connect(page)
+  await page.route(snapshot, (route) => route.abort())
+  await refresh(page)
+  const text = await page.locator('.connection-notice > span').boundingBox()
+  const button = await page.locator('.connection-notice .button').boundingBox()
+  expect(text && button && button.x > text.x + text.width - 1).toBe(true)
+  expect(Math.abs((button?.y ?? 0) - (text?.y ?? 0))).toBeLessThan(40)
+})
+
+test('on a phone Try again sits under the text and is not full width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await connect(page)
+  await page.route(snapshot, (route) => route.abort())
+  await refresh(page)
+  const text = await page.locator('.connection-notice > span').boundingBox()
+  const button = await page.locator('.connection-notice .button').boundingBox()
+  const notice = await page.locator('.connection-notice').boundingBox()
+  expect(button && text && button.y >= text.y + text.height - 1).toBe(true)
+  expect(button && notice && button.width < notice.width / 2).toBe(true)
+})
 
 test('the age line follows the saved time and uses the date for a skewed clock', async ({
   page,
@@ -252,5 +284,7 @@ test.describe('with the service worker', () => {
     await page.getByRole('button', { name: 'Reload Studio' }).click()
     await expect(page.locator('h1')).toHaveText('Overview')
     expect(await page.evaluate(async () => (await caches.keys()).includes('old-shell'))).toBe(false)
+    const registered = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()))
+    expect(registered).toBe(true)
   })
 })

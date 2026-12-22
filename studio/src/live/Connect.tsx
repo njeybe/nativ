@@ -11,12 +11,12 @@ import type { useMonitor } from './useMonitor'
 
 type Monitor = ReturnType<typeof useMonitor>
 
-// Clear the old shell and its worker so the reload fetches the current one from the host.
+// Keep the worker registered so push alerts survive; clear the caches and fetch the current shell.
 async function reloadShell() {
-  const registrations = (await navigator.serviceWorker?.getRegistrations()) ?? []
-  await Promise.all(registrations.map((registration) => registration.unregister()))
+  const registration = await navigator.serviceWorker?.getRegistration()
   const names = await caches.keys()
   await Promise.all(names.map((name) => caches.delete(name)))
+  await registration?.update()
   location.reload()
 }
 

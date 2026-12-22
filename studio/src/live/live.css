@@ -555,7 +555,18 @@
   white-space: nowrap;
 }
 .connection-notice {
+  align-items: flex-start;
   flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.connection-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--gold);
 }
 .connection-notice > span {
   flex: 1 1 18rem;
@@ -565,13 +576,29 @@
   display: block;
 }
 .connection-notice .button {
+  flex: none;
+  align-self: center;
+  width: auto;
+  padding-inline: var(--space-4);
   min-height: 44px;
   min-width: 44px;
 }
 @media (max-width: 680px) {
-  .connection-notice .button {
-    width: 100%;
+  .connection-notice > span {
+    flex-basis: calc(100% - 20px - var(--space-3));
   }
+  .connection-notice .button {
+    align-self: flex-start;
+    margin-left: calc(20px + var(--space-3));
+  }
+}
+.live .source-menu .disconnected {
+  background: var(--gold);
+}
+.live .stamp-text small:not(.stamp-full) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .connect p[role='alert'] {
   color: var(--coral);
