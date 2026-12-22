@@ -266,6 +266,68 @@ await test('a missing build falls back to the previous Studio with the reason', 
   assert.ok(lines.some((l) => l.includes('Invalid --port')));
 });
 
+// On Windows a kill always ends the process, so the SIGTERM handler is only added elsewhere.
+const ignoresStop = (url) => `
+    process.removeAllListeners('message');
+    ${process.platform === 'win32' ? '' : "process.on('SIGTERM', () => {});"}
+    process.send({ type: 'ready', url: '${url}', openUrl: null });
+    setInterval(() => {}, 1000);`;
+
+await test('SIGHUP closes Core and stops the host, as SIGTERM does', async () => {
+  const studio = fakeStudio(`process.send({ type: 'ready', url: 'http://127.0.0.1:6/', openUrl: null });`);
+  await launch(studio, {}, async (opened) => {
+    await until(() => opened.length > 0, 'ready');
+    process.emit('SIGHUP', 'SIGHUP');
+  });
+  assert.equal(alive(studio.read().pid), false);
+  assert.equal(await portOpen(studio.read().msg.corePort), false);
+  assert.equal(process.exitCode, undefined);
+});
+
+await test('a host that ignores stop and SIGTERM is killed within the grace period', async () => {
+  const studio = fakeStudio(ignoresStop('http://127.0.0.1:7/'));
+  let stoppedAt = 0;
+  await launch(studio, {}, async (opened) => {
+    await until(() => opened.length > 0, 'ready');
+    stoppedAt = Date.now();
+    process.emit('SIGINT', 'SIGINT');
+  });
+  assert.ok(Date.now() - stoppedAt < 4000, 'launcher waited past the grace period');
+  assert.equal(alive(studio.read().pid), false);
+  assert.equal(await portOpen(studio.read().msg.corePort), false);
+});
+
+await test('a second signal force-kills a host that is still stopping', async () => {
+  const studio = fakeStudio(ignoresStop('http://127.0.0.1:8/'));
+  let stoppedAt = 0;
+  await launch(studio, {}, async (opened) => {
+    await until(() => opened.length > 0, 'ready');
+    stoppedAt = Date.now();
+    process.emit('SIGINT', 'SIGINT');
+    process.emit('SIGINT', 'SIGINT');
+  });
+  assert.ok(Date.now() - stoppedAt < 2000, 'second signal waited for the grace period');
+  assert.equal(alive(studio.read().pid), false);
+  assert.equal(await portOpen(studio.read().msg.corePort), false);
+});
+
+await test('SIGHUP during the wait after a crash stops Core and frees the terminal', async () => {
+  const studio = fakeStudio(`
+    process.send({ type: 'ready', url: 'http://127.0.0.1:9/', openUrl: null });
+    setTimeout(() => process.exit(7), 100);`);
+  const terminal = fakeTerminal();
+  try {
+    await launch(studio, {}, async () => {
+      await until(() => terminal.rawCalls.includes(true), 'terminal wait');
+      process.emit('SIGHUP', 'SIGHUP');
+    });
+    assert.equal(terminal.rawCalls.at(-1), false);
+  } finally {
+    terminal.restore();
+  }
+  assert.equal(await portOpen(studio.read().msg.corePort), false);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failures > 0) {
   console.log(`\n${failures} failed`);
