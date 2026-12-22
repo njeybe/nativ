@@ -275,6 +275,12 @@ test('Agents bars follow each window and keep the legend note', async ({ page })
   const thirty = await leftIn('30m')
   expect(parseFloat(fifteen)).toBe(0)
   expect(parseFloat(thirty)).toBeGreaterThan(40)
+  await expect(page.locator('.timeline-row').filter({ hasText: 'Stopped' })).toContainText(
+    'Ended',
+  )
+  const label = page.locator('.time-axis time').first()
+  const box = await label.boundingBox()
+  expect(box!.height).toBeLessThan(30)
   await expect(page.locator('.time-key')).toContainText('Start to last report')
   await expect(page.locator('.time-key')).toContainText('A bar includes any pauses')
 })

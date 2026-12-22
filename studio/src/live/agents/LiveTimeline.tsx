@@ -1,4 +1,13 @@
-import { ArrowRight, ChevronRight, Radio } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  OctagonAlert,
+  Radio,
+  Square,
+} from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { RoleMark } from '../RoleMark'
@@ -30,27 +39,42 @@ function Identity({ run, view }: { run: Run; view: View }) {
   return (
     <span className="run-identity">
       {run.role && <RoleMark role={run.role} />}
-      <span className="agent-label">
+      <span className="run-text">
         <b>{run.role ? label(run.role) : 'Role not reported'}</b>
-        <span className="model-name">{run.effort ? model + ' · ' + run.effort : model}</span>
-      </span>
-      <span className="agent-task">
-        {title}
-        {run.task && title !== run.task && <small> {run.task}</small>}
+        <span className="agent-task">
+          {title}
+          {run.task && title !== run.task && <small> {run.task}</small>}
+        </span>
+        <span className="run-model">{run.effort ? model + ' · ' + run.effort : model}</span>
       </span>
     </span>
   )
+}
+
+const stateIcons: Record<string, typeof Activity> = {
+  Working: Activity,
+  Checking: Activity,
+  Paused: Clock3,
+  Waiting: Clock3,
+  Completed: CircleCheck,
+  Aborted: OctagonAlert,
+  Stopped: Square,
 }
 
 function Row({ run, view, minutes }: { run: Run; view: View; minutes: number }) {
   const { data, open } = view
   const span = runSpan(run.started, run.last, data.at, minutes)
   if (!span) return null
-  const detail = 'Started ' + stamp(run.started) + ' · last report ' + stamp(run.last)
+  const finished = run.tone === 'Stopped'
+  const ending = finished ? 'Ended ' : 'Last report '
+  const detail = 'Started ' + time(run.started) + ' · ' + ending + time(run.last)
+  const title = 'Started ' + stamp(run.started) + ' · ' + ending.toLowerCase() + stamp(run.last)
+  const Icon = stateIcons[run.state] ?? Activity
+  const elapsed = Math.max(0, Math.round(((finished ? run.last : data.at) - run.started) / 60000))
   return (
     <Button className="timeline-row" onClick={() => open({ kind: 'lane', id: run.id })}>
       <Identity run={run} view={view} />
-      <span className="time-plot" title={detail}>
+      <span className="time-plot" title={title}>
         <span className="time-grid" aria-hidden="true">
           {axisTicks(data.at, minutes).map((tick) => (
             <i key={tick} />
@@ -62,11 +86,14 @@ function Row({ run, view, minutes }: { run: Run; view: View; minutes: number }) 
             style={{ left: span.left + '%', width: span.width + '%' }}
           />
         </span>
-        <span className="sr-only">{detail}</span>
+        <span className="time-caption">{detail}</span>
       </span>
       <span className="run-result">
-        <span className={'run-state ' + run.tone}>{run.state}</span>
-        <small>Last report {time(run.last)}</small>
+        <span className={'run-state ' + run.tone}>
+          <Icon size={15} />
+          {run.state}
+        </span>
+        <small>{elapsed} min</small>
       </span>
       <ChevronRight size={17} className="row-arrow" />
     </Button>
@@ -88,12 +115,12 @@ function Unreported({ view }: { view: View }) {
     >
       <span className="run-identity">
         <RoleMark role={t.role} />
-        <span className="agent-label">
+        <span className="run-text">
           <b>{label(t.role)}</b>
-          <span className="model-name">Model not reported</span>
-        </span>
-        <span className="agent-task">
-          {t.title} <small>{t.id}</small>
+          <span className="agent-task">
+            {t.title} <small>{t.id}</small>
+          </span>
+          <span className="run-model">Model not reported</span>
         </span>
       </span>
       <span className="no-run">No run reported</span>
@@ -134,11 +161,13 @@ export function LiveTimeline({ view, minutes }: { view: View; minutes: number })
       <div className="time-axis" aria-hidden="true">
         <span>Agent and task</span>
         <div>
-          {ticks.map((tick) => (
-            <time key={tick}>{time(tick)}</time>
+          {ticks.map((tick, i) => (
+            <time key={tick} style={{ left: (100 * i) / (ticks.length - 1) + '%' }}>
+              {time(tick)}
+            </time>
           ))}
         </div>
-        <span>Status</span>
+        <span>Latest state</span>
       </div>
       <Unreported view={view} />
       {visible.map((run) => (
@@ -153,7 +182,11 @@ export function LiveTimeline({ view, minutes }: { view: View; minutes: number })
           <i className="time-bar" />
           Start to last report
         </span>
-        <span>A bar includes any pauses. The state shows the latest report only.</span>
+        <span>
+          <i className="time-marker" />
+          Last report
+        </span>
+        <p>A bar includes any pauses. The state shows the latest report only.</p>
       </footer>
     </div>
   )
