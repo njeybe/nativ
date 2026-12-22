@@ -8,10 +8,12 @@ import {
 } from '../modules/db/index.js';
 import type { DatabaseEnv } from '../modules/db/index.js';
 import { resolveState, statePath } from '../modules/state/index.js';
-import { DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema } from '../server/studio-server.js';
+import {
+  DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema, type StudioServerHandle,
+} from '../server/studio-server.js';
 import { renderStudioHtml } from '../server/studio-ui.js';
 import { isInteractive, refuseHeadless } from '../core/human-gate.js';
-import { createStudioSession } from '../server/studio-session.js';
+import { createStudioSession, type HumanSession } from '../server/studio-session.js';
 import { printStatusLine, printDiff, printInspectTables } from './db/db-formatter.js';
 
 function resolveDir(targetDirArg?: string): string {
@@ -181,7 +183,7 @@ export function launchLines(url: string, keyed: boolean): string[] {
   return lines;
 }
 
-function openBrowser(url: string): void {
+export function openBrowser(url: string): void {
   let reported = false;
   const onFailure = (): void => {
     if (reported) return;
@@ -198,14 +200,33 @@ function openBrowser(url: string): void {
   }
 }
 
+export interface CoreStart {
+  handle: StudioServerHandle;
+  human: HumanSession;
+  interactive: boolean;
+}
+
+/** Starts Core on loopback for the new Studio's host. Headless starts get no key. */
+export async function startCore(targetDir: string): Promise<CoreStart> {
+  const interactive = isInteractive();
+  const human = createStudioSession({ headless: !interactive });
+  const handle = await startStudioServer({ cwd: targetDir, human });
+  return { handle, human, interactive };
+}
+
+/** Reads --port; prints the error and sets the exit code when it is not a port number. */
+export function parsePortOption(value: string | undefined, fallback: number): number | null {
+  const port = value ? Number.parseInt(value, 10) : fallback;
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) return port;
+  console.error(pc.red(`\n✖ Invalid --port "${value}".\n`));
+  process.exitCode = 1;
+  return null;
+}
+
 export async function runDbUi(targetDirArg?: string, options: { port?: string; open?: boolean } = {}): Promise<void> {
   const targetDir = resolveDir(targetDirArg);
-  const port = options.port ? Number.parseInt(options.port, 10) : DEFAULT_STUDIO_PORT;
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    console.error(pc.red(`\n✖ Invalid --port "${options.port}".\n`));
-    process.exitCode = 1;
-    return;
-  }
+  const port = parsePortOption(options.port, DEFAULT_STUDIO_PORT);
+  if (port === null) return;
 
   const version = packageVersion();
   // Headless starts get no key, so decisions need a person at a terminal.

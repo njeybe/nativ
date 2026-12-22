@@ -132,6 +132,7 @@ const NODE_SUITES = [
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
+  'studio-new-launch',
   'studio-proofs-routes',
   'worktree-lifecycle',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
