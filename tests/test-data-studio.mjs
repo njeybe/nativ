@@ -14,10 +14,12 @@ console.log('--- Starting Live Data Studio & Production Safeguard Verification -
 
 // node:sqlite ships with Node.js 22.5+. On older supported runtimes the Studio must say so plainly instead of crashing.
 const sqlite = await import('node:sqlite').catch(() => null);
+const human = createStudioSession();
+const ownerCookie = human.cookie().split(';')[0];
 if (!sqlite) {
-  const studio = await startStudioServer({ port: 0, connections: { dev: 'sqlite:./missing.sqlite', prod: 'sqlite:./missing.sqlite' }, cwd: projectRoot });
+  const studio = await startStudioServer({ port: 0, connections: { dev: 'sqlite:./missing.sqlite', prod: 'sqlite:./missing.sqlite' }, cwd: projectRoot, human });
   try {
-    const res = await fetch(`${studio.url}/api/data?env=dev&entity=users&limit=10`);
+    const res = await fetch(`${studio.url}/api/data?env=dev&entity=users&limit=10`, { headers: { Cookie: ownerCookie } });
     const body = await res.text();
     assert.ok(res.status >= 400, `a SQLite request fails on ${process.version}`);
     assert.match(body, /SQLite databases need Node\.js 22\.5 or newer/, `the failure explains the runtime requirement: ${body}`);
@@ -28,8 +30,6 @@ if (!sqlite) {
   process.exit(0);
 }
 const { DatabaseSync } = sqlite;
-const human = createStudioSession();
-const ownerCookie = human.cookie().split(';')[0];
 
 // 1. Create temporary SQLite databases for Dev and Prod
 const tmpDir = path.join(projectRoot, 'test_tmp');
