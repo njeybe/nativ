@@ -103,7 +103,7 @@ remaining commands or `nativ --help-all` for every command and alias.
 | `nativ verify` | Run the checks for a task, a milestone or everything |
 | `nativ review` | Have agents review pending proposals |
 | `nativ config` | Inspect settings and find the commands that change them |
-| `nativ studio` | Open the dashboard |
+| `nativ studio` | Open the Studio in your browser; `--legacy` opens the previous one |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
 
 See the [command reference](docs/reference.md#command-map) for the full list.

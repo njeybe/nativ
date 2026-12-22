@@ -10,7 +10,7 @@ switch them. The owner can change models with `nativ models set` and other suppo
 
 ## Studio
 
-`nativ studio` opens a dashboard in your browser at <http://localhost:4983>. It runs on your machine and loads nothing from the internet.
+`nativ studio` opens the Studio in your browser at <http://127.0.0.1:4790>. It runs on your machine and loads nothing from the internet. `nativ studio --legacy` opens the previous page at <http://localhost:4983>.
 
 - **Home:** what needs you, which agents are running, and usage and spend.
 - **Activity:** a live lane for each agent, with its console and transcript.
