@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { checkStudioDir } from '../scripts/build-studio.mjs';
+import { checkStudioDir, workboxPackages } from '../scripts/build-studio.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-studio-package-'));
 let count = 0;
@@ -66,6 +66,28 @@ try {
   const big = goodFolder();
   put(big, 'web/assets/big.bin', randomBytes(2.5 * 1024 * 1024));
   assert.match(problemsOf(big), /above the 2097152 byte limit/);
+
+  const noSection = goodFolder();
+  put(noSection, 'web/workbox-abc.js', 'try{self["workbox:core:7.4.0"]&&_()}catch(e){}');
+  assert.match(problemsOf(noSection), /no workbox section/);
+
+  const withSection = goodFolder();
+  put(withSection, 'web/workbox-abc.js', 'x');
+  put(withSection, 'THIRD_PARTY_LICENSES.md', '# Licenses\n\n## workbox-core - 7.4.0 (MIT)\n');
+  assert.equal(checkStudioDir(withSection).ok, true);
+
+  const markers = goodFolder();
+  put(markers, 'web/sw.js', 'self["workbox:precaching:7.4.0"];self["workbox:core:7.4.0"]');
+  put(markers, 'web/workbox-abc.js', 'self["workbox:routing:7.4.0"]');
+  assert.deepEqual(workboxPackages(path.join(markers, 'web')), [
+    { name: 'workbox-core', version: '7.4.0' },
+    { name: 'workbox-precaching', version: '7.4.0' },
+    { name: 'workbox-routing', version: '7.4.0' },
+  ]);
+
+  const unmarked = goodFolder();
+  put(unmarked, 'web/workbox-abc.js', 'no marker here');
+  assert.throws(() => workboxPackages(path.join(unmarked, 'web')), /no workbox:<name>:<version> marker/);
   console.log('studio package check ok');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
