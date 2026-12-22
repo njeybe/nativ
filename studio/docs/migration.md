@@ -15,16 +15,16 @@ Status words:
 | Legacy page | Status | Where it lives now |
 | --- | --- | --- |
 | Mission Control | Relocated | **Overview**. The tile layout moved to **Settings → Home layout**. |
-| Review | Relocated | **Needs you** in the inspector. See [live monitoring](live-monitoring.md#decide-and-control-as-an-owner). |
-| Tasks (Board, Flow, Worktrees) | Retained | **Tasks** with the same three tabs. |
+| Review | Relocated, in part | **Needs you** in the inspector. See [live monitoring](live-monitoring.md#decide-and-control-as-an-owner). The risk-ranked code changes list stays in Core. |
+| Tasks (Board, Flow, Worktrees) | Retained, in part | **Tasks** with the same three tabs. Releasing a blocked task, and merging or removing a worktree, stay in Core. |
 | Agents | Retained | **Agents**. A run opens in the inspector. |
 | Transcripts | Relocated | **Activity**, and the **Transcript** tab of a task or run. |
-| Benchmarks | Deferred | Per-task results show in the **Checks** tab. The project benchmark page stays in Core. |
-| Models & providers | Retained, in part | **Models** sets roles for future runs. Provider credentials stay on the host. |
+| Benchmarks | Deferred | Per-task results show in the **Checks** tab. The project benchmark page and running a benchmark stay in Core. |
+| Models & providers | Retained, in part | **Models** sets roles for future runs. Provider credentials stay on the host. Refreshing the provider list stays in Core. |
 | Database | Deferred | Host only. **Settings → Host tools** tells you how to open it. |
 | Customize home | Relocated | **Settings → Home layout**. |
 | Settings dialog | Relocated | **Settings → Project settings** and **This browser**. |
-| Flow and Worktrees as pages | Relocated | Core already sends their old links to Home. Use the Tasks tabs. |
+| Flow and Worktrees as pages | Relocated | Core still registers both pages, so an old `#flow` or `#worktrees` link opens that page. Only if a page is missing does the link go to Home. Use the Tasks tabs in the PWA. |
 
 ## Tools in the Core shell
 
@@ -36,7 +36,17 @@ Status words:
 | Needs-you panel and decisions | Relocated | **Needs you** in the inspector. |
 | Bulk review of low-risk items | Relocated | **Needs you**, with a short undo window. |
 | Add task | Relocated | **Tasks → Add task** gives the `nativ task add` command to copy. |
-| Worktree browsing | Retained | **Tasks → Worktrees**. |
+| Worktree browsing | Retained, in part | **Tasks → Worktrees** opens a branch's changes or transcript. Merge and remove are Deferred. |
+| Merge or remove a worktree | Deferred | Use the Core Worktrees page. |
+| Message an agent (inbox) | Deferred | Use the Core page. |
+| Usage and spending (usage, detailed telemetry) | Deferred | Use the Core page. |
+| Triage run and triage settings | Deferred | Use the Core page. |
+| Risk-ranked code changes on Review | Deferred | Use the Core Review page. |
+| Release a blocked task | Deferred | Use the Core Tasks page. |
+| Code style decisions | Deferred | Use the Core Review page. |
+| Decision digest and its undo | Deferred | Use the Core page. Bulk review in **Needs you** has its own undo. |
+| Provider list refresh | Deferred | Use the Core Models page. |
+| Run a benchmark | Deferred | Use the Core Benchmarks page. |
 | Command palette | Deferred | Not in the PWA. |
 | Provider connection and keys | Deferred | Host only, for safety. |
 | Database browser, drift and migrations | Deferred | Host only, for safety. |
@@ -46,6 +56,9 @@ Status words:
 
 The Core pages marked Relocated are **deprecated**. They are superseded but still work. Use
 either side. Nothing is hidden or turned off.
+
+A page marked Relocated, in part or Retained, in part is not ready for removal. Its Deferred
+part exists only in Core.
 
 Removing a legacy page needs explicit owner approval under #64. Until then, Core keeps every
 page above.

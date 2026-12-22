@@ -53,7 +53,8 @@ and native-device testing remain separate release checks.
 - [x] Refresh milestones, task progress, active agents, subagents and activity on the five
       responsive screens. Distinguish recorded models from planned assignments.
 - [x] Show **Since you last checked**, blocked reasons and **Needs you**. Separate retries
-      and dependency waits from requests for human attention. Owners decide ordinary requests. Sensitive ones go to the host.
+      and dependency waits from requests for human attention. Owners decide ordinary requests.
+      Sensitive ones go to the host.
 - [x] Let owners review inheritance and save allowed model and reasoning effort settings
       for future runs. Refuse stale edits and refresh after a lost response.
 - [x] Keep the last project summary readable offline with a timestamp. Disable writes until
