@@ -1,4 +1,4 @@
-import { sessionSchema, type Session } from './contract.ts'
+import { sessionSchema, type RequestCard, type Session } from './contract.ts'
 
 export class ApiError extends Error {
   status: number
@@ -121,7 +121,7 @@ async function submit(write: () => Promise<Partial<ReviewStatus>>) {
 
 export function decide(id: string, decision: 'approve' | 'reject', version: string | null) {
   return submit(async () => {
-    const reply = (await api('decide', 'POST', { id, decision, version: version ?? undefined })) as {
+    const reply = (await api('decide', 'POST', { id, decision, version })) as {
       message: string
       tasks: TaskState[]
     }
@@ -130,9 +130,10 @@ export function decide(id: string, decision: 'approve' | 'reject', version: stri
   })
 }
 
-export function bulk(ids: string[]) {
+export function bulk(selected: RequestCard[]) {
+  const items = selected.map(({ id, version }) => ({ id, version }))
   return submit(async () => {
-    const reply = (await api('review/bulk', 'POST', { ids })) as {
+    const reply = (await api('review/bulk', 'POST', { items })) as {
       batchId: string | null
       undoUntil: string | null
       approved: string[]

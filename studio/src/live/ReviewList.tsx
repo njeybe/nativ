@@ -118,7 +118,7 @@ export function ReviewList({ items, back }: { items: RequestCard[]; back: () => 
           <Button
             variant="primary"
             onClick={() => {
-              void bulk(selected)
+              void bulk(items.filter((item) => selected.includes(item.id)))
               back()
             }}
           >

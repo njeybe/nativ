@@ -241,9 +241,13 @@ const decideInput = z.strictObject({
   decision: z.enum(['approve', 'reject']),
   note: z.string().max(500).optional(),
   // The stamp the owner saw; a different one means the item changed since.
-  version: z.string().max(512).optional(),
+  version: z.string().max(512).nullable(),
 })
-const bulkInput = z.strictObject({ ids: z.array(z.string().min(1).max(220)).min(1).max(100) })
+const bulkItem = z.strictObject({
+  id: z.string().min(1).max(220),
+  version: z.string().max(512).nullable(),
+})
+const bulkInput = z.strictObject({ items: z.array(bulkItem).min(1).max(100) })
 const undoInput = z.strictObject({ batchId: z.string().min(1).max(200) })
 
 function splitId(value: string) {
@@ -544,10 +548,10 @@ export class Core {
     const { id, decision, note, version } = parsed.data
     const { prefix, raw } = splitId(id)
     const item = this.pendingItem((await this.inbox()).requests, id)
-    if (version !== undefined && version !== item.version)
+    if (version !== item.version)
       throw new HostError(409, 'This request changed. Review it again.')
     await this.owner(cookie, stillPaired)
-    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, item.version)
+    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, version)
     return { ok: true, message, tasks: await this.taskStates(item.tasks) }
   }
 
@@ -577,9 +581,9 @@ export class Core {
   async bulkReview(cookie: string, payload: unknown, stillPaired: () => boolean) {
     const parsed = bulkInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid bulk request.')
-    const parts = parsed.data.ids.map(splitId)
+    const parts = parsed.data.items.map((entry) => splitId(entry.id))
     const { requests, changes } = await this.inbox()
-    const items = parsed.data.ids.map((id) => this.pendingItem(requests, id))
+    const items = parsed.data.items.map((entry) => this.pendingItem(requests, entry.id))
     const proposed = new Map(changes.changes.map((c) => [String(c.id), c.change]))
     const lowRisk = items.every((item, index) => {
       const found = item.source === 'plan-change' ? proposed.get(parts[index].raw) : undefined
@@ -587,6 +591,8 @@ export class Core {
       return bulkEligible(item.source, item.sensitive, body)
     })
     if (!lowRisk) throw new HostError(422, 'Only low-risk lessons and plan changes can go together.')
+    const changed = items.some((item, index) => item.version !== parsed.data.items[index].version)
+    if (changed) throw new HostError(409, 'A request changed. Review the list again.')
     await this.owner(cookie, stillPaired)
     const body = { ids: parts.map((p) => p.raw) }
     const raw = await this.api('review/bulk', cookie, body, 'POST')

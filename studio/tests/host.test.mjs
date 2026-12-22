@@ -741,14 +741,14 @@ async function reviewHost(t) {
 test('an owner approves or rejects one non-sensitive request and sees the task state', async (t) => {
   const { request, pair, state, reads } = await reviewHost(t)
   await pair(true)
-  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve' })).json()
+  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: null })).json()
   assert.deepEqual(approved.tasks, [{ id: 'task-89', state: 'waiting' }])
   assert.equal(reads('escalations/resolve'), 1)
-  const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No' })
+  const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No', version: 'seen-pc-3' })
   assert.equal(rejected.status, 200)
   assert.deepEqual((await rejected.json()).tasks, [{ id: 'task-90', state: 'waiting' }])
   assert.equal(state.changes.find((c) => c.id === 'pc-3').status, 'rejected')
-  const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve' })
+  const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: 'seen-learn-1' })
   assert.equal(lesson.status, 200)
   assert.equal(state.learnings.find((l) => l.id === 'learn-1').status, 'approved')
 })
@@ -756,23 +756,24 @@ test('an owner approves or rejects one non-sensitive request and sees the task s
 test('sensitive, stale and viewer decisions never reach Core', async (t) => {
   const { request, pair, state } = await reviewHost(t)
   await pair(false)
-  assert.equal((await request('decide', { id: 'lesson/learn-1', decision: 'approve' })).status, 403)
-  assert.equal((await request('review/bulk', { ids: ['lesson/learn-1'] })).status, 403)
+  assert.equal((await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: null })).status, 403)
+  assert.equal((await request('review/bulk', { items: [{ id: 'lesson/learn-1', version: 'seen-learn-1' }] })).status, 403)
   await pair(true)
   const refuse = async (body, status, message) => {
     const response = await request('decide', body)
     assert.equal(response.status, status, JSON.stringify(body))
     if (message) assert.match((await response.json()).error, message)
   }
-  await refuse({ id: 'review/esc-3', decision: 'approve' }, 403, /Review on host/)
-  await refuse({ id: 'plan/pc-4', decision: 'approve' }, 403, /Review on host/)
-  await refuse({ id: 'access/card-1', decision: 'approve' }, 403, /Review on host/)
-  await refuse({ id: 'lesson/gone', decision: 'approve' }, 409)
+  await refuse({ id: 'review/esc-3', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'plan/pc-4', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'access/card-1', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'lesson/gone', decision: 'approve', version: null }, 409)
   await refuse({ id: 'lesson/learn-1', decision: 'approve', version: 'old' }, 409)
-  await refuse({ id: 'lesson/learn-1', decision: 'maybe' }, 400)
-  await refuse({ id: 'task/learn-1', decision: 'approve' }, 400)
+  await refuse({ id: 'lesson/learn-1', decision: 'approve' }, 400)
+  await refuse({ id: 'lesson/learn-1', decision: 'maybe', version: null }, 400)
+  await refuse({ id: 'task/learn-1', decision: 'approve', version: null }, 400)
   state.learnings[0].status = 'approved'
-  await refuse({ id: 'lesson/learn-1', decision: 'approve' }, 409)
+  await refuse({ id: 'lesson/learn-1', decision: 'approve', version: null }, 409)
   assert.deepEqual(state.forwarded, [])
 })
 
@@ -785,17 +786,22 @@ test('bulk approval takes only low-risk items and undo reverses the batch', asyn
     [flags['lesson/learn-1'], flags['plan/pc-1'], flags['plan/pc-2'], flags['plan/pc-3'], flags['plan/pc-4']],
     [true, true, true, false, false],
   )
+  const stamped = (ids) =>
+    ids.map((id) => ({ id, version: cards.find((card) => card.id === id)?.version ?? null }))
   for (const ids of [
     ['plan/pc-3'],
     ['lesson/learn-1', 'review/esc-2'],
     ['lesson/learn-1', 'plan/pc-4'],
     ['access/card-1'],
   ])
-    assert.ok([403, 422].includes((await request('review/bulk', { ids })).status), ids.join())
-  assert.equal((await request('review/bulk', { ids: ['lesson/gone'] })).status, 409)
-  assert.equal((await request('review/bulk', { ids: [] })).status, 400)
+    assert.ok([403, 422].includes((await request('review/bulk', { items: stamped(ids) })).status), ids.join())
+  assert.equal((await request('review/bulk', { items: [{ id: 'lesson/gone', version: null }] })).status, 409)
+  assert.equal((await request('review/bulk', { items: [] })).status, 400)
+  const good = stamped(['lesson/learn-1', 'plan/pc-1', 'plan/pc-2'])
+  const old = good.map((item, index) => (index === 1 ? { ...item, version: 'old' } : item))
+  assert.equal((await request('review/bulk', { items: old })).status, 409)
   assert.deepEqual(state.forwarded, [])
-  const done = await request('review/bulk', { ids: ['lesson/learn-1', 'plan/pc-1', 'plan/pc-2'] })
+  const done = await request('review/bulk', { items: good })
   assert.equal(done.status, 200)
   const outcome = await done.json()
   assert.deepEqual(outcome.approved, ['learn-1', 'pc-1', 'pc-2'])
