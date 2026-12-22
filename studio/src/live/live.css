@@ -453,9 +453,49 @@
   gap: var(--space-1);
   color: var(--soft);
 }
-.plan-status {
+.plan-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   max-width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.plan-pill .button {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: transparent;
+}
+.plan-pill .plan-more {
+  padding: 0;
+  min-width: 36px;
+}
+.plan-divider {
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+.plan-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+.plan-dot.good {
+  background: var(--teal);
+}
+.plan-dot.warn {
+  background: var(--gold);
+}
+.plan-pill .plan-status {
   min-width: 0;
+  max-width: 100%;
+  padding-left: 0;
 }
 .plan-status span {
   overflow: hidden;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Eye, MoreHorizontal, Pause, Play, Square } from 'lucide-react'
+import { ChevronDown, Eye, Pause, Play, Square } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
 import { Notice } from '../components/ui/Notice'
@@ -71,6 +71,13 @@ export function PlanStatus({ plan, offline }: { plan: PlanState; offline: boolea
       <b>{text}</b>
     </span>
   )
+}
+
+function PlanDot({ plan }: { plan: PlanState }) {
+  let tone = 'warn'
+  if (plan.state === 'running' && !plan.afterStep) tone = 'good'
+  if (plan.state === 'idle') tone = 'idle'
+  return <i className={'plan-dot ' + tone} aria-hidden="true" />
 }
 
 interface Item {
@@ -155,12 +162,21 @@ export function PlanControls({ plan, refresh }: { plan: PlanState; refresh: Refr
   let trigger: ReactNode
   if (wide) {
     trigger = (
-      <>
+      <div className="plan-pill glass">
+        <PlanDot plan={plan} />
         <b aria-live="polite">{text}</b>
         {next && (
-          <Button variant="secondary" aria-label={next.label} disabled={busy} onClick={runNext}>
-            <next.Icon size={16} /> {next.short}
-          </Button>
+          <>
+            <span className="plan-divider" aria-hidden="true" />
+            <Button
+              className="plan-run"
+              aria-label={next.label}
+              disabled={busy}
+              onClick={runNext}
+            >
+              <next.Icon size={16} /> {next.short}
+            </Button>
+          </>
         )}
         <Button
           ref={anchor}
@@ -169,23 +185,25 @@ export function PlanControls({ plan, refresh }: { plan: PlanState; refresh: Refr
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
         >
-          <MoreHorizontal size={18} />
+          <ChevronDown size={16} />
         </Button>
-      </>
+      </div>
     )
   } else {
     trigger = (
-      <Button
-        ref={anchor}
-        className="plan-status"
-        variant="secondary"
-        aria-label={text + ' · Plan actions'}
-        aria-expanded={menu}
-        onClick={() => setMenu(!menu)}
-      >
-        <span aria-live="polite">{text}</span>
-        <ChevronDown size={15} />
-      </Button>
+      <div className="plan-pill glass">
+        <Button
+          ref={anchor}
+          className="plan-status"
+          aria-label={text + ' · Plan actions'}
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <PlanDot plan={plan} />
+          <span aria-live="polite">{text}</span>
+          <ChevronDown size={15} />
+        </Button>
+      </div>
     )
   }
 

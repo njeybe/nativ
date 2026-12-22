@@ -620,6 +620,28 @@ test('shared plan controls follow the queue and confirm each stop separately', a
   ])
 })
 
+for (const width of [1440, 390]) {
+  test('plan state stays on one line in one pill at ' + width + ' px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await connect(page, true)
+    const area = page.getByRole('region', { name: 'Plan controls' })
+    const label = area.getByText(/^Plan (idle|running)$/)
+    const pill = area.locator('.plan-pill')
+    await expect(label).toHaveText('Plan idle')
+    expect((await label.boundingBox())!.height).toBeLessThan(24)
+    expect((await pill.boundingBox())!.height).toBeLessThan(50)
+    if (width > 1160) {
+      await area.getByRole('button', { name: 'Run plan', exact: true }).click()
+    } else {
+      await area.getByRole('button', { name: /Plan idle/ }).click()
+      await page.getByRole('button', { name: 'Run plan', exact: true }).click()
+    }
+    await expect(label).toHaveText('Plan running')
+    expect((await label.boundingBox())!.height).toBeLessThan(24)
+    expect((await pill.boundingBox())!.height).toBeLessThan(50)
+  })
+}
+
 test('a narrow rail folds every plan action into one status menu', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 })
   await connect(page, true)
