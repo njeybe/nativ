@@ -235,7 +235,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             }
           />
         )}
-        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} />}
+        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />}
         {page === 'Models' && (
           <LiveModels
             view={view}

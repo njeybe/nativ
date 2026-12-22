@@ -32,6 +32,12 @@ export interface Filters {
   agent: string
 }
 
+// One rule for chart, legend and feed: only a failed item is coral; a stopped run is work.
+export function tone(item: Item): State {
+  if (item.failed) return 'Blocked'
+  return item.state === 'Blocked' ? 'Running' : item.state
+}
+
 export function agentName(role: string) {
   if (role === 'pm' || role === 'main') return 'Project manager'
   if (role === 'qa' || role === 'qa-tester') return 'QA'

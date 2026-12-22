@@ -706,8 +706,18 @@
     display: none;
   }
 }
+.live .dashboard-meta .meta-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.live .dashboard-meta .milestone {
+  gap: 6px;
+  color: var(--soft);
+}
 @media (max-width: 680px) {
-  .live .run-summary .milestone {
+  .live .run-summary .milestone,
+  .live .dashboard-meta .milestone {
     display: none;
   }
 }

@@ -2,7 +2,7 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../components/ui/shadcn/Tooltip'
 import { time } from '../summary'
-import { INTERVAL, INTERVALS, type Bucket } from './history'
+import { INTERVAL, INTERVALS, tone, type Bucket } from './history'
 
 interface Props {
   buckets: Bucket[]
@@ -44,8 +44,8 @@ export function LiveChart({ buckets, at, selected, select }: Props) {
                   >
                     <span className="event-stack" style={{ height: (100 * count) / maximum + '%' }}>
                       <small>{count}</small>
-                      {items.map(({ state, key }) => (
-                        <i className={state} key={key} />
+                      {items.map((item) => (
+                        <i className={tone(item)} key={item.key} />
                       ))}
                     </span>
                   </Button>
@@ -66,7 +66,7 @@ export function LiveChart({ buckets, at, selected, select }: Props) {
       <div className="event-key">
         {Object.entries(categories).map(
           ([state, label]) =>
-            buckets.some(({ items }) => items.some((item) => item.state === state)) && (
+            buckets.some(({ items }) => items.some((item) => tone(item) === state)) && (
               <span key={state} className={state}>
                 <i />
                 {label}

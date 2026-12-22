@@ -1413,6 +1413,8 @@ test('Agents directory lists reported roles, finds tasks and shows only future m
   await expect(page.locator('.role-groups .line')).toHaveCount(5)
   await search.fill('#87')
   await expect(page.locator('.role-groups .line')).toHaveCount(1)
+  await expect(page.locator('.role-groups .line')).toContainText('task-87')
+  await expect(page.locator('.role-groups .line')).not.toContainText('#task-87')
   await page.locator('.role-groups .line').click()
   await expect(page.getByRole('dialog')).toContainText('task-87')
   await page.keyboard.press('Escape')

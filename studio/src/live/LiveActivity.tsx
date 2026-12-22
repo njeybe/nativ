@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Clock3, History, Search, X } from 'lucide-react'
+import { ArrowUpRight, Clock3, History, Search, X } from 'lucide-react'
 import { icons } from '../components/Status'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -15,11 +15,12 @@ import {
   mergeHistory,
   narrow,
   sameDay,
+  tone,
   type Item,
 } from './activity/history'
 import { LiveChart } from './activity/LiveChart'
 import { label, stamp, time } from './summary'
-import type { Verdict } from './contract'
+import type { Snapshot, Verdict } from './contract'
 import type { Panel, View } from './view'
 
 export function verdictLabel(v: Verdict) {
@@ -34,6 +35,7 @@ interface Props {
   view: View
   query: string
   setQuery: (query: string) => void
+  baseline?: Snapshot
 }
 
 function Row({ item, at, panel, open }: { item: Item; at: number; panel?: Panel; open: View['open'] }) {
@@ -58,7 +60,7 @@ function Row({ item, at, panel, open }: { item: Item; at: number; panel?: Panel;
     </>
   )
   const trailing = <span className="event-owner">{item.who}</span>
-  const className = 'event-row ' + item.state
+  const className = 'event-row ' + tone(item)
   if (panel) {
     return (
       <ListRow
@@ -85,8 +87,17 @@ function Row({ item, at, panel, open }: { item: Item; at: number; panel?: Panel;
   )
 }
 
-export function LiveActivity({ view, query, setQuery }: Props) {
-  const { data, open, offline } = view
+function summary(data: Snapshot, baseline: Snapshot | undefined, offline: boolean) {
+  if (offline) return 'Saved ' + stamp(data.at)
+  const since = baseline && baseline !== data && baseline.project === data.project
+  if (!since) return 'First check-in on this device'
+  const count = data.events.filter((event) => event.at > baseline.at).length
+  return count + (count === 1 ? ' event' : ' events') + ' since ' + time(baseline.at)
+}
+
+export function LiveActivity({ view, query, setQuery, baseline }: Props) {
+  const { data, open, offline, navigate } = view
+  const milestone = data.milestones.find((m) => m.id === data.active)
   const [tab, setTab] = useState('all')
   const [agent, setAgent] = useState('')
   const [period, setPeriod] = useState<number>()
@@ -135,20 +146,28 @@ export function LiveActivity({ view, query, setQuery }: Props) {
           </Button>
         ) : (
           <span>
-            <History size={16} />
-            {offline ? 'Saved ' + stamp(data.at) : 'Snapshot from ' + time(data.at)}
+            {offline ? <Clock3 size={16} /> : <History size={16} />}
+            {summary(data, baseline, offline)}
           </span>
         )}
-        <FilterSelect
-          label="Filter activity by agent"
-          value={agent}
-          onChange={(e) => setAgent(e.target.value)}
-        >
-          <option value="">All agents</option>
-          {agents.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </FilterSelect>
+        <div className="meta-end">
+          {milestone && (
+            <Button variant="link" className="milestone" onClick={() => navigate('Tasks')}>
+              {milestone.name}
+              <ArrowUpRight size={14} />
+            </Button>
+          )}
+          <FilterSelect
+            label="Filter activity by agent"
+            value={agent}
+            onChange={(e) => setAgent(e.target.value)}
+          >
+            <option value="">All agents</option>
+            {agents.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </FilterSelect>
+        </div>
       </div>
       <Card className="activity">
         <Tabs value={tab} onValueChange={setTab}>

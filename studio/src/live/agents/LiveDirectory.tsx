@@ -36,9 +36,9 @@ function roleInfo(data: Snapshot, role: string, search: string, inherited: boole
   const model = setting?.model ?? 'Provider default'
   const working = run ?? (lane ? { status: 'Running' as const } : undefined)
   const description = found
-    ? `#${found.id} · ${found.title}`
+    ? `${found.id} · ${found.title}`
     : lane
-      ? `${lane.model ?? 'Model not reported'}${lane.task ? ' · #' + lane.task : ''}`
+      ? `${lane.model ?? 'Model not reported'}${lane.task ? ' · ' + lane.task : ''}`
       : 'Next · ' + model + (inherited ? ' · Inherited' : '')
   const status = found?.status ?? working?.status ?? shown?.status
   const fields = [label(role), description, status ?? 'Idle', model]

@@ -8,6 +8,7 @@ import {
   mergeHistory,
   narrow,
   sameDay,
+  tone,
 } from '../src/live/activity/history.ts'
 
 const minute = 60000
@@ -92,4 +93,15 @@ test('an interval filter keeps only its records', () => {
 test('sameDay tells the snapshot day from another day', () => {
   assert.equal(sameDay(at, at - minute), true)
   assert.equal(sameDay(at, at - 3 * 24 * 60 * minute), false)
+})
+
+test('chart tone agrees with the failure rule: a stopped run is work, not failed', () => {
+  const items = mergeHistory({
+    ...snapshot,
+    events: [...snapshot.events, { at: at - 4 * minute, role: 'main', task: null, label: 'Run stopped', state: 'Blocked' }],
+  })
+  const tones = items.map(tone)
+  const failures = items.filter((item) => item.failed).length
+  assert.equal(tones.filter((value) => value === 'Blocked').length, failures)
+  assert.equal(tone(items.find((item) => item.label === 'Run stopped')), 'Running')
 })
