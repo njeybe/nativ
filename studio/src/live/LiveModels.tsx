@@ -60,6 +60,8 @@ function accessReason(session: Session, offline: boolean): Reason | undefined {
       title: 'No provider connected.',
       text: 'Connect a provider on the host to change models.',
     }
+  if (session.providers === undefined)
+    return { icon: <Clock3 size={21} />, text: 'Checking which models are available.' }
   if (session.canEdit) return undefined
   return {
     icon: <PackageX size={21} />,

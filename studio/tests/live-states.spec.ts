@@ -459,6 +459,17 @@ test.describe('Models states', () => {
     await expect(models.getByRole('button', { name: /View default/ }).first()).toBeVisible()
   })
 
+  test('an owner whose provider check is still running sees that models are being checked', async ({
+    page,
+  }) => {
+    host.state.hang.push('providers')
+    await connectOwner(page)
+    await page.goto(host.address + '/#page=Models')
+    const models = page.locator('.models')
+    await expect(models).toContainText('Checking which models are available.')
+    await expect(models).not.toContainText('No models available.')
+  })
+
   test('a viewer sees the viewer wording and provider counts that describe assignments', async ({
     page,
   }) => {
