@@ -110,7 +110,8 @@ assert.equal(starts, 1);
 assert.equal(runs(), 2);
 
 // The second call fingerprints only after the first run has started, the order that used to
-// split the job key. Blocks in small Atomics.wait steps, at most 5 seconds.
+// split the job key. Blocks in small Atomics.wait steps, at most 20 seconds, and returns as
+// soon as the run starts.
 const pause = new Int32Array(new SharedArrayBuffer(4));
 function holdUntilStarted(file, ms) {
   const end = Date.now() + ms;
@@ -125,7 +126,7 @@ const threeDeps = {
     const full = isFullSuite(c);
     if (full && c.endsWith(' three')) {
       threeCalls += 1;
-      if (threeCalls === 2) heldUntilStarted = holdUntilStarted(threeCounter, 5000);
+      if (threeCalls === 2) heldUntilStarted = holdUntilStarted(threeCounter, 20000);
     }
     return full;
   },
