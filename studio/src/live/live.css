@@ -554,3 +554,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.connection-notice {
+  flex-wrap: wrap;
+}
+.connection-notice > span {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.connection-notice b {
+  display: block;
+}
+.connection-notice .button {
+  min-height: 44px;
+  min-width: 44px;
+}
+@media (max-width: 680px) {
+  .connection-notice .button {
+    width: 100%;
+  }
+}
+.connect p[role='alert'] {
+  color: var(--coral);
+}

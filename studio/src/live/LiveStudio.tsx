@@ -3,6 +3,7 @@ import { StudioShell } from '../components/StudioShell'
 import { Inspector } from '../components/Inspector'
 import { Notice } from '../components/ui/Notice'
 import { Connect } from './Connect'
+import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
 import { ProjectStamp } from './ProjectStamp'
 import { Overview } from './Overview'
 import { Runs } from './Runs'
@@ -14,7 +15,7 @@ import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
 import { LiveSettings } from './LiveSettings'
 import { DeviceSettings } from './DeviceSettings'
-import { useMonitor } from './useMonitor'
+import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
@@ -24,15 +25,19 @@ import './live.css'
 
 const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }
 
+function failure(cause?: Cause) {
+  return cause === 'core' || cause === 'unknown' ? cause : 'host'
+}
+
 export default function LiveStudio() {
   const monitor = useMonitor()
-  const { session, status } = monitor
-  if (!session || status === 'pair') return <Connect monitor={monitor} />
+  const { session, status, cause } = monitor
+  if (!session || status === 'pair' || isVersionCause(cause)) return <Connect monitor={monitor} />
   return <Dashboard key={session.device} session={session} monitor={monitor} />
 }
 
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
-  const { status, baseline, refresh, forget, cacheFailed, reconnect } = monitor
+  const { status, cause, baseline, refresh, forget, cacheFailed, reconnect } = monitor
   const [route, setRoute] = useState(readRoute)
   const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
@@ -178,12 +183,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       }
       preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
     >
-      {offline && (
-        <Notice>
-          {status === 'checking'
-            ? 'Checking connection…'
-            : 'Host unavailable. Showing the last saved update. Changes are paused.'}
-        </Notice>
+      {status === 'checking' && <Notice>Checking connection…</Notice>}
+      {status === 'offline' && (
+        <ConnectionNotice cause={failure(cause)} at={data.at} retry={() => void refresh()} />
       )}
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}

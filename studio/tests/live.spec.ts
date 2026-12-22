@@ -108,7 +108,7 @@ test('when Core is asleep snapshots stay readable, writes stop and revocation cl
   await connect(page, true)
   host.state.offline = true
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.getByRole('status')).toContainText('Host unavailable')
+  await expect(page.getByRole('status')).toContainText('Studio can’t reach nativ Core.')
   await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
   await page.getByRole('button', { name: /Backend/ }).click()
@@ -131,7 +131,7 @@ test('a fresh sign-in never shows another project, even offline, and keeps appea
   host.state.offline = true
   await page.goto(host.address + '/?opened=1&keep=2#section')
   await expect(page.locator('.project-stamp')).toHaveCount(0)
-  await expect(page.locator('body')).toContainText('Host unavailable')
+  await expect(page.locator('body')).toContainText('Studio can’t reach nativ Core.')
   const address = new URL(page.url())
   expect(address.searchParams.has('opened')).toBe(false)
   expect(address.searchParams.get('keep')).toBe('2')

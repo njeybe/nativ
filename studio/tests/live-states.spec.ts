@@ -1,0 +1,256 @@
+import { test, expect, type Page } from '@playwright/test'
+import { fixture } from './fixture.ts'
+
+const cacheKey = 'nativ-studio.live.snapshot.v1'
+const sizes = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone 390 px', width: 390, height: 844 },
+]
+const snapshot = '**/api/snapshot'
+
+let host: Awaited<ReturnType<typeof fixture>>
+
+test.use({ serviceWorkers: 'block' })
+test.beforeEach(async () => {
+  host = await fixture()
+})
+test.afterEach(() => host.close())
+
+async function connect(page: Page) {
+  await page.goto(host.address)
+  await page.getByLabel('One-time code').fill(host.issue())
+  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.locator('.source-menu:visible')).toHaveText('Viewer')
+}
+
+async function refresh(page: Page) {
+  await page.locator('.project-stamp:visible').getByRole('button', { name: 'Refresh project' }).click()
+}
+
+async function forgetSnapshot(page: Page) {
+  await page.evaluate((key) => localStorage.removeItem(key), cacheKey)
+}
+
+// Moves the saved snapshot's time, so a test can read the age line for a known age.
+async function saveAt(page: Page, offset: number) {
+  await page.evaluate(
+    ([key, shift]) => {
+      const saved = JSON.parse(localStorage.getItem(key as string) as string)
+      saved.snapshot.at = Date.now() + (shift as number)
+      localStorage.setItem(key as string, JSON.stringify(saved))
+    },
+    [cacheKey, offset],
+  )
+}
+
+async function expectNoDemo(page: Page) {
+  await expect(page.getByLabel('Demo state')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('Gemini Flash')
+}
+
+function reply(page: Page, status: number, code?: string) {
+  return page.route(snapshot, (route) =>
+    route.fulfill({ status, json: { error: 'Refused for the test.', code } }),
+  )
+}
+
+for (const size of sizes) {
+  test.describe(size.name, () => {
+    test.use({ viewport: { width: size.width, height: size.height } })
+
+    test('an unreachable host with a snapshot names the host, the age and a way back', async ({
+      page,
+    }) => {
+      await connect(page)
+      await page.route(snapshot, (route) => route.abort())
+      await refresh(page)
+      const notice = page.locator('.connection-notice')
+      await expect(notice).toContainText('Can’t reach the Studio host.')
+      await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
+      await expect(page.locator('.progress')).toContainText('Private project access')
+      await expectNoDemo(page)
+      await page.unroute(snapshot)
+      await notice.getByRole('button', { name: 'Try again' }).click()
+      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer')
+      await expect(notice).toHaveCount(0)
+    })
+
+    test('an unreachable host without a snapshot shows only the card', async ({ page }) => {
+      await connect(page)
+      await forgetSnapshot(page)
+      await page.route(snapshot, (route) => route.abort())
+      await page.reload()
+      await expect(page.locator('.connect h1')).toHaveText('Can’t reach the Studio host.')
+      await expect(page.locator('.connect')).toContainText(
+        'No saved project on this device. Changes are paused. Check your connection to the host.',
+      )
+      await expect(page.getByRole('navigation')).toHaveCount(0)
+      await expectNoDemo(page)
+      await page.unroute(snapshot)
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await expect(page.locator('h1')).toHaveText('Overview')
+    })
+
+    test('Core down with a snapshot names Core and comes back by itself', async ({ page }) => {
+      await connect(page)
+      host.state.offline = true
+      await refresh(page)
+      const notice = page.locator('.connection-notice')
+      await expect(notice).toContainText('Studio can’t reach nativ Core.')
+      await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
+      await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
+      await expectNoDemo(page)
+      host.state.offline = false
+      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 12000 })
+      await expect(notice).toHaveCount(0)
+    })
+
+    test('Core down without a snapshot shows one centered card', async ({ page }) => {
+      await connect(page)
+      await forgetSnapshot(page)
+      host.state.offline = true
+      await page.reload()
+      await expect(page.locator('.connect h1')).toHaveText('Studio can’t reach nativ Core.')
+      await expect(page.locator('.connect')).toContainText(
+        'No saved project on this device. Changes are paused.',
+      )
+      await expect(page.locator('.connect')).not.toContainText('Check your connection')
+      await expect(page.getByRole('navigation')).toHaveCount(0)
+      await expectNoDemo(page)
+      host.state.offline = false
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await expect(page.locator('h1')).toHaveText('Overview')
+    })
+
+    test('an unclassified failure says it could not load, with and without a snapshot', async ({
+      page,
+    }) => {
+      await connect(page)
+      await reply(page, 500)
+      await refresh(page)
+      await expect(page.locator('.connection-notice')).toContainText('Couldn’t load the project.')
+      await expect(page.locator('.connection-notice')).not.toContainText('incompatible')
+      await forgetSnapshot(page)
+      await page.reload()
+      await expect(page.locator('.connect h1')).toHaveText('Couldn’t load the project.')
+      await expect(page.locator('.connect')).toContainText(
+        'No saved project on this device. Changes are paused.',
+      )
+      await expectNoDemo(page)
+    })
+
+    test('an incompatible Core replaces the dashboard and recovery returns to live', async ({
+      page,
+    }) => {
+      await connect(page)
+      await reply(page, 503, 'core-incompatible')
+      await refresh(page)
+      await expect(page.locator('.connect h1')).toHaveText('Core changed while Studio was open.')
+      await expect(page.locator('.connect')).toContainText(
+        'This version of Studio can’t work with the new Core. Changes are paused.',
+      )
+      await expect(page.locator('.connect')).toContainText(
+        'On the host, restart nativ studio with the version of nativ that runs Core.',
+      )
+      await expect(page.getByRole('navigation')).toHaveCount(0)
+      await expect(page.locator('.connect button')).toHaveCount(0)
+      await expectNoDemo(page)
+      await page.unroute(snapshot)
+      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 12000 })
+    })
+
+    test('an older browser reloads the shell once and never loops', async ({ page }) => {
+      await connect(page)
+      let outdated = true
+      await page.route(snapshot, (route) =>
+        outdated
+          ? route.fulfill({ status: 426, json: { error: 'Old.', code: 'browser-outdated' } })
+          : route.continue(),
+      )
+      await refresh(page)
+      await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.')
+      await expect(page.locator('.connect')).toContainText(
+        'This browser is using an older version. Reload to use the version on the host.',
+      )
+      await expect(page.getByRole('navigation')).toHaveCount(0)
+      await expectNoDemo(page)
+      let loads = 0
+      page.on('request', (request) => {
+        if (request.isNavigationRequest()) loads++
+      })
+      outdated = false
+      await page.getByRole('button', { name: 'Reload Studio' }).click()
+      await expect(page.locator('h1')).toHaveText('Overview')
+      await page.waitForTimeout(1000)
+      expect(loads).toBe(1)
+    })
+
+    test('a rejected session clears saved data and returns to pairing', async ({ page }) => {
+      await connect(page)
+      await reply(page, 401)
+      await refresh(page)
+      await expect(page.locator('h1')).toHaveText('Pair this device')
+      expect(await page.evaluate((key) => localStorage.getItem(key), cacheKey)).toBeNull()
+    })
+  })
+}
+
+test('the age line follows the saved time and uses the date for a skewed clock', async ({
+  page,
+}) => {
+  await connect(page)
+  await page.route(snapshot, (route) => route.abort())
+  const minute = 60000
+  const cases: [number, string][] = [
+    [-12 * minute, 'Snapshot from 12 min ago. Changes are paused.'],
+    [-3 * 60 * minute, 'Snapshot from 3 hours ago. Changes are paused.'],
+    [-2 * 24 * 60 * minute, 'Snapshot from 2 days ago. Changes are paused.'],
+  ]
+  for (const [offset, text] of cases) {
+    await saveAt(page, offset)
+    await page.reload()
+    await expect(page.locator('.connection-notice')).toContainText(text)
+  }
+  await saveAt(page, 3 * 60 * minute)
+  await page.reload()
+  const notice = page.locator('.connection-notice')
+  await expect(notice).toContainText('Changes are paused.')
+  await expect(notice).not.toContainText(' ago')
+})
+
+test('the age line updates each minute', async ({ page }) => {
+  await page.clock.install()
+  await connect(page)
+  await page.route(snapshot, (route) => route.abort())
+  await refresh(page)
+  const notice = page.locator('.connection-notice')
+  await expect(notice).toContainText('less than a minute ago')
+  await page.clock.fastForward('02:05')
+  await expect(notice).toContainText('Snapshot from 2 min ago')
+})
+
+test.describe('with the service worker', () => {
+  test.use({ serviceWorkers: 'allow' })
+
+  test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
+    await connect(page)
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+      await caches.open('old-shell')
+    })
+    await page.reload()
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+    await page.route(snapshot, (route) =>
+      route.fulfill({ status: 426, json: { error: 'Old.', code: 'browser-outdated' } }),
+    )
+    // The background poll finds the outdated client on its own.
+    await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.', {
+      timeout: 12000,
+    })
+    await page.unroute(snapshot)
+    await page.getByRole('button', { name: 'Reload Studio' }).click()
+    await expect(page.locator('h1')).toHaveText('Overview')
+    expect(await page.evaluate(async () => (await caches.keys()).includes('old-shell'))).toBe(false)
+  })
+})
