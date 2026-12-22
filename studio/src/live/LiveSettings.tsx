@@ -81,7 +81,7 @@ function useProjectSection<T>(path: string, schema: z.ZodType<T>, enabled: boole
     }
   }
 
-  const feedback = error ? (
+  const feedback = error && enabled ? (
     <Notice error>
       {error}
       <Button variant="link" disabled={!enabled} onClick={() => setAttempt(attempt + 1)}>
@@ -135,7 +135,10 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
   }
 
   return (
-    <div style={{ ...stack, maxWidth: '76rem', gridTemplateColumns: 'minmax(0, 1fr)' }}>
+    <div
+      className="live-settings"
+      style={{ ...stack, maxWidth: '76rem', gridTemplateColumns: 'minmax(0, 1fr)' }}
+    >
       <section aria-labelledby="browser-heading">
         <h2 id="browser-heading">This browser</h2>
         <p>Appearance stays in this browser. Decision alerts apply only to this device.</p>

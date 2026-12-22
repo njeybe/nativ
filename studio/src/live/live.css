@@ -829,3 +829,14 @@
     margin-top: 8px;
   }
 }
+.live:has(.live-settings) .ribbons {
+  display: none;
+}
+.live-settings kbd {
+  display: inline;
+  margin-left: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.8rem;
+}

@@ -1276,6 +1276,7 @@ test('offline owners keep the saved values and cannot submit a pending change', 
   await expect(tasks).toHaveValue('2')
   await expect(page.getByLabel('Density')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save Home layout' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Reload', exact: true })).toHaveCount(0)
   host.state.offline = false
   await signal(page, 'online')
   await expect(tasks).toBeEnabled()
@@ -1315,6 +1316,9 @@ for (const owner of [true, false]) {
       await expect(tools.getByText('nativ studio --legacy')).toBeVisible()
       await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
       await expect(tools.getByText('studio>')).toBeVisible()
+      const step = tools.getByRole('listitem').filter({ hasText: 'previous Studio, press' })
+      await expect(step.locator('kbd')).toHaveText(['Ctrl', 'K', 'Cmd', 'K'])
+      for (const key of await step.locator('kbd').all()) await expect(key).toBeVisible()
       await expect(tools.getByRole('link')).toHaveCount(0)
       const scan = await new AxeBuilder({ page })
         .include('[aria-labelledby="host-tools-heading"]')
