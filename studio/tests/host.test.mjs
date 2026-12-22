@@ -669,6 +669,9 @@ test('the inbox holds every source with sensitivity, match, change, impact and h
   const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
   assert.deepEqual(Object.keys(byId).sort(), ['lesson/les-1', 'plan/chg-1', 'review/esc-1', 'review/esc-2'])
   assert.equal(byId['review/esc-1'].matched, true)
+  assert.equal(byId['lesson/les-1'].bulk, true)
+  assert.equal(byId['plan/chg-1'].bulk, false)
+  assert.equal(byId['review/esc-1'].bulk, false)
   assert.equal(byId['review/esc-2'].matched, false)
   assert.equal(byId['review/esc-2'].title, 'Gone task needs a key.')
   assert.equal(byId['review/esc-2'].sensitive, true)
@@ -776,6 +779,12 @@ test('sensitive, stale and viewer decisions never reach Core', async (t) => {
 test('bulk approval takes only low-risk items and undo reverses the batch', async (t) => {
   const { request, pair, state } = await reviewHost(t)
   await pair(true)
+  const cards = (await (await request('snapshot')).json()).snapshot.requests
+  const flags = Object.fromEntries(cards.map((r) => [r.id, r.bulk]))
+  assert.deepEqual(
+    [flags['lesson/learn-1'], flags['plan/pc-1'], flags['plan/pc-2'], flags['plan/pc-3'], flags['plan/pc-4']],
+    [true, true, true, false, false],
+  )
   for (const ids of [
     ['plan/pc-3'],
     ['lesson/learn-1', 'review/esc-2'],
@@ -818,6 +827,11 @@ test('plan, agent and task controls are separate owner-only actions on their own
   assert.equal((await plan('pause')).plan.state, 'paused')
   assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'paused')
   assert.equal((await plan('resume')).plan.state, 'running')
+  state.queue = { running: true, state: 'paused_owner' }
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'paused')
+  state.queue = { running: true, state: 'checking' }
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'running')
+  state.queue = { running: true, state: 'running' }
   assert.equal((await plan('stop')).plan.state, 'stopping')
   assert.equal((await request('plan', { action: 'pause-run' })).status, 400)
   assert.equal((await request('plan', { action: 'run', taskId: 'task-87' })).status, 400)

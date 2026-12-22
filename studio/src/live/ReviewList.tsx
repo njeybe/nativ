@@ -19,15 +19,7 @@ export function hostOnly(item: RequestCard) {
 }
 
 export function lowRisk(item: RequestCard) {
-  if (hostOnly(item)) return false
-  if (item.source === 'lesson') return true
-  // Only the host has the raw change keys and makes the final eligibility check.
-  return (
-    item.source === 'plan-change' &&
-    item.change
-      .split('; ')
-      .every((part) => part.startsWith('Add dependencies: ') || part.startsWith('Notes: '))
-  )
+  return item.bulk && !hostOnly(item)
 }
 
 export function DecisionActions({ item, back }: { item: RequestCard; back: () => void }) {

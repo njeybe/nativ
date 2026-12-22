@@ -67,6 +67,8 @@ const request = z.object({
   tasks: z.array(text),
   raised: timestamp,
   sensitive: z.boolean(),
+  // Set by the host with the same rule its bulk approval enforces.
+  bulk: z.boolean(),
   // False when no plan task has the id; the item still shows with its own title.
   matched: z.boolean(),
   change: z.string().max(2000),

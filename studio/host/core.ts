@@ -28,6 +28,7 @@ import {
   isRecord,
   list,
   ownerRequests,
+  bulkEligible,
   projectData,
   projectName,
   record,
@@ -244,8 +245,6 @@ const decideInput = z.strictObject({
 })
 const bulkInput = z.strictObject({ ids: z.array(z.string().min(1).max(220)).min(1).max(100) })
 const undoInput = z.strictObject({ batchId: z.string().min(1).max(200) })
-// Notes and added dependencies only; Core's wider low-risk list also drops dependencies.
-const LOW_RISK_KEYS = ['addDependencies', 'notes']
 
 function splitId(value: string) {
   const [prefix, ...rest] = value.split('/')
@@ -272,11 +271,9 @@ const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string
 
 function planState(queue: Parsed<'GET /api/pipeline/queue'>['queue']): PlanState {
   if (!queue.running) return planSchema.parse({ state: 'idle' })
-  const extra = record(queue, 'queue')
-  const afterStep = extra.afterStep === true ? true : undefined
   if (queue.state === 'stopping') return planSchema.parse({ state: 'stopping' })
-  const paused = queue.state === 'paused' || extra.pauseRequested === true
-  if (paused) return planSchema.parse({ state: 'paused', afterStep })
+  // Core saves 'paused_owner'; 'paused' is the older name the test host still sends.
+  if (queue.state === 'paused_owner' || queue.state === 'paused') return planSchema.parse({ state: 'paused' })
   return planSchema.parse({ state: 'running' })
 }
 
@@ -584,10 +581,10 @@ export class Core {
     const { requests, changes } = await this.inbox()
     const items = parsed.data.ids.map((id) => this.pendingItem(requests, id))
     const proposed = new Map(changes.changes.map((c) => [String(c.id), c.change]))
-    const lowRisk = parts.every(({ prefix, raw }) => {
-      if (prefix === 'lesson') return true
-      const keys = prefix === 'plan' ? Object.keys(record(proposed.get(raw), 'plan change')) : []
-      return keys.length > 0 && keys.every((key) => LOW_RISK_KEYS.includes(key))
+    const lowRisk = items.every((item, index) => {
+      const found = item.source === 'plan-change' ? proposed.get(parts[index].raw) : undefined
+      const body = found === undefined ? undefined : record(found, 'plan change')
+      return bulkEligible(item.source, item.sensitive, body)
     })
     if (!lowRisk) throw new HostError(422, 'Only low-risk lessons and plan changes can go together.')
     await this.owner(cookie, stillPaired)

@@ -416,6 +416,7 @@ function accessItem(card: ReturnType<typeof readCard>): Item {
       ? 'Restore access on the host to continue.'
       : 'The configured model is locked. Check provider access on the host.',
     sensitive: true,
+    bulk: false,
     change: signin ? 'Sign in to the model provider on the host.' : 'Restore access to the model.',
     impact: 'Work that needs this model waits until access is restored.',
     recommendation: null,
@@ -439,6 +440,7 @@ function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<stri
     reason: credential ? 'Finish setting up access on the host.' : summary,
     sensitive:
       SENSITIVE_TYPES.includes(item.type) || SENSITIVE_WORDS.test(item.summary ?? ''),
+    bulk: false,
     change: credential ? 'Add the missing credential on the host.' : summary,
     impact: 'Task ' + item.taskId + ' stays blocked until this is decided.',
     recommendation: null,
@@ -465,6 +467,18 @@ function changeParts(body: Loose): string[] {
   ]
 }
 
+// Notes and added dependencies only; Core's wider low-risk list also drops dependencies.
+const LOW_RISK_KEYS = ['addDependencies', 'notes']
+
+/** The one rule for bulk approval: lessons, or plan changes that touch only low-risk keys. */
+export function bulkEligible(source: string, sensitive: boolean, change?: Loose): boolean {
+  if (sensitive) return false
+  if (source === 'lesson') return true
+  if (source !== 'plan-change' || !change) return false
+  const keys = Object.keys(change)
+  return keys.length > 0 && keys.every((key) => LOW_RISK_KEYS.includes(key))
+}
+
 function planChangeItem(raw: PlanChanges['changes'][number]): Item {
   const body = record(raw.change, 'plan change')
   const check = raw.check
@@ -472,6 +486,7 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
   const refused = check && !check.ok
   const taskId = checkedId(raw.taskId, 'plan change task')
   const destructive = !!(body.drop || body.release || body.removeDependencies || body.retiresTests)
+  const sensitive = destructive || SENSITIVE_WORDS.test(JSON.stringify(body))
   return {
     id: 'plan/' + checkedId(raw.id, 'plan change id'),
     source: 'plan-change',
@@ -479,7 +494,8 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
     raised: moment(raw.createdAt, 'plan change time'),
     title: 'Plan change for ' + taskId,
     reason: display(raw.reason, 'A plan change needs your decision.'),
-    sensitive: destructive || SENSITIVE_WORDS.test(JSON.stringify(body)),
+    sensitive,
+    bulk: bulkEligible('plan-change', sensitive, body),
     change: display(changeParts(body).join('; '), 'Open the change on the host.'),
     impact: refused
       ? display(check.reason ?? '', 'Core refused this change.')
@@ -500,6 +516,7 @@ function lessonItem(raw: Learnings['learnings'][number]): Item {
     title: display(raw.insight, 'A lesson needs your decision.'),
     reason: display(raw.details ?? '', 'Workers would follow this lesson once approved.'),
     sensitive: false,
+    bulk: bulkEligible('lesson', false),
     change: display(raw.insight, 'Open the lesson on the host.'),
     impact: 'Later workers' + (raw.role ? ' with the ' + display(raw.role, 'matching') + ' role' : '') +
       ' are told this lesson.',
