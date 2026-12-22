@@ -687,6 +687,46 @@ test('the inbox holds every source with sensitivity, match, change, impact and h
   ])
 })
 
+test('sensitivity comes from typed fields, never from summary or note words', async (t) => {
+  const { state, core, close } = await fixture()
+  t.after(close)
+  const at = new Date().toISOString()
+  const escalation = (id, type, summary) => ({
+    id,
+    taskId: 'task-404',
+    type,
+    classification: 'REQUIRE_HUMAN_DECISION',
+    status: 'pending_review',
+    timestamp: at,
+    summary,
+  })
+  const change = (id, body) => ({
+    id,
+    status: 'proposed',
+    taskId: 'task-90',
+    change: body,
+    reason: 'Needed',
+    createdAt: at,
+    seen: 'seen-' + id,
+  })
+  state.escalations.length = 0
+  state.escalations.push(
+    escalation('esc-a', 'dependency_conflict', "The worker can't access src/x.ts"),
+    escalation('esc-b', 'missing_credential', 'Needs a key.'),
+  )
+  state.changes.push(
+    change('chg-a', { notes: 'drop the old dropdown test' }),
+    change('chg-b', { drop: { reason: 'obsolete' } }),
+  )
+  const snapshot = await core.snapshot()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.equal(byId['review/esc-a'].sensitive, false)
+  assert.equal(byId['review/esc-b'].sensitive, true)
+  assert.equal(byId['plan/chg-a'].sensitive, false)
+  assert.equal(byId['plan/chg-a'].bulk, true)
+  assert.equal(byId['plan/chg-b'].sensitive, true)
+})
+
 test('retries and dependency waits never become requests', async (t) => {
   const { core, close } = await fixture()
   t.after(close)
