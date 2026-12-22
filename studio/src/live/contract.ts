@@ -84,6 +84,12 @@ const decided = z.object({
 })
 const catalog = z.object({ provider: text, id: text, efforts: z.array(effort) })
 
+export const planSchema = z.object({
+  state: z.enum(['idle', 'running', 'paused', 'stopping']),
+  // True when the pause waits for the current step to finish.
+  afterStep: z.boolean().optional(),
+})
+
 export const snapshotSchema = z.object({
   project: text,
   active: text.nullable(),
@@ -99,6 +105,8 @@ export const snapshotSchema = z.object({
   history: z.array(decided).default([]),
   roles: z.array(choice),
   models: z.array(catalog),
+  // Older saved summaries have no plan state.
+  plan: planSchema.default({ state: 'idle' }),
 })
 export const sessionSchema = z.object({
   snapshot: snapshotSchema,
@@ -110,6 +118,7 @@ export const sessionSchema = z.object({
   subscribed: z.boolean(),
 })
 
+export type PlanState = z.infer<typeof planSchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type Session = z.infer<typeof sessionSchema>
 export type Assignment = z.infer<typeof choice>

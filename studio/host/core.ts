@@ -4,9 +4,11 @@ import { z } from 'zod'
 import {
   changeSchema,
   decisionSchema,
+  planSchema,
   proofSchema,
   snapshotSchema,
   type Assignment,
+  type PlanState,
   type CatalogItem,
   type Proof,
   type RequestCard,
@@ -23,6 +25,7 @@ import {
   checkedId,
   checkedModel,
   decidedHistory,
+  isRecord,
   list,
   ownerRequests,
   projectData,
@@ -252,8 +255,40 @@ function splitId(value: string) {
   return { prefix, raw: segment(rest[0], 'request id') }
 }
 
+const planInput = z.strictObject({ action: z.enum(['run', 'pause', 'resume', 'stop']) })
+const taskInput = z.strictObject({
+  action: z.enum(['claim', 'run', 'stop']),
+  taskId: z.string().min(1).max(200),
+})
+const PLAN_ROUTES = {
+  run: ['queue/start', {}],
+  pause: ['queue/pause', { resume: false }],
+  resume: ['queue/pause', { resume: true }],
+  stop: ['queue/stop', {}],
+} as const
+// Core refusals the owner can act on; their message is passed through.
+const CONTROL_PATHS = ['queue/', 'stop', 'tasks/action', 'tasks/dispatch', 'tasks/abort']
+const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string() })) })
+
+function planState(queue: Parsed<'GET /api/pipeline/queue'>['queue']): PlanState {
+  if (!queue.running) return planSchema.parse({ state: 'idle' })
+  const extra = record(queue, 'queue')
+  const afterStep = extra.afterStep === true ? true : undefined
+  if (queue.state === 'stopping') return planSchema.parse({ state: 'stopping' })
+  const paused = queue.state === 'paused' || extra.pauseRequested === true
+  if (paused) return planSchema.parse({ state: 'paused', afterStep })
+  return planSchema.parse({ state: 'running' })
+}
+
 function matches(a: Assignment, b: Assignment) {
   return a.role === b.role && a.model === b.model && a.provider === b.provider && a.effort === b.effort
+}
+
+// Core's own words for a refused control action, when it sent a short plain message.
+async function refusal(response: Response) {
+  const raw = await response.json().catch(() => null)
+  const message = isRecord(raw) ? raw.error : undefined
+  return typeof message === 'string' && message.length <= 300 ? message : undefined
 }
 
 export class Core {
@@ -285,7 +320,11 @@ export class Core {
       signal: AbortSignal.timeout(10000),
     })
     if (!response.ok) {
-      await response.body?.cancel()
+      const refused = body && CONTROL_PATHS.some((p) => path.startsWith(p))
+      const reason = refused ? await refusal(response) : undefined
+      if (!refused) await response.body?.cancel()
+      if (reason && [400, 404, 409].includes(response.status))
+        throw new HostError(response.status === 409 ? 409 : 422, reason)
       if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
       if (path.startsWith('proofs') && response.status === 404)
         throw new HostError(404, 'Core has no such proof.')
@@ -359,7 +398,7 @@ export class Core {
   }
 
   private async read(): Promise<Snapshot> {
-    const [plan, activity, attention, escalations, changes, learnings, roles] = await Promise.all([
+    const [plan, activity, attention, escalations, changes, learnings, roles, queue] = await Promise.all([
       this.plan(),
       this.api('activity?windowMinutes=60&limit=300').then((raw) =>
         validated('GET /api/pipeline/activity', raw),
@@ -373,6 +412,7 @@ export class Core {
       ),
       this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
       this.readRoles(),
+      this.api('queue').then((raw) => validated('GET /api/pipeline/queue', raw)),
     ])
     return snapshotSchema.parse({
       ...projectData(plan),
@@ -381,6 +421,7 @@ export class Core {
       history: decidedHistory(changes, learnings),
       roles,
       models: [],
+      plan: planState(queue.queue),
       at: Date.now(),
     })
   }
@@ -576,5 +617,58 @@ export class Core {
       reverted: outcome.reverted.filter((ref) => typeof ref === 'string'),
       failed: outcome.failed.length,
     }
+  }
+
+  /** Plan-wide actions only: the queue, never one run or transcript. */
+  async controlPlan(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = planInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid plan action.')
+    await this.owner(cookie, stillPaired)
+    const [path, body] = PLAN_ROUTES[parsed.data.action]
+    const raw = await this.api(path, cookie, body, 'POST')
+    const route = ('POST /api/pipeline/' + path) as 'POST /api/pipeline/queue/start'
+    const outcome = validated(route, raw)
+    return { ok: true, message: outcome.message ?? null, plan: planState(outcome.queue) }
+  }
+
+  /** Stop chat agents: Core's stop with no task, so queue runs are not named. */
+  async stopAgents(cookie: string, stillPaired: () => boolean) {
+    await this.owner(cookie, stillPaired)
+    const raw = await this.api('stop', cookie, {}, 'POST')
+    const outcome = validated('POST /api/pipeline/stop', raw)
+    return { ok: true, active: outcome.active }
+  }
+
+  private async runnerOwns(taskId: string) {
+    const raw = await this.api('tasks/runs?activeOnly=true&taskId=' + encodeURIComponent(taskId))
+    const parsed = runsInput.safeParse(raw)
+    if (!parsed.success)
+      throw new HostError(502, 'Core sent an unexpected response for GET /api/pipeline/tasks/runs. Update nativ.')
+    return parsed.data.runs.some((run) => run.taskId === taskId)
+  }
+
+  async controlTask(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = taskInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid task action.')
+    const { action } = parsed.data
+    const taskId = segment(parsed.data.taskId, 'task')
+    await this.owner(cookie, stillPaired)
+    if (action === 'claim') {
+      const raw = await this.api('tasks/action', cookie, { action: 'start', taskId }, 'POST')
+      validated('POST /api/pipeline/tasks/action', raw)
+      return { ok: true, message: null }
+    }
+    if (action === 'run') {
+      const raw = await this.api('tasks/dispatch', cookie, { taskId }, 'POST')
+      validated('POST /api/pipeline/tasks/dispatch', raw)
+      return { ok: true, message: null }
+    }
+    if (await this.runnerOwns(taskId)) {
+      const raw = await this.api('tasks/abort', cookie, { taskId }, 'POST')
+      return { ok: true, message: validated('POST /api/pipeline/tasks/abort', raw).message }
+    }
+    const raw = await this.api('stop', cookie, { taskId }, 'POST')
+    validated('POST /api/pipeline/stop', raw)
+    return { ok: true, message: null }
   }
 }

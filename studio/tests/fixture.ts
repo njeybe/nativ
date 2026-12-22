@@ -30,6 +30,56 @@ const REVIEW_WRITES = [
   'review/bulk/undo',
 ]
 
+const CONTROL_WRITES = [
+  'queue/start',
+  'queue/pause',
+  'queue/stop',
+  'stop',
+  'tasks/action',
+  'tasks/dispatch',
+  'tasks/abort',
+]
+
+const queueView = (state: Record<string, unknown>) => ({
+  host: null,
+  startedAt: null,
+  milestoneId: null,
+  branch: null,
+  concurrency: 1,
+  resumeAt: null,
+  holding: [],
+  activeRuns: [],
+  pausedRuns: [],
+  ...state,
+})
+
+function controlReply(
+  state: { queue: Record<string, unknown> },
+  path: string,
+  input: Record<string, unknown>,
+) {
+  if (path === 'queue/start') state.queue = { running: true, state: 'running' }
+  if (path === 'queue/pause')
+    state.queue = { running: true, state: input.resume ? 'running' : 'paused' }
+  if (path === 'queue/stop') state.queue = { running: true, state: 'stopping' }
+  if (path.startsWith('queue/')) return { ok: true, queue: queueView(state.queue) }
+  if (path === 'stop') return { ok: true, active: true, taskId: input.taskId ?? null }
+  const task = { id: input.taskId, title: 'Task', status: 'in_progress' }
+  if (path === 'tasks/action') return { ok: true, task }
+  if (path === 'tasks/abort')
+    return { ok: true, taskId: input.taskId, status: 'aborted', message: 'Run aborted.' }
+  const run = {
+    runId: 'run-1',
+    taskId: input.taskId,
+    status: 'running',
+    engine: 'codex',
+    model: null,
+    startedAt: new Date().toISOString(),
+    endedAt: null,
+  }
+  return { ok: true, run }
+}
+
 type Row = Record<string, unknown>
 type ReviewState = {
   tasks: Row[]
@@ -157,6 +207,12 @@ export async function fixture(origin?: string, options: Options = {}) {
     events: [] as Record<string, unknown>[],
     // Review writes that reached Core, as 'path' strings, in order.
     forwarded: [] as string[],
+    // Queue and task control: what Core holds, and the writes it received as 'path body'.
+    queue: { running: false, state: 'stopped' } as Record<string, unknown>,
+    runs: [] as { taskId: string }[],
+    controls: [] as string[],
+    // Core's refusal for a control path, as status and message.
+    refuse: {} as Record<string, { status: number; message: string }>,
     batches: [] as { id: string; refs: string[]; undone: boolean }[],
     decisions: [] as { task: string; criterion: string; result: string; note?: string }[],
     proof: {
@@ -254,6 +310,19 @@ export async function fixture(origin?: string, options: Options = {}) {
       res.writeHead(reply.status).end(JSON.stringify(reply.body))
       return
     }
+    if (req.method === 'POST' && human && CONTROL_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.controls.push(path + ' ' + JSON.stringify(input))
+      const refusal = state.refuse[path]
+      if (refusal) {
+        res.writeHead(refusal.status).end(JSON.stringify({ ok: false, error: refusal.message }))
+        return
+      }
+      res.end(JSON.stringify(controlReply(state, path, input)))
+      return
+    }
     if (req.method === 'GET' && state.failing.has(path)) {
       res.writeHead(500).end('{}')
       return
@@ -270,6 +339,8 @@ export async function fixture(origin?: string, options: Options = {}) {
     }
     const routes: Record<string, unknown> = {
       session: { human, ...shape('session') },
+      queue: { queue: queueView(state.queue) },
+      'tasks/runs': { runs: state.runs },
       tasks: {
         projectName: state.project,
         overallStatus: 'in_progress',

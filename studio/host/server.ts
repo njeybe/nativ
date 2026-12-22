@@ -135,6 +135,9 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       'POST /api/decide',
       'POST /api/review/bulk',
       'POST /api/review/bulk/undo',
+      'POST /api/plan',
+      'POST /api/agents/stop',
+      'POST /api/task',
     ]
     if (!owned.includes(route)) throw new HostError(404, 'Not found.')
     if (!auth) throw new HostError(403, 'Owner access is required.')
@@ -171,6 +174,21 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
     }
     if (route === 'POST /api/review/bulk/undo') {
       const outcome = await core.undoBulk(auth, await body(req), paired)
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, outcome)
+    }
+    if (route === 'POST /api/plan') {
+      const outcome = await core.controlPlan(auth, await body(req), paired)
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, outcome)
+    }
+    if (route === 'POST /api/agents/stop') {
+      const outcome = await core.stopAgents(auth, paired)
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, outcome)
+    }
+    if (route === 'POST /api/task') {
+      const outcome = await core.controlTask(auth, await body(req), paired)
       if (!paired()) throw new HostError(401, 'Pair again.')
       return json(res, outcome)
     }

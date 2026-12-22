@@ -799,3 +799,68 @@ test('bulk approval takes only low-risk items and undo reverses the batch', asyn
   assert.equal((await request('review/bulk/undo', { batchId: outcome.batchId })).status, 409)
   assert.equal((await request('review/bulk/undo', { batchId: 'batch-9' })).status, 404)
 })
+
+test('plan, agent and task controls are separate owner-only actions on their own Core routes', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(false)
+  for (const [path, body] of [
+    ['plan', { action: 'run' }],
+    ['agents/stop', {}],
+    ['task', { action: 'claim', taskId: 'task-87' }],
+  ])
+    assert.equal((await request(path, body)).status, 403, path)
+  assert.deepEqual(state.controls, [])
+  await pair(true)
+  const plan = async (action) => (await request('plan', { action })).json()
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'idle')
+  assert.equal((await plan('run')).plan.state, 'running')
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'running')
+  assert.equal((await plan('pause')).plan.state, 'paused')
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'paused')
+  assert.equal((await plan('resume')).plan.state, 'running')
+  assert.equal((await plan('stop')).plan.state, 'stopping')
+  assert.equal((await request('plan', { action: 'pause-run' })).status, 400)
+  assert.equal((await request('plan', { action: 'run', taskId: 'task-87' })).status, 400)
+  assert.equal((await request('agents/stop', {})).status, 200)
+  assert.deepEqual(state.controls, [
+    'queue/start {}',
+    'queue/pause {"resume":false}',
+    'queue/pause {"resume":true}',
+    'queue/stop {}',
+    'stop {}',
+  ])
+  state.controls.length = 0
+  const task = async (action, taskId = 'task-87') => request('task', { action, taskId })
+  assert.equal((await task('claim')).status, 200)
+  assert.equal((await task('run')).status, 200)
+  assert.equal((await task('stop')).status, 200)
+  state.runs.push({ taskId: 'task-87' })
+  assert.equal((await task('stop')).status, 200)
+  assert.deepEqual(state.controls, [
+    'tasks/action {"action":"start","taskId":"task-87"}',
+    'tasks/dispatch {"taskId":"task-87"}',
+    'stop {"taskId":"task-87"}',
+    'tasks/abort {"taskId":"task-87"}',
+  ])
+  assert.equal((await task('pause')).status, 400)
+  assert.equal((await task('claim', '../x')).status, 400)
+  assert.equal((await request('task/pause', {})).status, 404)
+  assert.equal((await request('runs/pause', {})).status, 404)
+})
+
+test('Core refusals reach the owner with their message', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(true)
+  state.refuse['queue/start'] = { status: 409, message: 'The queue runner is already running.' }
+  const run = await request('plan', { action: 'run' })
+  assert.equal(run.status, 409)
+  assert.match((await run.json()).error, /already running/)
+  state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
+  const claim = await request('task', { action: 'claim', taskId: 'task-87' })
+  assert.equal(claim.status, 409)
+  assert.match((await claim.json()).error, /queue runs/)
+  state.refuse['tasks/dispatch'] = { status: 400, message: 'Task is done.' }
+  const dispatch = await request('task', { action: 'run', taskId: 'task-87' })
+  assert.equal(dispatch.status, 422)
+  assert.match((await dispatch.json()).error, /Task is done/)
+})
