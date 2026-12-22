@@ -1,6 +1,6 @@
-# Studio workspace (Phase 1)
+# Studio workspace (Phases 1 and 2)
 
-Phase 1 of the Studio split (issue #64) sets up the boundaries. The Studio code lives in `studio/`, a standalone package, and Core does not depend on it. This page covers what is in place and how to check it. The npm package does not ship `studio/`.
+Phase 1 of the Studio split (issue #64) sets up the boundaries. The Studio code lives in `studio/`, a standalone package, and Core does not depend on it. This page covers what is in place and how to check it.
 
 ## Layout
 
@@ -45,14 +45,20 @@ node scripts/studio-baseline.mjs --compare docs/studio/measurements/before.json 
 - The verbatim import is commit `7ea45af` (ref studio/import). Every later change to `studio/` is a reviewed task.
 - To roll back before the pull request merges, delete branch studio/phase-1. Nothing is on `dev` or `main` yet.
 - To roll back after the merge, revert the merge. The Core part is small: `src/modules/studio-api`, `GET /api/pipeline/version`, the module-map and surface entries, the new tests, and `.github/workflows/studio.yml`.
-- The legacy Studio UI and `nativ studio` were never changed.
+- The legacy Studio UI is still available as `nativ studio --legacy` and `nativ db ui`.
 - To restore the source, extract the tarball and check it with `sha256sum -c` against the file list.
 
-## Remaining gaps (Phase 2 and later)
+## Phase 2: one command
 
-- The host needs Node 22.18 or newer because it runs TypeScript files directly, while Core supports Node 20 and newer. Distribution needs a compiled host.
-- `web-push` must stay optional.
-- An incompatible Core makes the host exit with a message. A UI state for that is still to come (Codex).
+- `npm run build-studio` packages Studio into `dist/studio` (the host and the web files). The npm package ships that folder.
+- `nativ studio` starts Core in the terminal and runs the host as a separate process. The browser opens signed in as owner. See [live monitoring](../../studio/docs/live-monitoring.md).
+- Checks: `node scripts/build-studio.mjs --check` and `node scripts/check-studio-launch.mjs`.
+
+## Remaining gaps
+
+- `web-push` stays optional. Decision alerts need `npm install -g web-push`.
+- Still open: visible offline and wrong-version states (milestone B) and Windows runs of the launcher (milestone C).
+- An incompatible Core makes the host exit with a message. A UI state for that is still to come (milestone B).
 - When settings or providers are unreadable, the dashboard keeps showing and logs one line per route. This is the owner's choice. A visible error state is still to come (Codex).
 - The Studio API is guarded by `data/surface.json` and the shared contract. `.ai/api_contracts.json` still lists only the starter routes, and `nativ contract diff` does not read the Studio server's switch routes.
 - The Studio CI runs on Linux only, and the branch has not run in CI yet.

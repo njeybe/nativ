@@ -1,29 +1,27 @@
 # Live monitoring in nativ Studio
 
 Studio follows one project on one computer. It uses the local nativ pipeline API. The phone
-talks only to the Studio host. Keep the computer awake and both terminals open while using it.
+talks only to the Studio host. Keep the computer awake and the terminal open while using it.
 
 ## Start on the computer
 
-Use Node.js 22.18 or later, npm and a nativ installation with the Studio pipeline endpoints.
-From the project directory you want to follow, open an interactive terminal and start Core.
+Use a nativ installation that includes Studio. From the project directory you want to follow,
+run one command in one terminal.
 
 ```sh
-nativ studio --no-open
+nativ studio
 ```
 
-Leave the private launch link in that terminal. In a second terminal, go to the separate
-`nativ-studio` repository. Install dependencies once and rebuild after source changes.
+The browser opens and signs you in as owner. The sign-in is a single-use link that lasts five
+minutes. If you start `nativ studio` without an interactive terminal, it prints a viewer link
+instead, because owner access needs a person at the terminal.
 
-```sh
-npm ci
-npm run build
-npm run host
-```
+The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
+`--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
+the next free port. Press Ctrl+C in the terminal to stop.
 
-Confirm the project name printed by the host. Open [Studio on this computer](http://127.0.0.1:4790).
-The host checks the exact address. For other ports, use
-`npm run host -- --core-port 4983 --port 4790` with the numbers changed to match.
+If the Studio files are missing from the install, `nativ studio` says so and opens the previous
+Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
 
 ## Pair a device
 
@@ -32,15 +30,15 @@ Enter a command at the `studio>` prompt on your computer.
 | Command | Effect |
 | --- | --- |
 | `pair` | Create a viewer code. Viewers can read the project and inspect model assignments. |
-| `owner` | Create an owner code after checking a human Core session. Owners can also decide requests, control the plan and tasks, change future models and opt into decision alerts. |
+| `owner` | Create an owner code. Owners can also decide requests, control the plan and tasks, change future models and opt into decision alerts. |
+| `open` | Print a new sign-in link for this computer. It works once and lasts five minutes. |
 | `list` | Show device IDs, access levels and expiration times. The same ID appears in Studio preferences. |
 | `revoke <id>` | End that device's session and stop its alerts. |
 | `revoke all` | End all sessions and cancel any unused code. |
 | `quit` | Shut down the host and clear pairing state. |
 
-For `owner`, paste the entire Core launch link **only into the hidden prompt on the computer**.
-Keep it off the phone, command line and chat. A headless Core session cannot grant owner
-access. Only enter the eight-digit pairing code in the PWA. A code is single use, expires
+When `nativ studio` started the host, `owner` does not ask for the launch link. Without an
+interactive terminal there is no owner access. Only enter the eight-digit pairing code in the PWA. A code is single use, expires
 after two minutes or five failed guesses, and replaces any earlier unused code.
 
 Sessions last up to 12 hours and live in host memory. A host restart requires pairing again.
@@ -57,10 +55,10 @@ your devices. Keep the native Core port on loopback. Never publish either port t
 Replace the example hostname with your exact HTTPS origin, without a path or trailing slash.
 
 ```sh
-npm run host -- --origin https://studio.example.internal
+nativ studio --origin https://studio.example.internal
 ```
 
-The host still listens on loopback and now accepts requests addressed to that private origin.
+With `--origin` the automatic sign-in is off, so pair with `owner` or `pair`. The host still listens on loopback and now accepts requests addressed to that private origin.
 Use the same HTTPS address on the computer. Studio does not set up networking, certificates or
 a tunnel. On iPhone, open the address in Safari, add it to the Home Screen as a web app, then
 launch and pair **inside the installed app**. Allow one online load for offline startup.
@@ -131,8 +129,8 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
   chooses the tiles and density of the Core home page. Viewers and offline owners read only.
 - **Host tools** lists what opens only on the computer. That is database browsing, record
   edits, provider credentials, sensitive decisions and device pairing. It shows how to open
-  the database: run `nativ studio`, open the launch link, press Ctrl K (Cmd K on a Mac), type
-  Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
+  the database: run `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac),
+  type Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
   `revoke <id>` at the `studio>` prompt.
 
 For the Core pages these screens replace, see [the migration table](migration.md).
@@ -146,10 +144,11 @@ controls are claim, run and stop for one task, and the plan controls above.
 
 ## Optional decision alerts
 
-Supply a real Web Push contact address on the host, in addition to your private origin.
+Alerts need the optional `web-push` package. Install it once with `npm install -g web-push`.
+Then give a real Web Push contact address, in addition to your private origin.
 
 ```sh
-npm run host -- --origin https://studio.example.internal --contact mailto:owner@example.com
+nativ studio --origin https://studio.example.internal --contact mailto:owner@example.com
 ```
 
 Pair as owner, open **Live → Studio preferences** and enable **Decision alerts**. The browser
@@ -174,6 +173,29 @@ Session cookies are HTTP-only. Offline controls cannot submit changes.
 Revocation immediately blocks further host access. A disconnected device may still show its
 local copy. Studio discards it on a rejected reconnect or when it detects expiry. To erase
 the copy on a disconnected device, clear site data there.
+
+## For Studio developers
+
+This flow runs the host from source, in the `studio/` folder of the nativ repository. It needs
+Node.js 22.18 or later, and Core in a second terminal, started from the project you want to
+follow.
+
+```sh
+nativ studio --legacy --no-open
+```
+
+Leave the private launch link in that terminal. In `studio/`, install once and rebuild after
+source changes.
+
+```sh
+npm ci
+npm run build
+npm run host
+```
+
+This flow does ask for the launch link for `owner`. Paste it **only into the hidden prompt on
+the computer**, and keep it off the phone, command line and chat. For other ports, use
+`npm run host -- --core-port 4983 --port 4790` with the numbers changed to match.
 
 ## Verify a setup
 

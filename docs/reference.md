@@ -1401,6 +1401,8 @@ nativ studio --legacy [targetDir] [-p, --port <port>] [--no-open]
 
 `nativ db ui` still opens the previous Studio page.
 
+The page table below describes the previous Studio (`nativ studio --legacy`). For the new Studio, see [live monitoring](../studio/docs/live-monitoring.md).
+
 | Page | Shows |
 | :--- | :--- |
 | **Home** | Mission Control: what needs you, the agents running, usage and spend, in tiles you can show or hide. Run queue and Pause all are here |

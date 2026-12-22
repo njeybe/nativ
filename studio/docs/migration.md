@@ -21,7 +21,7 @@ Status words:
 | Transcripts | Relocated | **Activity**, and the **Transcript** tab of a task or run. |
 | Benchmarks | Deferred | Per-task results show in the **Checks** tab. The project benchmark page and running a benchmark stay in Core. |
 | Models & providers | Retained, in part | **Models** sets roles for future runs. Provider credentials stay on the host. Refreshing the provider list stays in Core. |
-| Database | Deferred | Host only. **Settings → Host tools** tells you how to open it: press Ctrl K (Cmd K on a Mac), type Database, choose Go to Database. |
+| Database | Deferred | Host only. **Settings → Host tools** tells you how to open it: run `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac), type Database, choose Go to Database. |
 | Customize home | Relocated | **Settings → Home layout**. |
 | Settings dialog | Relocated | **Settings → Project settings** and **This browser**. |
 | Flow and Worktrees as pages | Relocated | Core still registers both pages, so an old `#flow` or `#worktrees` link opens that page. Only if a page is missing does the link go to Home. Use the Tasks tabs in the PWA. |
@@ -67,9 +67,8 @@ page above.
 
 Go back to the Core pages at any time. Nothing in Core depends on the Studio host.
 
-1. Stop the Studio host. Type `quit` at the `studio>` prompt, or close that terminal.
-2. Open the Core launch link printed by `nativ studio`. If Core is not running, start it with
-   `nativ studio` in the project folder.
+1. Stop the new Studio. Type `quit` at the `studio>` prompt, press Ctrl+C, or close that terminal.
+2. In the project folder, run `nativ studio --legacy`. It opens the Core pages and signs you in.
 
 Stopping the host changes nothing in Core. A restarted host replays no earlier action. Paired
 devices must pair again after a restart.
