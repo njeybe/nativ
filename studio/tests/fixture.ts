@@ -145,6 +145,7 @@ function reviewWrite(state: ReviewState, path: string, input: Row) {
 
 function inspectorReplies(query: URLSearchParams, at: string) {
   const taskId = query.get('taskId')
+  const scoreId = query.get('id')
   const runId = query.get('run')
   const branch = query.get('branch')
   const run = {
@@ -159,6 +160,23 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
   const recorded = runId === 'run-87' || runId === 'run-older'
   return {
+    'scorecard/task': {
+      task: {
+        taskId: scoreId,
+        milestoneId: 'm2',
+        doer: { role: 'backend', model: null, lane: null },
+        attempts: scoreId === run.taskId ? [{ at, pass: false, class: 'fail' }] : [],
+        firstTry: scoreId === run.taskId ? false : null,
+        attemptsToPass: null,
+        violations: {},
+        tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, fresh: 0 },
+        costUsd: null,
+        shape: { issues: 0, byKind: {} },
+        lines: null,
+        findings: {},
+        fixedBy: [],
+      },
+    },
     'tasks/runs': {
       runs: taskId === run.taskId ? [
         { ...run, runId: 'run-87' },
@@ -252,6 +270,7 @@ export async function fixture(origin?: string, options: Options = {}) {
     omitVersion: options.omitVersion ?? false,
     broken: options.broken,
     failing: new Set<string>(),
+    startedAt: at,
     proofReads: 0,
     detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
@@ -387,6 +406,13 @@ export async function fixture(origin?: string, options: Options = {}) {
       return
     }
     if (req.method !== 'GET') state.unauthorizedWrites++
+    if (path === 'proofs/artifact' && human) {
+      const file = url.searchParams.get('file')
+      const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+      // An unreadable recording exercises the download fallback.
+      res.end(file === 'screen.png' ? Buffer.from(pixel, 'base64') : '[]')
+      return
+    }
     if (path === 'proofs') state.proofReads++
     if (path === 'version') {
       if (state.omitVersion) {

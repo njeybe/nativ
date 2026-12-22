@@ -236,7 +236,7 @@ test('an owner can opt in, open an alert with fresh data, and opt out on a phone
 async function openReview(page: Page) {
   await nav(page, 'Tasks').click()
   await page.getByRole('button', { name: /Show escalation notes/ }).click()
-  await page.getByRole('button', { name: 'Review', exact: true }).click()
+  await page.getByRole('tab', { name: 'Evidence' }).click()
 }
 
 function signal(page: Page, name: 'online' | 'offline') {
@@ -376,10 +376,12 @@ test('finished runs and criterion decisions stay in history after the future mod
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Finished run')
   await expect(dialog).toContainText('gpt-4.1 · low')
+  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
+  await expect(dialog).not.toContainText('Criterion decisions')
+  await dialog.getByRole('tab', { name: 'Evidence' }).click()
   await expect(dialog).toContainText('Criterion AC-01 passed · Actor unknown')
   await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
   await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
-  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /Aborted/ }).click()
   await expect(dialog).toContainText('Not reported')
@@ -652,7 +654,9 @@ async function inspectTask(page: Page, owner = true, title = 'Validate worktree 
 
 test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({ page }) => {
   const dialog = await inspectTask(page)
-  await expect(dialog.getByRole('tab')).toHaveText(['Overview', 'Transcript', 'Changes'])
+  await expect(dialog.getByRole('tab')).toHaveText([
+    'Overview', 'Transcript', 'Changes', 'Checks', 'Evidence', 'Decisions',
+  ])
   await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
   await expect(dialog).toContainText('Model assignment')
   expect(host.state.detailReads).toEqual([])
@@ -714,15 +718,100 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   const reads: string[] = []
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname
-    if (/^\/api\/(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff)$/.test(path))
-      reads.push(path)
+    const details = /^(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff|scorecard|proofs)$/
+    if (details.test(path.split('/').at(-1)!)) reads.push(path)
   })
   const dialog = await inspectTask(page, false)
-  for (const name of ['Transcript', 'Changes']) {
+  for (const name of ['Transcript', 'Changes', 'Checks', 'Evidence']) {
     await dialog.getByRole('tab', { name }).click()
     await expect(dialog.getByRole('tabpanel')).toContainText('Viewer access')
     await expect(dialog.getByRole('switch')).toHaveCount(0)
     await expect(dialog.locator('pre')).toHaveCount(0)
   }
   expect(reads).toEqual([])
+})
+
+test('Checks merges scorecard attempts and newer activity once, newest first', async ({ page }) => {
+  const at = host.state.startedAt
+  const verify = { kind: 'verify', lane: { id: 'runner' }, task: { id: 'task-87' } }
+  host.state.events.push(
+    { ...verify, at, data: { pass: false } },
+    { ...verify, at: new Date(Date.parse(at) + 60000).toISOString(), data: { pass: true } },
+  )
+  const dialog = await inspectTask(page)
+  await dialog.getByRole('tab', { name: 'Checks' }).click()
+  await expect(dialog.locator('pre')).toHaveText('npm test')
+  await expect(dialog).toContainText('Attempts (2)')
+  await expect(dialog.locator('strong')).toHaveText(['Passed', 'Failed'])
+  await expect(dialog.locator('time')).toHaveCount(2)
+  expect(host.state.detailReads).toEqual(['scorecard/task?id=task-87'])
+})
+
+test('Checks can retry the scorecard and show an attempt absent from activity', async ({ page }) => {
+  host.state.failing.add('scorecard/task')
+  const dialog = await inspectTask(page)
+  await dialog.getByRole('tab', { name: 'Checks' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Could not load scorecard')
+  host.state.failing.clear()
+  await dialog.getByRole('button', { name: 'Retry' }).click()
+  await expect(dialog).toContainText('Attempt 1')
+  await expect(dialog).toContainText('Failed')
+})
+
+test('Evidence loads all four artifact kinds on demand', async ({ page }) => {
+  const files = ['screen.png', 'video.webm', 'requests.json', 'console.json']
+  host.state.proof.criteria[0].artifacts = ['screenshot', 'recording', 'requests', 'console'].map(
+    (kind, index) => ({ kind, file: files[index], check: 'login', bytes: 2 }),
+  )
+  const dialog = await inspectTask(page)
+  expect(host.state.proofReads).toBe(0)
+  await dialog.getByRole('tab', { name: 'Evidence' }).click()
+  await expect(dialog.getByRole('img', { name: 'screen.png' })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Download recording' })).toHaveAttribute('download', files[1])
+  await expect(dialog.getByRole('link', { name: 'Request log' })).toHaveAttribute('download', files[2])
+  await expect(dialog.getByRole('link', { name: 'Console log' })).toHaveAttribute('download', files[3])
+})
+
+test('Decisions scopes proposals and recorded outcomes to the inspected task', async ({ page }) => {
+  ownerRequest()
+  proposedChanges()
+  const proposal = { taskId: 'task-89', createdAt: host.state.startedAt, seen: 'original', status: 'proposed' }
+  const approved = { ...proposal, status: 'approved', decidedBy: 'Morgan', decidedAt: proposal.createdAt }
+  const plan = { change: { notes: 'Update the test.' }, reason: 'Avoid a timeout.' }
+  host.state.changes.push(
+    { ...proposal, ...plan, id: 'pc-4' },
+    { ...approved, ...plan, id: 'pc-5' },
+    { ...approved, ...plan, id: 'pc-6', taskId: 'task-90' },
+  )
+  host.state.learnings.push(
+    { ...proposal, id: 'learn-2', insight: 'Check the worker count.' },
+    { ...approved, id: 'learn-3', status: 'rejected', insight: 'Old lesson.' },
+  )
+  const dialog = await inspectTask(page, false, 'Stabilize worker tests')
+  await dialog.getByRole('tab', { name: 'Decisions' }).click()
+  await expect(dialog).toContainText('Open proposals (3)')
+  await expect(dialog).toContainText('Use the older package.')
+  await expect(dialog).toContainText('Update the test.')
+  await expect(dialog).toContainText('Check the worker count.')
+  await expect(dialog).toContainText('Decision history (2)')
+  await expect(dialog).toContainText('plan/pc-5 · Approved')
+  await expect(dialog).toContainText('lesson/learn-3 · Rejected')
+  await expect(dialog).toContainText('Morgan')
+  await expect(dialog.locator('time')).toHaveCount(5)
+  await expect(dialog).not.toContainText(/pc-6|Check the link|Run the focused test/)
+  await dialog.getByRole('button', { name: 'View requests' }).click()
+  await expect(dialog).toContainText('Needs you')
+})
+
+test('Checks, Evidence and Decisions explain empty task histories', async ({ page }) => {
+  host.state.proof.criteria = []
+  const dialog = await inspectTask(page, true, 'Show escalation notes')
+  for (const [name, message] of [
+    ['Checks', 'No checks recorded yet'],
+    ['Evidence', 'Nothing to review.'],
+    ['Decisions', 'No proposals or decisions for this task'],
+  ]) {
+    await dialog.getByRole('tab', { name }).click()
+    await expect(dialog.getByRole('tabpanel')).toContainText(message)
+  }
 })

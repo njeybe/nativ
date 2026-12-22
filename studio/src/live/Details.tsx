@@ -7,6 +7,9 @@ import { DecisionActions, hostOnly, lowRisk, ReviewList, UndoBanner } from './Re
 import { Notice } from '../components/ui/Notice'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
 import { Changes } from './Changes'
+import { Checks } from './Checks'
+import { Decisions, decisionHistory } from './Decisions'
+import { verdictActor, verdictLabel } from './LiveActivity'
 import { RunLog, runOverview } from './RunLog'
 import { Proofs } from './Proofs'
 import { Monitor } from 'lucide-react'
@@ -16,20 +19,6 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
 import { label, stamp } from './summary'
 import type { Panel, View } from './view'
-
-// Leaving the live owner state unmounts the proof panel, so returning refetches the evidence.
-function TaskReview({ task, unavailable }: { task: string; unavailable?: string }) {
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <>
-      <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Hide review' : 'Review'}
-      </Button>
-      {expanded && unavailable && <p role="status">{unavailable}</p>}
-      {expanded && !unavailable && <Proofs task={task} />}
-    </>
-  )
-}
 
 type Refresh = () => Promise<unknown>
 
@@ -92,6 +81,9 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
   const taskId = panel.kind === 'task' ? panel.id : (lane ?? finished)?.task
   const task = data.tasks.find((t) => t.id === taskId)
   if (!task && !lane && !finished) return <h2 id="detail-title">No longer in the current snapshot</h2>
+  // The shared run overview includes verdicts. This inspector shows them in Evidence.
+  const overview = { ...view, data: { ...data, verdicts: [] } }
+  const verdicts = data.verdicts.filter((v) => v.task === taskId)
   const role = finished ? finished.role : (lane?.role ?? task!.role)
   return (
     <>
@@ -116,16 +108,16 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
         <TabsList
           variant="line"
           aria-label="Inspector"
-          style={{ width: '100%', justifyContent: 'space-between', gap: 'var(--space-2)' }}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--space-1)' }}
         >
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="transcript">Transcript</TabsTrigger>
           <TabsTrigger value="changes">Changes</TabsTrigger>
+          <TabsTrigger value="checks">Checks</TabsTrigger>
+          <TabsTrigger value="evidence">Evidence</TabsTrigger>
+          <TabsTrigger value="decisions">Decisions</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" style={{ paddingTop: 'var(--space-3)' }}>
-          {panel.kind === 'task' && task && (
-            <TaskReview key={task.id} task={task.id} unavailable={unavailable} />
-          )}
           {panel.kind === 'task' && task && owner && !offline && (
             <TaskControls key={task.id} task={task} refresh={refresh} />
           )}
@@ -141,7 +133,7 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
               View requests
             </Button>
           )}
-          {runOverview(view, task, lane, finished)}
+          {runOverview(overview, task, lane, finished)}
         </TabsContent>
         <TabsContent value="transcript">
           {unavailable ? (
@@ -152,6 +144,36 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
         </TabsContent>
         <TabsContent value="changes">
           {unavailable ? <p role="status">{unavailable}</p> : <Changes task={taskId} />}
+        </TabsContent>
+        <TabsContent value="checks">
+          {unavailable ? (
+            <p role="status">{unavailable}</p>
+          ) : (
+            <Checks task={taskId} command={task?.verify} events={data.events} />
+          )}
+        </TabsContent>
+        <TabsContent value="evidence">
+          {unavailable ? (
+            <p role="status">{unavailable}</p>
+          ) : taskId ? (
+            <Proofs task={taskId} />
+          ) : (
+            <EmptyState title="No task linked to this agent" />
+          )}
+          {!!verdicts.length && (
+            <section className="history">
+              <h3>Criterion decisions</h3>
+              {verdicts.map((v, index) => (
+                <div className="flex" key={index}>
+                  <time>{stamp(v.at)}</time>
+                  {verdictLabel(v)} · {verdictActor(v)}
+                </div>
+              ))}
+            </section>
+          )}
+        </TabsContent>
+        <TabsContent value="decisions">
+          <Decisions task={taskId} view={view} />
         </TabsContent>
       </Tabs>
     </>
@@ -281,16 +303,7 @@ function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
               Decision history ({history.length})
             </Button>
             {expanded && !history.length && <p>No past decisions</p>}
-            {expanded &&
-              history.map((entry) => (
-                <p key={entry.id}>
-                  <b>
-                    {entry.id} · {label(entry.decision)}
-                  </b>
-                  <br />
-                  {entry.actor ?? 'Actor unknown'} · {stamp(entry.at)}
-                </p>
-              ))}
+            {expanded && decisionHistory(history)}
           </section>
         </>
       )}
