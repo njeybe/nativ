@@ -1,7 +1,7 @@
 import { assignment, type Role, type Assignments, type Model } from './models.ts'
+import type { Status } from '../statuses.ts'
 
-export const states = ['Done', 'Running', 'Queued', 'Blocked'] as const
-export type Status = (typeof states)[number]
+export { states, type Status } from '../statuses.ts'
 export type Filter = Status | 'All'
 export type Task = { id: number; title: string; role: Role; note: string } & (
   | { status: 'Queued'; model?: never; waitsFor?: number | 'release-checks' }

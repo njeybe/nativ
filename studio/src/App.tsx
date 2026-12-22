@@ -9,7 +9,7 @@ import {
   initial,
   parseChoices,
 } from './data/models'
-import { activity, sampleTasks, completed, finish, type Filter, type Task } from './data/tasks'
+import { activity, sampleTasks, completed, finish, release, type Filter, type Task } from './data/tasks'
 import { ActivityLog } from './components/ActivityLog'
 import { Agents } from './components/Agents'
 import { Inspector } from './components/Inspector'
@@ -136,7 +136,12 @@ export function App({ initialPage = 'Overview' }: { initialPage?: Page | 'Settin
       page={page}
       state={state}
       navigate={navigate}
-      demo={{ mode, change: changeMode, initialSettings: initialPage === 'Settings' }}
+      demo={{
+        mode,
+        change: changeMode,
+        release,
+        initialSettings: initialPage === 'Settings',
+      }}
       searchField={searchField && <DashboardSearch {...searchField} query={query} setQuery={setQuery} />}
     >
       {offline && <Notice>Offline. Model changes are paused.</Notice>}

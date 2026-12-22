@@ -1,5 +1,5 @@
 import { Activity, CircleDashed, CircleCheck, OctagonAlert } from 'lucide-react'
-import type { Status as State } from '../data/tasks'
+import type { Status as State } from '../statuses'
 export const icons = {
   Done: CircleCheck,
   Running: Activity,

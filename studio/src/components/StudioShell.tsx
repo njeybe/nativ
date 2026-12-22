@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { PanelLeft, Search, Check, ChevronDown } from 'lucide-react'
 import logo from '../wordmark.svg'
-import { pages, type Page } from '../studio'
+import { pages, type Page } from '../pages'
 import { Settings } from './Settings'
 import type { DemoControls } from './settings/DemoStateSelect'
 import { AppearanceContext, useAppearance } from './settings/useAppearance'

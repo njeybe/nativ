@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
-import { states, type Status } from '../data/tasks'
+import { states, type Status } from '../statuses'
 import type { View } from './view'
 
 const totalTicks = 80

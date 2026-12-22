@@ -21,7 +21,7 @@ import { api, ApiError } from './client'
 import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
 import { readRoute, routeHash, type Filter, type Route, type View } from './view'
-import type { Page } from '../studio'
+import type { Page } from '../pages'
 import './live.css'
 
 const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }

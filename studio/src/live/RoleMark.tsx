@@ -1,5 +1,5 @@
 import { Mark } from '../components/Mark'
-import { roles } from '../data/models'
+import { roles } from '../roles'
 import { label } from './summary'
 
 export function RoleMark({ role }: { role: string }) {

@@ -1,6 +1,5 @@
 import { ArrowRight, ArrowUpRight, MonitorSmartphone } from 'lucide-react'
-import { release } from '../../data/tasks'
-import type { Page } from '../../studio'
+import type { Page } from '../../pages'
 import { DemoStateSelect, type DemoControls, type Mode } from './DemoStateSelect'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -30,7 +29,7 @@ export function SettingsPage({ appearance, demo, navigate }: Props) {
           <MonitorSmartphone size={16} /> On this device
         </span>
         <Button onClick={() => navigate('Overview')}>
-          Release {release} <ArrowUpRight size={15} />
+          Release {demo.release} <ArrowUpRight size={15} />
         </Button>
       </div>
       {appearance.warning && <Notice error>{appearance.warning}</Notice>}

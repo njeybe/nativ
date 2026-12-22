@@ -17,7 +17,7 @@ import {
   Smartphone,
   type LucideIcon,
 } from 'lucide-react'
-import type { Role } from '../data/models'
+import type { Role } from '../roles'
 
 type Tone = 'violet' | 'blue' | 'clay' | 'green' | 'amber'
 
