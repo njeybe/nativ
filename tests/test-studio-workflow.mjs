@@ -18,13 +18,14 @@ const REQUIRED_PATHS = [
   '.github/workflows/studio.yml',
 ];
 
+// dir is the step's working-directory value, or null for the repo root.
 const REQUIRED_STEPS = [
-  /^- run: npm ci$/,
-  /^- run: npm ci$/,
-  /^- run: npm run build$/,
-  /^- run: npm run build-studio$/,
-  /^- run: node scripts\/build-studio\.mjs --check$/,
-  /^- run: node scripts\/check-studio-launch\.mjs$/,
+  { run: /^- run: npm ci$/, dir: null },
+  { run: /^- run: npm ci$/, dir: 'studio' },
+  { run: /^- run: npm run build$/, dir: null },
+  { run: /^- run: npm run build-studio$/, dir: null },
+  { run: /^- run: node scripts\/build-studio\.mjs --check$/, dir: null },
+  { run: /^- run: node scripts\/check-studio-launch\.mjs$/, dir: null },
 ];
 
 // From the job's two-space key to the next two-space key or the end.
@@ -47,14 +48,25 @@ function cutFilter(text, event) {
   return block.split('    paths:')[1] ?? '';
 }
 
+// Each step is its six-space "- " line plus the deeper lines under it.
+function cutSteps(job) {
+  const steps = [];
+  for (const line of job.split('\n')) {
+    if (/^ {6}- /.test(line)) steps.push({ head: line.trim(), dir: null });
+    const dir = /^ {8}working-directory:\s*(\S+)\s*$/.exec(line);
+    if (dir && steps.length > 0) steps[steps.length - 1].dir = dir[1];
+  }
+  return steps;
+}
+
 function stepProblems(job) {
-  const runs = job.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('- run:'));
+  const steps = cutSteps(job);
   const problems = [];
   let from = 0;
-  for (const step of REQUIRED_STEPS) {
-    const at = runs.findIndex((line, i) => i >= from && step.test(line));
+  for (const required of REQUIRED_STEPS) {
+    const at = steps.findIndex((s, i) => i >= from && required.run.test(s.head) && s.dir === required.dir);
     if (at === -1) {
-      problems.push(`launch-windows step missing or out of order: ${step}`);
+      problems.push(`launch-windows step missing or out of order: ${required.run} in ${required.dir ?? 'root'}`);
       break;
     }
     from = at + 1;
@@ -127,15 +139,83 @@ const commented = workflow.replace(
   windowsJob, windowsJob.replace('timeout-minutes: 20', 'timeout-minutes: 20\n    # continue-on-error is banned'));
 assert.notEqual(commented, workflow, 'the comment edit changed nothing');
 assert.deepEqual(workflowProblems(commented), [], 'a comment alone gives no problem');
+const npmCiStudio = '      - run: npm ci\n        working-directory: studio\n';
+breaks('studio npm ci moved to the root', (t) => t.replace(
+  windowsJob, windowsJob.replace(npmCiStudio, '      - run: npm ci\n')), 'step missing');
+breaks('working-directory removed from npm ci', (t) => t.replace(
+  windowsJob, windowsJob.replace('        working-directory: studio\n', '')), 'step missing');
+breaks('working-directory commented out', (t) => t.replace(
+  windowsJob, windowsJob.replace('        working-directory: studio', '        # working-directory: studio')),
+'step missing');
+breaks('working-directory moved to another step', (t) => t.replace(
+  windowsJob, windowsJob.replace(npmCiStudio, '      - run: npm ci\n')
+    .replace('      - run: npm run build\n', '      - run: npm run build\n        working-directory: studio\n')),
+'step missing');
+breaks('root npm ci given a directory', (t) => t.replace(
+  windowsJob, windowsJob.replace('      - run: npm ci\n      - run: npm ci',
+    '      - run: npm ci\n        working-directory: studio\n      - run: npm ci')), 'step missing');
+breaks('steps out of order', (t) => t.replace(
+  windowsJob, windowsJob.replace('      - run: npm run build\n      - run: npm run build-studio\n',
+    '      - run: npm run build-studio\n      - run: npm run build\n')), 'step missing');
+breaks('step command changed', (t) => t.replace(
+  windowsJob, windowsJob.replace('--check', '--list')), 'step missing');
+breaks('step moved to another job', (t) => t.replace(
+  windowsJob, windowsJob.replace('      - run: node scripts/build-studio.mjs --check\n', ''))
+  .replace('      - run: npm test\n', '      - run: node scripts/build-studio.mjs --check\n      - run: npm test\n'),
+'step missing');
+breaks('runs-on moved to another job', (t) => t.replace(
+  windowsJob, windowsJob.replace('    runs-on: windows-latest\n', ''))
+  .replace('  launch-windows:\n', '    runs-on: windows-latest\n  launch-windows:\n'), 'runs-on');
+breaks('timeout moved to another job', (t) => t.replace(
+  windowsJob, windowsJob.replace('    timeout-minutes: 20\n', ''))
+  .replace('  launch-windows:\n', '    timeout-minutes: 20\n  launch-windows:\n'), 'timeout-minutes');
+breaks('path moved out of push paths', (t) => t.replace(
+  "      - 'src/server/**'\n", '').replace('  pull_request:\n', "      - 'src/server/**'\n  pull_request:\n")
+  .replace("    paths:\n      - 'studio/**'", "    paths-ignore:\n      - 'studio/**'"), 'push paths lack');
 breaks('job removed', (t) => t.replace(windowsJob, '').replace('  launch-windows:\n', ''), 'job is missing');
 
 // The launch check must wait for the killed process and retry the folder cleanup.
+export function launchProblems(rawText) {
+  const text = rawText.split('\n').map((line) => line.replace(/\/\/.*$/, '')).join('\n');
+  const problems = [];
+  if (!/^const CLOSE_TIMEOUT_MS = 5_000;$/m.test(text)) problems.push('CLOSE_TIMEOUT_MS is not 5_000');
+  const start = text.indexOf('function killAndWaitForExit');
+  const kill = start === -1 ? '' : text.slice(start);
+  const exitAt = kill.indexOf("child.once('exit'");
+  const killAt = kill.indexOf("child.kill('SIGKILL')");
+  if (exitAt === -1 || killAt === -1 || exitAt > killAt) problems.push('the kill does not wait for the exit event');
+  const lastRm = text.slice(text.lastIndexOf('fs.rmSync'));
+  if (!/maxRetries/.test(lastRm)) problems.push('the final rmSync lacks maxRetries');
+  return problems;
+}
+
 const launch = read('scripts/check-studio-launch.mjs');
-assert.match(launch, /^const CLOSE_TIMEOUT_MS = 5_000;$/m, 'CLOSE_TIMEOUT_MS is 5_000');
-const kill = launch.slice(launch.indexOf('function killAndWaitForExit'));
-assert.ok(kill.indexOf("child.once('exit'") < kill.indexOf("child.kill('SIGKILL')"),
-  'the kill waits for the exit event');
-const lastRm = launch.slice(launch.lastIndexOf('fs.rmSync'));
-assert.match(lastRm, /maxRetries/, 'the final rmSync has maxRetries');
+assert.deepEqual(launchProblems(launch), [], 'the real launch check has no problems');
+
+function launchBreaks(label, edit, expected) {
+  const edited = edit(launch);
+  assert.notEqual(edited, launch, `${label}: the edit changed nothing`);
+  const problems = launchProblems(edited);
+  assert.ok(problems.some((p) => p.includes(expected)), `${label}: got ${JSON.stringify(problems)}`);
+}
+
+launchBreaks('other close timeout', (t) => t.replace('CLOSE_TIMEOUT_MS = 5_000', 'CLOSE_TIMEOUT_MS = 500'),
+  'CLOSE_TIMEOUT_MS');
+launchBreaks('close timeout commented out', (t) => t.replace(
+  'const CLOSE_TIMEOUT_MS = 5_000;', '// const CLOSE_TIMEOUT_MS = 5_000;'), 'CLOSE_TIMEOUT_MS');
+launchBreaks('exit wait removed', (t) => t.replace(/child\.once\('exit'/g, "child.on('close'"), 'exit event');
+launchBreaks('exit wait after the kill', (t) => {
+  const at = t.indexOf('function killAndWaitForExit');
+  return t.slice(0, at) + t.slice(at)
+    .replace("child.once('exit'", "child.on('close'")
+    .replace("child.kill('SIGKILL');", "child.kill('SIGKILL');\n    child.once('exit', () => {});");
+}, 'exit event');
+launchBreaks('exit wait commented out', (t) => {
+  const at = t.indexOf('function killAndWaitForExit');
+  return t.slice(0, at) + t.slice(at).replace(/child\.once\('exit'/g, "// child.once('exit'");
+}, 'exit event');
+launchBreaks('maxRetries removed', (t) => t.replace('maxRetries: 10, ', ''), 'maxRetries');
+launchBreaks('maxRetries commented out', (t) => t.replace(
+  'force: true, maxRetries: 10', 'force: true,\n  // maxRetries: 10'), 'maxRetries');
 
 console.log('Studio workflow tests passed');
