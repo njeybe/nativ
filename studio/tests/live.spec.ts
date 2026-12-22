@@ -541,3 +541,104 @@ test('a lost approval reply triggers a fresh read without replaying the write', 
   await expect(dialog).toContainText('No decisions waiting')
   expect(host.state.forwarded).toEqual(['escalations/resolve'])
 })
+
+test('shared plan controls follow the queue and confirm each stop separately', async ({ page }) => {
+  await connect(page, true)
+  const area = page.getByRole('region', { name: 'Plan controls' })
+  const button = (name: string) => area.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  await expect(button('Stop plan')).toBeDisabled()
+  await button('Run plan').click()
+  await expect(area).toContainText('Plan running')
+  await nav(page, 'Agents').click()
+  await expect(page.getByRole('button', { name: /Pause/ })).toHaveCount(1)
+  await page.getByRole('button', { name: /Backend/ }).click()
+  await expect(dialog.getByRole('button', { name: /Pause|Stop|Claim|Run task/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await button('Pause plan').click()
+  await expect(area).toContainText('Plan paused')
+  await button('Resume plan').click()
+  await expect(area).toContainText('Plan running')
+  await button('Stop chat agents').click()
+  await expect(dialog).toContainText('plan and background runners keep running')
+  await page.keyboard.press('Escape')
+  await expect(button('Stop chat agents')).toBeFocused()
+  expect(host.state.controls).toHaveLength(3)
+  await button('Stop chat agents').click()
+  await dialog.getByRole('button', { name: 'Stop chat agents' }).click()
+  await expect(area).toContainText('Stop requested for chat agents')
+  await button('Stop plan').click()
+  await expect(dialog).toContainText('Chat agents and independent background runners keep running')
+  expect(host.state.controls).toHaveLength(4)
+  await dialog.getByRole('button', { name: 'Stop plan' }).click()
+  await expect(area).toContainText('Plan stopping')
+  await expect(button('Stop plan')).toBeDisabled()
+  expect(host.state.controls).toEqual([
+    'queue/start {}',
+    'queue/pause {"resume":false}',
+    'queue/pause {"resume":true}',
+    'stop {}',
+    'queue/stop {}',
+  ])
+})
+
+test('task actions distinguish a claim, a background run and a scoped stop', async ({ page }) => {
+  host.state.tasks[0].status = 'pending'
+  await connect(page, true)
+  await nav(page, 'Tasks').click()
+  await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+  const dialog = page.getByRole('dialog')
+  const claim = dialog.getByRole('button', { name: 'Claim task' })
+  host.state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
+  await claim.click()
+  await expect(dialog.getByRole('alert')).toContainText('Start refused while the queue runs.')
+  delete host.state.refuse['tasks/action']
+  await claim.click()
+  await expect(dialog).toContainText('Task claimed.')
+  host.state.tasks[0].status = 'in_progress'
+  await dialog.getByRole('button', { name: 'Run task' }).click()
+  await expect(claim).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Stop task' }).click()
+  await expect(dialog).toContainText('Stop requested for this task.')
+  expect(host.state.controls).toEqual([
+    'tasks/action {"action":"start","taskId":"task-87"}',
+    'tasks/action {"action":"start","taskId":"task-87"}',
+    'tasks/dispatch {"taskId":"task-87"}',
+    'stop {"taskId":"task-87"}',
+  ])
+})
+
+test('phone owners can find plan controls and copy Add task guidance', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await connect(page, true)
+  await nav(page, 'Tasks').click()
+  await expect(page.getByRole('button', { name: 'Run plan' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const add = page.getByRole('button', { name: 'Add task' })
+  await add.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('architect')
+  await expect(dialog).toContainText('host')
+  await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
+  await dialog.getByRole('button', { name: 'Copy command' }).click()
+  await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+})
+
+for (const owner of [false, true]) {
+  test((owner ? 'offline owners' : 'viewers') + ' have no plan or task controls', async ({ page }) => {
+    await connect(page, owner)
+    await nav(page, 'Tasks').click()
+    if (owner) {
+      host.state.offline = true
+      await signal(page, 'offline')
+      await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
+    }
+    await expect(page.getByRole('region', { name: 'Plan controls' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
+    await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Task controls' })).toHaveCount(0)
+  })
+}

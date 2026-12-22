@@ -11,6 +11,7 @@ import { LiveActivity } from './LiveActivity'
 import { LiveTasks } from './LiveTasks'
 import { LiveModels } from './LiveModels'
 import { ModelEditor } from './ModelEditor'
+import { PlanControls } from './PlanControls'
 import { Details } from './Details'
 import { DeviceSettings } from './DeviceSettings'
 import { useMonitor } from './useMonitor'
@@ -127,6 +128,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           <RefreshCw size={17} />
         </IconButton>
       </div>
+      {session.owner && !offline && <PlanControls plan={data.plan} refresh={refresh} />}
       {offline && (
         <Notice>
           {status === 'checking'
@@ -139,7 +141,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       <div key={[page, filter, milestone].join('-')} className="page">
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
         {page === 'Agents' && <Runs view={view} />}
-        {page === 'Tasks' && <LiveTasks view={view} initial={filter} scope={milestone} />}
+        {page === 'Tasks' && (
+          <LiveTasks owner={session.owner} view={view} initial={filter} scope={milestone} />
+        )}
         {page === 'Activity' && <LiveActivity view={view} />}
         {page === 'Models' && <LiveModels view={view} canEdit={!locked} />}
       </div>
@@ -158,7 +162,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           {role ? (
             <ModelEditor key={role.role} initial={role} data={data} locked={locked} save={save} />
           ) : (
-            <Details panel={panel} view={view} owner={session.owner} />
+            <Details refresh={refresh} panel={panel} view={view} owner={session.owner} />
           )}
         </Inspector>
       )}

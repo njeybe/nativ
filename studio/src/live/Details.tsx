@@ -1,5 +1,6 @@
 import { inbox, unmatchedLabel } from './inbox'
-import type { RequestCard } from './contract'
+import { useControl } from './PlanControls'
+import type { RequestCard, Work } from './contract'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { reviewStatus, subscribeReview } from './client'
 import { DecisionActions, hostOnly, lowRisk, ReviewList, UndoBanner } from './ReviewList'
@@ -28,7 +29,54 @@ function TaskReview({ task, unavailable }: { task: string; unavailable?: string 
   )
 }
 
-export function Details({ panel, view, owner }: { panel: Panel; view: View; owner: boolean }) {
+type Refresh = () => Promise<unknown>
+
+function TaskControls({ task, refresh }: { task: Work; refresh: Refresh }) {
+  const { busy, send, notice } = useControl(refresh)
+  const ready = task.status === 'Queued' && !task.waiting.length
+  function act(action: 'claim' | 'run' | 'stop', message: string) {
+    void send('task', { taskId: task.id, action }, message)
+  }
+  return (
+    <section aria-label="Task controls">
+      <div className="flex">
+        <Button
+          variant="secondary"
+          disabled={!ready || busy}
+          onClick={() => act('claim', 'Task claimed.')}
+        >
+          Claim task
+        </Button>
+        <small>Mark this task in progress for a chat agent.</small>
+      </div>
+      <div className="flex">
+        <Button
+          variant="secondary"
+          disabled={!ready || busy}
+          onClick={() => act('run', 'Background run requested.')}
+        >
+          Run task
+        </Button>
+        <small>Start a background runner for this task.</small>
+      </div>
+      <div className="flex">
+        <Button
+          variant="secondary"
+          disabled={task.status !== 'Running' || busy}
+          onClick={() => act('stop', 'Stop requested for this task.')}
+        >
+          Stop task
+        </Button>
+        <small>Stop only this task. The rest of the plan continues.</small>
+      </div>
+      {notice}
+    </section>
+  )
+}
+
+type DetailsProps = { panel: Panel; view: View; owner: boolean; refresh: Refresh }
+
+export function Details({ panel, view, owner, refresh }: DetailsProps) {
   const { data, open, offline } = view
   const unavailable = offline
     ? 'Reconnect to review evidence.'
@@ -67,6 +115,9 @@ export function Details({ panel, view, owner }: { panel: Panel; view: View; owne
       )}
       {panel.kind === 'task' && task && (
         <TaskReview key={task.id} task={task.id} unavailable={unavailable} />
+      )}
+      {panel.kind === 'task' && task && owner && !offline && (
+        <TaskControls key={task.id} task={task} refresh={refresh} />
       )}
       {task?.reason && (
         <section>
