@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, Clock3 } from 'lucide-react'
+import { Activity, ArrowUpRight, Clock3, OctagonAlert } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { ChoiceGroup } from '../components/ui/ChoiceGroup'
@@ -31,6 +31,7 @@ function Summary({ view }: { view: View }) {
           </span>
           {blocked > 0 && (
             <Button variant="link" className="blocked" onClick={() => navigate('Tasks', 'Blocked', '')}>
+              <OctagonAlert size={16} />
               {blocked} blocked {blocked === 1 ? 'task' : 'tasks'}
             </Button>
           )}
@@ -39,6 +40,7 @@ function Summary({ view }: { view: View }) {
       {milestone && (
         <Button variant="link" className="milestone" onClick={() => navigate('Tasks')}>
           {milestone.name}
+          <ArrowUpRight size={14} />
         </Button>
       )}
     </div>

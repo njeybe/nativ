@@ -285,6 +285,32 @@ test('Agents bars follow each window and keep the legend note', async ({ page })
   await expect(page.locator('.time-key')).toContainText('A bar includes any pauses')
 })
 
+for (const size of sizes) {
+  test(`Agents rows put the icon left of three stacked lines at ${size.name}`, async ({ page }) => {
+    Object.assign(host.state, finishedActivity())
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await connect(page)
+    await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
+    const rows = page.locator('.timeline-row .run-identity')
+    await expect(rows.first()).toBeVisible()
+    for (const row of await rows.all()) {
+      const icon = (await row.locator('.mark').boundingBox())!
+      const lines = await row.locator('.run-text > *').all()
+      expect(lines).toHaveLength(3)
+      const boxes = await Promise.all(lines.map((line) => line.boundingBox()))
+      for (const box of boxes) {
+        expect(box!.x).toBeGreaterThanOrEqual(icon.x + icon.width)
+        expect(box!.x).toBeCloseTo(boxes[0]!.x, 0)
+      }
+      expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
+      expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y)
+    }
+    const card = (await page.locator('.monitor-runs').boundingBox())!
+    const note = (await page.locator('.time-key p').boundingBox())!
+    expect(note.y + note.height).toBeLessThan(card.y + card.height - 8)
+  })
+}
+
 test.describe('with the service worker', () => {
   test.use({ serviceWorkers: 'allow' })
 

@@ -558,6 +558,13 @@
 }
 .live .run-summary .milestone {
   margin-left: auto;
+  gap: 6px;
+  color: var(--soft);
+}
+.live .run-summary .blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .live .time-axis div {
   position: relative;
@@ -582,11 +589,31 @@
 .live .run-identity {
   grid-template-areas: none;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+}
+.live .run-identity .mark {
+  grid-area: auto;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
 }
 .live .run-text {
+  grid-column: 2;
+  grid-row: 1;
   display: grid;
+  justify-items: start;
   gap: 2px;
   min-width: 0;
+  text-align: left;
+}
+.live .run-text > * {
+  grid-area: auto;
+  grid-column: 1;
+  margin: 0;
+}
+.live .run-text .agent-task small {
+  white-space: nowrap;
 }
 .live .run-model {
   color: var(--soft);
@@ -618,7 +645,7 @@
   background: var(--ink);
   border: 2px solid var(--panel-fill);
   box-sizing: border-box;
-  transform: translate(50%, -50%);
+  transform: translateY(-50%);
 }
 .live .time-lane .time-bar.point {
   margin-left: 0;
@@ -632,8 +659,15 @@
   align-items: center;
   gap: 5px;
 }
+.live .run-timeline {
+  padding-bottom: var(--space-4);
+}
 .live .time-key {
   flex-wrap: wrap;
+  min-height: 0;
+  margin-top: var(--space-2);
+  padding-block: var(--space-4) 0;
+  border-top: 1px solid var(--divider);
 }
 .live .time-key p {
   flex-basis: 100%;
