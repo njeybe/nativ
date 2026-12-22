@@ -1,9 +1,11 @@
 # Changelog
 
-## 3.9.0 - 2026-12-22
+## 3.9.0 - 2026-12-26
 
 ### Added
 
+- Project rules: a project can declare its own rules, such as "only `src/models/**` may import the database driver". `nativ verify` and `nativ task complete` report a violation with the rule, file, line, reason and fix, and a rule in `block` mode fails the task. Checks cover imports, import cycles, forbidden code, raw SQL, database table names and design tokens. `nativ check rules` runs them on demand, and only a person can accept existing violations with `--accept`. A repeated mistake can become a rule proposal that only the owner can turn on. A project with no `rules` setting works as before. See [project rules](docs/rules.md) (#66)
+- `nativ run`, `nativ run status`, `nativ run pause` and `nativ run stop` are shortcuts for the `nativ queue` commands, which still work. `nativ config` shows the models and parts in use, read-only (#65)
 - `nativ studio` opens the new Studio. Core runs in this terminal, and the Studio host runs as its own process. The browser on this computer signs in as owner through a single-use link that `nativ studio` opens; other devices sign in with the 8-digit code from `pair`. Each project's browser cookie is named by its port, so two projects open at once do not sign each other out. Ctrl+C ends it
 - `nativ studio` options: `-p, --port` (default 4790), `--no-open`, `--origin <url>` for a private HTTPS address for your other devices, and `--contact <mailto>` for decision alerts. Decision alerts need the optional `web-push` package. The studio> prompt has `pair`, `owner`, `open` (a fresh link for this computer), `list`, `revoke <device|all>` and `quit`
 - If the Studio files are not in the install, `nativ studio` says so and opens the previous Studio. If the Studio stops after it starts, nativ keeps running and prints a link to the previous Studio. It does not open it
@@ -25,6 +27,7 @@
 
 ### Changed
 
+- `nativ --help` lists the 10 everyday commands in three groups. `nativ --help-advanced` adds the maintainer commands, and `nativ --help-all` lists every command. Bare `nativ` prints a short project summary instead of the help. Every existing command keeps working (#65)
 - `nativ studio --legacy` opens the previous Studio page on port 4983, as `nativ studio` did before. `nativ db ui` is unchanged. `--legacy` cannot be combined with `--origin` or `--contact`
 - `nativ studio --origin` refuses a busy port with a message instead of moving to the next port, because the private address forwards to one fixed port. Without `--origin` the next port is still tried
 - The npm package includes a built Studio in `dist/studio`, with a `THIRD_PARTY_LICENSES.md`. Release and the Studio CI workflow build and check it before publishing, and `npm publish` by hand is refused when it is missing
@@ -54,7 +57,7 @@
 - `nativ decide` on a lesson needs only `--source`, `--risk` and `--reason`. `--goal` and `--serves` are optional for a lesson, and when given they are still checked. A lesson approved under an active lesson delegation no longer fails after a release, when the plan agreement covers only archived milestones. Plan changes, style decisions and escalations still need all five fields (#62)
 - `nativ studio` and `nativ db ui` clean up when the terminal closes (SIGHUP), as they do on Ctrl+C. A Studio host that does not stop within the grace period is force-killed, and a second Ctrl+C force-kills it at once. Before, a closed terminal ended nativ without its cleanup, so agent runs it had started were not stopped, and a frozen host kept nativ and both ports open
 - The Studio's first dashboard no longer waits for the provider check. Role settings are read without it, and an owner's first snapshot waits at most one second for the model list. While the list is still being checked, Models says "Checking which models are available."; with no roles it keeps "No available models."
-- Journey logs keep the `[redacted]` marker whole when a secret is very short. Before, a short value such as `dac` could change markers already inserted, so `tok abcdef` became a damaged marker. No secret value was exposed (f-41cb43)
+- Journey logs keep the `[redacted]` marker whole when a secret is very short. Before, a short value such as `dac` could change markers already inserted, so `tok abcdef` became a damaged marker. No secret value was exposed (#77)
 
 ## 3.8.2 - 2026-12-19
 
