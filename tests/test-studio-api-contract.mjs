@@ -327,7 +327,8 @@ await test('a schema rejects a body missing a required field', () => {
 });
 
 await test('checkCompatibility follows the major and minor rule', () => {
-  assert.deepEqual(checkCompatibility('1.4.0', '1.0.0'), { ok: true });
+  assert.equal(STUDIO_API_VERSION, '1.5.0');
+  assert.deepEqual(checkCompatibility('1.5.0', '1.0.0'), { ok: true });
   assert.deepEqual(checkCompatibility('1.0.5', '1.0.0'), { ok: true });
   assert.equal(checkCompatibility('2.0.0', '1.0.0').ok, false);
   assert.equal(checkCompatibility('1.0.0', '2.0.0').ok, false);

@@ -219,6 +219,38 @@ await test('Host and Origin checks still apply before the key', async () => {
   });
 });
 
+await test('escalation stamp is stable, tracks the proposal, and gates resolve', async () => {
+  const human = createStudioSession();
+  await withStudio(human, async (studio, cwd) => {
+    const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
+    const list = async () => json(await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie })).escalations[0];
+    const first = (await list()).seen;
+    assert.equal(typeof first, 'string');
+    assert.equal((await list()).seen, first);
+
+    const file = path.join(cwd, '.ai', 'escalation.json');
+    const doc = JSON.parse(escFile(cwd));
+    doc.escalations[0].proposedPatch = { target: 'db_schema', operation: 'ADD', path: 'a.b' };
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    const second = (await list()).seen;
+    assert.notEqual(second, first);
+
+    const before = escFile(cwd);
+    const stale = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: first }, cookie });
+    assert.equal(stale.status, 409);
+    assert.equal(json(stale).code, 'ESCALATION_CHANGED');
+    assert.equal(escFile(cwd), before);
+
+    const bad = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: 5 }, cookie });
+    assert.equal(bad.status, 400);
+    assert.equal(escFile(cwd), before);
+
+    const ok = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: second }, cookie });
+    assert.equal(ok.status, 200, ok.text);
+    assert.notEqual(escFile(cwd), before);
+  });
+});
+
 if (failures) {
   console.error(`\n${failures} test(s) failed`);
   process.exit(1);

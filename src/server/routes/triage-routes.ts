@@ -30,6 +30,14 @@ export interface ResolvedEscalationRecord extends SelfHealingEscalationRecord {
   };
 }
 
+/** What the owner decides on; a decision applies only if the record still matches it. */
+export function escalationContent(r: TriagedEscalationRecord & { details?: unknown }): string {
+  return JSON.stringify([
+    r.id, r.taskId, r.type, r.details ?? '', r.proposedPatch ?? null,
+    r.triage?.classification ?? null, r.triage?.resolution ?? null, r.triage?.humanCard ?? null,
+  ]);
+}
+
 export function escalationFilePath(root: string): string {
   return escalationStore.escalationPath(root);
 }
@@ -93,7 +101,8 @@ export function handleEscalations(root: string, searchParams: URLSearchParams) {
   const escalations = (readEscalationFile(root)?.escalations ?? [])
     .filter((e) => e && typeof e.id === 'string')
     .filter((e) => filter === 'all' || (filter === 'pending_review' ? e.status === 'pending_review' : e.status !== 'pending_review'))
-    .sort(compareNewestFirst);
+    .sort(compareNewestFirst)
+    .map((e) => ({ ...e, seen: escalationContent(e as TriagedEscalationRecord) }));
   return { ok: true, escalations };
 }
 
@@ -115,6 +124,10 @@ export async function handleEscalationResolve(root: string, body: Record<string,
   if (body.notes !== undefined && body.notes !== null && typeof body.notes !== 'string') {
     throw new HttpError(400, 'VALIDATION_ERROR', '"notes" must be a string');
   }
+  if (body.seen !== undefined && typeof body.seen !== 'string') {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"seen" must be a string');
+  }
+  const seen = body.seen;
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   if (notes.length > MAX_REASON_LENGTH) {
     throw new HttpError(400, 'VALIDATION_ERROR', `"notes" must be at most ${MAX_REASON_LENGTH} characters`);
@@ -129,6 +142,10 @@ export async function handleEscalationResolve(root: string, body: Record<string,
     if (!data || !record) throw new HttpError(400, 'ESCALATION_NOT_FOUND', `Escalation "${escalationId}" not found`);
     if (record.status !== 'pending_review') {
       throw new HttpError(400, 'ESCALATION_ALREADY_RESOLVED', `Escalation "${escalationId}" is already ${record.status}`);
+    }
+
+    if (seen !== undefined && seen !== escalationContent(record as TriagedEscalationRecord)) {
+      throw new HttpError(409, 'ESCALATION_CHANGED', `Escalation "${escalationId}" changed after you opened it; reload and decide again`);
     }
 
     const proposal = record.proposedPatch;
