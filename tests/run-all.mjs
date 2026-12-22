@@ -33,7 +33,7 @@ const NODE_SUITES = [
   'cursor-hooks', 'opencode-hooks', 'instruction-drift', 'risk-ranking',
   'rules-reader',
   'rules-graph',
-  'rules-config', 'studio-package',
+  'rules-config', 'studio-package', 'studio-workflow',
   'rules-code',
   'rules-contracts',
   'rules-architecture',
