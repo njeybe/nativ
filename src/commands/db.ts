@@ -207,10 +207,12 @@ export interface CoreStart {
 }
 
 /** Starts Core on loopback for the new Studio's host. Headless starts get no key. */
-export async function startCore(targetDir: string): Promise<CoreStart> {
+export async function startCore(targetDir: string, port?: number): Promise<CoreStart> {
   const interactive = isInteractive();
   const human = createStudioSession({ headless: !interactive });
-  const handle = await startStudioServer({ cwd: targetDir, human });
+  const version = packageVersion();
+  const html = () => renderStudioHtml({ version });
+  const handle = await startStudioServer({ port, cwd: targetDir, html, human });
   return { handle, human, interactive };
 }
 
@@ -229,11 +231,10 @@ export async function runDbUi(targetDirArg?: string, options: { port?: string; o
   if (port === null) return;
 
   const version = packageVersion();
-  // Headless starts get no key, so decisions need a person at a terminal.
-  const human = createStudioSession({ headless: !isInteractive() });
   let handle;
+  let human;
   try {
-    handle = await startStudioServer({ port, cwd: targetDir, html: () => renderStudioHtml({ version }), human });
+    ({ handle, human } = await startCore(targetDir, port));
   } catch (err) {
     console.error(pc.red(`\n✖ Failed to start DB Studio: ${err instanceof Error ? err.message : String(err)}\n`));
     process.exitCode = 1;

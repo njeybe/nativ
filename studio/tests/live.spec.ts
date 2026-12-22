@@ -1174,7 +1174,7 @@ for (const owner of [true, false]) {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await tools.scrollIntoViewIfNeeded()
-      await expect(tools.getByText('nativ studio')).toBeVisible()
+      await expect(tools.getByText('nativ studio --legacy')).toBeVisible()
       await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
       await expect(tools.getByText('studio>')).toBeVisible()
       await expect(tools.getByRole('link')).toHaveCount(0)
