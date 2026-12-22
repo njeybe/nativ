@@ -262,6 +262,36 @@ await test('escalation stamp is stable, tracks the proposal, and gates resolve',
   });
 });
 
+await test('escalation stamp covers summary and recommendedAction, not timestamps', async () => {
+  const human = createStudioSession();
+  await withStudio(human, async (studio, cwd) => {
+    const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
+    const list = async () => json(await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie })).escalations[0];
+    const file = path.join(cwd, '.ai', 'escalation.json');
+    const edit = (change) => {
+      const doc = JSON.parse(escFile(cwd));
+      change(doc.escalations[0]);
+      fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    };
+    const base = (await list()).seen;
+
+    edit((e) => { e.timestamp = '2026-02-02T00:00:00.000Z'; e.resolvedAt = '2026-02-03T00:00:00.000Z'; });
+    assert.equal((await list()).seen, base, 'bookkeeping must not change the stamp');
+
+    let previous = base;
+    for (const field of ['summary', 'recommendedAction']) {
+      edit((e) => { e[field] = 'changed ' + field; });
+      const next = (await list()).seen;
+      assert.notEqual(next, previous, `${field} must change the stamp`);
+      const before = escFile(cwd);
+      const stale = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: previous }, cookie });
+      assert.equal(stale.status, 409);
+      assert.equal(escFile(cwd), before);
+      previous = next;
+    }
+  });
+});
+
 if (failures) {
   console.error(`\n${failures} test(s) failed`);
   process.exit(1);

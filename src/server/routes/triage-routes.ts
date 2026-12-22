@@ -31,10 +31,19 @@ export interface ResolvedEscalationRecord extends SelfHealingEscalationRecord {
   };
 }
 
+/** Older records may carry a top-level reason or classification that the type does not name. */
+type EscalationContentRecord = TriagedEscalationRecord & {
+  details?: unknown;
+  reason?: unknown;
+  classification?: unknown;
+};
+
 /** What the owner decides on; a decision applies only if the record still matches it. */
-export function escalationContent(r: TriagedEscalationRecord & { details?: unknown }): string {
+export function escalationContent(r: EscalationContentRecord): string {
   const content = JSON.stringify([
     r.id, r.taskId, r.type, r.details ?? '', r.proposedPatch ?? null,
+    r.summary ?? '', r.reason ?? '', r.recommendedAction ?? '', r.affectedContracts ?? [],
+    r.classification ?? null,
     r.triage?.classification ?? null, r.triage?.resolution ?? null, r.triage?.humanCard ?? null,
   ]);
   return createHash('sha256').update(content).digest('hex');
