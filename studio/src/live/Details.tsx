@@ -1,3 +1,5 @@
+import { inbox, unmatchedLabel } from './inbox'
+import type { RequestCard } from './contract'
 import { useState } from 'react'
 import { Proofs } from './Proofs'
 import { Monitor, SlidersHorizontal } from 'lucide-react'
@@ -23,50 +25,14 @@ function TaskReview({ task, unavailable }: { task: string; unavailable?: string 
   )
 }
 
-export function Details({
-  panel,
-  view,
-  owner,
-}: {
-  panel: Panel
-  view: View
-  owner: boolean
-}) {
+export function Details({ panel, view, owner }: { panel: Panel; view: View; owner: boolean }) {
   const { data, open, offline } = view
   const unavailable = offline
     ? 'Reconnect to review evidence.'
     : owner
       ? undefined
       : 'Viewer access. Only an owner can review evidence.'
-  if (panel.kind === 'requests')
-    return (
-      <>
-        <h2 id="detail-title">Needs you</h2>
-        <p>
-          {data.project} · {data.requests.length} open
-        </p>
-        {data.requests.map((item) => (
-          <section key={item.id} className="decision">
-            <small className="flex">
-              <Monitor size={16} /> Review on host · {stamp(item.raised)}
-            </small>
-            <h3>{item.title}</h3>
-            <p>{item.reason}</p>
-            {item.tasks.map((id) => {
-              const task = data.tasks.find((t) => t.id === id)
-              return task ? (
-                <ListRow key={id} onClick={() => open({ kind: 'task', id })} description={id}>
-                  {task.title}
-                </ListRow>
-              ) : (
-                <small key={id}>{id}</small>
-              )
-            })}
-          </section>
-        ))}
-        {!data.requests.length && <EmptyState title="No decisions waiting" />}
-      </>
-    )
+  if (panel.kind === 'requests') return <InboxPanel view={view} />
   if (panel.kind === 'model') return <h2 id="detail-title">Role unavailable</h2>
   const lane = panel.kind === 'lane' ? data.lanes.find((l) => l.id === panel.id) : undefined
   const finished = panel.kind === 'lane' ? data.past.find((p) => p.id === panel.id) : undefined
@@ -96,7 +62,9 @@ export function Details({
           {task.milestone} · {task.id}
         </small>
       )}
-      {panel.kind === 'task' && task && <TaskReview key={task.id} task={task.id} unavailable={unavailable} />}
+      {panel.kind === 'task' && task && (
+        <TaskReview key={task.id} task={task.id} unavailable={unavailable} />
+      )}
       {task?.reason && (
         <section>
           <h3>Why it’s blocked</h3>
@@ -104,7 +72,7 @@ export function Details({
         </section>
       )}
       {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
-      {task && data.requests.some((r) => r.tasks.includes(task.id)) && (
+      {task && inbox(data).pending.some((r) => r.tasks.includes(task.id)) && (
         <p>Review the open request on the host computer.</p>
       )}
       <section>
@@ -180,6 +148,99 @@ export function Details({
           ))}
         </section>
       )}
+    </>
+  )
+}
+
+function OwnerDecision({ item, view }: { item: RequestCard; view: View }) {
+  const sameReason = item.reason === item.change
+  return (
+    <section className="decision">
+      <small>
+        {view.data.project} · {stamp(item.raised)}
+      </small>
+      {item.sensitive && (
+        <small className="flex">
+          <Monitor size={16} /> Review on host
+        </small>
+      )}
+      {item.change === item.title && (
+        <p>
+          <small>{sameReason ? 'Reason and change' : 'Change'}</small>
+        </p>
+      )}
+      <h3>{item.title}</h3>
+      {!item.matched && <p>{unmatchedLabel}</p>}
+      {item.tasks.map((id) => {
+        const task = view.data.tasks.find((t) => t.id === id)
+        return task ? (
+          <ListRow key={id} onClick={() => view.open({ kind: 'task', id })} description={id}>
+            {task.title}
+          </ListRow>
+        ) : (
+          <p key={id}>{id}</p>
+        )
+      })}
+      {!sameReason && (
+        <p>
+          <b>Reason</b>
+          <br />
+          {item.reason}
+        </p>
+      )}
+      {item.change !== item.title && (
+        <p>
+          <b>{sameReason ? 'Reason and change' : 'Change'}</b>
+          <br />
+          {item.change || 'Not provided'}
+        </p>
+      )}
+      <p>
+        <b>Impact</b>
+        <br />
+        {item.impact || 'Not provided'}
+      </p>
+      <p>
+        <b>Recommendation</b>
+        <br />
+        {item.recommendation ?? 'None provided'}
+      </p>
+      <p>
+        <b>Alternatives</b>
+        <br />
+        {item.alternatives.join(' · ') || 'None provided'}
+      </p>
+    </section>
+  )
+}
+
+function InboxPanel({ view }: { view: View }) {
+  const { pending, count, history } = inbox(view.data)
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <>
+      <h2 id="detail-title">Needs you</h2>
+      <h3>Owner decisions · {count} open</h3>
+      {pending.map((item) => (
+        <OwnerDecision key={item.id} item={item} view={view} />
+      ))}
+      {!count && <EmptyState title="No decisions waiting" />}
+      <section className="decision">
+        <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          Decision history ({history.length})
+        </Button>
+        {expanded && !history.length && <p>No past decisions</p>}
+        {expanded &&
+          history.map((entry) => (
+            <p key={entry.id}>
+              <b>
+                {entry.id} · {label(entry.decision)}
+              </b>
+              <br />
+              {entry.actor ?? 'Actor unknown'} · {stamp(entry.at)}
+            </p>
+          ))}
+      </section>
     </>
   )
 }

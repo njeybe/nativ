@@ -1,3 +1,4 @@
+import { inbox } from './inbox.ts'
 import type { Snapshot, Assignment, Work } from './contract.ts'
 
 export function changes(previous: Snapshot | undefined, current: Snapshot) {
@@ -6,12 +7,10 @@ export function changes(previous: Snapshot | undefined, current: Snapshot) {
   const states = new Map(previous.tasks.map((task) => [task.id, task.status]))
   const changed = current.tasks.filter((task) => states.get(task.id) !== task.status)
   const count = (status: Work['status']) => changed.filter((task) => task.status === status).length
-  const newRequests = current.requests.filter(
-    (item) => !previous.requests.some((old) => old.id === item.id),
-  ).length
-  const resolved = previous.requests.filter(
-    (item) => !current.requests.some((now) => now.id === item.id),
-  ).length
+  const before = new Set(inbox(previous).pending.map((item) => item.id))
+  const now = new Set(inbox(current).pending.map((item) => item.id))
+  const newRequests = [...now].filter((id) => !before.has(id)).length
+  const resolved = [...before].filter((id) => !now.has(id)).length
   const assignments = current.roles.filter((role) => {
     const old = previous.roles.find((r) => r.role === role.role)
     return (

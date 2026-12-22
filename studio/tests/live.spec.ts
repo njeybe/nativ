@@ -350,9 +350,7 @@ test('Up next opens Queued for the active milestone only and progress keeps that
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
 })
 
-test('ordinary Tasks navigation starts with the active milestone and every status', async ({
-  page,
-}) => {
+test('ordinary Tasks navigation starts with the active milestone and every status', async ({ page }) => {
   await connect(page)
   await nav(page, 'Tasks').click()
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
@@ -396,4 +394,51 @@ test('finished runs and criterion decisions stay in history after the future mod
   await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
   await expect(page.locator('.activity')).toContainText('Actor unknown')
   await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
+})
+
+test('an unmatched decision stays in the badge and inbox while history stays separate', async ({
+  page,
+}) => {
+  const at = new Date().toISOString()
+  host.state.learnings.push({
+    id: 'les-2',
+    status: 'rejected',
+    insight: 'Old.',
+    createdAt: at,
+    decidedAt: at,
+    seen: 'x',
+  })
+  await connect(page)
+  const badge = page.locator('.check-in strong')
+  const dialog = page.getByRole('dialog')
+  await expect(badge).toHaveText('0')
+  await page.locator('.request-link').click()
+  await expect(dialog).toContainText('No decisions waiting')
+  const history = dialog.getByRole('button', { name: /Decision history/ })
+  await expect(history).toHaveAttribute('aria-expanded', 'false')
+  await history.press('Enter')
+  await expect(dialog).toContainText('lesson/les-2 · Rejected')
+  await page.keyboard.press('Escape')
+  Object.assign(host.state.escalations[0], {
+    taskId: 'task-999',
+    classification: 'REQUIRE_HUMAN_DECISION',
+  })
+  await page.reload()
+  await expect(badge).toHaveText('1')
+  await expect(badge).toHaveAttribute('title', 'No matching task')
+  await expect(page.locator('.since')).toContainText('1 new request')
+  const review = page.locator('.request-link')
+  await review.press('Enter')
+  await expect(dialog).toContainText('Owner decisions · 1 open')
+  await expect(dialog).toContainText('No matching task')
+  await expect(dialog).toContainText('The proposed change needs owner review.')
+  await expect(dialog).toContainText('Task task-999 stays blocked')
+  await expect(dialog).toContainText('Review on host')
+  await expect(dialog).not.toContainText('No decisions waiting')
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 640 })
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(review).toBeFocused()
 })
