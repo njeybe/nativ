@@ -20,6 +20,8 @@ type Options = {
   version?: string
   omitVersion?: boolean
   broken?: string
+  // GET routes that never answer, to prove the host does not wait on them.
+  hang?: string[]
 }
 
 const REVIEW_WRITES = [
@@ -282,6 +284,9 @@ export async function fixture(origin?: string, options: Options = {}) {
     version: options.version ?? STUDIO_API_VERSION,
     omitVersion: options.omitVersion ?? false,
     broken: options.broken,
+    hang: options.hang ?? [],
+    // Query strings the settings read arrived with, in order.
+    settingsQueries: [] as string[],
     failing: new Set<string>(),
     startedAt: at,
     proofReads: 0,
@@ -430,6 +435,9 @@ export async function fixture(origin?: string, options: Options = {}) {
       res.writeHead(500).end('{}')
       return
     }
+    // Held open without a reply; closeAllConnections on close ends it.
+    if (req.method === 'GET' && state.hang.includes(path)) return
+    if (req.method === 'GET' && path === 'settings') state.settingsQueries.push(url.search)
     if (req.method !== 'GET') state.unauthorizedWrites++
     if (path === 'proofs/artifact' && human) {
       const file = url.searchParams.get('file')

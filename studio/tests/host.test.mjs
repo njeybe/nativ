@@ -16,8 +16,8 @@ import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
 const client = String(STUDIO_CLIENT)
 
-async function host(t) {
-  const f = await fixture()
+async function host(t, options) {
+  const f = await fixture(undefined, options)
   t.after(f.close)
   let cookie = ''
   const request = (path, payload, headers = {}) =>
@@ -438,6 +438,17 @@ test('a settings or providers outage keeps the dashboard and logs the route once
     assert.equal(logged().length, 2, route)
     assert.match(logged()[1], /recovered/)
   }
+})
+
+test('a viewer snapshot answers with its roles while the providers route never answers', async (t) => {
+  const { state, request, pair } = await host(t, { hang: ['providers'] })
+  await pair(false)
+  const response = await request('snapshot')
+  assert.equal(response.status, 200)
+  const { snapshot } = await response.json()
+  assert.ok(snapshot.roles.length > 0)
+  assert.ok(state.settingsQueries.length > 0)
+  assert.ok(state.settingsQueries.every((query) => query === '?check=0'))
 })
 
 async function proofHost(t, options = {}) {

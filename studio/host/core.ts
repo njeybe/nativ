@@ -367,6 +367,8 @@ const PLAN_ROUTES = {
   stop: ['queue/stop', {}],
 } as const
 const STALE = 'This request changed. Review it again.'
+// Reads skip Core's provider check, which can outlast the host's 10 second request limit.
+const READ_SETTINGS = 'settings?check=0'
 // Core refusals the owner can act on; their message is passed through.
 const CONTROL_PATHS = ['queue/', 'stop', 'tasks/action', 'tasks/dispatch', 'tasks/abort']
 const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string() })) })
@@ -477,7 +479,7 @@ export class Core {
   private async readRoles() {
     if (this.info && Date.now() - this.info.at < 30000) return this.info.roles
     try {
-      const roles = settings(validated('GET /api/pipeline/settings', await this.api('settings')))
+      const roles = settings(validated('GET /api/pipeline/settings', await this.api(READ_SETTINGS)))
       this.info = { at: Date.now(), roles }
       reportRoute(this.failed, 'GET /api/pipeline/settings')
       return roles
@@ -578,7 +580,7 @@ export class Core {
     this.updating = true
     try {
       const [roles, models] = await Promise.all([
-        this.api('settings').then((raw) => settings(validated('GET /api/pipeline/settings', raw))),
+        this.api(READ_SETTINGS).then((raw) => settings(validated('GET /api/pipeline/settings', raw))),
         this.api('providers').then((raw) => catalog(validated('GET /api/pipeline/providers', raw))),
       ])
       if (!roles.some((r) => matches(r, expected)) || next.role !== expected.role)
@@ -745,7 +747,7 @@ export class Core {
   }
 
   async projectSettings() {
-    const raw = await this.api('settings')
+    const raw = await this.api(READ_SETTINGS)
     return this.numericValues(validated('GET /api/pipeline/settings', raw))
   }
 
