@@ -156,7 +156,7 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   const tree = {
     head: 'abc123', isAgentWorktree: true, taskStatus: null, mergeEligible: false,
     mergeBlockedReason: null, agent: null, provider: null, model: null, filesChanged: 1,
-    aheadOfDev: 0, baseBranch: 'dev', gitError: null, state: 'dirty',
+    aheadOfDev: 0, baseBranch: 'dev', gitError: null, state: 'working',
   }
   const recorded = runId === 'run-87' || runId === 'run-older'
   return {
@@ -201,12 +201,16 @@ function inspectorReplies(query: URLSearchParams, at: string) {
     worktrees: {
       baseBranch: 'dev',
       worktrees: [
-        { ...tree, path: 'task', branch: 'agent/task-87', taskId: 'task-87' },
-        { ...tree, path: 'scratch', branch: 'feature/notes' },
+        { ...tree, path: 'task', branch: 'agent/task-87', taskId: 'task-87', taskStatus: 'in_progress' },
+        {
+          ...tree, path: 'done', branch: 'agent/task-86', taskId: 'task-86',
+          taskStatus: 'completed', state: 'ready',
+        },
+        { ...tree, path: 'scratch', branch: 'feature/notes', isAgentWorktree: false },
       ],
     },
     'worktrees/diff': {
-      taskId, branch: branch ?? 'agent/task-87', hasChanges: true, filesChanged: ['notes.md'],
+      taskId, branch: branch ?? 'agent/' + taskId, hasChanges: true, filesChanged: ['notes.md'],
       bookkeepingHidden: 0, diff: branch ? '+branch notes' : '+task notes',
     },
   }
