@@ -37,8 +37,9 @@ export function promptAnswer(line: string) {
   return 'Use pair, owner, list, open, revoke <device|all>, or quit.'
 }
 
-async function listen(server: ReturnType<typeof studioHost>, port: number) {
-  const last = port === 0 ? 0 : port + 9
+// With a private origin the port is fixed: the proxy keeps forwarding to this one port.
+async function listen(server: ReturnType<typeof studioHost>, port: number, origin?: string) {
+  const last = port === 0 || origin ? port : port + 9
   for (let next = port; ; next++) {
     try {
       await new Promise<void>((resolve, reject) => {
@@ -50,8 +51,14 @@ async function listen(server: ReturnType<typeof studioHost>, port: number) {
       })
       return
     } catch (err) {
-      const busy = (err as { code?: string }).code === 'EADDRINUSE'
-      if (!busy || next >= last) throw err
+      if ((err as { code?: string }).code !== 'EADDRINUSE') throw err
+      if (origin)
+        throw Error(
+          `Port ${port} is already in use, and your private address points to it. ` +
+            'Close the other Studio, or choose another port with -p and point your private ' +
+            'address to that port.',
+        )
+      if (next >= last) throw err
     }
   }
 }
@@ -71,7 +78,7 @@ export async function runHost(options: HostOptions): Promise<Host> {
   const pairing = new Pairing()
   const push = options.contact ? await pushService(options.contact) : undefined
   const server = studioHost({ core, pairing, dist: options.web, origin: options.origin, push })
-  await listen(server, options.port)
+  await listen(server, options.port, options.origin)
 
   const url = options.origin ?? 'http://127.0.0.1:' + boundPort(server)
   const link = () => url + '/api/open?token=' + pairing.issueLink(grant)

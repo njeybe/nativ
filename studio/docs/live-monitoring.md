@@ -18,7 +18,8 @@ instead, because owner access needs a person at the terminal.
 
 The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
 `--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
-the next free port. Press Ctrl+C in the terminal to stop.
+the next free port. With `--origin`, the port is fixed: if it is busy, Studio stops and names the
+port, so your private address never reaches another Studio. Press Ctrl+C in the terminal to stop.
 
 If the Studio files are missing from the install, `nativ studio` says so and opens the previous
 Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
