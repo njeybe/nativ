@@ -30,7 +30,7 @@ The boundary rules in `tests/test-studio-boundaries.mjs` are checks on tracked f
 
 ## Measurements
 
-`scripts/studio-baseline.mjs` measures Core's startup, task commands, package size and test results on a temp fixture. It uses temp state only. The before and after runs and their comparison are in [measurements/comparison.md](measurements/comparison.md). Reproduce with:
+`scripts/studio-baseline.mjs` measures Core's startup, task commands, package size and test results on a temp fixture. It uses temp state only. The before and after runs and their comparison are in [measurements/comparison.md](measurements/comparison.md). Milestone C's measurements, including the CLI speed side by side and the Linux and Windows launch numbers, are in [measurements/phase2.md](measurements/phase2.md). Reproduce with:
 
 ```bash
 npm run build
@@ -52,14 +52,16 @@ node scripts/studio-baseline.mjs --compare docs/studio/measurements/before.json 
 
 - `npm run build-studio` packages Studio into `dist/studio` (the host and the web files). The npm package ships that folder.
 - `nativ studio` starts Core in the terminal and runs the host as a separate process. The browser opens signed in as owner. See [live monitoring](../../studio/docs/live-monitoring.md).
-- Checks: `node scripts/build-studio.mjs --check` and `node scripts/check-studio-launch.mjs`.
+- Checks: `node scripts/build-studio.mjs --check`, `node scripts/check-studio-launch.mjs` and `node scripts/check-studio-crash.mjs`. The crash check starts the real `nativ studio`, kills the launcher or host, sends signals, and checks that both ports close. Its pseudo-terminal case runs on Linux only, with `python3`.
+- `node scripts/studio-launch-timing.mjs --runs <n> [--out <file>]` times the launch, the first snapshot per Core route, memory and the stop. It reports only; a slow result does not fail the run.
+- Both checks and the timing script run in `.github/workflows/studio.yml`, in the `studio` (Linux) and `launch-windows` (Windows) jobs.
+- The Windows stop is a hard kill, so its stop time is not comparable with the POSIX SIGTERM stop.
 
 ## Remaining gaps
 
 - `web-push` stays optional. Decision alerts need `npm install -g web-push`.
-- Still open: visible offline and wrong-version states (milestone B) and Windows runs of the launcher (milestone C).
-- An incompatible Core makes the host exit with a message. A UI state for that is still to come (milestone B).
-- When settings or providers are unreadable, the dashboard keeps showing and logs one line per route. This is the owner's choice. A visible error state is still to come (Codex).
+- A Core that is already incompatible at start still makes the host exit with a message. A Core that becomes incompatible while Studio runs shows the wrong-version screen (since milestone B).
+- When settings or providers are unreadable, the dashboard keeps showing and logs one line per route. This is the owner's choice. The visible states shipped in milestone B: Models shows "Model settings unavailable" or "Couldn't load providers."
 - The Studio API is guarded by `data/surface.json` and the shared contract. `.ai/api_contracts.json` still lists only the starter routes, and `nativ contract diff` does not read the Studio server's switch routes.
-- The Studio CI runs on Linux only, and the branch has not run in CI yet.
+- The Studio CI runs on Linux and Windows. The Windows job builds Studio and runs the launcher, crash and timing scripts. It does not run the Studio browser tests.
 - Style leftovers: a few lines are over 120 characters, and one script header is 4 lines.

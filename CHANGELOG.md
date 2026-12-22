@@ -20,6 +20,8 @@
 - Studio live says why data is missing. Core unreachable shows an offline notice; Core that changed to an incompatible version is rechecked while Studio runs, and shows a wrong-version screen; a browser older than the host asks for a reload. Reload keeps device alerts. Owners see whether providers loaded, failed, or none are connected
 - Studio live pages follow the approved design: Overview with a progress ring and blocked work, an Agents timeline with a time axis and last-report marker, an agent directory with next-run models, a Tasks board with milestone picker, search and filter, plus Flow and Worktrees, an Activity chart with per-agent and failure views, and Models with worker default, provider counts and effort levels. The plan controls sit beside the page title
 - Studio live screens never import the sample data. A test keeps it that way
+- `scripts/check-studio-crash.mjs` checks the real `nativ studio` on Linux and Windows CI: the launcher and host are killed, the host freezes, and the launcher gets signals, with both ports closed afterwards. On Linux it also closes a pseudo-terminal. `scripts/studio-launch-timing.mjs` times the start, the first snapshot per Core route, memory and the stop. It reports numbers only and never fails on a slow result
+- Phase 2 measurements of Studio's launch and Core's CLI are in [docs/studio/measurements/phase2.md](docs/studio/measurements/phase2.md)
 
 ### Changed
 
@@ -50,6 +52,9 @@
 - Lesson mining keeps one candidate per fingerprint. New evidence for a candidate that is already drafted joins that candidate, and a candidate that already has a proposed or approved lesson is not drafted again, so no model call is made for it. A store written by 3.8.2 that holds duplicate candidates collapses to one per id on the next load. Existing duplicate lessons are not changed; approve or reject them as before (#61)
 - Studio's escalation list sorts newest first by timestamp, then by id with numbers compared as numbers, so `esc-10` comes before `esc-9` when both were filed in the same millisecond. The order no longer depends on which command wrote the escalation (#60)
 - `nativ decide` on a lesson needs only `--source`, `--risk` and `--reason`. `--goal` and `--serves` are optional for a lesson, and when given they are still checked. A lesson approved under an active lesson delegation no longer fails after a release, when the plan agreement covers only archived milestones. Plan changes, style decisions and escalations still need all five fields (#62)
+- `nativ studio` and `nativ db ui` clean up when the terminal closes (SIGHUP), as they do on Ctrl+C. A Studio host that does not stop within the grace period is force-killed, and a second Ctrl+C force-kills it at once. Before, a closed terminal ended nativ without its cleanup, so agent runs it had started were not stopped, and a frozen host kept nativ and both ports open
+- The Studio's first dashboard no longer waits for the provider check. Role settings are read without it, and an owner's first snapshot waits at most one second for the model list. While the list is still being checked, Models says "Checking which models are available."; with no roles it keeps "No available models."
+- Journey logs keep the `[redacted]` marker whole when a secret is very short. Before, a short value such as `dac` could change markers already inserted, so `tok abcdef` became a damaged marker. No secret value was exposed (f-41cb43)
 
 ## 3.8.2 - 2026-12-19
 
