@@ -72,7 +72,7 @@ test('Pause plan lives in the shared plan controls and in no transcript', async 
   await expect(dialog.getByRole('button', { name: /Pause/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await nav(page, 'Agents').click()
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
   await expect(dialog.getByRole('button', { name: /Pause/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await area.getByRole('button', { name: 'Pause plan' }).click()

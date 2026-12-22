@@ -510,3 +510,32 @@
     white-space: nowrap;
   }
 }
+.time-bar {
+  display: block;
+  position: absolute;
+  inset-block: 3px;
+  min-width: 6px;
+  border-radius: 5px;
+  background: var(--blue);
+}
+.time-lane .time-bar.point {
+  margin-left: -3px;
+}
+.time-key .time-bar {
+  position: static;
+  display: inline-block;
+  width: 22px;
+  height: 8px;
+  min-width: 0;
+  margin-right: var(--space-2);
+}
+.timeline-row .run-state.Stopped {
+  color: var(--soft);
+}
+.timeline-row .no-run {
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+.run-timeline .empty {
+  min-height: 180px;
+}

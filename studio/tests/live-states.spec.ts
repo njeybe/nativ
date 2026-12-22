@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { fixture } from './fixture.ts'
+import { fixture, finishedActivity } from './fixture.ts'
 
 const cacheKey = 'nativ-studio.live.snapshot.v1'
 const sizes = [
@@ -260,6 +260,23 @@ test('the age line updates each minute', async ({ page }) => {
   await expect(notice).toContainText('less than a minute ago')
   await page.clock.fastForward('02:05')
   await expect(notice).toContainText('Snapshot from 2 min ago')
+})
+
+test('Agents bars follow each window and keep the legend note', async ({ page }) => {
+  Object.assign(host.state, finishedActivity())
+  await connect(page)
+  await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
+  const bar = page.locator('.timeline-row').filter({ hasText: 'Stopped' }).locator('.time-bar')
+  const leftIn = async (window: string) => {
+    await page.getByRole('button', { name: window, exact: true }).click()
+    return bar.evaluate((el) => (el as HTMLElement).style.left)
+  }
+  const fifteen = await leftIn('15m')
+  const thirty = await leftIn('30m')
+  expect(parseFloat(fifteen)).toBe(0)
+  expect(parseFloat(thirty)).toBeGreaterThan(40)
+  await expect(page.locator('.time-key')).toContainText('Start to last report')
+  await expect(page.locator('.time-key')).toContainText('A bar includes any pauses')
 })
 
 test.describe('with the service worker', () => {
