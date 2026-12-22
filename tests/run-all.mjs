@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { JOB_SUITES } from './helpers/job-suites.mjs';
 import {
-  SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, poolSize, suiteCommand,
+  SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, pickShard, poolSize,
+  suiteCommand,
 } from './helpers/suite-plan.mjs';
 import { printResult, runPhases } from './helpers/suite-pool.mjs';
 import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
@@ -352,15 +353,21 @@ function headCommit() {
 }
 
 async function main() {
-  const { filter, serial, jobs } = parseRunnerArgs(process.argv.slice(2), process.env);
+  const { filter, serial, jobs, shard } = parseRunnerArgs(process.argv.slice(2), process.env);
   const known = loadKnown();
-  const suites = [
+  const named = [
     ...NODE_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'node' }) })),
     ...TSX_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'tsx' }) })),
     ...SCOPED_SUITES.map((s) => ({
       name: s.name, ...suiteCommand({ name: s.name, runner: 'tsx', args: s.args }),
     })),
   ].filter((s) => !filter || s.name.includes(filter));
+  const suites = pickShard(named, shard);
+  if (shard) console.log(`Shard ${shard.index}/${shard.count}: ${suites.length} suites`);
+  if (shard && !suites.length) {
+    console.error(`--shard ${shard.index}/${shard.count} selects no suites.`);
+    process.exit(1);
+  }
 
   // Strip the override, CI and host session variables so each suite sees a plain headless agent.
   // Suites that test the override or a project directory set those variables themselves.

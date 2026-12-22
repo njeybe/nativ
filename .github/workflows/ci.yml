@@ -14,17 +14,21 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    name: test (${{ matrix.os }}, node ${{ matrix.node }}, shard ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: [20, 22]
-        exclude:
-          - os: windows-latest
-            node: 20
+        include:
+          - { os: windows-latest, node: 22, shard: 1/4 }
+          - { os: windows-latest, node: 22, shard: 2/4 }
+          - { os: windows-latest, node: 22, shard: 3/4 }
+          - { os: windows-latest, node: 22, shard: 4/4 }
+          - { os: ubuntu-latest, node: 20, shard: 1/2 }
+          - { os: ubuntu-latest, node: 20, shard: 2/2 }
+          - { os: ubuntu-latest, node: 22, shard: 1/2 }
+          - { os: ubuntu-latest, node: 22, shard: 2/2 }
     env:
       # The Studio suites run through `npx tsx`; let npx fetch it without a prompt.
       npm_config_yes: 'true'
@@ -44,7 +48,7 @@ jobs:
       - run: npm run build
       - name: Plugin is in sync with the templates
         run: node scripts/sync-plugin.mjs --check
-      - run: npm test
+      - run: npm test -- --shard ${{ matrix.shard }}
       - run: npm run bundle-plugin
       - run: node scripts/check-plugin-paths.mjs --bundled
       - name: Install the plugin like a user and run the hook selftest

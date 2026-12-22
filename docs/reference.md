@@ -1489,9 +1489,11 @@ The full runner writes this record after each `npm test`. Wall time of a paralle
 ```bash
 npm test -- --jobs 4      # set the pool size
 npm test -- --serial      # run one suite at a time, as before
+npm test -- --shard 2/4   # run every 4th suite starting at the 2nd (CI splits runs this way)
 ```
 
-A bad `--jobs` value fails with a message that names the flag. The summary lines and exit codes are unchanged.
+A bad `--jobs` or `--shard` value fails with a message that names the flag. A shard that selects
+no suites also fails. The summary lines and exit codes are unchanged.
 
 #### `nativ release classify`
 
