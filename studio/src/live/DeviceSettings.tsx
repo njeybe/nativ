@@ -11,8 +11,9 @@ interface Props {
   offline: boolean
   forget: () => Promise<void>
   refresh: () => Promise<unknown>
+  closePreferences?: () => void
 }
-export function DeviceSettings({ session, offline, forget, refresh }: Props) {
+export function DeviceSettings({ session, offline, forget, refresh, closePreferences }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function change(action: () => Promise<unknown>) {
@@ -30,6 +31,11 @@ export function DeviceSettings({ session, offline, forget, refresh }: Props) {
   const { pushKey, owner, device, expires, subscribed } = session
   return (
     <div className="device">
+      {closePreferences && (
+        <a className="button link" href="#page=Settings" onClick={closePreferences}>
+          Open Settings
+        </a>
+      )}
       <p>
         <b>{owner ? 'Owner' : 'Viewer'}</b> · {device}
       </p>

@@ -107,6 +107,7 @@ function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
     status: taskStatus(raw.status),
     notes: optionalText(raw.notes, 'task notes'),
     planned: recorded(raw.recommendedModel, 'task model'),
+    verify: optionalText(raw.verificationCommand, 'task check command'),
     dependencies: idList(raw.dependencies, 'task dependencies'),
     isAvailable: raw.isAvailable,
     tripped: isRecord(breaker) && breaker.tripped === true,
@@ -161,6 +162,7 @@ export function projectData(plan: Plan) {
       milestone: m.id,
       status: states[t.status],
       planned: t.planned,
+      verify: t.verify === null ? null : display(t.verify, '') || null,
       waiting:
         t.status === 'pending' && t.isAvailable === false
           ? t.dependencies.filter((id) => !finished.has(id))
@@ -552,8 +554,10 @@ function decidedItem(prefix: string, raw: Loose): DecidedItem | undefined {
   const status = raw.status
   if (status !== 'approved' && status !== 'rejected') return undefined
   if (typeof raw.decidedAt !== 'string') return undefined
+  const taskId = optionalId(raw.taskId, 'decided task')
   return {
     id: prefix + checkedId(raw.id, 'decided id'),
+    tasks: taskId ? [taskId] : [],
     decision: status,
     actor: typeof raw.decidedBy === 'string' ? display(raw.decidedBy, '') || null : null,
     at: moment(raw.decidedAt, 'decision time'),

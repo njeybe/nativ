@@ -14,6 +14,7 @@ import {
   type RequestCard,
   type Snapshot,
 } from '../src/live/contract.ts'
+import { PROJECT_SETTINGS, projectSetting, settingError } from '../src/live/project-settings.ts'
 import {
   STUDIO_API_SCHEMAS,
   STUDIO_API_VERSION,
@@ -196,6 +197,14 @@ function fileName(value: unknown) {
   return { name: found, type }
 }
 
+const ARTIFACT_KINDS = ['screenshot', 'recording', 'requests', 'console'] as const
+
+function artifactKind(value: unknown) {
+  const found = ARTIFACT_KINDS.find((kind) => kind === value)
+  if (found) return found
+  throw new HostError(502, 'Core sent an unexpected artifact kind. Update nativ.')
+}
+
 function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
   const criteria = parsed.criteria.map((c) => ({
     id: checkedId(c.id, 'criterion id'),
@@ -209,7 +218,7 @@ function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
       const raw = record(a, 'artifact')
       return {
         check: segment(raw.check, 'check'),
-        kind: raw.kind as 'screenshot',
+        kind: artifactKind(raw.kind),
         name: fileName(a.file).name,
         size: raw.bytes as number,
       }
@@ -220,6 +229,54 @@ function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
     attempt: parsed.attempt === null ? null : segment(parsed.attempt, 'attempt'),
     criteria,
   })
+}
+
+// Core answers 400 for a missing task, run or worktree; the owner sees 404.
+const MISSING_CODES = ['TASK_NOT_FOUND', 'RUN_NOT_FOUND', 'WORKTREE_NOT_FOUND', 'TRANSCRIPT_NOT_FOUND']
+const KINDS = ['brief', 'say', 'tool', 'edit', 'owner', 'check', 'status']
+
+const homeInput = z.strictObject({
+  tiles: z.array(z.string().min(1).max(40)).max(20),
+  density: z.string().min(1).max(40),
+})
+
+const valuesInput = z.strictObject({ values: z.record(z.string(), z.unknown()) })
+
+function pick(source: Record<string, unknown>, key: string) {
+  let value: unknown = source
+  for (const part of key.split('.')) value = isRecord(value) ? value[part] : undefined
+  return value
+}
+
+function nest(values: Record<string, number>) {
+  const out: Record<string, Record<string, number>> = {}
+  for (const [key, value] of Object.entries(values)) {
+    const [section, field] = key.split('.')
+    out[section] = { ...out[section], [field]: value }
+  }
+  return out
+}
+
+function flag(value: string | null) {
+  return value === '1' || value === 'true' ? 'true' : 'false'
+}
+
+function count(value: string | null, what: string, max: number) {
+  const found = Number(value)
+  if (!Number.isInteger(found) || found < 0 || found > max) throw new HostError(400, 'Invalid ' + what + '.')
+  return String(found)
+}
+
+function branchName(value: unknown) {
+  const found = typeof value === 'string' ? value : ''
+  const plain = /^[\w.@+-]+(\/[\w.@+-]+)*$/.test(found) && found.length <= 200 && !found.includes('..')
+  if (!plain) throw new HostError(400, 'Invalid branch.')
+  return found
+}
+
+async function coreCode(response: Response) {
+  const raw: unknown = await response.json().catch(() => null)
+  return isRecord(raw) && typeof raw.code === 'string' ? raw.code : ''
 }
 
 const UNDO_ERRORS: Record<number, string> = {
@@ -500,6 +557,141 @@ export class Core {
       throw new HostError(503, 'Core is unavailable.')
     }
     return { body: Readable.fromWeb(response.body as NodeStream), type, length: response.headers.get('content-length') }
+  }
+
+  /** Owner-only detail read or write; a missing task, run or worktree becomes 404. */
+  private async detail(
+    cookie: string,
+    stillPaired: () => boolean,
+    path: string,
+    params: URLSearchParams,
+    save?: unknown,
+  ): Promise<unknown> {
+    await this.owner(cookie, stillPaired)
+    const query = params.size ? '?' + params : ''
+    const response = await fetch(this.origin + '/api/pipeline/' + path + query, {
+      method: save ? 'PUT' : 'GET',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: save ? JSON.stringify(save) : undefined,
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) {
+      const code = await coreCode(response)
+      if (MISSING_CODES.includes(code)) throw new HostError(404, 'Core has no such item.')
+      if (response.status === 400) throw new HostError(422, 'Core declined this request.')
+      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      throw new HostError(503, 'Core is unavailable.')
+    }
+    const raw = await response.json().catch(() => null)
+    if (!stillPaired()) throw new HostError(401, 'Pair again.')
+    return raw
+  }
+
+  async runs(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const params = new URLSearchParams()
+    if (query.get('task')) params.set('taskId', segment(query.get('task'), 'task'))
+    if (query.get('active')) params.set('activeOnly', flag(query.get('active')))
+    const raw = await this.detail(cookie, stillPaired, 'tasks/runs', params)
+    return validated('GET /api/pipeline/tasks/runs', raw)
+  }
+
+  async logs(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const params = new URLSearchParams({ taskId: segment(query.get('task'), 'task') })
+    if (query.get('tail')) params.set('tailLines', count(query.get('tail'), 'tail', 5000))
+    const raw = await this.detail(cookie, stillPaired, 'tasks/logs', params)
+    return validated('GET /api/pipeline/tasks/logs', raw)
+  }
+
+  async runTranscript(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const params = new URLSearchParams({ run: segment(query.get('run'), 'run') })
+    const raw = await this.detail(cookie, stillPaired, 'runs/transcript', params)
+    return validated('GET /api/pipeline/runs/transcript', raw)
+  }
+
+  async laneTranscript(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const params = new URLSearchParams({ id: segment(query.get('id'), 'lane') })
+    if (query.get('after')) params.set('after', count(query.get('after'), 'cursor', 1e9))
+    const kinds = query.get('kinds')
+    if (kinds) {
+      if (!kinds.split(',').every((kind) => KINDS.includes(kind))) throw new HostError(400, 'Invalid kinds.')
+      params.set('kinds', kinds)
+    }
+    const raw = await this.detail(cookie, stillPaired, 'transcripts/lane', params)
+    return validated('GET /api/pipeline/transcripts/lane', raw)
+  }
+
+  async changes(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const params = new URLSearchParams({ taskId: segment(query.get('task'), 'task') })
+    if (query.get('full')) params.set('full', flag(query.get('full')))
+    const raw = await this.detail(cookie, stillPaired, 'tasks/changes', params)
+    return validated('GET /api/pipeline/tasks/changes', raw)
+  }
+
+  async worktrees(cookie: string, stillPaired: () => boolean) {
+    const raw = await this.detail(cookie, stillPaired, 'worktrees', new URLSearchParams())
+    return validated('GET /api/pipeline/worktrees', raw)
+  }
+
+  async worktreeDiff(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const task = query.get('task')
+    const branch = query.get('branch')
+    if (!task === !branch) throw new HostError(400, 'Send exactly one of task or branch.')
+    const params = task
+      ? new URLSearchParams({ taskId: segment(task, 'task') })
+      : new URLSearchParams({ branch: branchName(branch) })
+    const raw = await this.detail(cookie, stillPaired, 'worktrees/diff', params)
+    return validated('GET /api/pipeline/worktrees/diff', raw)
+  }
+
+  async scorecard(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+    const params = new URLSearchParams({ id: segment(query.get('task'), 'task') })
+    const raw = await this.detail(cookie, stillPaired, 'scorecard/task', params)
+    return validated('GET /api/pipeline/scorecard/task', raw)
+  }
+
+  async home(cookie: string, stillPaired: () => boolean) {
+    const raw = await this.detail(cookie, stillPaired, 'studio/home', new URLSearchParams())
+    return validated('GET /api/pipeline/studio/home', raw)
+  }
+
+  async saveHome(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = homeInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid home layout.')
+    const raw = await this.detail(cookie, stillPaired, 'studio/home', new URLSearchParams(), parsed.data)
+    return validated('PUT /api/pipeline/studio/home', raw)
+  }
+
+  private numericValues(parsed: { settings: Record<string, unknown> }) {
+    const values: Record<string, number> = {}
+    for (const { key } of PROJECT_SETTINGS) {
+      const value = pick(parsed.settings, key)
+      if (typeof value !== 'number') throw new HostError(503, 'Core returned an unexpected value.')
+      values[key] = value
+    }
+    return { ok: true as const, values }
+  }
+
+  async projectSettings() {
+    const raw = await this.api('settings')
+    return this.numericValues(validated('GET /api/pipeline/settings', raw))
+  }
+
+  async saveProjectSettings(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = valuesInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid settings.')
+    const values: Record<string, number> = {}
+    for (const [key, value] of Object.entries(parsed.data.values)) {
+      const setting = projectSetting(key)
+      if (!setting) throw new HostError(400, 'Unknown setting ' + key + '.')
+      const problem = settingError(setting, value)
+      if (problem) throw new HostError(400, problem)
+      values[key] = value as number
+    }
+    if (!Object.keys(values).length) throw new HostError(400, 'Send at least one setting.')
+    await this.owner(cookie, stillPaired)
+    const raw = await this.api('settings', cookie, { settings: nest(values) })
+    return this.numericValues(validated('PUT /api/pipeline/settings', raw))
   }
 
   async decide(cookie: string, payload: unknown, stillPaired: () => boolean) {

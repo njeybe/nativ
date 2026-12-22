@@ -7,10 +7,13 @@ import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
+import { TaskFlow } from './TaskFlow'
+import { Worktrees } from './Worktrees'
 import { Status } from '../components/Status'
 import { states } from '../data/tasks'
 import { label } from './summary'
-import type { Filter, View } from './view'
+import type { Filter, TasksTab, View } from './view'
 import type { Work } from './contract'
 
 function AddTask() {
@@ -64,18 +67,20 @@ function AddTask() {
 export function LiveTasks({
   owner,
   view,
-  initial,
-  scope,
+  filter,
+  milestone,
+  tab,
+  onChange,
 }: {
   owner: boolean
   view: View
-  initial: Filter
-  scope?: string
+  filter: Filter
+  milestone: string
+  tab: TasksTab
+  onChange: (filter: Filter, milestone: string, tab: TasksTab) => void
 }) {
   const { data, open } = view
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>(initial)
-  const [milestone, setMilestone] = useState(scope ?? data.active ?? '')
   const selected = data.milestones.find((m) => m.id === milestone)
   const q = query.trim().toLowerCase().replace(/^#/, '')
   function modelsFor(task: Work) {
@@ -88,18 +93,21 @@ export function LiveTasks({
     const models = [...active, ...finished].map((l) => l.model).filter(Boolean)
     return [...new Set(models)].join(', ')
   }
-  const matches = data.tasks.filter(
+  const tasks = data.tasks.filter((t) => !milestone || t.milestone === milestone)
+  const matches = tasks.filter(
     (t) =>
-      (!milestone || t.milestone === milestone) &&
       (filter === 'All' || t.status === filter) &&
       [t.title, label(t.role), t.role, t.id, modelsFor(t)].some((value) =>
         value?.toLowerCase().includes(q),
       ),
   )
-  return (
-    <Card className="tasks">
-      {owner && !view.offline && <AddTask />}
-      <Select label="Milestone" value={milestone} onChange={(event) => setMilestone(event.target.value)}>
+  const controls = (
+    <>
+      <Select
+        label="Milestone"
+        value={milestone}
+        onChange={(event) => onChange(filter, event.target.value, tab)}
+      >
         <option value="">All milestones</option>
         {data.milestones.map((m) => (
           <option key={m.id} value={m.id}>
@@ -123,45 +131,76 @@ export function LiveTasks({
           label="Filter tasks"
           layout="hiddenLabel"
           value={filter}
-          onChange={(e) => setFilter(e.target.value as Filter)}
+          onChange={(e) => onChange(e.target.value as Filter, milestone, tab)}
         >
           {['All', ...states, 'Dropped'].map((s) => (
             <option key={s}>{s}</option>
           ))}
         </Select>
       </div>
-      <small>
-        {matches.length} matching · {data.milestones.filter((m) => m.completed).length} of{' '}
-        {data.milestones.length} milestones complete
-      </small>
-      {matches.map((t) => {
-        const model = modelsFor(t)
-        const detail = t.reason ?? (t.waiting.length ? 'Waiting on ' + t.waiting.join(', ') : model)
-        return (
-          <ListRow
-            key={t.id}
-            onClick={() => open({ kind: 'task', id: t.id })}
-            description={[t.id, label(t.role), detail].filter(Boolean).join(' · ')}
-            trailing={t.status === 'Dropped' ? <small>Dropped</small> : <Status state={t.status} />}
-          >
-            <b>{t.title}</b>
-          </ListRow>
-        )
-      })}
-      {!matches.length && (
-        <EmptyState title={selected?.archived ? 'Milestone archived' : 'No matching tasks'}>
-          <Button
-            variant="link"
-            onClick={() => {
-              setQuery('')
-              setFilter('All')
-              setMilestone('')
-            }}
-          >
-            Show all tasks
-          </Button>
-        </EmptyState>
-      )}
+    </>
+  )
+  const empty = (
+    <EmptyState title={selected?.archived ? 'Milestone archived' : 'No matching tasks'}>
+      <Button
+        variant="link"
+        onClick={() => {
+          setQuery('')
+          onChange('All', '', tab)
+        }}
+      >
+        Show all tasks
+      </Button>
+    </EmptyState>
+  )
+  return (
+    <Card className="tasks">
+      <Tabs value={tab} onValueChange={(next) => onChange(filter, milestone, next as TasksTab)}>
+        <header style={{ flexWrap: 'wrap' }}>
+          <TabsList variant="line" aria-label="Tasks">
+            <TabsTrigger value="board">Board</TabsTrigger>
+            <TabsTrigger value="flow">Flow</TabsTrigger>
+            <TabsTrigger value="worktrees">Worktrees</TabsTrigger>
+          </TabsList>
+          {owner && !view.offline && tab !== 'worktrees' && <AddTask />}
+        </header>
+        {tab !== 'worktrees' && controls}
+        <TabsContent value="board">
+          <small>
+            {matches.length} matching · {data.milestones.filter((m) => m.completed).length} of{' '}
+            {data.milestones.length} milestones complete
+          </small>
+          {matches.map((t) => {
+            const model = modelsFor(t)
+            const detail = t.reason ?? (t.waiting.length ? 'Waiting on ' + t.waiting.join(', ') : model)
+            return (
+              <ListRow
+                key={t.id}
+                onClick={() => open({ kind: 'task', id: t.id })}
+                description={[t.id, label(t.role), detail].filter(Boolean).join(' · ')}
+                trailing={t.status === 'Dropped' ? <small>Dropped</small> : <Status state={t.status} />}
+              >
+                <b>{t.title}</b>
+              </ListRow>
+            )
+          })}
+          {!matches.length && empty}
+        </TabsContent>
+        <TabsContent value="flow">
+          {matches.length ? <TaskFlow view={view} tasks={tasks} matches={matches} /> : empty}
+        </TabsContent>
+        <TabsContent value="worktrees">
+          {!owner || view.offline ? (
+            <p role="status">
+              {view.offline
+                ? 'Reconnect to view worktrees.'
+                : 'Viewer access. Only an owner can view worktrees.'}
+            </p>
+          ) : (
+            <Worktrees view={view} />
+          )}
+        </TabsContent>
+      </Tabs>
     </Card>
   )
 }

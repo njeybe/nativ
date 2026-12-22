@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 
 export const schemes = ['Dark', 'Light', 'System'] as const
 export type Scheme = (typeof schemes)[number]
@@ -10,9 +10,8 @@ interface Appearance {
 }
 
 const defaults: Appearance = { scheme: 'Dark', solid: null, reduceMotion: false }
-const storageKey = 'nativ-studio.demo.appearance.v1'
 
-function load() {
+function load(storageKey: string) {
   try {
     const stored = localStorage.getItem(storageKey)
     if (stored === null) return { value: defaults, warning: '' }
@@ -42,22 +41,19 @@ function useMedia(query: string) {
 }
 
 export function useAppearance(demo: boolean) {
-  const [{ value, warning }, setAppearance] = useState(() =>
-    demo ? load() : { value: defaults, warning: '' },
-  )
+  const storageKey = demo ? 'nativ-studio.demo.appearance.v1' : 'nativ-studio.live.appearance.v1'
+  const [{ value, warning }, setAppearance] = useState(() => load(storageKey))
   const systemLight = useMedia('(prefers-color-scheme: light)')
   const systemSolid = useMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)')
   const systemMotion = useMedia('(prefers-reduced-motion: reduce)')
 
   function update(patch: Partial<Appearance>) {
     const next = { ...value, ...patch }
-    if (demo) {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next))
-      } catch {
-        setAppearance({ value: next, warning: 'Could not save appearance. Changes last until reload.' })
-        return
-      }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next))
+    } catch {
+      setAppearance({ value: next, warning: 'Could not save appearance. Changes last until reload.' })
+      return
     }
     setAppearance({ value: next, warning: '' })
   }
@@ -78,3 +74,11 @@ export function useAppearance(demo: boolean) {
 }
 
 export type AppearanceControls = ReturnType<typeof useAppearance>
+
+export const AppearanceContext = createContext<AppearanceControls | null>(null)
+
+export function useShellAppearance() {
+  const appearance = useContext(AppearanceContext)
+  if (!appearance) throw Error('Appearance controls require StudioShell.')
+  return appearance
+}

@@ -6,6 +6,17 @@ import { Core, HostError } from './core.ts'
 import { Pairing } from './pairing.ts'
 import { notify, subscribe, type pushService } from './alerts.ts'
 
+// Detail reads are fetched on demand for the owner and never join the offline snapshot.
+const READS = {
+  'GET /api/runs': (core: Core) => core.runs.bind(core),
+  'GET /api/logs': (core: Core) => core.logs.bind(core),
+  'GET /api/transcript': (core: Core) => core.runTranscript.bind(core),
+  'GET /api/lane-transcript': (core: Core) => core.laneTranscript.bind(core),
+  'GET /api/changes': (core: Core) => core.changes.bind(core),
+  'GET /api/worktree-diff': (core: Core) => core.worktreeDiff.bind(core),
+  'GET /api/scorecard': (core: Core) => core.scorecard.bind(core),
+} as const
+
 type Options = {
   core: Core
   pairing: Pairing
@@ -125,6 +136,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
         subscribed: authorized && !!device.subscription,
       })
     }
+    if (route === 'GET /api/settings') return json(res, await core.projectSettings())
     const owned = [
       'PUT /api/model',
       'POST /api/subscribe',
@@ -138,10 +150,28 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       'POST /api/plan',
       'POST /api/agents/stop',
       'POST /api/task',
+      'GET /api/worktrees',
+      'GET /api/home',
+      ...Object.keys(READS),
+      'PUT /api/home',
+      'PUT /api/settings',
     ]
     if (!owned.includes(route)) throw new HostError(404, 'Not found.')
     if (!auth) throw new HostError(403, 'Owner access is required.')
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
+    if (route in READS) {
+      const read = READS[route as keyof typeof READS](core)
+      return json(res, await read(auth, query, paired))
+    }
+    if (route === 'PUT /api/settings') {
+      const saved = await core.saveProjectSettings(auth, await body(req), paired)
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, saved)
+    }
+    if (route === 'GET /api/worktrees') return json(res, await core.worktrees(auth, paired))
+    if (route === 'GET /api/home') return json(res, await core.home(auth, paired))
+    if (route === 'PUT /api/home')
+      return json(res, await core.saveHome(auth, await body(req), paired))
     if (route === 'GET /api/proofs') {
       if (!(await core.human(auth)) || !paired()) throw new HostError(403, 'Owner access expired.')
       const proof = await core.proofs(query.get('task'))

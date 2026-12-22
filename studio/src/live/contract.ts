@@ -21,6 +21,7 @@ const task = z.object({
   reason: text.nullable(),
   waiting: z.array(text),
   planned: text.nullable(),
+  verify: text.nullable(),
 })
 const lane = z.object({
   id: text,
@@ -83,6 +84,7 @@ const decided = z.object({
   decision: text,
   actor: text.nullable(),
   at: timestamp,
+  tasks: z.array(text).default([]),
 })
 const catalog = z.object({ provider: text, id: text, efforts: z.array(effort) })
 
@@ -166,3 +168,105 @@ export type Proof = z.infer<typeof proofSchema>
 export type ProofCriterion = z.infer<typeof criterion>
 export type ProofArtifact = z.infer<typeof artifact>
 export type Decision = z.infer<typeof decisionSchema>
+
+// Owner-only detail reads. The host forwards Core's validated replies; these are the fields
+// the browser reads, and every call is fetched on demand, never saved offline.
+export type RunView = {
+  runId: string
+  taskId: string
+  status: string
+  engine: string
+  model: string | null
+  branch: string | null
+  startedAt: string
+  endedAt: string | null
+  durationMs: number | null
+  exitCode: number | null
+  timedOut: boolean
+  logBytes: number
+  error: string | null
+}
+export type RunsReply = { ok: true; runs: RunView[] }
+export type LogsReply = {
+  ok: true
+  taskId: string
+  runId: string | null
+  status: string
+  totalBytes: number
+  log: string
+  truncated: boolean
+}
+export type ChangedFile = { path: string; added: number; removed: number; status: string }
+export type ChangesReply = {
+  ok: true
+  taskId: string
+  scope: string
+  base: string | null
+  files: ChangedFile[]
+  diff?: string
+  diffTruncated?: boolean
+  bookkeepingHidden: number
+}
+export type TranscriptEvent = {
+  v: number
+  seq: number
+  at: string
+  step: number
+  kind: string
+  [field: string]: unknown
+}
+export type LaneTranscriptReply = { ok: true; events: TranscriptEvent[] }
+export type RunTranscriptReply = {
+  ok: true
+  runId: string
+  taskId: string | null
+  events: number
+  text: string
+}
+export type WorktreeView = {
+  path: string
+  head: string
+  branch: string
+  isAgentWorktree: boolean
+  taskId?: string
+  taskStatus: string | null
+  mergeEligible: boolean
+  mergeBlockedReason: string | null
+  agent: string | null
+  provider: string | null
+  model: string | null
+  filesChanged: number
+  aheadOfDev: number
+  baseBranch: string
+  gitError: string | null
+  state: string
+}
+export type WorktreesReply = { ok: true; worktrees: WorktreeView[]; baseBranch: string | null }
+export type WorktreeDiffReply = {
+  ok: true
+  taskId: string | null
+  branch: string
+  hasChanges: boolean
+  filesChanged: string[]
+  bookkeepingHidden: number
+  diff: string
+}
+export type TaskScore = {
+  taskId: string
+  milestoneId: string
+  doer: { role: string | null; model: string | null; lane: string | null }
+  attempts: { at: string; pass: boolean; class: string }[]
+  firstTry: boolean | null
+  attemptsToPass: number | null
+  violations: Record<string, number>
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; fresh: number }
+  costUsd: number | null
+  lines: { added: number; removed: number } | null
+  findings: Record<string, { high: number; medium: number; low: number }>
+  fixedBy: { taskId: string; reason: string }[]
+}
+export type ScorecardReply = { ok: true; task: TaskScore }
+export type HomeLayout = { tiles: string[]; density: string }
+export type HomeReply = HomeLayout & { ok: true }
+export type SettingValues = Record<string, number>
+export type SettingsReply = { ok: true; values: SettingValues }

@@ -5,29 +5,20 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { reviewStatus, subscribeReview } from './client'
 import { DecisionActions, hostOnly, lowRisk, ReviewList, UndoBanner } from './ReviewList'
 import { Notice } from '../components/ui/Notice'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
+import { Changes } from './Changes'
+import { Checks } from './Checks'
+import { Decisions, decisionHistory } from './Decisions'
+import { verdictActor, verdictLabel } from './LiveActivity'
+import { RunLog, runOverview } from './RunLog'
 import { Proofs } from './Proofs'
-import { Monitor, SlidersHorizontal } from 'lucide-react'
+import { Monitor } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
-import { label, settingFor, taskRole, stamp, time } from './summary'
-import { verdictActor, verdictLabel } from './LiveActivity'
-import type { Panel, View } from './view'
-
-// Leaving the live owner state unmounts the proof panel, so returning refetches the evidence.
-function TaskReview({ task, unavailable }: { task: string; unavailable?: string }) {
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <>
-      <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Hide review' : 'Review'}
-      </Button>
-      {expanded && unavailable && <p role="status">{unavailable}</p>}
-      {expanded && !unavailable && <Proofs task={task} />}
-    </>
-  )
-}
+import { label, stamp } from './summary'
+import type { InspectorTab, Panel, View } from './view'
 
 type Refresh = () => Promise<unknown>
 
@@ -74,9 +65,15 @@ function TaskControls({ task, refresh }: { task: Work; refresh: Refresh }) {
   )
 }
 
-type DetailsProps = { panel: Panel; view: View; owner: boolean; refresh: Refresh }
+type DetailsProps = {
+  panel: Panel
+  view: View
+  owner: boolean
+  refresh: Refresh
+  onTabChange: (tab: InspectorTab) => void
+}
 
-export function Details({ panel, view, owner, refresh }: DetailsProps) {
+export function Details({ panel, view, owner, refresh, onTabChange }: DetailsProps) {
   const { data, open, offline } = view
   const unavailable = offline
     ? 'Reconnect to review evidence.'
@@ -90,14 +87,10 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
   const taskId = panel.kind === 'task' ? panel.id : (lane ?? finished)?.task
   const task = data.tasks.find((t) => t.id === taskId)
   if (!task && !lane && !finished) return <h2 id="detail-title">No longer in the current snapshot</h2>
+  // The shared run overview includes verdicts. This inspector shows them in Evidence.
+  const overview = { ...view, data: { ...data, verdicts: [] } }
+  const verdicts = data.verdicts.filter((v) => v.task === taskId)
   const role = finished ? finished.role : (lane?.role ?? task!.role)
-  const assigned = !lane && task ? taskRole(task) : role
-  const assignment = assigned ? settingFor(assigned, data.roles) : undefined
-  const planned = task && (!lane || taskRole(task) === assignment?.role) ? task.planned : null
-  const runs = lane || finished ? (lane ? [lane] : []) : data.lanes.filter((l) => l.task === task?.id)
-  const past = finished ? [finished] : data.past.filter((p) => p.task === task?.id)
-  const history = task ? data.events.filter((e) => e.task === task.id).slice(0, 8) : []
-  const verdicts = task ? data.verdicts.filter((v) => v.task === task.id).slice(0, 8) : []
   return (
     <>
       <header>
@@ -113,97 +106,83 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
           {task.milestone} · {task.id}
         </small>
       )}
-      {panel.kind === 'task' && task && (
-        <TaskReview key={task.id} task={task.id} unavailable={unavailable} />
-      )}
-      {panel.kind === 'task' && task && owner && !offline && (
-        <TaskControls key={task.id} task={task} refresh={refresh} />
-      )}
-      {task?.reason && (
-        <section>
-          <h3>Why it’s blocked</h3>
-          <p>{task.reason}</p>
-        </section>
-      )}
-      {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
-      {task && inbox(data).pending.some((r) => r.tasks.includes(task.id)) && (
-        <Button variant="secondary" onClick={() => open({ kind: 'requests' })}>
-          View requests
-        </Button>
-      )}
-      <section>
-        <h3>Model assignment</h3>
-        <dl>
-          {runs.map((run) => (
-            <div key={run.id}>
-              <dt>This run · {label(run.role)}</dt>
-              <dd>
-                {run.model ?? 'Not reported'}
-                {run.effort && ' · ' + run.effort}
-              </dd>
-            </div>
-          ))}
-          {past.map((run) => (
-            <div key={run.id}>
-              <dt>
-                Finished run · {run.role ? label(run.role) : 'Role not reported'} · {run.result}
-              </dt>
-              <dd>
-                {run.model ?? 'Not reported'}
-                {run.effort && ' · ' + run.effort}
-              </dd>
-            </div>
-          ))}
-          {!runs.length && !past.length && task?.status !== 'Queued' && (
-            <div>
-              <dt>Recorded run</dt>
-              <dd>Not reported</dd>
-            </div>
+      <Tabs
+        key={[panel.kind, panel.id, taskId].join('/')}
+        value={panel.tab ?? 'overview'}
+        onValueChange={(value) => onTabChange(value as InspectorTab)}
+        style={{ marginTop: 'var(--space-4)' }}
+      >
+        <TabsList
+          variant="line"
+          aria-label="Inspector"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--space-1)' }}
+        >
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="transcript">Transcript</TabsTrigger>
+          <TabsTrigger value="changes">Changes</TabsTrigger>
+          <TabsTrigger value="checks">Checks</TabsTrigger>
+          <TabsTrigger value="evidence">Evidence</TabsTrigger>
+          <TabsTrigger value="decisions">Decisions</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" style={{ paddingTop: 'var(--space-3)' }}>
+          {panel.kind === 'task' && task && owner && !offline && (
+            <TaskControls key={task.id} task={task} refresh={refresh} />
           )}
-          <div>
-            <dt>Next run</dt>
-            <dd>{planned ?? assignment?.model ?? (assignment ? 'Provider default' : 'Unavailable')}</dd>
-          </div>
-        </dl>
-        {assignment && (
-          <Button variant="secondary" onClick={() => open({ kind: 'model', role: assignment.role })}>
-            <SlidersHorizontal size={17} />
-            {label(assignment.role)} model settings
-          </Button>
-        )}
-      </section>
-      {lane && (
-        <p>
-          Started {stamp(lane.started)} · {lane.step}
-        </p>
-      )}
-      {finished && (
-        <p>
-          Ran {stamp(finished.started)} to {stamp(finished.ended)}
-        </p>
-      )}
-      {!!verdicts.length && (
-        <section className="history">
-          <h3>Criterion decisions</h3>
-          {verdicts.map((v, index) => (
-            <div className="flex" key={index}>
-              <time>{time(v.at)}</time>
-              {verdictLabel(v)} · {verdictActor(v)}
-            </div>
-          ))}
-        </section>
-      )}
-      {!!history.length && (
-        <section className="history">
-          <h3>Recent activity</h3>
-          {history.map((event, index) => (
-            <div className="flex" key={index}>
-              <time>{time(event.at)}</time>
-              {event.label}
-            </div>
-          ))}
-        </section>
-      )}
+          {task?.reason && (
+            <section>
+              <h3>Why it’s blocked</h3>
+              <p>{task.reason}</p>
+            </section>
+          )}
+          {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
+          {task && inbox(data).pending.some((r) => r.tasks.includes(task.id)) && (
+            <Button variant="secondary" onClick={() => open({ kind: 'requests' })}>
+              View requests
+            </Button>
+          )}
+          {runOverview(overview, task, lane, finished)}
+        </TabsContent>
+        <TabsContent value="transcript">
+          {unavailable ? (
+            <p role="status">{unavailable}</p>
+          ) : (
+            <RunLog task={taskId} started={(lane ?? finished)?.started} />
+          )}
+        </TabsContent>
+        <TabsContent value="changes">
+          {unavailable ? <p role="status">{unavailable}</p> : <Changes task={taskId} />}
+        </TabsContent>
+        <TabsContent value="checks">
+          {unavailable ? (
+            <p role="status">{unavailable}</p>
+          ) : (
+            <Checks task={taskId} command={task?.verify} events={data.events} />
+          )}
+        </TabsContent>
+        <TabsContent value="evidence">
+          {unavailable ? (
+            <p role="status">{unavailable}</p>
+          ) : taskId ? (
+            <Proofs task={taskId} />
+          ) : (
+            <EmptyState title="No task linked to this agent" />
+          )}
+          {!!verdicts.length && (
+            <section className="history">
+              <h3>Criterion decisions</h3>
+              {verdicts.map((v, index) => (
+                <div className="flex" key={index}>
+                  <time>{stamp(v.at)}</time>
+                  {verdictLabel(v)} · {verdictActor(v)}
+                </div>
+              ))}
+            </section>
+          )}
+        </TabsContent>
+        <TabsContent value="decisions">
+          <Decisions task={taskId} view={view} />
+        </TabsContent>
+      </Tabs>
     </>
   )
 }
@@ -331,16 +310,7 @@ function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
               Decision history ({history.length})
             </Button>
             {expanded && !history.length && <p>No past decisions</p>}
-            {expanded &&
-              history.map((entry) => (
-                <p key={entry.id}>
-                  <b>
-                    {entry.id} · {label(entry.decision)}
-                  </b>
-                  <br />
-                  {entry.actor ?? 'Actor unknown'} · {stamp(entry.at)}
-                </p>
-              ))}
+            {expanded && decisionHistory(history)}
           </section>
         </>
       )}
