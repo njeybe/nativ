@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeJsonAtomicSync } from '../../modules/state/index.js';
@@ -32,10 +33,11 @@ export interface ResolvedEscalationRecord extends SelfHealingEscalationRecord {
 
 /** What the owner decides on; a decision applies only if the record still matches it. */
 export function escalationContent(r: TriagedEscalationRecord & { details?: unknown }): string {
-  return JSON.stringify([
+  const content = JSON.stringify([
     r.id, r.taskId, r.type, r.details ?? '', r.proposedPatch ?? null,
     r.triage?.classification ?? null, r.triage?.resolution ?? null, r.triage?.humanCard ?? null,
   ]);
+  return createHash('sha256').update(content).digest('hex');
 }
 
 export function escalationFilePath(root: string): string {

@@ -225,7 +225,8 @@ await test('escalation stamp is stable, tracks the proposal, and gates resolve',
     const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
     const list = async () => json(await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie })).escalations[0];
     const first = (await list()).seen;
-    assert.equal(typeof first, 'string');
+    assert.match(first, /^[0-9a-f]{64}$/);
+    assert.ok(!first.includes('gap'), 'stamp must not contain the details text');
     assert.equal((await list()).seen, first);
 
     const file = path.join(cwd, '.ai', 'escalation.json');
