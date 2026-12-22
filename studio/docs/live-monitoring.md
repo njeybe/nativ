@@ -196,7 +196,7 @@ paused until the connection is back. Tap **Try again** after you fix the cause.
 | What you see | Why | What to do |
 | --- | --- | --- |
 | **Can't reach the Studio host.** | The phone cannot reach the host. | Turn on Tailscale or your private connection. Check that the computer is awake and `nativ studio` is running. |
-| **Studio can't reach nativ Core.** | The host runs but Core does not answer. | On the computer, check that nativ Core runs for this project. Check the `--core-port` if you set one. |
+| **Studio can't reach nativ Core.** | The host runs but Core does not answer. | On the computer, look at the terminal where `nativ studio` runs. If it shows an error or stopped answering, press Ctrl+C and run `nativ studio` again, with the same `--origin` if you use one. Paired devices must pair again after a restart. |
 | **Core changed while Studio was open.** | Core was replaced by a version that this Studio cannot use. | On the computer, restart `nativ studio` with the version of nativ that runs Core. |
 | **Studio has been updated.** | This browser is using an older copy of Studio. | Tap **Reload Studio**. The browser loads the version on the host. |
 | **Couldn't load the project.** | The host sent data Studio cannot read. | Tap **Try again**. If it repeats, check the host terminal for errors. |
