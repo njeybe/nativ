@@ -60,7 +60,7 @@ export function ActiveRuns({ view }: { view: View }) {
             </span>
             <span className="agent-task">
               {task?.title ?? l.step}
-              {l.task && <small> #{l.task}</small>}
+              {l.task && <small> {l.task}</small>}
             </span>
             <span className="elapsed">
               <Clock3 size={14} />
@@ -87,7 +87,7 @@ export function ActiveRuns({ view }: { view: View }) {
             <span className="model-name">No run reported</span>
           </span>
           <span className="agent-task">
-            {t.title} <small>#{t.id}</small>
+            {t.title} <small>{t.id}</small>
           </span>
           <ChevronRight className="row-arrow" size={17} />
         </Button>

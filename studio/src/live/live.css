@@ -492,3 +492,21 @@
 .overview .release-panel .empty {
   flex: 1;
 }
+@media (max-width: 680px) {
+  .release-panel.progress header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .release-panel.progress h2 {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .release-panel.progress .release-compact {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    margin: 0;
+    white-space: nowrap;
+  }
+}

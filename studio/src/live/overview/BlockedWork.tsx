@@ -34,7 +34,7 @@ export function BlockedWork({ view }: { view: View }) {
         <ArrowRight size={18} />
       </span>
       <span className="blocker-task">
-        <b>{task.title}</b> <small>#{task.id}</small>
+        <b>{task.title}</b> <small>{task.id}</small>
       </span>
       <span className="blocker-reason">{reason || 'No reason reported'}</span>
       <span className="blocker-owner">

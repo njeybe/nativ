@@ -3,6 +3,11 @@ import { RefreshCw } from 'lucide-react'
 import { IconButton } from '../components/ui/IconButton'
 import { stamp, time } from './summary'
 
+function savedAt(at: number) {
+  const today = new Date(at).toDateString() === new Date().toDateString()
+  return today ? time(at) : stamp(at)
+}
+
 interface Props {
   project: string
   at: number
@@ -24,7 +29,7 @@ export function ProjectStamp({ project, at, offline, refresh }: Props) {
         onBlur={() => setOpen(false)}
       >
         <b>{project}</b>
-        <small aria-live="off">{offline ? 'Saved ' + stamp(at) : 'Updated ' + time(at)}</small>
+        <small aria-live="off">{offline ? 'Saved ' + savedAt(at) : 'Updated ' + time(at)}</small>
         {open && <small className="stamp-full">{project + ' · ' + full}</small>}
       </button>
       <IconButton label="Refresh project" onClick={() => void refresh()}>

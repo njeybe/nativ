@@ -81,7 +81,7 @@ export function LiveFeed({ view }: { view: View }) {
           {queued.map((t) => (
             <ListRow
               key={t.id}
-              leading={<small>#{t.id}</small>}
+              leading={<small>{t.id}</small>}
               description={label(t.role) + ' · ' + (t.planned ?? 'Provider default')}
               onClick={() => open({ kind: 'task', id: t.id })}
             >

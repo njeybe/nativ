@@ -102,7 +102,29 @@ test('a lost reply is reconciled without a second save', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Backend/ })).toContainText('sonnet')
 })
 
-test('when Core is asleep snapshots stay readable, writes stop and revocation clears the device', async ({
+test('the progress ring has 80 ticks and the phone header keeps its counts on one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await connect(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.locator('.release-chart path')).toHaveCount(80)
+  await page.setViewportSize({ width: 320, height: 700 })
+  const compact = page.locator('.release-panel .release-compact')
+  const box = await compact.boundingBox()
+  const parts = await compact
+    .locator('span, b')
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect()
+        return r.y + r.height / 2
+      }),
+    )
+  expect(box).not.toBeNull()
+  expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
+})
+
+test('when Core is asleep snapshots stay readable,writes stop and revocation clears the device', async ({
   page,
 }) => {
   await connect(page, true)

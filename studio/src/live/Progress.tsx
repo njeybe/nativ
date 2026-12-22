@@ -6,7 +6,40 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { states, type Status } from '../data/tasks'
 import type { View } from './view'
 
-const ticksPerTask = 5
+const totalTicks = 80
+const gapDegrees = 4
+
+// Splits the ring ticks by task count: each used status gets one, the rest by largest remainder.
+function splitTicks(counts: number[]) {
+  const total = counts.reduce((sum, c) => sum + c, 0)
+  const used = counts.filter((c) => c > 0).length
+  const spare = totalTicks - used
+  const shares = counts.map((c) => (c * spare) / total)
+  const ticks = counts.map((c, i) => (c > 0 ? 1 + Math.floor(shares[i]) : 0))
+  let left = totalTicks - ticks.reduce((sum, t) => sum + t, 0)
+  const order = counts
+    .map((c, i) => ({ i, c, rest: shares[i] - Math.floor(shares[i]) }))
+    .filter((x) => x.c > 0)
+    .sort((a, b) => b.rest - a.rest)
+  for (const { i } of order) {
+    if (left <= 0) break
+    ticks[i] += 1
+    left -= 1
+  }
+  return ticks
+}
+
+function ringAngles(counts: number[]) {
+  const ticks = splitTicks(counts)
+  const groups = ticks.filter((t) => t > 0).length
+  const step = (360 - gapDegrees * groups) / totalTicks
+  return ticks.map((count, index) => {
+    const before = ticks.slice(0, index)
+    const start = before.reduce((sum, t) => sum + t, 0) * step
+    const gaps = before.filter((t) => t > 0).length * gapDegrees
+    return Array.from({ length: count }, (_, k) => start + gaps + (k + 0.5) * step)
+  })
+}
 
 export function Progress({ view }: { view: View }) {
   const [highlight, setHighlight] = useState<Status>()
@@ -47,6 +80,7 @@ export function Progress({ view }: { view: View }) {
     count: tasks.filter((t) => t.status === state).length,
   }))
   const segments = counts.flatMap(({ state, count }) => Array<Status>(count).fill(state))
+  const angles = ringAngles(counts.map((c) => c.count))
   const done = counts[0].count
   const percent = Math.round((100 * done) / tasks.length)
   return (
@@ -55,13 +89,16 @@ export function Progress({ view }: { view: View }) {
         <h2>
           {milestone.id} · {milestone.name}
         </h2>
-        <Button variant="link" onClick={() => navigate('Tasks')}>
+        <Button variant="link" aria-label="All tasks" onClick={() => navigate('Tasks')}>
           <span className="release-link">All tasks</span>
-          <span className="release-compact">
-            {done} of {tasks.length} done <b>{percent}%</b>
-          </span>
           <ArrowRight size={16} />
         </Button>
+        <p className="release-compact">
+          <span>
+            {done} of {tasks.length} done
+          </span>
+          <b>{percent}%</b>
+        </p>
       </header>
       <div className="distribution">
         <div className="release-strip" aria-hidden>
@@ -71,14 +108,16 @@ export function Progress({ view }: { view: View }) {
         </div>
         <Button className="release-chart" onClick={() => navigate('Tasks')}>
           <svg viewBox="0 0 200 200" aria-hidden="true">
-            {segments.map((state, i) => (
-              <g className={state} key={i} opacity={highlight && state !== highlight ? 0.25 : 1}>
-                {Array.from({ length: ticksPerTask }, (_, tick) => {
-                  const angle = (360 * (i + (tick + 1) / (ticksPerTask + 1))) / segments.length
-                  return <path key={tick} transform={`rotate(${angle} 100 100)`} d="M100 5v18" />
-                })}
-              </g>
-            ))}
+            {angles.map((list, index) => {
+              const state = counts[index].state
+              return (
+                <g className={state} key={state} opacity={highlight && state !== highlight ? 0.25 : 1}>
+                  {list.map((angle) => (
+                    <path key={angle} transform={`rotate(${angle} 100 100)`} d="M100 5v18" />
+                  ))}
+                </g>
+              )
+            })}
           </svg>
           <span className="release-amount">
             <strong>
