@@ -425,13 +425,22 @@ test('ordinary Tasks navigation starts with the active milestone and every statu
 test('finished runs and criterion decisions stay in history after the future model changes', async ({
   page,
 }) => {
-  await connect(page, true)
-  Object.assign(host.state, finishedActivity())
-  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
-  // The finished run ends exactly 30 minutes ago, on the edge of the widest window.
-  const finished = host.state.lanes.find((lane) => lane.id === 'sensitive-done')
+  const activity = finishedActivity()
+  const now = Date.now()
+  const endedAt = new Date(now - 26 * 60000).toISOString()
+  const finished = activity.lanes.find((lane) => lane.id === 'sensitive-done')
+  const finishedRun = activity.events.find(
+    (event) => event.kind === 'run' && event.lane.id === 'sensitive-done',
+  )
   expect(finished).toBeTruthy()
-  finished!.lastAt = new Date(Date.now() - 26 * 60000).toISOString()
+  expect(finishedRun).toBeTruthy()
+  // The finished run ends 26 minutes ago, inside the widest (30 minute) window.
+  finished!.lastAt = endedAt
+  finishedRun!.at = endedAt
+  Object.assign(host.state, activity)
+  await page.clock.setFixedTime(now)
+  await connect(page, true)
+  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
   await page.reload()
   await expect(page.locator('.source-menu:visible')).toHaveText('Live')
   await nav(page, 'Agents').click()

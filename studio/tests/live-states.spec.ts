@@ -33,15 +33,15 @@ async function forgetSnapshot(page: Page) {
   await page.evaluate((key) => localStorage.removeItem(key), cacheKey)
 }
 
-// Moves the saved snapshot's time, so a test can read the age line for a known age.
-async function saveAt(page: Page, offset: number) {
+// Sets the saved snapshot's time, so a test can read the age line for a known age.
+async function saveAt(page: Page, at: number) {
   await page.evaluate(
-    ([key, shift]) => {
+    ([key, time]) => {
       const saved = JSON.parse(localStorage.getItem(key as string) as string)
-      saved.snapshot.at = Date.now() + (shift as number)
+      saved.snapshot.at = time as number
       localStorage.setItem(key as string, JSON.stringify(saved))
     },
-    [cacheKey, offset],
+    [cacheKey, at],
   )
 }
 
@@ -232,6 +232,8 @@ test('on a phone Try again sits under the text and is not full width', async ({ 
 test('the age line follows the saved time and uses the date for a skewed clock', async ({
   page,
 }) => {
+  const now = Date.now()
+  await page.clock.setFixedTime(now)
   await connect(page)
   await page.route(snapshot, (route) => route.abort())
   const minute = 60000
@@ -241,11 +243,11 @@ test('the age line follows the saved time and uses the date for a skewed clock',
     [-2 * 24 * 60 * minute, 'Snapshot from 2 days ago. Changes are paused.'],
   ]
   for (const [offset, text] of cases) {
-    await saveAt(page, offset)
+    await saveAt(page, now + offset)
     await page.reload()
     await expect(page.locator('.connection-notice')).toContainText(text)
   }
-  await saveAt(page, 3 * 60 * minute)
+  await saveAt(page, now + 3 * 60 * minute)
   await page.reload()
   const notice = page.locator('.connection-notice')
   await expect(notice).toContainText('Changes are paused.')
@@ -259,12 +261,14 @@ test('the age line updates each minute', async ({ page }) => {
   await refresh(page)
   const notice = page.locator('.connection-notice')
   await expect(notice).toContainText('less than a minute ago')
-  await page.clock.fastForward('02:05')
+  await page.clock.fastForward('02:30')
   await expect(notice).toContainText('Snapshot from 2 min ago')
 })
 
 test('Agents bars follow each window and keep the legend note', async ({ page }) => {
   Object.assign(host.state, finishedActivity())
+  // Pinned after the run times are made, so a run that started 15 minutes ago never lands ahead.
+  await page.clock.setFixedTime(Date.now())
   await connect(page)
   await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
   const bar = page.locator('.timeline-row').filter({ hasText: 'Stopped' }).locator('.time-bar')
