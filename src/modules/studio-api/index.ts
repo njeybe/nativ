@@ -28,6 +28,7 @@ const taskSchema = open({
   status: z.string(),
   isAvailable: z.boolean(),
   recommendedModel: z.string().nullable(),
+  verificationCommand: z.string().nullable().optional(),
 });
 
 const milestoneSchema = open({

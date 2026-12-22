@@ -21,6 +21,7 @@ const task = z.object({
   reason: text.nullable(),
   waiting: z.array(text),
   planned: text.nullable(),
+  verify: text.nullable(),
 })
 const lane = z.object({
   id: text,
@@ -83,6 +84,7 @@ const decided = z.object({
   decision: text,
   actor: text.nullable(),
   at: timestamp,
+  tasks: z.array(text).default([]),
 })
 const catalog = z.object({ provider: text, id: text, efforts: z.array(effort) })
 

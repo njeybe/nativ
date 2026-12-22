@@ -429,7 +429,7 @@ export async function fixture(origin?: string, options: Options = {}) {
               isAvailable: true,
               ...t,
               recommendedModel: state.current.model,
-              verificationCommand: 'do-not-publish',
+              verificationCommand: 'npm test',
               targetFiles: ['private/path'],
               description: 'internal-only',
             })),

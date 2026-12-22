@@ -78,7 +78,7 @@ test('the host restricts origins, endpoints and credentials, including after rev
   assert.equal(payload.snapshot.lanes[0].step, 'Editing files')
   assert.doesNotMatch(
     JSON.stringify(payload),
-    /internal-only|private\/path|raw tool|sensitive-session|do-not-publish|nativ_studio_key/,
+    /internal-only|private\/path|raw tool|sensitive-session|nativ_studio_key/,
   )
   pairing.revoke(payload.device)
   assert.equal((await request('snapshot')).status, 401)
@@ -685,6 +685,12 @@ test('the inbox holds every source with sensitivity, match, change, impact and h
     ['lesson/les-2', 'rejected', null],
     ['plan/chg-2', 'approved', 'owner'],
   ])
+  const history = Object.fromEntries(snapshot.history.map((h) => [h.id, h.tasks]))
+  assert.deepEqual(history['plan/chg-2'], ['task-90'])
+  assert.deepEqual(history['lesson/les-2'], [])
+  const verify = Object.fromEntries(snapshot.tasks.map((x) => [x.id, x.verify]))
+  assert.equal(verify['task-87'], 'npm test')
+  assert.equal(verify['task-91'], null)
 })
 
 test('sensitivity comes from typed fields, never from summary or note words', async (t) => {
