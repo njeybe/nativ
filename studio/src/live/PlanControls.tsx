@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Pause, Play, Square } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, Eye, MoreHorizontal, Pause, Play, Square } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
 import { Notice } from '../components/ui/Notice'
@@ -42,49 +42,195 @@ export function useControl(refresh: Refresh) {
 }
 
 const actions = {
-  idle: { action: 'run', label: 'Run plan', Icon: Play },
-  running: { action: 'pause', label: 'Pause plan', Icon: Pause },
-  paused: { action: 'resume', label: 'Resume plan', Icon: Play },
+  idle: { action: 'run', label: 'Run plan', short: 'Run', Icon: Play },
+  running: { action: 'pause', label: 'Pause plan', short: 'Pause', Icon: Pause },
+  paused: { action: 'resume', label: 'Resume plan', short: 'Resume', Icon: Play },
+}
+
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const list = matchMedia(query)
+    const update = () => setMatches(list.matches)
+    update()
+    list.addEventListener('change', update)
+    return () => list.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
+function stateText(plan: PlanState) {
+  return plan.afterStep ? 'pausing after this step' : plan.state
+}
+
+export function PlanStatus({ plan, offline }: { plan: PlanState; offline: boolean }) {
+  const text = offline ? 'Plan was ' + plan.state : 'Plan ' + stateText(plan)
+  return (
+    <span className="plan-state" role="group" aria-label="Plan state">
+      {!offline && <Eye size={16} aria-hidden="true" />}
+      <b>{text}</b>
+    </span>
+  )
+}
+
+interface Item {
+  label: string
+  Icon?: typeof Play
+  disabled: boolean
+  run: () => void
+}
+
+function MenuItems({ items }: { items: Item[] }) {
+  return (
+    <div className="plan-items">
+      {items.map((item) => (
+        <Button key={item.label} disabled={item.disabled} onClick={item.run}>
+          {item.Icon && <item.Icon size={16} />} {item.label}
+        </Button>
+      ))}
+    </div>
+  )
 }
 
 export function PlanControls({ plan, refresh }: { plan: PlanState; refresh: Refresh }) {
   const { busy, send, notice } = useControl(refresh)
   const [confirm, setConfirm] = useState<'plan' | 'agents'>()
-  const next = plan.state === 'stopping' ? undefined : actions[plan.state]
+  const [menu, setMenu] = useState(false)
+  const wide = useMedia('(min-width: 1161px)')
+  const phone = useMedia('(max-width: 680px)')
+  const root = useRef<HTMLElement>(null)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const pausing = plan.state === 'running' && plan.afterStep
+  const next = plan.state === 'stopping' || pausing ? undefined : actions[plan.state]
   const canStop = plan.state === 'running' || plan.state === 'paused'
   const agents = confirm === 'agents'
-  const close = () => setConfirm(undefined)
+
+  useEffect(() => {
+    if (!menu || phone) return
+    function outside(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setMenu(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [menu, phone])
+
+  function refocus() {
+    requestAnimationFrame(() => anchor.current?.focus({ preventScroll: true }))
+  }
+  function close() {
+    setConfirm(undefined)
+    refocus()
+  }
   function stop() {
-    close()
+    setConfirm(undefined)
+    refocus()
     if (agents) void send('agents/stop', {}, 'Stop requested for chat agents.')
     else if (canStop) void send('plan', { action: 'stop' }, 'Stop requested for the plan.')
   }
+  function pick(action: () => void) {
+    setMenu(false)
+    action()
+  }
+  function runNext() {
+    if (next) void send('plan', { action: next.action }, next.label + ' requested.')
+  }
 
-  return (
-    <section aria-label="Plan controls" style={{ marginBottom: 'var(--space-3)' }}>
-      <div className="flex" style={{ flexWrap: 'wrap' }}>
-        <b aria-live="polite">Plan {plan.afterStep ? 'pausing after this step' : plan.state}</b>
+  const items: Item[] = [
+    ...(next && !wide
+      ? [{ label: next.label, Icon: next.Icon, disabled: busy, run: () => pick(runNext) }]
+      : []),
+    {
+      label: 'Stop plan',
+      Icon: Square,
+      disabled: !canStop || busy,
+      run: () => pick(() => setConfirm('plan')),
+    },
+    {
+      label: 'Stop chat agents',
+      disabled: busy,
+      run: () => pick(() => setConfirm('agents')),
+    },
+  ]
+  const text = 'Plan ' + stateText(plan)
+  let trigger: ReactNode
+  if (wide) {
+    trigger = (
+      <>
+        <b aria-live="polite">{text}</b>
         {next && (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void send('plan', { action: next.action }, next.label + ' requested.')}
-          >
-            <next.Icon size={16} /> {next.label}
+          <Button variant="secondary" aria-label={next.label} disabled={busy} onClick={runNext}>
+            <next.Icon size={16} /> {next.short}
           </Button>
         )}
-        <Button variant="secondary" disabled={!canStop || busy} onClick={() => setConfirm('plan')}>
-          <Square size={16} /> Stop plan
-        </Button>
         <Button
-          style={{ marginInlineStart: 'auto' }}
-          disabled={busy}
-          onClick={() => setConfirm('agents')}
+          ref={anchor}
+          className="plan-more"
+          aria-label="Plan actions"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
         >
-          Stop chat agents
+          <MoreHorizontal size={18} />
         </Button>
-      </div>
-      {notice}
+      </>
+    )
+  } else {
+    trigger = (
+      <Button
+        ref={anchor}
+        className="plan-status"
+        variant="secondary"
+        aria-label={text + ' · Plan actions'}
+        aria-expanded={menu}
+        onClick={() => setMenu(!menu)}
+      >
+        <span aria-live="polite">{text}</span>
+        <ChevronDown size={15} />
+      </Button>
+    )
+  }
+
+  return (
+    <section
+      ref={root}
+      className="plan-controls"
+      aria-label="Plan controls"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !menu || phone) return
+        event.stopPropagation()
+        setMenu(false)
+        refocus()
+      }}
+    >
+      {trigger}
+      {menu && !phone && (
+        <div className="plan-menu card">
+          <MenuItems items={items} />
+        </div>
+      )}
+      {menu && phone && (
+        <Dialog
+          label="Plan actions"
+          className="plan-sheet"
+          onClose={() => {
+            setMenu(false)
+            refocus()
+          }}
+        >
+          <div className="card">
+            <h2>{text}</h2>
+            <MenuItems items={items} />
+            <Button
+              onClick={() => {
+                setMenu(false)
+                refocus()
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {notice && <div className="plan-notice">{notice}</div>}
       {confirm && (
         <Dialog labelledBy="stop-title" onClose={close}>
           <div className="card" style={{ maxWidth: '26rem' }}>

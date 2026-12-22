@@ -10,7 +10,7 @@ import { LiveActivity } from './LiveActivity'
 import { LiveTasks } from './LiveTasks'
 import { LiveModels } from './LiveModels'
 import { ModelEditor } from './ModelEditor'
-import { PlanControls } from './PlanControls'
+import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
 import { LiveSettings } from './LiveSettings'
 import { DeviceSettings } from './DeviceSettings'
@@ -166,14 +166,18 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       state={state}
       offline={offline}
       onSettings={toggleSettings}
+      plan={
+        session.owner && !offline ? (
+          <PlanControls plan={data.plan} refresh={refresh} />
+        ) : (
+          <PlanStatus plan={data.plan} offline={offline} />
+        )
+      }
       stamp={
         <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
       }
       preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
     >
-      {page !== 'Settings' && session.owner && !offline && (
-        <PlanControls plan={data.plan} refresh={refresh} />
-      )}
       {offline && (
         <Notice>
           {status === 'checking'

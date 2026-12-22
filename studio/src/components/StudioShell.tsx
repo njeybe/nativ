@@ -24,6 +24,7 @@ interface Props {
   searchField?: ReactNode
   inspecting?: boolean
   stamp?: ReactNode
+  plan?: ReactNode
   onSettings?: () => void
 }
 
@@ -38,6 +39,7 @@ export function StudioShell({
   searchField,
   inspecting,
   stamp,
+  plan,
   onSettings,
 }: Props) {
   const appearance = useAppearance(!!demo)
@@ -214,6 +216,7 @@ export function StudioShell({
           <h1 ref={heading} tabIndex={showSettings || liveSettings ? -1 : undefined}>
             {showSettings ? 'Settings' : page}
           </h1>
+          {plan && !inSettings && <div className="plan-slot">{plan}</div>}
           {inSettings && (
             <Button className="settings-done" variant="glass" onClick={toggle}>
               <Check size={17} /> Done
