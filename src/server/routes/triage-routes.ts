@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeJsonAtomicSync } from '../../modules/state/index.js';
@@ -28,6 +29,24 @@ export interface ResolvedEscalationRecord extends SelfHealingEscalationRecord {
     ruleId: string | null;
     unblockedTaskId: string | null;
   };
+}
+
+/** Older records may carry a top-level reason or classification that the type does not name. */
+type EscalationContentRecord = TriagedEscalationRecord & {
+  details?: unknown;
+  reason?: unknown;
+  classification?: unknown;
+};
+
+/** What the owner decides on; a decision applies only if the record still matches it. */
+export function escalationContent(r: EscalationContentRecord): string {
+  const content = JSON.stringify([
+    r.id, r.taskId, r.type, r.details ?? '', r.proposedPatch ?? null,
+    r.summary ?? '', r.reason ?? '', r.recommendedAction ?? '', r.affectedContracts ?? [],
+    r.classification ?? null,
+    r.triage?.classification ?? null, r.triage?.resolution ?? null, r.triage?.humanCard ?? null,
+  ]);
+  return createHash('sha256').update(content).digest('hex');
 }
 
 export function escalationFilePath(root: string): string {
@@ -93,7 +112,8 @@ export function handleEscalations(root: string, searchParams: URLSearchParams) {
   const escalations = (readEscalationFile(root)?.escalations ?? [])
     .filter((e) => e && typeof e.id === 'string')
     .filter((e) => filter === 'all' || (filter === 'pending_review' ? e.status === 'pending_review' : e.status !== 'pending_review'))
-    .sort(compareNewestFirst);
+    .sort(compareNewestFirst)
+    .map((e) => ({ ...e, seen: escalationContent(e as TriagedEscalationRecord) }));
   return { ok: true, escalations };
 }
 
@@ -115,6 +135,10 @@ export async function handleEscalationResolve(root: string, body: Record<string,
   if (body.notes !== undefined && body.notes !== null && typeof body.notes !== 'string') {
     throw new HttpError(400, 'VALIDATION_ERROR', '"notes" must be a string');
   }
+  const seen = typeof body.seen === 'string' ? body.seen.trim() : '';
+  if (!seen) {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"seen" is required: the version stamp from the escalation list');
+  }
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   if (notes.length > MAX_REASON_LENGTH) {
     throw new HttpError(400, 'VALIDATION_ERROR', `"notes" must be at most ${MAX_REASON_LENGTH} characters`);
@@ -129,6 +153,10 @@ export async function handleEscalationResolve(root: string, body: Record<string,
     if (!data || !record) throw new HttpError(400, 'ESCALATION_NOT_FOUND', `Escalation "${escalationId}" not found`);
     if (record.status !== 'pending_review') {
       throw new HttpError(400, 'ESCALATION_ALREADY_RESOLVED', `Escalation "${escalationId}" is already ${record.status}`);
+    }
+
+    if (seen !== escalationContent(record as TriagedEscalationRecord)) {
+      throw new HttpError(409, 'ESCALATION_CHANGED', `Escalation "${escalationId}" changed after you opened it; reload and decide again`);
     }
 
     const proposal = record.proposedPatch;

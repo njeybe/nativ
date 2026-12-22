@@ -33,7 +33,7 @@ function load({ human = true, digest = [] } = {}) {
       { id: 'pc-1', status: 'proposed', change: { notes: 'x' }, reason: 'Reorder', seen: 'h2' },
       { id: 'pc-2', status: 'proposed', change: { dropTask: 'task-1' }, reason: 'Drop it', seen: 'h3' },
       { id: 'pc-3', status: 'proposed', review: { held: true }, change: { notes: 'y' } }],
-    escalations: [{ id: 'esc-1', type: 'missing_credential', reason: 'Needs a sign-in' }],
+    escalations: [{ id: 'esc-1', type: 'missing_credential', reason: 'Needs a sign-in', seen: 'h4' }],
     errors: { digest: null }, loaded: {} };
     var fetchPipeline = function () { return Promise.resolve(); }; Studio.repaint = function () {};
     var errorCard = function (w, m) { return m; };
@@ -127,6 +127,7 @@ assert.equal(s.calls[1][1].seen, 'h1');
 s.page.actions['rv-approve'](el('esc-1', { value: '' }));
 assert.equal(s.calls[2][0], '/api/pipeline/escalations/resolve');
 assert.equal(s.calls[2][1].escalationId, 'esc-1');
+assert.equal(s.calls[2][1].seen, 'h4');
 await tick();
 
 // A refused decision puts the row back with the reason

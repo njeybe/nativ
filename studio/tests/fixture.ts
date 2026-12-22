@@ -6,10 +6,10 @@ import { Core } from '../host/core.ts'
 import { Pairing } from '../host/pairing.ts'
 import { studioHost } from '../host/server.ts'
 
-async function listen(server: Server) {
+async function listen(server: Server, port = 0) {
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', resolve)
+    server.listen(port, '127.0.0.1', resolve)
   })
   const address = server.address()
   if (!address || typeof address === 'string') throw Error('Cannot bind fixture')
@@ -102,6 +102,7 @@ function reviewWrite(state: ReviewState, path: string, input: Row) {
   if (path === 'escalations/resolve') {
     const row = state.escalations.find((e) => e.id === input.escalationId)
     if (!row || row.status !== 'pending_review') return refused
+    if (row.seen !== input.seen) return { status: 409, body: {} }
     row.status = status === 'approved' ? 'resolved' : 'dismissed'
     const task = state.tasks.find((t) => t.id === row.taskId)
     if (task && status === 'approved') task.status = 'pending'
@@ -334,6 +335,7 @@ export async function fixture(origin?: string, options: Options = {}) {
         status: 'pending_review',
         timestamp: at,
         summary: 'The proposed change needs owner review.',
+        seen: 'esc-stamp-1',
       },
     ],
   }
@@ -568,27 +570,42 @@ export async function fixture(origin?: string, options: Options = {}) {
   const port = await listen(source)
   const core = new Core(port, state.project)
   const grant = await core.authorize('http://127.0.0.1:' + port + '/?key=' + key)
-  const pairing = new Pairing()
   const push = {
     publicKey: 'test-key',
     send: async () => {
       /* All notifications stay local to the test. */
     },
   }
-  const server = studioHost({
-    core,
-    pairing,
-    push,
-    origin,
-    dist: fileURLToPath(new URL('../dist/', import.meta.url)),
-  })
-  const address = 'http://127.0.0.1:' + (await listen(server))
+  const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+  const start = () => studioHost({ core, pairing, push, origin, dist })
+  let pairing = new Pairing()
+  let server = start()
+  const hostPort = await listen(server)
+  const address = 'http://127.0.0.1:' + hostPort
+  const stopHost = () =>
+    new Promise<void>((resolve) => {
+      server.close(() => resolve())
+      server.closeAllConnections()
+    })
   return {
     state,
     address,
-    pairing,
+    get pairing() {
+      return pairing
+    },
     core,
+    // Where Core answers on its own, and the cookie that proves the owner to it.
+    coreAddress: 'http://127.0.0.1:' + port + '/api/pipeline/',
+    coreCookie: expectedCookie,
     issue: (owner = false) => pairing.issue(owner ? grant : undefined),
+    stopHost,
+    // A restarted host keeps Core but forgets every paired device.
+    restartHost: async () => {
+      await stopHost()
+      pairing = new Pairing()
+      server = start()
+      await listen(server, hostPort)
+    },
     close: () => {
       for (const s of [server, source]) {
         s.close()

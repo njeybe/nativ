@@ -1,8 +1,10 @@
 # nativ Studio · Supervisor first
 
 **Phase 0 and the Phase 1 implementation are in Studio.** The [shared UI and Storybook](design-system.md)
-support both the sample release and [live monitoring](live-monitoring.md). Remote exception
-approvals remain future work. The Supervisor section below describes the intended full release.
+support both the sample release and [live monitoring](live-monitoring.md). Owners can now
+decide ordinary requests and control the plan from a paired device. Sensitive requests stay on
+the host. To compare with the Core pages, see the [migration table](migration.md). The
+Supervisor section below describes the intended full release.
 
 ## Phase 0 — Design system foundation
 
@@ -51,7 +53,8 @@ and native-device testing remain separate release checks.
 - [x] Refresh milestones, task progress, active agents, subagents and activity on the five
       responsive screens. Distinguish recorded models from planned assignments.
 - [x] Show **Since you last checked**, blocked reasons and **Needs you**. Separate retries
-      and dependency waits from requests for human attention. Direct decisions to the host.
+      and dependency waits from requests for human attention. Owners decide ordinary requests.
+      Sensitive ones go to the host.
 - [x] Let owners review inheritance and save allowed model and reasoning effort settings
       for future runs. Refuse stale edits and refresh after a lost response.
 - [x] Keep the last project summary readable offline with a timestamp. Disable writes until

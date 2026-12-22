@@ -11,6 +11,7 @@ import {
   resolveConnections,
   synthesizeConnectionFromComponents,
 } from '../dist/db/env-parser.js';
+import { createStudioSession } from '../dist/server/studio-session.js';
 import { createStudioServer } from '../dist/server/studio-server.js';
 import { renderStudioHtml } from '../dist/server/studio-ui.js';
 
@@ -50,8 +51,10 @@ function requestJson(url, options = {}) {
   });
 }
 
+let ownerCookie = '';
+
 function postConnect(baseUrl, body) {
-  return requestJson(`${baseUrl}/api/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  return requestJson(`${baseUrl}/api/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ownerCookie }, body });
 }
 
 /** True when a connect to the loopback port is refused at once. */
@@ -186,7 +189,9 @@ try {
   console.log('✔ Explicit DATABASE_URL takes precedence over fragmented keys');
 
   // ─── 3. Studio server: status, env-info, POST /api/connect components ─────
-  const server = createStudioServer({ cwd: tempDir, html: () => renderStudioHtml({ version: '1.0.0-test' }) });
+  const human = createStudioSession();
+  ownerCookie = human.cookie().split(';')[0];
+  const server = createStudioServer({ cwd: tempDir, human, html: () => renderStudioHtml({ version: '1.0.0-test' }) });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
@@ -207,6 +212,14 @@ try {
     console.log('✔ GET /api/env-info surfaces fragmentedConfig without secrets');
 
     const secret = 'Sup3r-Secret!';
+    const refused = await requestJson(`${baseUrl}/api/connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { env: 'dev', components: { engine: 'mysql', host: '127.0.0.1', port: refusedPort } },
+    });
+    assert.equal(refused.status, 403, 'connect without the owner cookie is refused');
+    assert.equal(refused.body.error.code, 'HUMAN_KEY_REQUIRED');
+
     const connect = await postConnect(baseUrl, {
       env: 'dev',
       engine: 'mysql',

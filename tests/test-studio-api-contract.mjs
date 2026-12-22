@@ -173,7 +173,9 @@ await test('decision, queue, stop and task routes return bodies the schemas acce
     const learnings = await request(studio.url, 'GET', '/api/pipeline/learnings?status=proposed');
     const stamp = learnings.body.learnings.find((l) => l.id === lessons[0].id).seen;
     await call('POST', '/api/pipeline/learnings/decide', { id: lessons[0].id, decision: 'approve', seen: stamp });
-    await call('POST', '/api/pipeline/escalations/resolve', { escalationId: 'esc-01', decision: 'reject' });
+    const escList = await request(studio.url, 'GET', '/api/pipeline/escalations');
+    const escSeen = escList.body.escalations.find((e) => e.id === 'esc-01').seen;
+    await call('POST', '/api/pipeline/escalations/resolve', { escalationId: 'esc-01', decision: 'reject', seen: escSeen });
 
     const bulk = await request(studio.url, 'POST', '/api/pipeline/review/bulk', { cookie, body: {} });
     validate('POST /api/pipeline/review/bulk', bulk);
@@ -327,7 +329,8 @@ await test('a schema rejects a body missing a required field', () => {
 });
 
 await test('checkCompatibility follows the major and minor rule', () => {
-  assert.deepEqual(checkCompatibility('1.4.0', '1.0.0'), { ok: true });
+  assert.equal(STUDIO_API_VERSION, '1.5.0');
+  assert.deepEqual(checkCompatibility('1.5.0', '1.0.0'), { ok: true });
   assert.deepEqual(checkCompatibility('1.0.5', '1.0.0'), { ok: true });
   assert.equal(checkCompatibility('2.0.0', '1.0.0').ok, false);
   assert.equal(checkCompatibility('1.0.0', '2.0.0').ok, false);

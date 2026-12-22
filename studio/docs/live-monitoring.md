@@ -32,7 +32,7 @@ Enter a command at the `studio>` prompt on your computer.
 | Command | Effect |
 | --- | --- |
 | `pair` | Create a viewer code. Viewers can read the project and inspect model assignments. |
-| `owner` | Create an owner code after checking a human Core session. Owners can also change future models and opt into decision alerts. |
+| `owner` | Create an owner code after checking a human Core session. Owners can also decide requests, control the plan and tasks, change future models and opt into decision alerts. |
 | `list` | Show device IDs, access levels and expiration times. The same ID appears in Studio preferences. |
 | `revoke <id>` | End that device's session and stop its alerts. |
 | `revoke all` | End all sessions and cancel any unused code. |
@@ -78,7 +78,12 @@ launch and pair **inside the installed app**. Allow one online load for offline 
   active. Missing data shows **Not reported**, and a run with no recorded role shows
   **Role not reported**. **Tasks** filters by milestone and status and searches IDs, roles and
   models. A queued task can show its planned model. Running work keeps its recorded model.
-  Task details show the task's finished runs and the decisions made on its criteria.
+  **Tasks** has three tabs: **Board**, **Flow** and **Worktrees**. A worktree row opens the
+  task's transcript while it runs, or its changes afterward.
+- **Inspector** opens beside the page on desktop and fills the screen on a phone. Open a task,
+  an agent run, a model or **Needs you**. A task or run has six tabs: **Overview**,
+  **Transcript**, **Changes**, **Checks**, **Evidence** and **Decisions**. The link keeps the
+  tab, so a reload or a pasted link opens the same view. Escape or Back returns to the page.
 - **Evidence review** in task details needs a connected owner. A viewer, or an owner who is
   offline, sees why instead of the decision controls ("Viewer access. Only an owner can
   review evidence." or "Reconnect to review evidence."). On reconnect Studio loads current
@@ -94,11 +99,50 @@ launch and pair **inside the installed app**. Allow one online load for offline 
   then use **Save for future runs**. Core currently routes documenter tasks to Documenter and
   other project tasks to Worker. Independent per-specialty overrides require support in Core.
 
+## Decide and control as an owner
+
+Only a connected owner sees these controls. A viewer or an offline owner sees why they are off.
+
+- **Needs you** lists open requests: review escalations, plan changes and lessons. **Approve**
+  or **Reject** shows a confirmation first. Leaving keeps the request pending. Low-risk lessons
+  and plan changes can be approved together, with a short undo window.
+- Each request carries a version stamp. If the request changed after you opened it, the host
+  and Core refuse the decision with "This request changed. Review it again." Reopen it and
+  decide again. This includes escalations, whose stamp is a hash of the escalation.
+- Access, credential and other sensitive requests show **Review on host** and cannot be decided
+  remotely.
+- **Plan controls** appear above every page except Settings. Run, pause, resume and stop the
+  plan. **Stop chat agents** asks all chat agents to stop and leaves the plan running. Both
+  stops ask for confirmation.
+- **Task controls** in a task's inspector offer **Claim task**, **Run task** and **Stop task**
+  for that one task. Claim and run need a queued task with no unfinished dependencies. Stop
+  needs a running task.
+- If a reply is lost, Studio says so and refreshes. Check the latest activity before you try
+  again. Studio never repeats a control on its own.
+
+## Settings
+
+**Settings** is the sixth destination, from the gear. It has three groups.
+
+- **This browser** holds appearance and **Decision alerts** for this device.
+- **Project** holds **Project settings** and **Home layout**. Project settings are numbers
+  such as parallel tasks, check timeouts and activity retention. Each has a range that Core
+  also enforces. Saving asks you to confirm, because changes apply to everyone. Home layout
+  chooses the tiles and density of the Core home page. Viewers and offline owners read only.
+- **Host tools** lists what opens only on the computer. That is database browsing, record
+  edits, provider credentials, sensitive decisions and device pairing. It shows how to open
+  the database: run `nativ studio`, open the launch link, press Ctrl K (Cmd K on a Mac), type
+  Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
+  `revoke <id>` at the `studio>` prompt.
+
+For the Core pages these screens replace, see [the migration table](migration.md).
+
 Studio checks the foreground project every five seconds. The role and provider lists can be
 cached for 30 seconds. A save checks the current assignment, model availability, project and
 owner access again. If the response is lost, Studio requests the latest state and never
-automatically repeats the save. Core owns the final settings. An exception still requires
-action on the host. The bridge exposes no shell, file operations or task execution controls.
+automatically repeats the save. Core owns the final settings. Sensitive requests still
+require action on the host. The bridge exposes no shell or file operations. Its only task
+controls are claim, run and stop for one task, and the plan controls above.
 
 ## Optional decision alerts
 

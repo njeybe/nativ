@@ -8,7 +8,7 @@ import { z } from 'zod';
  * - Adding an optional field or a route is a MINOR bump.
  * - Removing or renaming a field or a route, or changing a type, is a MAJOR bump.
  */
-export const STUDIO_API_VERSION = '1.4.0';
+export const STUDIO_API_VERSION = '1.5.0';
 
 export const STUDIO_API_CHANGE_RULES = {
   minor: ['add an optional field', 'add a route'],
@@ -132,6 +132,7 @@ const escalationSchema = open({
   classification: z.string().nullish(),
   triage: open({ classification: z.string().nullish() }).nullish(),
   humanDecision: z.unknown().optional(),
+  seen: z.string().optional(),
 });
 
 export const escalationsResponse = open({
