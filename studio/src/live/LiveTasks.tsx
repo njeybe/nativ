@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '../components/ui/Button'
+import { Dialog } from '../components/ui/Dialog'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
@@ -12,11 +13,61 @@ import { label } from './summary'
 import type { Filter, View } from './view'
 import type { Work } from './contract'
 
+function AddTask() {
+  const [open, setOpen] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const command = 'nativ task add "Task title"'
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command)
+      setFeedback('Command copied.')
+    } catch {
+      setFeedback('Select the command above and copy it manually.')
+    }
+  }
+  return (
+    <>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          setFeedback('')
+          setOpen(true)
+        }}
+      >
+        Add task
+      </Button>
+      {open && (
+        <Dialog label="Add task" onClose={() => setOpen(false)}>
+          <div className="card" style={{ maxWidth: '26rem' }}>
+            <h2>Add task</h2>
+            <p>
+              Ask the architect to plan the task, or run this command in the project on the host. Replace
+              the title first.
+            </p>
+            <p>
+              <code style={{ userSelect: 'all' }}>{command}</code>
+            </p>
+            <div className="flex" style={{ flexWrap: 'wrap' }}>
+              <Button variant="secondary" onClick={copy}>
+                Copy command
+              </Button>
+              <Button onClick={() => setOpen(false)}>Done</Button>
+            </div>
+            <small role="status">{feedback}</small>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
 export function LiveTasks({
+  owner,
   view,
   initial,
   scope,
 }: {
+  owner: boolean
   view: View
   initial: Filter
   scope?: string
@@ -47,6 +98,7 @@ export function LiveTasks({
   )
   return (
     <Card className="tasks">
+      {owner && !view.offline && <AddTask />}
       <Select label="Milestone" value={milestone} onChange={(event) => setMilestone(event.target.value)}>
         <option value="">All milestones</option>
         {data.milestones.map((m) => (

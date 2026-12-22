@@ -178,7 +178,8 @@ test('only open human requests trigger opt-in notifications, once per device', a
   assert.deepEqual(sent, [push])
   assert.match(changes(before, after), /1 new request/)
   const answered = { ...state.escalations[0], humanDecision: { optionId: 'ok' } }
-  assert.deepEqual(ownerRequests({ ok: true, cards: [] }, { ok: true, escalations: [answered] }), [])
+  const none = { plan: tasksResponse.parse({ ok: true, projectName: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1', milestones: [] }), changes: { ok: true, changes: [], human: true }, learnings: { ok: true, learnings: [] } }
+  assert.deepEqual(ownerRequests({ ok: true, cards: [] }, { ok: true, escalations: [answered] }, none), [])
 })
 
 test('malformed projects fail closed and sensitive details stay on the host', () => {
@@ -277,6 +278,11 @@ test('provider access prompts carry only the task reference and generic advice',
         },
       ],
     },
+    {
+      plan: tasksResponse.parse({ ok: true, projectName: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1', milestones: [] }),
+      changes: { ok: true, changes: [], human: true },
+      learnings: { ok: true, learnings: [] },
+    },
   )
   assert.equal(requests.length, 2)
   assert.doesNotMatch(JSON.stringify(requests), /internal-only|task-2/)
@@ -365,7 +371,7 @@ test('an invalid Core response names the route instead of crashing the host', as
   const { state, request, pair } = await host(t)
   await pair(false)
   assert.equal((await request('snapshot')).status, 200)
-  for (const route of ['tasks', 'attention', 'activity', 'escalations']) {
+  for (const route of ['tasks', 'attention', 'activity', 'escalations', 'plan-changes', 'learnings']) {
     state.broken = route
     const response = await request('snapshot')
     assert.equal(response.status, 502)
@@ -606,4 +612,284 @@ test('proof metadata is refused once owner authorization expires', async (t) => 
   assert.equal(response.status, 403)
   assert.match((await response.json()).error, /expired/)
   assert.equal(calls.filter((call) => call.includes('/proofs')).length, before)
+})
+
+test('the inbox holds every source with sensitivity, match, change, impact and history', async (t) => {
+  const { state, core, close } = await fixture()
+  t.after(close)
+  const at = new Date().toISOString()
+  state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  state.escalations.push(
+    {
+      id: 'esc-2',
+      taskId: 'task-404',
+      type: 'architectural_ambiguity',
+      classification: 'REQUIRE_HUMAN_DECISION',
+      status: 'pending_review',
+      timestamp: at,
+      summary: 'Gone task needs a key.',
+    },
+    {
+      id: 'esc-3',
+      taskId: 'task-90',
+      type: 'dependency_conflict',
+      classification: 'AUTO_RESOLVE',
+      status: 'pending_review',
+      timestamp: at,
+    },
+  )
+  state.changes.push(
+    {
+      id: 'chg-1',
+      status: 'proposed',
+      taskId: 'task-90',
+      change: { addDependencies: ['task-86'], drop: { reason: 'Replaced' } },
+      reason: 'Order the work.',
+      createdAt: at,
+      seen: 'stamp-1',
+      check: { ok: true, reason: null },
+      effects: { rewired: [{}, {}] },
+    },
+    {
+      id: 'chg-2',
+      status: 'approved',
+      taskId: 'task-90',
+      change: {},
+      reason: 'Old',
+      createdAt: at,
+      decidedAt: at,
+      decidedBy: 'owner',
+    },
+  )
+  state.learnings.push(
+    { id: 'les-1', status: 'proposed', insight: 'Run the check first.', createdAt: at, seen: 'stamp-2' },
+    { id: 'les-2', status: 'rejected', insight: 'Old.', createdAt: at, decidedAt: at, seen: 'x' },
+  )
+  const snapshot = await core.snapshot()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(byId).sort(), ['lesson/les-1', 'plan/chg-1', 'review/esc-1', 'review/esc-2'])
+  assert.equal(byId['review/esc-1'].matched, true)
+  assert.equal(byId['lesson/les-1'].bulk, true)
+  assert.equal(byId['plan/chg-1'].bulk, false)
+  assert.equal(byId['review/esc-1'].bulk, false)
+  assert.equal(byId['review/esc-2'].matched, false)
+  assert.equal(byId['review/esc-2'].title, 'Gone task needs a key.')
+  assert.equal(byId['review/esc-2'].sensitive, true)
+  assert.equal(byId['plan/chg-1'].sensitive, true)
+  assert.match(byId['plan/chg-1'].change, /Add dependencies: task-86/)
+  assert.match(byId['plan/chg-1'].impact, /2 other tasks/)
+  assert.equal(byId['plan/chg-1'].version, 'stamp-1')
+  assert.equal(byId['lesson/les-1'].source, 'lesson')
+  assert.equal(byId['lesson/les-1'].sensitive, false)
+  assert.deepEqual(snapshot.history.map((h) => [h.id, h.decision, h.actor]).sort(), [
+    ['lesson/les-2', 'rejected', null],
+    ['plan/chg-2', 'approved', 'owner'],
+  ])
+})
+
+test('retries and dependency waits never become requests', async (t) => {
+  const { core, close } = await fixture()
+  t.after(close)
+  const snapshot = await core.snapshot()
+  assert.equal(snapshot.requests.length, 0)
+  assert.ok(snapshot.tasks.some((task) => task.waiting.length > 0))
+})
+
+async function reviewHost(t) {
+  const h = await host(t)
+  const at = new Date().toISOString()
+  const escalation = (id, type, summary) => ({
+    id,
+    taskId: 'task-89',
+    type,
+    classification: 'REQUIRE_HUMAN_DECISION',
+    status: 'pending_review',
+    timestamp: at,
+    summary,
+  })
+  const change = (id, body) => ({
+    id,
+    status: 'proposed',
+    taskId: 'task-90',
+    change: body,
+    reason: 'Needed',
+    createdAt: at,
+    seen: 'seen-' + id,
+  })
+  const lesson = (id) => ({
+    id,
+    status: 'proposed',
+    insight: 'Run the focused test first.',
+    createdAt: at,
+    seen: 'seen-' + id,
+  })
+  h.state.escalations.push(
+    escalation('esc-2', 'dependency_conflict', 'Pick the older package.'),
+    escalation('esc-3', 'schema_flaw', 'A column is missing.'),
+  )
+  h.state.changes.push(
+    change('pc-1', { notes: 'Updated notes' }),
+    change('pc-2', { addDependencies: ['task-87'] }),
+    change('pc-3', { addTargetFiles: ['src/a.ts'] }),
+    change('pc-4', { drop: { reason: 'obsolete' } }),
+  )
+  h.state.learnings.push(lesson('learn-1'), lesson('learn-2'))
+  const reads = (path) => h.state.forwarded.filter((p) => p === path).length
+  return { ...h, reads }
+}
+
+test('an owner approves or rejects one non-sensitive request and sees the task state', async (t) => {
+  const { request, pair, state, reads } = await reviewHost(t)
+  await pair(true)
+  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: null })).json()
+  assert.deepEqual(approved.tasks, [{ id: 'task-89', state: 'waiting' }])
+  assert.equal(reads('escalations/resolve'), 1)
+  const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No', version: 'seen-pc-3' })
+  assert.equal(rejected.status, 200)
+  assert.deepEqual((await rejected.json()).tasks, [{ id: 'task-90', state: 'waiting' }])
+  assert.equal(state.changes.find((c) => c.id === 'pc-3').status, 'rejected')
+  const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: 'seen-learn-1' })
+  assert.equal(lesson.status, 200)
+  assert.equal(state.learnings.find((l) => l.id === 'learn-1').status, 'approved')
+})
+
+test('sensitive, stale and viewer decisions never reach Core', async (t) => {
+  const { request, pair, state } = await reviewHost(t)
+  await pair(false)
+  assert.equal((await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: null })).status, 403)
+  assert.equal((await request('review/bulk', { items: [{ id: 'lesson/learn-1', version: 'seen-learn-1' }] })).status, 403)
+  await pair(true)
+  const refuse = async (body, status, message) => {
+    const response = await request('decide', body)
+    assert.equal(response.status, status, JSON.stringify(body))
+    if (message) assert.match((await response.json()).error, message)
+  }
+  await refuse({ id: 'review/esc-3', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'plan/pc-4', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'access/card-1', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'lesson/gone', decision: 'approve', version: null }, 409)
+  await refuse({ id: 'lesson/learn-1', decision: 'approve', version: 'old' }, 409)
+  await refuse({ id: 'lesson/learn-1', decision: 'approve' }, 400)
+  await refuse({ id: 'lesson/learn-1', decision: 'maybe', version: null }, 400)
+  await refuse({ id: 'task/learn-1', decision: 'approve', version: null }, 400)
+  state.learnings[0].status = 'approved'
+  await refuse({ id: 'lesson/learn-1', decision: 'approve', version: null }, 409)
+  assert.deepEqual(state.forwarded, [])
+})
+
+test('bulk approval takes only low-risk items and undo reverses the batch', async (t) => {
+  const { request, pair, state } = await reviewHost(t)
+  await pair(true)
+  const cards = (await (await request('snapshot')).json()).snapshot.requests
+  const flags = Object.fromEntries(cards.map((r) => [r.id, r.bulk]))
+  assert.deepEqual(
+    [flags['lesson/learn-1'], flags['plan/pc-1'], flags['plan/pc-2'], flags['plan/pc-3'], flags['plan/pc-4']],
+    [true, true, true, false, false],
+  )
+  const stamped = (ids) =>
+    ids.map((id) => ({ id, version: cards.find((card) => card.id === id)?.version ?? null }))
+  for (const ids of [
+    ['plan/pc-3'],
+    ['lesson/learn-1', 'review/esc-2'],
+    ['lesson/learn-1', 'plan/pc-4'],
+    ['access/card-1'],
+  ])
+    assert.ok([403, 422].includes((await request('review/bulk', { items: stamped(ids) })).status), ids.join())
+  assert.equal((await request('review/bulk', { items: [{ id: 'lesson/gone', version: null }] })).status, 409)
+  assert.equal((await request('review/bulk', { items: [] })).status, 400)
+  const good = stamped(['lesson/learn-1', 'plan/pc-1', 'plan/pc-2'])
+  const old = good.map((item, index) => (index === 1 ? { ...item, version: 'old' } : item))
+  assert.equal((await request('review/bulk', { items: old })).status, 409)
+  assert.deepEqual(state.forwarded, [])
+  const done = await request('review/bulk', { items: good })
+  assert.equal(done.status, 200)
+  const outcome = await done.json()
+  assert.deepEqual(outcome.approved, ['learn-1', 'pc-1', 'pc-2'])
+  assert.equal(outcome.batchId, 'batch-1')
+  assert.equal(state.changes.find((c) => c.id === 'pc-1').status, 'approved')
+  const undone = await request('review/bulk/undo', { batchId: outcome.batchId })
+  assert.equal(undone.status, 200)
+  assert.deepEqual((await undone.json()).reverted, ['learn-1', 'pc-1', 'pc-2'])
+  assert.equal(state.changes.find((c) => c.id === 'pc-1').status, 'proposed')
+  assert.equal((await request('review/bulk/undo', { batchId: outcome.batchId })).status, 409)
+  assert.equal((await request('review/bulk/undo', { batchId: 'batch-9' })).status, 404)
+})
+
+test('plan, agent and task controls are separate owner-only actions on their own Core routes', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(false)
+  for (const [path, body] of [
+    ['plan', { action: 'run' }],
+    ['agents/stop', {}],
+    ['task', { action: 'claim', taskId: 'task-87' }],
+  ])
+    assert.equal((await request(path, body)).status, 403, path)
+  assert.deepEqual(state.controls, [])
+  await pair(true)
+  const plan = async (action) => (await request('plan', { action })).json()
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'idle')
+  assert.equal((await plan('run')).plan.state, 'running')
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'running')
+  assert.equal((await plan('pause')).plan.state, 'paused')
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'paused')
+  assert.equal((await plan('resume')).plan.state, 'running')
+  state.queue = { running: true, state: 'paused_owner' }
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'paused')
+  state.queue = { running: true, state: 'checking' }
+  assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'running')
+  state.queue = { running: true, state: 'running' }
+  assert.equal((await plan('stop')).plan.state, 'stopping')
+  assert.equal((await request('plan', { action: 'pause-run' })).status, 400)
+  assert.equal((await request('plan', { action: 'run', taskId: 'task-87' })).status, 400)
+  assert.equal((await request('agents/stop', {})).status, 200)
+  assert.deepEqual(state.controls, [
+    'queue/start {}',
+    'queue/pause {"resume":false}',
+    'queue/pause {"resume":true}',
+    'queue/stop {}',
+    'stop {}',
+  ])
+  state.controls.length = 0
+  const task = async (action, taskId = 'task-87') => request('task', { action, taskId })
+  assert.equal((await task('claim')).status, 200)
+  assert.equal((await task('run')).status, 200)
+  assert.equal((await task('stop')).status, 200)
+  state.runs.push({ taskId: 'task-87' })
+  assert.equal((await task('stop')).status, 200)
+  assert.deepEqual(state.controls, [
+    'tasks/action {"action":"start","taskId":"task-87"}',
+    'tasks/dispatch {"taskId":"task-87"}',
+    'stop {"taskId":"task-87"}',
+    'tasks/abort {"taskId":"task-87"}',
+  ])
+  assert.equal((await task('pause')).status, 400)
+  assert.equal((await task('claim', '../x')).status, 400)
+  assert.equal((await request('task/pause', {})).status, 404)
+  assert.equal((await request('runs/pause', {})).status, 404)
+})
+
+test('Core refusals reach the owner with their message', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(true)
+  state.refuse['queue/start'] = { status: 409, message: 'The queue runner is already running.' }
+  const run = await request('plan', { action: 'run' })
+  assert.equal(run.status, 409)
+  assert.match((await run.json()).error, /already running/)
+  state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
+  const claim = await request('task', { action: 'claim', taskId: 'task-87' })
+  assert.equal(claim.status, 409)
+  assert.match((await claim.json()).error, /queue runs/)
+  state.refuse['tasks/dispatch'] = { status: 400, message: 'Task is done.' }
+  const dispatch = await request('task', { action: 'run', taskId: 'task-87' })
+  assert.equal(dispatch.status, 422)
+  assert.match((await dispatch.json()).error, /Task is done/)
+})
+
+test('An unreadable Core error body is refused with its status', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(true)
+  state.unreadable.push('queue/start')
+  const run = await request('plan', { action: 'run' })
+  assert.equal(run.status, 502)
+  assert.match((await run.json()).error, /unreadable error \(status 500\)/)
 })

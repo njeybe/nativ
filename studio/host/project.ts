@@ -4,14 +4,18 @@ import type {
   activityResponse,
   attentionResponse,
   escalationsResponse,
+  learningsResponse,
+  planChangesResponse,
   tasksResponse,
 } from '../../src/modules/studio-api/index.ts'
-import type { Entry, Lane, PastRun, RequestCard, Verdict, Work } from '../src/live/contract.ts'
+import type { DecidedItem, Entry, Lane, PastRun, RequestCard, Verdict, Work } from '../src/live/contract.ts'
 
 type Plan = z.infer<typeof tasksResponse>
 type Cards = z.infer<typeof attentionResponse>
 type Feed = z.infer<typeof activityResponse>
 type Escalations = z.infer<typeof escalationsResponse>
+type PlanChanges = z.infer<typeof planChangesResponse>
+type Learnings = z.infer<typeof learningsResponse>
 type Loose = Record<string, unknown>
 
 const ID_PATTERN = /^[\w./:@+-]+$/
@@ -385,35 +389,186 @@ function readCard(card: Cards['cards'][number]) {
   }
 }
 
-export function ownerRequests(cards: Cards, escalations: Escalations): RequestCard[] {
-  const items: RequestCard[] = []
+const SENSITIVE_TYPES = [
+  'missing_credential',
+  'architectural_ambiguity',
+  'contract_drift',
+  'schema_flaw',
+]
+const SENSITIVE_WORDS = /credential|access|spend|billing|cost|destructive|drop|delete|release|publish/i
+
+type Inbox = { plan: Plan; changes: PlanChanges; learnings: Learnings }
+type Item = Omit<RequestCard, 'matched'>
+
+function knownTasks(plan: Plan) {
+  return new Set(plan.milestones.flatMap((m) => m.tasks.map((t) => t.id)))
+}
+
+function accessItem(card: ReturnType<typeof readCard>): Item {
+  const signin = card.kind === 'provider_auth'
+  return {
+    id: 'access/' + card.id,
+    source: 'access',
+    tasks: card.taskIds,
+    raised: card.raisedAt,
+    title: signin ? 'Provider sign-in required' : 'Model unavailable',
+    reason: signin
+      ? 'Restore access on the host to continue.'
+      : 'The configured model is locked. Check provider access on the host.',
+    sensitive: true,
+    bulk: false,
+    change: signin ? 'Sign in to the model provider on the host.' : 'Restore access to the model.',
+    impact: 'Work that needs this model waits until access is restored.',
+    recommendation: null,
+    alternatives: [],
+    version: null,
+  }
+}
+
+function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<string>): Item {
+  const credential = item.type === 'missing_credential'
+  const summary = display(item.summary ?? '', 'Open this request on the host to see the details.')
+  const matched = known.has(item.taskId)
+  return {
+    id: 'review/' + item.id,
+    source: 'escalation',
+    tasks: [item.taskId],
+    raised: item.timestamp,
+    title: matched || credential
+      ? 'Owner decision required'
+      : display(item.summary ?? '', 'Escalation for ' + item.taskId),
+    reason: credential ? 'Finish setting up access on the host.' : summary,
+    sensitive:
+      SENSITIVE_TYPES.includes(item.type) || SENSITIVE_WORDS.test(item.summary ?? ''),
+    bulk: false,
+    change: credential ? 'Add the missing credential on the host.' : summary,
+    impact: 'Task ' + item.taskId + ' stays blocked until this is decided.',
+    recommendation: null,
+    alternatives: [],
+    version: null,
+  }
+}
+
+function changeParts(body: Loose): string[] {
+  const named = (label: string, value: unknown) =>
+    Array.isArray(value) && value.length ? [label + value.map(String).join(', ')] : []
+  const drop = isRecord(body.drop) ? ['Drop the task: ' + String(body.drop.reason)] : []
+  return [
+    ...named('Add dependencies: ', body.addDependencies),
+    ...named('Remove dependencies: ', body.removeDependencies),
+    ...named('Add files: ', body.addTargetFiles),
+    ...named('Retire tests: ', body.retiresTests),
+    ...named('Add skills: ', body.skills),
+    ...(typeof body.notes === 'string' ? ['Notes: ' + body.notes] : []),
+    ...(body.verificationCommand ? ['Change the verification command'] : []),
+    ...(body.acceptanceMap ? ['Replace the acceptance map'] : []),
+    ...(body.release ? ['Release the task'] : []),
+    ...drop,
+  ]
+}
+
+// Notes and added dependencies only; Core's wider low-risk list also drops dependencies.
+const LOW_RISK_KEYS = ['addDependencies', 'notes']
+
+/** The one rule for bulk approval: lessons, or plan changes that touch only low-risk keys. */
+export function bulkEligible(source: string, sensitive: boolean, change?: Loose): boolean {
+  if (sensitive) return false
+  if (source === 'lesson') return true
+  if (source !== 'plan-change' || !change) return false
+  const keys = Object.keys(change)
+  return keys.length > 0 && keys.every((key) => LOW_RISK_KEYS.includes(key))
+}
+
+function planChangeItem(raw: PlanChanges['changes'][number]): Item {
+  const body = record(raw.change, 'plan change')
+  const check = raw.check
+  const rewired = raw.effects?.rewired.length ?? 0
+  const refused = check && !check.ok
+  const taskId = checkedId(raw.taskId, 'plan change task')
+  const destructive = !!(body.drop || body.release || body.removeDependencies || body.retiresTests)
+  const sensitive = destructive || SENSITIVE_WORDS.test(JSON.stringify(body))
+  return {
+    id: 'plan/' + checkedId(raw.id, 'plan change id'),
+    source: 'plan-change',
+    tasks: [taskId],
+    raised: moment(raw.createdAt, 'plan change time'),
+    title: 'Plan change for ' + taskId,
+    reason: display(raw.reason, 'A plan change needs your decision.'),
+    sensitive,
+    bulk: bulkEligible('plan-change', sensitive, body),
+    change: display(changeParts(body).join('; '), 'Open the change on the host.'),
+    impact: refused
+      ? display(check.reason ?? '', 'Core refused this change.')
+      : rewired + ' other task' + (rewired === 1 ? '' : 's') + ' would be rewired.',
+    recommendation: refused ? 'Reject it; Core checked it and it does not apply.' : null,
+    alternatives: ['Reject the change and keep the plan as it is'],
+    version: raw.seen ?? null,
+  }
+}
+
+function lessonItem(raw: Learnings['learnings'][number]): Item {
+  const taskId = optionalId(raw.taskId, 'lesson task')
+  return {
+    id: 'lesson/' + checkedId(raw.id, 'lesson id'),
+    source: 'lesson',
+    tasks: taskId ? [taskId] : [],
+    raised: moment(raw.createdAt, 'lesson time'),
+    title: display(raw.insight, 'A lesson needs your decision.'),
+    reason: display(raw.details ?? '', 'Workers would follow this lesson once approved.'),
+    sensitive: false,
+    bulk: bulkEligible('lesson', false),
+    change: display(raw.insight, 'Open the lesson on the host.'),
+    impact: 'Later workers' + (raw.role ? ' with the ' + display(raw.role, 'matching') + ' role' : '') +
+      ' are told this lesson.',
+    recommendation: null,
+    alternatives: ['Reject the lesson'],
+    version: raw.seen,
+  }
+}
+
+/** The one inbox: access, escalations, plan changes and lessons that wait for the owner. */
+export function ownerRequests(cards: Cards, escalations: Escalations, inbox: Inbox): RequestCard[] {
+  const known = knownTasks(inbox.plan)
+  const items: Item[] = []
   for (const card of cards.cards.map(readCard)) {
     if (card.resolved || !['provider_auth', 'locked_model'].includes(card.kind)) continue
-    const signin = card.kind === 'provider_auth'
-    items.push({
-      id: 'access/' + card.id,
-      tasks: card.taskIds,
-      raised: card.raisedAt,
-      title: signin ? 'Provider sign-in required' : 'Model unavailable',
-      reason: signin
-        ? 'Restore access on the host to continue.'
-        : 'The configured model is locked. Check provider access on the host.',
-    })
+    items.push(accessItem(card))
   }
   for (const item of escalations.escalations.map(readEscalation)) {
     if (item.status !== 'pending_review' || item.decided) continue
     if (item.classification !== 'REQUIRE_HUMAN_DECISION' && item.type !== 'missing_credential')
       continue
-    items.push({
-      id: 'review/' + item.id,
-      tasks: [item.taskId],
-      raised: item.timestamp,
-      title: 'Owner decision required',
-      reason:
-        item.type === 'missing_credential'
-          ? 'Finish setting up access on the host.'
-          : display(item.summary ?? '', 'Open this request on the host to see the details.'),
-    })
+    items.push(escalationItem(item, known))
   }
-  return items.sort((a, b) => b.raised - a.raised)
+  for (const raw of inbox.changes.changes) {
+    if (raw.status === 'proposed') items.push(planChangeItem(raw))
+  }
+  for (const raw of inbox.learnings.learnings) {
+    if (raw.status === 'proposed') items.push(lessonItem(raw))
+  }
+  return items
+    .map((item) => ({ ...item, matched: item.tasks.every((id) => known.has(id)) }))
+    .sort((a, b) => b.raised - a.raised)
+}
+
+function decidedItem(prefix: string, raw: Loose): DecidedItem | undefined {
+  const status = raw.status
+  if (status !== 'approved' && status !== 'rejected') return undefined
+  if (typeof raw.decidedAt !== 'string') return undefined
+  return {
+    id: prefix + checkedId(raw.id, 'decided id'),
+    decision: status,
+    actor: typeof raw.decidedBy === 'string' ? display(raw.decidedBy, '') || null : null,
+    at: moment(raw.decidedAt, 'decision time'),
+  }
+}
+
+/** Recently decided plan changes and lessons, newest first. */
+export function decidedHistory(changes: PlanChanges, learnings: Learnings): DecidedItem[] {
+  return [
+    ...changes.changes.flatMap((c) => decidedItem('plan/', c) ?? []),
+    ...learnings.learnings.flatMap((l) => decidedItem('lesson/', l) ?? []),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 20)
 }

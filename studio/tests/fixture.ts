@@ -22,6 +22,127 @@ type Options = {
   broken?: string
 }
 
+const REVIEW_WRITES = [
+  'escalations/resolve',
+  'plan-changes/decide',
+  'learnings/decide',
+  'review/bulk',
+  'review/bulk/undo',
+]
+
+const CONTROL_WRITES = [
+  'queue/start',
+  'queue/pause',
+  'queue/stop',
+  'stop',
+  'tasks/action',
+  'tasks/dispatch',
+  'tasks/abort',
+]
+
+const queueView = (state: Record<string, unknown>) => ({
+  host: null,
+  startedAt: null,
+  milestoneId: null,
+  branch: null,
+  concurrency: 1,
+  resumeAt: null,
+  holding: [],
+  activeRuns: [],
+  pausedRuns: [],
+  ...state,
+})
+
+function controlReply(
+  state: { queue: Record<string, unknown> },
+  path: string,
+  input: Record<string, unknown>,
+) {
+  if (path === 'queue/start') state.queue = { running: true, state: 'running' }
+  if (path === 'queue/pause')
+    state.queue = { running: true, state: input.resume ? 'running' : 'paused_owner' }
+  if (path === 'queue/stop') state.queue = { running: true, state: 'stopping' }
+  if (path.startsWith('queue/')) return { ok: true, queue: queueView(state.queue) }
+  if (path === 'stop') return { ok: true, active: true, taskId: input.taskId ?? null }
+  const task = { id: input.taskId, title: 'Task', status: 'in_progress' }
+  if (path === 'tasks/action') return { ok: true, task }
+  if (path === 'tasks/abort')
+    return { ok: true, taskId: input.taskId, status: 'aborted', message: 'Run aborted.' }
+  const run = {
+    runId: 'run-1',
+    taskId: input.taskId,
+    status: 'running',
+    engine: 'codex',
+    model: null,
+    startedAt: new Date().toISOString(),
+    endedAt: null,
+  }
+  return { ok: true, run }
+}
+
+type Row = Record<string, unknown>
+type ReviewState = {
+  tasks: Row[]
+  escalations: Row[]
+  changes: Row[]
+  learnings: Row[]
+  batches: { id: string; refs: string[]; undone: boolean }[]
+}
+
+const refused = { status: 400, body: {} }
+
+function setStatus(rows: Row[], id: unknown, status: string) {
+  const row = rows.find((r) => r.id === id)
+  if (row) row.status = status
+  return row
+}
+
+function reviewWrite(state: ReviewState, path: string, input: Row) {
+  const status = input.decision === 'approve' ? 'approved' : 'rejected'
+  if (path === 'escalations/resolve') {
+    const row = state.escalations.find((e) => e.id === input.escalationId)
+    if (!row || row.status !== 'pending_review') return refused
+    row.status = status === 'approved' ? 'resolved' : 'dismissed'
+    const task = state.tasks.find((t) => t.id === row.taskId)
+    if (task && status === 'approved') task.status = 'pending'
+    const unblockedTaskId = task && status === 'approved' ? row.taskId : null
+    return { status: 200, body: { ok: true, message: 'Resolved.', unblockedTaskId } }
+  }
+  if (path === 'plan-changes/decide' || path === 'learnings/decide') {
+    const rows = path === 'learnings/decide' ? state.learnings : state.changes
+    const row = rows.find((r) => r.id === input.id)
+    if (!row || row.status !== 'proposed' || row.seen !== input.seen) return refused
+    row.status = status
+    const key = path === 'learnings/decide' ? 'learning' : 'change'
+    return { status: 200, body: { ok: true, [key]: row, message: input.id + ' ' + status + '.' } }
+  }
+  if (path === 'review/bulk') {
+    const ids = input.ids as string[]
+    const refs = ids.filter((id) => setStatus(state.learnings, id, 'approved') ??
+      setStatus(state.changes, id, 'approved'))
+    const id = 'batch-' + (state.batches.length + 1)
+    if (refs.length) state.batches.push({ id, refs, undone: false })
+    const undoUntil = new Date(Date.now() + 600000).toISOString()
+    const body = {
+      ok: true,
+      batchId: refs.length ? id : null,
+      approved: refs,
+      skipped: ids.filter((i) => !refs.includes(i)).map((i) => ({ id: i, reason: 'Not pending.' })),
+      undoUntil: refs.length ? undoUntil : null,
+    }
+    return { status: 200, body }
+  }
+  const batch = state.batches.find((b) => b.id === input.batchId)
+  if (!batch) return { status: 404, body: {} }
+  if (batch.undone) return { status: 409, body: {} }
+  batch.undone = true
+  for (const ref of batch.refs) {
+    setStatus(state.learnings, ref, 'proposed')
+    setStatus(state.changes, ref, 'proposed')
+  }
+  return { status: 200, body: { ok: true, reverted: batch.refs, failed: [] } }
+}
+
 export async function fixture(origin?: string, options: Options = {}) {
   const key = randomBytes(32).toString('hex')
   const expectedCookie = 'nativ_studio_key=' + key
@@ -84,6 +205,17 @@ export async function fixture(origin?: string, options: Options = {}) {
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
     events: [] as Record<string, unknown>[],
+    // Review writes that reached Core, as 'path' strings, in order.
+    forwarded: [] as string[],
+    // Queue and task control: what Core holds, and the writes it received as 'path body'.
+    queue: { running: false, state: 'stopped' } as Record<string, unknown>,
+    runs: [] as { taskId: string }[],
+    controls: [] as string[],
+    // Core's refusal for a control path, as status and message.
+    refuse: {} as Record<string, { status: number; message: string }>,
+    // Control paths whose Core error body is not JSON.
+    unreadable: [] as string[],
+    batches: [] as { id: string; refs: string[]; undone: boolean }[],
     decisions: [] as { task: string; criterion: string; result: string; note?: string }[],
     proof: {
       attempt: '2026-12-21T10_00_00.000Z',
@@ -108,6 +240,8 @@ export async function fixture(origin?: string, options: Options = {}) {
         },
       ] as Record<string, unknown>[],
     },
+    changes: [] as Record<string, unknown>[],
+    learnings: [] as Record<string, unknown>[],
     escalations: [
       {
         id: 'esc-1',
@@ -165,6 +299,36 @@ export async function fixture(origin?: string, options: Options = {}) {
       res.end(JSON.stringify({ ok: true, ...input, message: 'Decision recorded.' }))
       return
     }
+    if (req.method === 'POST' && human && REVIEW_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.forwarded.push(path)
+      const reply = reviewWrite(state, path, input)
+      if (state.lostResponse) {
+        res.destroy()
+        return
+      }
+      res.writeHead(reply.status).end(JSON.stringify(reply.body))
+      return
+    }
+    if (req.method === 'POST' && human && CONTROL_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.controls.push(path + ' ' + JSON.stringify(input))
+      if (state.unreadable.includes(path)) {
+        res.writeHead(500).end('<html>boom</html>')
+        return
+      }
+      const refusal = state.refuse[path]
+      if (refusal) {
+        res.writeHead(refusal.status).end(JSON.stringify({ ok: false, error: refusal.message }))
+        return
+      }
+      res.end(JSON.stringify(controlReply(state, path, input)))
+      return
+    }
     if (req.method === 'GET' && state.failing.has(path)) {
       res.writeHead(500).end('{}')
       return
@@ -181,6 +345,8 @@ export async function fixture(origin?: string, options: Options = {}) {
     }
     const routes: Record<string, unknown> = {
       session: { human, ...shape('session') },
+      queue: { queue: queueView(state.queue) },
+      'tasks/runs': { runs: state.runs },
       tasks: {
         projectName: state.project,
         overallStatus: 'in_progress',
@@ -224,6 +390,8 @@ export async function fixture(origin?: string, options: Options = {}) {
       },
       attention: { cards: [], ...shape('attention') },
       escalations: { escalations: state.escalations, ...shape('escalations') },
+      'plan-changes': { changes: state.changes, human, ...shape('plan-changes') },
+      learnings: { learnings: state.learnings, ...shape('learnings') },
       activity: {
         ...shape('activity'),
         lanes: tasks

@@ -350,9 +350,7 @@ test('Up next opens Queued for the active milestone only and progress keeps that
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
 })
 
-test('ordinary Tasks navigation starts with the active milestone and every status', async ({
-  page,
-}) => {
+test('ordinary Tasks navigation starts with the active milestone and every status', async ({ page }) => {
   await connect(page)
   await nav(page, 'Tasks').click()
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
@@ -397,3 +395,250 @@ test('finished runs and criterion decisions stay in history after the future mod
   await expect(page.locator('.activity')).toContainText('Actor unknown')
   await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
 })
+
+test('an unmatched decision stays in the badge and inbox while history stays separate', async ({
+  page,
+}) => {
+  const at = new Date().toISOString()
+  host.state.learnings.push({
+    id: 'les-2',
+    status: 'rejected',
+    insight: 'Old.',
+    createdAt: at,
+    decidedAt: at,
+    seen: 'x',
+  })
+  await connect(page)
+  const badge = page.locator('.check-in strong')
+  const dialog = page.getByRole('dialog')
+  await expect(badge).toHaveText('0')
+  await page.locator('.request-link').click()
+  await expect(dialog).toContainText('No decisions waiting')
+  const history = dialog.getByRole('button', { name: /Decision history/ })
+  await expect(history).toHaveAttribute('aria-expanded', 'false')
+  await history.press('Enter')
+  await expect(dialog).toContainText('lesson/les-2 · Rejected')
+  await page.keyboard.press('Escape')
+  Object.assign(host.state.escalations[0], {
+    taskId: 'task-999',
+    classification: 'REQUIRE_HUMAN_DECISION',
+  })
+  await page.reload()
+  await expect(badge).toHaveText('1')
+  await expect(badge).toHaveAttribute('title', 'No matching task')
+  await expect(page.locator('.since')).toContainText('1 new request')
+  const review = page.locator('.request-link')
+  await review.press('Enter')
+  await expect(dialog).toContainText('Owner decisions · 1 open')
+  await expect(dialog).toContainText('No matching task')
+  await expect(dialog).toContainText('The proposed change needs owner review.')
+  await expect(dialog).toContainText('Task task-999 stays blocked')
+  await expect(dialog).toContainText('Review on host')
+  await expect(dialog).not.toContainText('No decisions waiting')
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 640 })
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(review).toBeFocused()
+})
+
+function ownerRequest() {
+  Object.assign(host.state.escalations[0], {
+    classification: 'REQUIRE_HUMAN_DECISION',
+    type: 'dependency_conflict',
+    summary: 'Use the older package.',
+  })
+}
+
+function proposedChanges() {
+  const proposal = { status: 'proposed', createdAt: new Date().toISOString(), seen: 'original' }
+  host.state.learnings.push({ ...proposal, id: 'learn-1', insight: 'Run the focused test first.' })
+  const plan = { ...proposal, taskId: 'task-90', reason: 'Update the plan.' }
+  host.state.changes.push(
+    { ...plan, id: 'pc-1', change: { notes: 'Check the link.' } },
+    { ...plan, id: 'pc-2', change: { addDependencies: ['task-87'] } },
+    { ...plan, id: 'pc-3', change: { addTargetFiles: ['src/a.ts'] } },
+  )
+}
+
+for (const choice of ['Approve', 'Reject']) {
+  test(choice + ' records a decision separately from the task state', async ({ page }) => {
+    ownerRequest()
+    await connect(page, true)
+    await page.locator('.request-link').click()
+    const dialog = page.getByRole('dialog')
+    const review = dialog.getByRole('button', { name: 'Review', exact: true })
+    await review.press('Enter')
+    await expect(dialog).toContainText('Use the older package.')
+    await dialog.getByRole('button', { name: 'Leave pending' }).click()
+    await review.click()
+    await dialog.getByRole('button', { name: choice }).click()
+    expect(host.state.forwarded).toEqual([])
+    await dialog.getByRole('button', { name: /Confirm/ }).click()
+    await expect(dialog).toContainText(choice === 'Approve' ? 'Approval recorded' : 'Rejection recorded')
+    await expect(dialog).toContainText(
+      choice === 'Approve' ? 'task-89 is waiting' : 'task-89 is still blocked',
+    )
+    await expect(dialog).toContainText('No decisions waiting')
+    expect(host.state.forwarded).toEqual(['escalations/resolve'])
+  })
+}
+
+test('only the detailed low-risk list allows selection and a batch can be undone', async ({ page }) => {
+  proposedChanges()
+  host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await page.setViewportSize({ width: 320, height: 640 })
+  await connect(page, true)
+  await page.locator('.request-link').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Review on host')
+  await expect(dialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(4)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /Approve/ })).toHaveCount(0)
+  await dialog.getByRole('button', { name: /Review low-risk/ }).click()
+  await expect(dialog).toContainText('Add dependencies: task-87')
+  await expect(dialog).not.toContainText('src/a.ts')
+  const boxes = dialog.getByRole('checkbox')
+  await expect(boxes).toHaveCount(3)
+  for (const box of await boxes.all()) await box.check()
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: /Approve selected/ }).click()
+  await dialog.getByRole('button', { name: /Confirm approval/ }).click()
+  await dialog.getByRole('button', { name: 'Undo' }).click()
+  await expect(dialog).toContainText('3 reverted')
+  await expect(dialog).toContainText('5 open')
+  expect(host.state.forwarded).toEqual(['review/bulk', 'review/bulk/undo'])
+})
+
+for (const owner of [false, true]) {
+  test((owner ? 'offline owners' : 'viewers') + ' have no decision actions', async ({ page }) => {
+    proposedChanges()
+    await connect(page, owner)
+    await page.locator('.request-link').click()
+    if (owner) {
+      host.state.offline = true
+      await signal(page, 'offline')
+      await expect(page.getByRole('dialog')).toContainText('Last update')
+    }
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Check the link.')
+    await expect(dialog.getByRole('button', { name: /Review|Approve|Reject|Undo/ })).toHaveCount(0)
+    expect(host.state.forwarded).toEqual([])
+  })
+}
+
+test('a lost approval reply triggers a fresh read without replaying the write', async ({ page }) => {
+  ownerRequest()
+  await connect(page, true)
+  await page.locator('.request-link').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Approve' }).click()
+  host.state.lostResponse = true
+  await dialog.getByRole('button', { name: /Confirm approval/ }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Reply lost')
+  await expect(dialog).toContainText('No decisions waiting')
+  expect(host.state.forwarded).toEqual(['escalations/resolve'])
+})
+
+test('shared plan controls follow the queue and confirm each stop separately', async ({ page }) => {
+  await connect(page, true)
+  const area = page.getByRole('region', { name: 'Plan controls' })
+  const button = (name: string) => area.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  await expect(button('Stop plan')).toBeDisabled()
+  await button('Run plan').click()
+  await expect(area).toContainText('Plan running')
+  await nav(page, 'Agents').click()
+  await expect(page.getByRole('button', { name: /Pause/ })).toHaveCount(1)
+  await page.getByRole('button', { name: /Backend/ }).click()
+  await expect(dialog.getByRole('button', { name: /Pause|Stop|Claim|Run task/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await button('Pause plan').click()
+  await expect(area).toContainText('Plan paused')
+  await button('Resume plan').click()
+  await expect(area).toContainText('Plan running')
+  await button('Stop chat agents').click()
+  await expect(dialog).toContainText('plan and background runners keep running')
+  await page.keyboard.press('Escape')
+  await expect(button('Stop chat agents')).toBeFocused()
+  expect(host.state.controls).toHaveLength(3)
+  await button('Stop chat agents').click()
+  await dialog.getByRole('button', { name: 'Stop chat agents' }).click()
+  await expect(area).toContainText('Stop requested for chat agents')
+  await button('Stop plan').click()
+  await expect(dialog).toContainText('Chat agents and independent background runners keep running')
+  expect(host.state.controls).toHaveLength(4)
+  await dialog.getByRole('button', { name: 'Stop plan' }).click()
+  await expect(area).toContainText('Plan stopping')
+  await expect(button('Stop plan')).toBeDisabled()
+  expect(host.state.controls).toEqual([
+    'queue/start {}',
+    'queue/pause {"resume":false}',
+    'queue/pause {"resume":true}',
+    'stop {}',
+    'queue/stop {}',
+  ])
+})
+
+test('task actions distinguish a claim, a background run and a scoped stop', async ({ page }) => {
+  host.state.tasks[0].status = 'pending'
+  await connect(page, true)
+  await nav(page, 'Tasks').click()
+  await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+  const dialog = page.getByRole('dialog')
+  const claim = dialog.getByRole('button', { name: 'Claim task' })
+  host.state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
+  await claim.click()
+  await expect(dialog.getByRole('alert')).toContainText('Start refused while the queue runs.')
+  delete host.state.refuse['tasks/action']
+  await claim.click()
+  await expect(dialog).toContainText('Task claimed.')
+  host.state.tasks[0].status = 'in_progress'
+  await dialog.getByRole('button', { name: 'Run task' }).click()
+  await expect(claim).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Stop task' }).click()
+  await expect(dialog).toContainText('Stop requested for this task.')
+  expect(host.state.controls).toEqual([
+    'tasks/action {"action":"start","taskId":"task-87"}',
+    'tasks/action {"action":"start","taskId":"task-87"}',
+    'tasks/dispatch {"taskId":"task-87"}',
+    'stop {"taskId":"task-87"}',
+  ])
+})
+
+test('phone owners can find plan controls and copy Add task guidance', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await connect(page, true)
+  await nav(page, 'Tasks').click()
+  await expect(page.getByRole('button', { name: 'Run plan' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const add = page.getByRole('button', { name: 'Add task' })
+  await add.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('architect')
+  await expect(dialog).toContainText('host')
+  await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
+  await dialog.getByRole('button', { name: 'Copy command' }).click()
+  await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+})
+
+for (const owner of [false, true]) {
+  test((owner ? 'offline owners' : 'viewers') + ' have no plan or task controls', async ({ page }) => {
+    await connect(page, owner)
+    await nav(page, 'Tasks').click()
+    if (owner) {
+      host.state.offline = true
+      await signal(page, 'offline')
+      await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
+    }
+    await expect(page.getByRole('region', { name: 'Plan controls' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
+    await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Task controls' })).toHaveCount(0)
+  })
+}

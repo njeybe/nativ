@@ -61,12 +61,36 @@ const verdict = z.object({
 })
 const request = z.object({
   id: text,
+  source: z.enum(['access', 'escalation', 'plan-change', 'lesson']),
   title: text,
   reason: text,
   tasks: z.array(text),
   raised: timestamp,
+  sensitive: z.boolean(),
+  // Set by the host with the same rule its bulk approval enforces.
+  bulk: z.boolean(),
+  // False when no plan task has the id; the item still shows with its own title.
+  matched: z.boolean(),
+  change: z.string().max(2000),
+  impact: z.string().max(2000),
+  recommendation: text.nullable(),
+  alternatives: z.array(text),
+  // Core's content stamp for the stale check, when it gives one.
+  version: text.nullable(),
+})
+const decided = z.object({
+  id: text,
+  decision: text,
+  actor: text.nullable(),
+  at: timestamp,
 })
 const catalog = z.object({ provider: text, id: text, efforts: z.array(effort) })
+
+export const planSchema = z.object({
+  state: z.enum(['idle', 'running', 'paused', 'stopping']),
+  // True when the pause waits for the current step to finish.
+  afterStep: z.boolean().optional(),
+})
 
 export const snapshotSchema = z.object({
   project: text,
@@ -80,8 +104,11 @@ export const snapshotSchema = z.object({
   past: z.array(past).default([]),
   verdicts: z.array(verdict).default([]),
   requests: z.array(request),
+  history: z.array(decided).default([]),
   roles: z.array(choice),
   models: z.array(catalog),
+  // Older saved summaries have no plan state.
+  plan: planSchema.default({ state: 'idle' }),
 })
 export const sessionSchema = z.object({
   snapshot: snapshotSchema,
@@ -93,6 +120,7 @@ export const sessionSchema = z.object({
   subscribed: z.boolean(),
 })
 
+export type PlanState = z.infer<typeof planSchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type Session = z.infer<typeof sessionSchema>
 export type Assignment = z.infer<typeof choice>
@@ -103,6 +131,7 @@ export type Entry = z.infer<typeof event>
 export type PastRun = z.infer<typeof past>
 export type Verdict = z.infer<typeof verdict>
 export type RequestCard = z.infer<typeof request>
+export type DecidedItem = z.infer<typeof decided>
 export type CatalogItem = z.infer<typeof catalog>
 
 const artifact = z.object({

@@ -1,3 +1,4 @@
+import { inbox } from './inbox'
 import { ArrowRight, CircleCheck, BellDot } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -11,7 +12,7 @@ import type { View } from './view'
 
 export function Overview({ view, baseline }: { view: View; baseline?: Snapshot }) {
   const { data, open, navigate } = view
-  const count = data.requests.length
+  const { count, tooltip } = inbox(data)
   const blocked = data.tasks.filter((t) => t.status === 'Blocked')
   const queued = data.tasks.filter((t) => t.status === 'Queued' && t.milestone === data.active)
   return (
@@ -20,9 +21,9 @@ export function Overview({ view, baseline }: { view: View; baseline?: Snapshot }
       <Card className={'check-in' + (count ? ' pending' : '')}>
         <header>
           <h2>Needs you</h2>
-          <strong>{count}</strong>
+          <strong title={tooltip}>{count}</strong>
         </header>
-        <Button className="request-link" onClick={() => open({ kind: 'requests' })}>
+        <Button className="request-link" title={tooltip} onClick={() => open({ kind: 'requests' })}>
           {count ? <BellDot size={19} /> : <CircleCheck size={19} />}
           <span className="grow">
             {count ? (count === 1 ? 'Review request' : 'Review requests') : 'No decisions waiting'}

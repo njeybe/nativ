@@ -1,4 +1,4 @@
-import { sessionSchema, type Session } from './contract.ts'
+import { sessionSchema, type RequestCard, type Session } from './contract.ts'
 
 export class ApiError extends Error {
   status: number
@@ -38,7 +38,15 @@ export function previous(): Session | undefined {
   }
 }
 
+let generation = 0
 export function remember(session?: Session) {
+  if (!session) {
+    generation++
+    review = { batches: [] }
+    listeners.forEach((notify) => notify())
+  } else if (review.needsRefresh || (review.fresh && session.snapshot.at >= review.fresh.snapshot.at)) {
+    updateReview({ fresh: undefined, needsRefresh: false })
+  }
   try {
     if (session) {
       const snapshot = { ...session.snapshot, models: [] }
@@ -51,4 +59,105 @@ export function remember(session?: Session) {
   } catch {
     return false
   }
+}
+
+type TaskState = { id: string; state: 'running' | 'waiting' | 'blocked' | 'done' | 'dropped' }
+type Batch = { batchId: string; until: number; count: number }
+type ReviewStatus = {
+  busy?: boolean
+  error?: string
+  result?: string
+  fresh?: Session
+  needsRefresh?: boolean
+  batches: Batch[]
+}
+
+// Keep outstanding writes and undo windows across inspector navigation.
+let review: ReviewStatus = { batches: [] }
+const listeners = new Set<() => void>()
+export const reviewStatus = () => review
+export function subscribeReview(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function updateReview(patch: Partial<ReviewStatus>) {
+  review = { ...review, ...patch }
+  listeners.forEach((notify) => notify())
+}
+
+function states(tasks: TaskState[]) {
+  return tasks
+    .map(({ id, state }) => id + ' is ' + (state === 'blocked' ? 'still blocked' : state) + '.')
+    .join(' ')
+}
+
+async function submit(write: () => Promise<Partial<ReviewStatus>>) {
+  if (review.busy || review.needsRefresh || !navigator.onLine) return
+  const session = generation
+  updateReview({ busy: true, error: undefined, result: undefined })
+  try {
+    const outcome = await write()
+    if (session === generation) updateReview(outcome)
+  } catch (error) {
+    if (session !== generation) return
+    updateReview({
+      error:
+        error instanceof ApiError && error.status < 500
+          ? error.message
+          : 'Reply lost. Check the latest requests and history before trying again.',
+    })
+  }
+  if (session !== generation) return
+  try {
+    const fresh = sessionSchema.parse(await api('snapshot'))
+    if (session === generation) updateReview({ fresh, busy: false })
+  } catch {
+    if (session === generation) updateReview({ busy: false, needsRefresh: true })
+  }
+}
+
+export function decide(id: string, decision: 'approve' | 'reject', version: string | null) {
+  return submit(async () => {
+    const reply = (await api('decide', 'POST', { id, decision, version })) as {
+      message: string
+      tasks: TaskState[]
+    }
+    const action = decision === 'approve' ? 'Approval' : 'Rejection'
+    return { result: action + ' recorded. ' + reply.message + ' ' + states(reply.tasks) }
+  })
+}
+
+export function bulk(selected: RequestCard[]) {
+  const items = selected.map(({ id, version }) => ({ id, version }))
+  return submit(async () => {
+    const reply = (await api('review/bulk', 'POST', { items })) as {
+      batchId: string | null
+      undoUntil: string | null
+      approved: string[]
+      skipped: { id: string; reason: string }[]
+      tasks: TaskState[]
+    }
+    const count = reply.approved.length
+    const batches = review.batches.filter((batch) => batch.until > Date.now())
+    if (reply.batchId && reply.undoUntil)
+      batches.push({ batchId: reply.batchId, until: Date.parse(reply.undoUntil), count })
+    const skipped = reply.skipped.map((item) => item.id + ' skipped. ' + item.reason).join(' ')
+    return { batches, result: count + ' approved. ' + skipped + ' ' + states(reply.tasks) }
+  })
+}
+
+export function undo(batchId: string) {
+  return submit(async () => {
+    const reply = (await api('review/bulk/undo', 'POST', { batchId })) as {
+      reverted: string[]
+      failed: number
+    }
+    return {
+      batches: review.batches.filter((batch) => batch.batchId !== batchId),
+      result: reply.reverted.length + ' reverted. ' + reply.failed + ' failed.',
+    }
+  })
 }
