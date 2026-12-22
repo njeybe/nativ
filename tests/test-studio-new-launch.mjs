@@ -161,6 +161,7 @@ await test('a crash after ready keeps Core answering until Ctrl+C', async () => 
       await until(() => terminal.rawCalls.length > 0, 'raw mode reset');
       const res = await fetch(`http://127.0.0.1:${studio.read().msg.corePort}/`);
       assert.ok(res.status < 500);
+      assert.ok((await res.text()).includes('<title>Nativ Studio</title>'));
       process.emit('SIGINT');
     });
   } finally {
