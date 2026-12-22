@@ -99,6 +99,19 @@ async function waitForPortClosed(port) {
   throw new CheckFailure(`port ${port} still open ${CLOSE_TIMEOUT_MS} ms after the launcher died`);
 }
 
+// Windows can keep the killed process's folder locked until it has fully exited.
+function killAndWaitForExit(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.kill('SIGKILL');
+  });
+}
+
 async function signIn(link) {
   const response = await fetch(link, { redirect: 'manual' });
   assertThat(response.status === 303, `sign-in link answered ${response.status}, expected 303`);
@@ -108,7 +121,8 @@ async function signIn(link) {
 }
 
 async function checkServed(base, cookie) {
-  const api = { 'x-studio': '1', cookie };
+  // The host refuses snapshots from clients older than STUDIO_CLIENT (1).
+  const api = { 'x-studio': '1', 'x-studio-client': '1', cookie };
   const index = await fetch(`${base}/`);
   const html = await index.text();
   assertThat(index.status === 200 && /<html|<!doctype/i.test(html), 'index.html is not served');
@@ -142,11 +156,11 @@ async function run(tmp) {
     await checkServed(base, await signIn(link));
     assertThat(!/[?&]key=/.test(output.text), 'output contains a Core key');
     ok('Core key is not in the output');
-    child.kill('SIGKILL');
+    await killAndWaitForExit(child);
     await waitForPortClosed(Number(new URL(base).port));
     ok('Studio port closed after the launcher was killed');
   } finally {
-    child.kill('SIGKILL');
+    await killAndWaitForExit(child);
   }
 }
 
@@ -157,5 +171,5 @@ try {
   console.log(`FAILED  ${error.message}`);
   process.exitCode = 1;
 } finally {
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
