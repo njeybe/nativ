@@ -136,6 +136,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
         subscribed: authorized && !!device.subscription,
       })
     }
+    if (route === 'GET /api/settings') return json(res, await core.projectSettings())
     const owned = [
       'PUT /api/model',
       'POST /api/subscribe',
@@ -153,6 +154,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       'GET /api/home',
       ...Object.keys(READS),
       'PUT /api/home',
+      'PUT /api/settings',
     ]
     if (!owned.includes(route)) throw new HostError(404, 'Not found.')
     if (!auth) throw new HostError(403, 'Owner access is required.')
@@ -160,6 +162,11 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
     if (route in READS) {
       const read = READS[route as keyof typeof READS](core)
       return json(res, await read(auth, query, paired))
+    }
+    if (route === 'PUT /api/settings') {
+      const saved = await core.saveProjectSettings(auth, await body(req), paired)
+      if (!paired()) throw new HostError(401, 'Pair again.')
+      return json(res, saved)
     }
     if (route === 'GET /api/worktrees') return json(res, await core.worktrees(auth, paired))
     if (route === 'GET /api/home') return json(res, await core.home(auth, paired))

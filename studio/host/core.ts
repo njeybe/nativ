@@ -14,6 +14,7 @@ import {
   type RequestCard,
   type Snapshot,
 } from '../src/live/contract.ts'
+import { PROJECT_SETTINGS, projectSetting, settingError } from '../src/live/project-settings.ts'
 import {
   STUDIO_API_SCHEMAS,
   STUDIO_API_VERSION,
@@ -238,6 +239,23 @@ const homeInput = z.strictObject({
   tiles: z.array(z.string().min(1).max(40)).max(20),
   density: z.string().min(1).max(40),
 })
+
+const valuesInput = z.strictObject({ values: z.record(z.string(), z.unknown()) })
+
+function pick(source: Record<string, unknown>, key: string) {
+  let value: unknown = source
+  for (const part of key.split('.')) value = isRecord(value) ? value[part] : undefined
+  return value
+}
+
+function nest(values: Record<string, number>) {
+  const out: Record<string, Record<string, number>> = {}
+  for (const [key, value] of Object.entries(values)) {
+    const [section, field] = key.split('.')
+    out[section] = { ...out[section], [field]: value }
+  }
+  return out
+}
 
 function flag(value: string | null) {
   return value === '1' || value === 'true' ? 'true' : 'false'
@@ -642,6 +660,38 @@ export class Core {
     if (!parsed.success) throw new HostError(400, 'Invalid home layout.')
     const raw = await this.detail(cookie, stillPaired, 'studio/home', new URLSearchParams(), parsed.data)
     return validated('PUT /api/pipeline/studio/home', raw)
+  }
+
+  private numericValues(parsed: { settings: Record<string, unknown> }) {
+    const values: Record<string, number> = {}
+    for (const { key } of PROJECT_SETTINGS) {
+      const value = pick(parsed.settings, key)
+      if (typeof value !== 'number') throw new HostError(503, 'Core returned an unexpected value.')
+      values[key] = value
+    }
+    return { ok: true as const, values }
+  }
+
+  async projectSettings() {
+    const raw = await this.api('settings')
+    return this.numericValues(validated('GET /api/pipeline/settings', raw))
+  }
+
+  async saveProjectSettings(cookie: string, payload: unknown, stillPaired: () => boolean) {
+    const parsed = valuesInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid settings.')
+    const values: Record<string, number> = {}
+    for (const [key, value] of Object.entries(parsed.data.values)) {
+      const setting = projectSetting(key)
+      if (!setting) throw new HostError(400, 'Unknown setting ' + key + '.')
+      const problem = settingError(setting, value)
+      if (problem) throw new HostError(400, problem)
+      values[key] = value as number
+    }
+    if (!Object.keys(values).length) throw new HostError(400, 'Send at least one setting.')
+    await this.owner(cookie, stillPaired)
+    const raw = await this.api('settings', cookie, { settings: nest(values) })
+    return this.numericValues(validated('PUT /api/pipeline/settings', raw))
   }
 
   async decide(cookie: string, payload: unknown, stillPaired: () => boolean) {

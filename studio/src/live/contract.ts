@@ -268,3 +268,5 @@ export type TaskScore = {
 export type ScorecardReply = { ok: true; task: TaskScore }
 export type HomeLayout = { tiles: string[]; density: string }
 export type HomeReply = HomeLayout & { ok: true }
+export type SettingValues = Record<string, number>
+export type SettingsReply = { ok: true; values: SettingValues }

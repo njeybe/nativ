@@ -943,6 +943,14 @@ test('An unreadable Core error body is refused with its status', async (t) => {
 async function detailHost(t) {
   const key = 'a'.repeat(64)
   const calls = []
+  const stored = {
+    roles: {},
+    queue: { concurrency: 2 },
+    checks: { timeoutSeconds: 120, fullSuiteGateSeconds: 900, archiveSuiteMinutes: 30, project: [] },
+    review: { timeoutSeconds: 120 },
+    benchmarks: { minRate: 5, fewTasks: 10, targets: {} },
+    activity: { retainDays: 14, retainMegabytes: 100 },
+  }
   const missing = (res, code) =>
     res.writeHead(400).end(JSON.stringify({ ok: false, error: 'No such item', code }))
   const source = createServer(async (req, res) => {
@@ -968,6 +976,14 @@ async function detailHost(t) {
       'worktrees/diff': { ok: true, taskId: null, branch: 'feat/x', hasChanges: false, filesChanged: [], bookkeepingHidden: 0, diff: '' },
       'scorecard/task': { ok: true, task: { taskId: 'task-7', milestoneId: 'm1', doer: { role: null, model: null, lane: null }, attempts: [], firstTry: null, attemptsToPass: null, violations: {}, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, fresh: 0 }, costUsd: null, shape: { issues: 0, byKind: {} }, lines: null, findings: {}, fixedBy: [] } },
       'studio/home': { ok: true, tiles: ['agents'], density: 'compact' },
+      settings: { ok: true, settings: stored, defaults: {}, issues: [] },
+    }
+    if (route === 'settings' && req.method === 'PUT') {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const patch = JSON.parse(Buffer.concat(chunks).toString()).settings
+      for (const [section, fields] of Object.entries(patch)) Object.assign(stored[section], fields)
+      return res.end(JSON.stringify({ ok: true, settings: stored }))
     }
     if (route === 'studio/home' && req.method === 'PUT') {
       const chunks = []
@@ -1088,4 +1104,37 @@ test('proof artifact kinds are kept, not turned into screenshots', async (t) => 
   await pair(true)
   const proof = await (await request('proofs?task=task-7')).json()
   assert.deepEqual(proof.criteria[0].artifacts.map((a) => a.kind), kinds)
+})
+
+test('project settings are read by owner and viewer and saved by the owner only', async (t) => {
+  const { request, pair, calls } = await detailHost(t)
+  await pair(false)
+  const viewer = await request('settings')
+  assert.equal(viewer.status, 200)
+  assert.equal((await viewer.json()).values['queue.concurrency'], 2)
+  assert.equal((await request('settings', 'PUT', { values: { 'queue.concurrency': 3 } })).status, 403)
+  assert.equal(calls.filter((call) => call.startsWith('PUT')).length, 0)
+  await pair(true)
+  assert.equal((await (await request('settings')).json()).values['activity.retainDays'], 14)
+  const saved = await request('settings', 'PUT', { values: { 'queue.concurrency': 4 } })
+  assert.equal(saved.status, 200)
+  assert.equal((await saved.json()).values['queue.concurrency'], 4)
+  assert.ok(calls.includes('PUT /api/pipeline/settings'))
+})
+
+test('project settings outside the definition never reach Core', async (t) => {
+  const { request, pair, calls } = await detailHost(t)
+  await pair(true)
+  const before = calls.length
+  for (const values of [
+    { 'queue.concurrency': 99 },
+    { 'queue.concurrency': 1.5 },
+    { 'queue.concurrency': '2' },
+    { 'roles.pm.model': 1 },
+    { 'checks.project': 1 },
+    {},
+  ])
+    assert.equal((await request('settings', 'PUT', { values })).status, 400, JSON.stringify(values))
+  assert.equal((await request('settings', 'PUT', { values: {}, extra: 1 })).status, 400)
+  assert.equal(calls.length, before)
 })
