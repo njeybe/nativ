@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, type SpawnOptions } from 'node:child_process';
 import pc from 'picocolors';
@@ -8,10 +9,12 @@ import {
 } from '../modules/db/index.js';
 import type { DatabaseEnv } from '../modules/db/index.js';
 import { resolveState, statePath } from '../modules/state/index.js';
-import { DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema } from '../server/studio-server.js';
+import {
+  DEFAULT_STUDIO_PORT, startStudioServer, writeContractSchema, type StudioServerHandle,
+} from '../server/studio-server.js';
 import { renderStudioHtml } from '../server/studio-ui.js';
 import { isInteractive, refuseHeadless } from '../core/human-gate.js';
-import { createStudioSession } from '../server/studio-session.js';
+import { createStudioSession, type HumanSession } from '../server/studio-session.js';
 import { printStatusLine, printDiff, printInspectTables } from './db/db-formatter.js';
 
 function resolveDir(targetDirArg?: string): string {
@@ -162,7 +165,15 @@ export interface BrowserCommand {
 }
 
 // Windows: cmd joins args raw, so the quoted title and URL must not be re-escaped.
-export function browserCommand(url: string, platform: NodeJS.Platform): BrowserCommand {
+export function browserCommand(
+  url: string,
+  platform: NodeJS.Platform,
+  windowsOpener: string | null = null,
+): BrowserCommand {
+  const protocol = new URL(url).protocol;
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error(`Refusing to open a non-http URL: ${protocol}`);
+  }
   const base: SpawnOptions = { stdio: 'ignore', detached: true, windowsHide: true };
   if (platform === 'win32') {
     return {
@@ -171,8 +182,29 @@ export function browserCommand(url: string, platform: NodeJS.Platform): BrowserC
       options: { ...base, windowsVerbatimArguments: true },
     };
   }
+  if (platform === 'linux' && windowsOpener) {
+    const quoted = url.replace(/'/g, "''");
+    return {
+      command: windowsOpener,
+      args: ['-NoProfile', '-NonInteractive', '-Command', `Start-Process '${quoted}'`],
+      options: base,
+    };
+  }
   const command = platform === 'darwin' ? 'open' : 'xdg-open';
   return { command, args: [url], options: base };
+}
+
+const WSL_POWERSHELL = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+
+// WSL often lacks the Windows folders on PATH, so use the full path when it exists.
+export function windowsOpener(wsl: boolean, exists: (file: string) => boolean): string | null {
+  if (!wsl) return null;
+  return exists(WSL_POWERSHELL) ? WSL_POWERSHELL : null;
+}
+
+export function isWsl(env: NodeJS.ProcessEnv, release: string): boolean {
+  if (env.WSL_DISTRO_NAME) return true;
+  return release.toLowerCase().includes('microsoft');
 }
 
 export function launchLines(url: string, keyed: boolean): string[] {
@@ -181,7 +213,7 @@ export function launchLines(url: string, keyed: boolean): string[] {
   return lines;
 }
 
-function openBrowser(url: string): void {
+export function openBrowser(url: string): void {
   let reported = false;
   const onFailure = (): void => {
     if (reported) return;
@@ -189,30 +221,57 @@ function openBrowser(url: string): void {
     console.log('  Could not open a browser. Open the link above.');
   };
   try {
-    const { command, args, options } = browserCommand(url, process.platform);
+    const { command, args, options } = browserCommand(
+      url,
+      process.platform,
+      windowsOpener(isWsl(process.env, os.release()), fs.existsSync),
+    );
     const child = spawn(command, args, options);
     child.on('error', onFailure);
+    child.on('exit', (code) => {
+      if (code) onFailure();
+    });
     child.unref();
   } catch {
     onFailure();
   }
 }
 
+export interface CoreStart {
+  handle: StudioServerHandle;
+  human: HumanSession;
+  interactive: boolean;
+}
+
+/** Starts Core on loopback for the new Studio's host. Headless starts get no key. */
+export async function startCore(targetDir: string, port?: number): Promise<CoreStart> {
+  const interactive = isInteractive();
+  const human = createStudioSession({ headless: !interactive });
+  const version = packageVersion();
+  const html = () => renderStudioHtml({ version });
+  const handle = await startStudioServer({ port, cwd: targetDir, html, human });
+  return { handle, human, interactive };
+}
+
+/** Reads --port; prints the error and sets the exit code when it is not a port number. */
+export function parsePortOption(value: string | undefined, fallback: number): number | null {
+  const port = value ? Number.parseInt(value, 10) : fallback;
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) return port;
+  console.error(pc.red(`\n✖ Invalid --port "${value}".\n`));
+  process.exitCode = 1;
+  return null;
+}
+
 export async function runDbUi(targetDirArg?: string, options: { port?: string; open?: boolean } = {}): Promise<void> {
   const targetDir = resolveDir(targetDirArg);
-  const port = options.port ? Number.parseInt(options.port, 10) : DEFAULT_STUDIO_PORT;
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    console.error(pc.red(`\n✖ Invalid --port "${options.port}".\n`));
-    process.exitCode = 1;
-    return;
-  }
+  const port = parsePortOption(options.port, DEFAULT_STUDIO_PORT);
+  if (port === null) return;
 
   const version = packageVersion();
-  // Headless starts get no key, so decisions need a person at a terminal.
-  const human = createStudioSession({ headless: !isInteractive() });
   let handle;
+  let human;
   try {
-    handle = await startStudioServer({ port, cwd: targetDir, html: () => renderStudioHtml({ version }), human });
+    ({ handle, human } = await startCore(targetDir, port));
   } catch (err) {
     console.error(pc.red(`\n✖ Failed to start DB Studio: ${err instanceof Error ? err.message : String(err)}\n`));
     process.exitCode = 1;

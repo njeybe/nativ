@@ -48,7 +48,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 assert.equal(
   pkg.scripts.prepublishOnly,
   'npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin'
-    + ' && node scripts/check-plugin-paths.mjs --bundled',
+    + ' && node scripts/check-plugin-paths.mjs --bundled && node scripts/build-studio.mjs --check',
 );
 
 // ci.yml
@@ -56,7 +56,7 @@ order(ci, ['run: npm test', 'bundle-plugin', 'check-plugin-paths'], 'ci.yml');
 
 // release.yml: publish while still on the tag, before the append step commits the bundle elsewhere
 order(release, [
-  'npm test', 'bundle-plugin', 'check-plugin-paths.mjs --bundled', 'npm publish', 'plugin-release', 'git push',
+  'npm run build-studio', 'build-studio.mjs --check', 'npm test', 'bundle-plugin', 'check-plugin-paths.mjs --bundled', 'npm publish', 'plugin-release', 'git push',
 ], 'release.yml');
 assert.match(release, /contents: write/, 'release job can push');
 assert.match(release, /id-token: write/, 'release job can use trusted publishing');

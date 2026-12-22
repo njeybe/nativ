@@ -122,6 +122,32 @@ test('when Core is asleep snapshots stay readable, writes stop and revocation cl
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
 })
 
+test('a fresh sign-in never shows another project, even offline, and keeps appearance', async ({
+  page,
+}) => {
+  await connect(page)
+  await expect(page.locator('.project-bar')).toContainText('nativ')
+  await page.evaluate(() => localStorage.setItem('nativ-studio.appearance.test', 'kept'))
+  host.state.offline = true
+  await page.goto(host.address + '/?opened=1&keep=2#section')
+  await expect(page.locator('.project-bar')).toHaveCount(0)
+  await expect(page.locator('body')).toContainText('Host unavailable')
+  const address = new URL(page.url())
+  expect(address.searchParams.has('opened')).toBe(false)
+  expect(address.searchParams.get('keep')).toBe('2')
+  expect(address.hash).toBe('#section')
+  expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('nativ-studio.appearance.test'))).toBe('kept')
+})
+
+test('a reload without opened=1 still shows the saved snapshot offline', async ({ page }) => {
+  await connect(page)
+  host.state.offline = true
+  await page.reload()
+  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await expect(page.locator('.project-bar')).toContainText('nativ')
+})
+
 test('an installed offline reload stays in the paired project and never shows demo data', async ({
   page,
   context,
@@ -1148,7 +1174,7 @@ for (const owner of [true, false]) {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await tools.scrollIntoViewIfNeeded()
-      await expect(tools.getByText('nativ studio')).toBeVisible()
+      await expect(tools.getByText('nativ studio --legacy')).toBeVisible()
       await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
       await expect(tools.getByText('studio>')).toBeVisible()
       await expect(tools.getByRole('link')).toHaveCount(0)

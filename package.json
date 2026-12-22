@@ -21,10 +21,11 @@
     "build": "tsc",
     "sync-plugin": "node scripts/sync-plugin.mjs",
     "bundle-plugin": "node scripts/bundle-plugin.mjs",
+    "build-studio": "node scripts/build-studio.mjs",
     "release-check": "node scripts/release-check.mjs",
     "watch": "tsc -w",
     "prepare": "npm run build",
-    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs --bundled",
+    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs --bundled && node scripts/build-studio.mjs --check",
     "start": "node bin/cli.js",
     "test": "node tests/run-all.mjs"
   },

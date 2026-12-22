@@ -512,10 +512,13 @@ export const DEV_RECORDS: CommandRecord[] = [
 export const STUDIO_RECORDS: CommandRecord[] = [
   record({
     id: 'studio', path: ['studio'], usage: 'studio [targetDir]',
-    description: 'Launch the local Nativ DB Studio web dashboard (alias for `db ui`)',
+    description: 'Open nativ Studio in your browser',
     options: [
-      { flags: '-p, --port <port>', help: 'Port to listen on (default 4983)' },
+      { flags: '-p, --port <port>', help: 'Port for Studio (default 4790; with --legacy 4983)' },
       { flags: '--no-open', help: 'Do not open the browser automatically' },
+      { flags: '--legacy', help: 'Open the previous Studio' },
+      { flags: '--origin <url>', help: 'Private HTTPS address for your other devices' },
+      { flags: '--contact <mailto>', help: 'Contact address for decision alerts' },
     ],
     load: async () => (await import('../registry.js')).runStudio as Fn,
   }),

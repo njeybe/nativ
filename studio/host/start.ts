@@ -1,12 +1,7 @@
 import { access } from 'node:fs/promises'
-import { createInterface } from 'node:readline/promises'
-import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { Core, checkCoreVersion, readProjectName } from './core.ts'
-import { Pairing } from './pairing.ts'
-import { studioHost } from './server.ts'
-import { pushService } from './alerts.ts'
+import { printCommands, runHost } from './run.ts'
 
 const { values } = parseArgs({
   options: {
@@ -36,66 +31,20 @@ async function start() {
   if ([port, corePort].some((n) => !Number.isInteger(n) || n < 1 || n > 65535) || port === corePort)
     throw Error('Choose different valid Studio and Core ports.')
 
-  await checkCoreVersion('http://127.0.0.1:' + corePort)
-  const project = await readProjectName('http://127.0.0.1:' + corePort)
-  const core = new Core(corePort, project)
-  const pairing = new Pairing()
-  const push = values.contact ? pushService(values.contact) : undefined
-  const server = studioHost({ core, pairing, dist, origin: values.origin, push })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(port, '127.0.0.1', resolve)
-  })
-  const url = values.origin ?? 'http://127.0.0.1:' + port
-  console.log('nativ Studio ·', project.replace(/[\u0000-\u001f\u007f]/g, ''), '·', url)
-  console.log('Commands: pair (viewer), owner (model changes), list, revoke <device|all>, quit.')
-  let muted = false
-  const output = new Writable({
-    write(chunk, _enc, done) {
-      if (!muted) process.stdout.write(chunk)
-      done()
+  const host = await runHost({
+    corePort,
+    port,
+    web: dist,
+    origin: values.origin,
+    contact: values.contact,
+    interactive: true,
+    signIn: false,
+    banner: ({ project, url }) => {
+      console.log('nativ Studio ·', project.replace(/[\u0000-\u001f\u007f]/g, ''), '·', url)
+      printCommands()
     },
   })
-  const terminal = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 })
-  terminal.on('SIGINT', () => terminal.close())
-  terminal.once('close', () => {
-    pairing.revoke('all')
-    server.close()
-    server.closeAllConnections()
-  })
-  while (server.listening) {
-    const line = (await terminal.question('studio> ')).trim()
-    if (line === 'quit') break
-    if (line === 'list') {
-      for (const d of pairing.active())
-        console.log(d.id, d.ownerCookie ? 'Owner' : 'Viewer', new Date(d.expires).toLocaleString())
-    } else if (line.startsWith('revoke ')) {
-      pairing.revoke(line.slice(7).trim())
-    } else if (line === 'pair' || line === 'owner') {
-      let grant: string | undefined
-      if (line === 'owner') {
-        console.log(
-          'This device can change future models and effort. Enter the Core launch link here. Input is hidden.',
-        )
-        muted = true
-        try {
-          grant = await core.authorize((await terminal.question('')).trim())
-        } catch {
-          console.log('Owner access refused. Check the interactive Core launch link.')
-          continue
-        } finally {
-          muted = false
-        }
-      }
-      console.log(
-        line === 'owner' ? 'Owner' : 'Viewer',
-        '· One-time code',
-        pairing.issue(grant),
-        '· Expires in two minutes.',
-      )
-    } else console.log('Use pair, owner, list, revoke <device|all>, or quit.')
-  }
-  terminal.close()
+  await host.closed
 }
 
 start().catch((err) => {

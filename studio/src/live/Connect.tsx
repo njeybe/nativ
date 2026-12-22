@@ -61,6 +61,7 @@ export function Connect({ monitor }: { monitor: ReturnType<typeof useMonitor> })
                 On your computer, type <b>pair</b> in the Studio terminal for a viewer code. Use{' '}
                 <b>owner</b> to change future models.
               </p>
+              <p>On the computer itself, type <b>open</b> in the Studio terminal for a new sign-in link.</p>
               <Input
                 label="One-time code"
                 inputMode="numeric"

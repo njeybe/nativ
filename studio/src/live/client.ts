@@ -26,7 +26,21 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
 }
 
 const cacheKey = 'nativ-studio.live.snapshot.v1'
+// A fresh sign-in link must never show a snapshot saved for another project.
+function dropSnapshotForNewSignIn() {
+  const url = new URL(location.href)
+  if (url.searchParams.get('opened') !== '1') return
+  try {
+    localStorage.removeItem(cacheKey)
+  } catch {
+    // Storage is blocked, so there is nothing saved to drop.
+  }
+  url.searchParams.delete('opened')
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+}
+
 export function previous(): Session | undefined {
+  dropSnapshotForNewSignIn()
   try {
     const cached = localStorage.getItem(cacheKey)
     if (!cached) return

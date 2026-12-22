@@ -22,19 +22,20 @@ export function HostTools() {
           <h3>Open the database</h3>
           <ol style={list}>
             <li>
-              In a terminal in the project folder, run <code>nativ studio</code> if Core is not already
-              running.
+              In another terminal in the project folder, run <code>nativ studio --legacy</code> to
+              open the previous Studio.
             </li>
             <li>If the browser doesn’t open, open the private launch link from that terminal.</li>
             <li>
-              In the Core Studio, press <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>Cmd</kbd> +{' '}
+              In the previous Studio, press <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>Cmd</kbd> +{' '}
               <kbd>K</kbd> on a Mac), type <strong>Database</strong>, then choose{' '}
               <strong>Go to Database</strong>.
             </li>
           </ol>
           <p>
-            For devices, use the separate Studio host terminal. At the <code>studio&gt;</code> prompt,
-            enter <code>pair</code> for a viewer or <code>owner</code> for an owner. Use{' '}
+            For devices, use the terminal where Studio is running. At the <code>studio&gt;</code>{' '}
+            prompt, enter <code>pair</code> for a viewer, <code>owner</code> for an owner, or{' '}
+            <code>open</code> for a new sign-in link on this computer. Use{' '}
             <code>list</code> to find a device ID, then <code>revoke &lt;id&gt;</code> to remove access.
           </p>
         </Card>

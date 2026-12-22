@@ -5,9 +5,13 @@ tablet or desktop. Studio runs separately from Core.
 
 ## Run live monitoring
 
-From the project you want to follow, run `nativ studio --no-open` in a terminal.
-In this repository, run `npm ci`, `npm run build` and `npm run host`. Type `pair` at the
-Studio prompt and enter the code at [127.0.0.1:4790](http://127.0.0.1:4790).
+From the project you want to follow, run `nativ studio` in a terminal. The browser opens and
+signs you in as owner. Type `pair` at the `studio>` prompt to get a code for another device.
+
+Studio developers run the host from this repository instead. Start Core with
+`nativ studio --legacy --no-open` in a second terminal, then run `npm ci`, `npm run build` and
+`npm run host`. Type `pair` at the Studio prompt and enter the code at
+[127.0.0.1:4790](http://127.0.0.1:4790). See "For Studio developers" in the guide below.
 
 The [live monitoring guide](docs/live-monitoring.md) covers owner access, model changes,
 private HTTPS access from an iPhone, offline storage, device revocation and optional alerts.
