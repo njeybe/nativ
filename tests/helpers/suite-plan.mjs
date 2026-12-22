@@ -38,12 +38,29 @@ function parseJobs(raw) {
   return n;
 }
 
+function parseShard(raw) {
+  const match = /^(\d+)\/(\d+)$/.exec(raw ?? '');
+  const index = match ? Number(match[1]) : 0;
+  const count = match ? Number(match[2]) : 0;
+  if (index < 1 || index > count) {
+    throw new Error(`--shard needs <i>/<n> with 1 <= i <= n, got "${raw}"`);
+  }
+  return { index, count };
+}
+
+// Round-robin by position: suite k belongs to shard (k % n) + 1.
+export function pickShard(suites, shard) {
+  if (!shard) return suites;
+  return suites.filter((_, k) => k % shard.count === shard.index - 1);
+}
+
 export function parseRunnerArgs(argv, env) {
-  const out = { filter: undefined, serial: false, jobs: undefined };
+  const out = { filter: undefined, serial: false, jobs: undefined, shard: undefined };
   if (env.NATIV_TEST_JOBS) out.jobs = parseJobs(env.NATIV_TEST_JOBS);
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--serial') out.serial = true;
     else if (argv[i] === '--jobs') out.jobs = parseJobs(argv[++i]);
+    else if (argv[i] === '--shard') out.shard = parseShard(argv[++i]);
     else if (!argv[i].startsWith('--')) out.filter = argv[i];
     else throw new Error(`Unknown runner flag ${argv[i]}`);
   }
