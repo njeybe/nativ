@@ -63,10 +63,13 @@ function stepProblems(job) {
 }
 
 export function workflowProblems(rawText) {
-  const text = rawText.replace(/\r\n/g, '\n');
+  const text = rawText.replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n');
   const problems = [];
   for (const event of ['push', 'pull_request']) {
-    const filter = cutFilter(text, event);
+    const filter = cutFilter(text, event).split('\n').map((line) => line.trim());
     for (const entry of REQUIRED_PATHS) {
       if (!filter.includes(`- '${entry}'`)) problems.push(`${event} paths lack ${entry}`);
     }
@@ -111,6 +114,19 @@ breaks('path missing from push only', (t) => t.replace("      - 'src/server/**'\
 const pull = workflow.indexOf('  pull_request:');
 breaks('path missing from pull_request only', (t) => t.slice(0, pull)
   + t.slice(pull).replace("      - 'src/server/**'\n", ''), 'pull_request paths lack');
+breaks('path commented out in push only', (t) => t.replace(
+  "      - 'src/server/**'\n", "      # - 'src/server/**'\n"), 'push paths lack');
+breaks('runs-on commented out', (t) => t.replace(
+  '    runs-on: windows-latest', '    # runs-on: windows-latest'), 'runs-on');
+breaks('timeout commented out', (t) => t.replace(
+  windowsJob, windowsJob.replace('timeout-minutes: 20', '# timeout-minutes: 20')), 'timeout-minutes');
+breaks('launch step commented out', (t) => t.replace(
+  windowsJob, windowsJob.replace('- run: node scripts/check-studio-launch.mjs',
+    '# - run: node scripts/check-studio-launch.mjs')), 'step missing');
+const commented = workflow.replace(
+  windowsJob, windowsJob.replace('timeout-minutes: 20', 'timeout-minutes: 20\n    # continue-on-error is banned'));
+assert.notEqual(commented, workflow, 'the comment edit changed nothing');
+assert.deepEqual(workflowProblems(commented), [], 'a comment alone gives no problem');
 breaks('job removed', (t) => t.replace(windowsJob, '').replace('  launch-windows:\n', ''), 'job is missing');
 
 // The launch check must wait for the killed process and retry the folder cleanup.
