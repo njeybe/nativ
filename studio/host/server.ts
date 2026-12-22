@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
+import { STUDIO_CLIENT } from '../src/live/contract.ts'
 import { Core, HostError } from './core.ts'
 import { Pairing, linkMessage } from './pairing.ts'
 import { notify, subscribe, type pushService } from './alerts.ts'
@@ -65,6 +66,12 @@ async function body(req: IncomingMessage) {
   } catch {
     throw new HostError(400, 'Invalid request.')
   }
+}
+
+// A missing or malformed header counts as the oldest client.
+function clientNumber(req: IncomingMessage) {
+  const value = req.headers['x-studio-client']
+  return typeof value === 'string' && /^\d{1,9}$/.test(value) ? Number(value) : 0
 }
 
 function sessionId(req: IncomingMessage, name: string) {
@@ -147,9 +154,12 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
     }
     const auth = device.ownerCookie
     if (route === 'GET /api/snapshot') {
+      if (clientNumber(req) < STUDIO_CLIENT)
+        throw new HostError(426, 'This browser is out of date. Reload Studio.', 'browser-outdated')
       const snapshot = await core.snapshot()
       const authorized = !!auth && (await core.human(auth))
-      const models = authorized && snapshot.roles.length ? await core.availableModels() : []
+      const read = authorized && snapshot.roles.length ? await core.providers() : undefined
+      const models = read?.models ?? []
       if (!paired()) throw new HostError(401, 'Pair again.')
       return json(res, {
         device: device.id,
@@ -159,6 +169,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
         snapshot: { ...snapshot, models },
         pushKey: authorized && push ? push.publicKey : null,
         subscribed: authorized && !!device.subscription,
+        providers: read?.state,
       })
     }
     if (route === 'GET /api/settings') return json(res, await core.projectSettings())
@@ -275,7 +286,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
     )
     handle(req, res).catch((err) => {
-      if (err instanceof HostError) json(res, { error: err.message }, err.status)
+      if (err instanceof HostError) json(res, { error: err.message, code: err.code }, err.status)
       else json(res, { error: 'Cannot read the current project from Core.' }, 503)
     })
   })

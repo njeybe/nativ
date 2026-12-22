@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.ts'
+import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
 const web = mkdtempSync(join(tmpdir(), 'studio-web-'))
 writeFileSync(join(web, 'index.html'), '<title>child test</title>')
@@ -58,7 +59,7 @@ async function signIn(openUrl) {
   const cookie = response.headers.get('set-cookie').split(';')[0]
   const origin = new URL(openUrl).origin
   const snapshot = await fetch(origin + '/api/snapshot', {
-    headers: { origin, cookie, 'X-Studio': '1' },
+    headers: { origin, cookie, 'X-Studio': '1', 'X-Studio-Client': String(STUDIO_CLIENT) },
   })
   return (await snapshot.json()).canEdit
 }

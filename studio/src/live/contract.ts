@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// Raised when the browser needs a host that is newer; the host refuses lower numbers.
+export const STUDIO_CLIENT = 1
+
 const text = z.string().min(1).max(512)
 const timestamp = z.number().int().nonnegative()
 const effort = z.enum(['low', 'medium', 'high', 'max'])
@@ -120,6 +123,8 @@ export const sessionSchema = z.object({
   canEdit: z.boolean(),
   pushKey: text.nullable(),
   subscribed: z.boolean(),
+  // Owners only: failed is a failed provider read, none is a read with nothing connected.
+  providers: z.enum(['ok', 'failed', 'none']).optional(),
 })
 
 export type PlanState = z.infer<typeof planSchema>
