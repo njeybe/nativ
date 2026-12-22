@@ -1132,3 +1132,36 @@ test('a lost project save reply requires a fresh read before editing again', asy
   await expect(tasks).toHaveValue('5')
   expect(host.state.writes).toBe(1)
 })
+
+for (const owner of [true, false]) {
+  test(`Host tools stay local for a ${owner ? 'project owner' : 'viewer'}`, async ({ page }) => {
+    const requests: string[] = []
+    const database =
+      /\/(db|database|status|env-info|schema|diff|connect|export-contract|data|tests\/generate)(\/|$)/
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (database.test(path)) requests.push(path)
+    })
+    await openSettings(page, owner)
+    await expect(page.getByLabel('Parallel tasks')).toBeVisible()
+    const tools = page.getByRole('region', { name: 'Host tools' })
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await tools.scrollIntoViewIfNeeded()
+      await expect(tools.getByText('nativ studio')).toBeVisible()
+      await expect(tools.getByText('Database', { exact: true })).toBeVisible()
+      await expect(tools.getByText('studio>')).toBeVisible()
+      await expect(tools.getByRole('link')).toHaveCount(0)
+      const scan = await new AxeBuilder({ page })
+        .include('[aria-labelledby="host-tools-heading"]')
+        .analyze()
+      expect(scan.violations).toEqual([])
+    }
+    const online = await tools.innerText()
+    host.state.offline = true
+    await signal(page, 'offline')
+    await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
+    expect(await tools.innerText()).toBe(online)
+    expect(requests).toEqual([])
+  })
+}

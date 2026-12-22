@@ -11,6 +11,7 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { Switch } from '../components/ui/Switch'
 import { api, ApiError } from './client'
 import { DeviceSettings } from './DeviceSettings'
+import { HostTools } from './HostTools'
 import { NumberSetting } from './NumberSetting'
 import { PROJECT_SETTINGS, settingError } from './project-settings'
 
@@ -246,6 +247,7 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
           </Card>
         </div>
       </section>
+      <HostTools />
       {confirm && !locked && (
         <Dialog labelledBy="confirm-settings" onClose={() => setConfirm(undefined)}>
           <div className="card" style={{ maxWidth: '26rem' }}>
