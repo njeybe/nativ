@@ -79,10 +79,10 @@
   }
 }
 @media (max-width: 680px) {
-  .demo:has(.dashboard) .top {
+  :is(.demo, .live):has(.dashboard) .top {
     row-gap: 12px;
   }
-  .demo:has(.dashboard) h1 {
+  :is(.demo, .live):has(.dashboard) h1 {
     font-size: 1.9rem;
   }
   .dashboard {
@@ -316,10 +316,10 @@
   }
 }
 @media (max-width: 680px) and (max-height: 730px) {
-  .demo:has(.dashboard) .top {
+  :is(.demo, .live):has(.dashboard) .top {
     row-gap: 4px;
   }
-  .demo:has(.dashboard) h1 {
+  :is(.demo, .live):has(.dashboard) h1 {
     font-size: 1.65rem;
   }
   .overview {

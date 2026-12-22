@@ -45,25 +45,63 @@
 .live .top {
   margin-bottom: 0;
 }
-.project-bar {
+.live .top h1 {
+  margin-right: auto;
+}
+.project-stamp {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
+  gap: var(--space-1);
+  min-width: 0;
 }
-.project-bar b {
+.stamp-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--target);
+  padding: 0;
+  text-align: left;
   color: var(--soft);
+}
+.stamp-text b {
+  color: var(--ink);
   font-size: var(--text-control);
-  font-weight: 500;
+  font-weight: 560;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.project-bar small {
-  flex: none;
+.stamp-text small {
+  line-height: 1.35;
 }
-.project-bar button {
+.stamp-text .stamp-full {
+  overflow-wrap: anywhere;
+}
+.project-stamp[data-open='true'] .stamp-text b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.project-stamp .icon-button {
+  flex: none;
   color: var(--accent);
+}
+.stamp-side {
+  display: none;
+}
+.stamp-main {
+  margin: 0 2px var(--space-3);
+}
+@media (min-width: 1001px) {
+  .live:not(.folded) .stamp-side {
+    display: block;
+    margin: -22px 0 var(--space-4);
+    padding-inline: var(--space-3) 0;
+  }
+  .live:not(.folded) .stamp-main {
+    display: none;
+  }
 }
 .monitor-grid {
   display: grid;
@@ -252,12 +290,17 @@
   }
 }
 @media (max-width: 680px) {
-  .project-bar {
-    margin-bottom: var(--space-1);
+  .stamp-main {
+    margin-bottom: var(--space-2);
   }
-  .project-bar small,
-  .project-bar b {
-    font-size: var(--text-caption);
+  .live.in-settings .top .settings-entry {
+    display: none;
+  }
+  .live.in-settings .top h1 {
+    grid-area: 2 / 1;
+  }
+  .live.in-settings .settings-done {
+    grid-area: 2 / 2;
   }
   .live .top {
     row-gap: var(--space-2);

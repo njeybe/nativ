@@ -109,7 +109,7 @@ test('when Core is asleep snapshots stay readable, writes stop and revocation cl
   host.state.offline = true
   await page.getByRole('button', { name: 'Refresh project' }).click()
   await expect(page.getByRole('status')).toContainText('Host unavailable')
-  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
   await page.getByRole('button', { name: /Backend/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Reconnect to change models')
@@ -126,11 +126,11 @@ test('a fresh sign-in never shows another project, even offline, and keeps appea
   page,
 }) => {
   await connect(page)
-  await expect(page.locator('.project-bar')).toContainText('nativ')
+  await expect(page.locator('.project-stamp:visible')).toContainText('nativ')
   await page.evaluate(() => localStorage.setItem('nativ-studio.appearance.test', 'kept'))
   host.state.offline = true
   await page.goto(host.address + '/?opened=1&keep=2#section')
-  await expect(page.locator('.project-bar')).toHaveCount(0)
+  await expect(page.locator('.project-stamp')).toHaveCount(0)
   await expect(page.locator('body')).toContainText('Host unavailable')
   const address = new URL(page.url())
   expect(address.searchParams.has('opened')).toBe(false)
@@ -144,8 +144,8 @@ test('a reload without opened=1 still shows the saved snapshot offline', async (
   await connect(page)
   host.state.offline = true
   await page.reload()
-  await expect(page.locator('.project-bar')).toContainText('Saved')
-  await expect(page.locator('.project-bar')).toContainText('nativ')
+  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
+  await expect(page.locator('.project-stamp:visible')).toContainText('nativ')
 })
 
 test('an installed offline reload stays in the paired project and never shows demo data', async ({
@@ -162,7 +162,7 @@ test('an installed offline reload stays in the paired project and never shows de
   await page.reload()
   await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
   await expect(page.locator('.progress')).toContainText('Private project access')
-  await expect(page.locator('.project-bar')).toContainText('Saved')
+  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
   await expect(page.locator('.models')).toContainText('View only')
   await context.setOffline(false)
@@ -1189,5 +1189,76 @@ for (const owner of [true, false]) {
     await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
     expect(await tools.innerText()).toBe(online)
     expect(requests).toEqual([])
+  })
+}
+
+function gear(page: Page) {
+  return page.locator('.settings-entry:visible')
+}
+
+test('the gear opens Settings and Done, Esc and the shortcut return to the same page', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await nav(page, 'Tasks').click()
+  await page.getByRole('tab', { name: 'Flow' }).click()
+  const hash = new URL(page.url()).hash
+  for (const leave of ['Done', 'Escape', 'Control+,']) {
+    await gear(page).click()
+    await expect(page.locator('h1')).toHaveText('Settings')
+    await expect(gear(page)).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('nav [aria-current]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Run plan|Pause plan|Resume plan/ })).toHaveCount(0)
+    if (leave === 'Done') await page.getByRole('button', { name: 'Done' }).click()
+    else await page.keyboard.press(leave)
+    await expect(page.locator('h1')).toHaveText('Tasks')
+    expect(new URL(page.url()).hash).toBe(hash)
+    await expect(page.getByRole('tab', { name: 'Flow' })).toHaveAttribute('aria-selected', 'true')
+  }
+  await page.keyboard.press('Control+,')
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await page.keyboard.press('Meta+,')
+  await expect(page.locator('h1')).toHaveText('Tasks')
+})
+
+test('on a phone the gear sits in the header and a right swipe leaves Settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  await page.evaluate(() => window.scrollTo(0, 40))
+  const header = page.locator('.top')
+  await header.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await expect(page.locator('nav button')).toHaveCount(5)
+  await page.evaluate(() => {
+    const target = document.querySelector('main') as HTMLElement
+    const touch = (type: string, x: number) =>
+      target.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          touches: type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
+          changedTouches: [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
+        }),
+      )
+    touch('touchstart', 40)
+    touch('touchend', 240)
+  })
+  await expect(page.locator('h1')).toHaveText('Activity')
+})
+
+for (const width of [320, 390, 820, 1440]) {
+  test(`the project stamp stays visible without overflow at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await connect(page)
+    const stamp = page.locator('.project-stamp:visible')
+    await expect(stamp).toHaveCount(1)
+    await expect(stamp).toContainText('nativ')
+    await expect(stamp).toContainText('Updated')
+    await expect(stamp.getByRole('button', { name: 'Refresh project' })).toBeVisible()
+    const box = await stamp.boundingBox()
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await stamp.locator('.stamp-text').focus()
+    await expect(stamp).toContainText(/\d{4}|\d{1,2}\/\d{1,2}/)
   })
 }

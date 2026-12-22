@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { StudioShell } from '../components/StudioShell'
 import { Inspector } from '../components/Inspector'
-import { IconButton } from '../components/ui/IconButton'
 import { Notice } from '../components/ui/Notice'
 import { Connect } from './Connect'
+import { ProjectStamp } from './ProjectStamp'
 import { Overview } from './Overview'
 import { Runs } from './Runs'
 import { LiveActivity } from './LiveActivity'
@@ -17,7 +16,7 @@ import { LiveSettings } from './LiveSettings'
 import { DeviceSettings } from './DeviceSettings'
 import { useMonitor } from './useMonitor'
 import { api, ApiError } from './client'
-import { stamp, time, label } from './summary'
+import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
 import { readRoute, routeHash, type Filter, type Route, type View } from './view'
 import type { Page } from '../studio'
@@ -71,6 +70,19 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
     setNotice('')
     window.scrollTo(0, 0)
+  }
+
+  function toggleSettings() {
+    if (page !== 'Settings') {
+      const next: Route = { page: 'Settings', tasksTab, filter, milestone, stack: [] }
+      history.pushState({ depth: 0, settings: true }, '', routeHash(next))
+      setRoute(next)
+      window.scrollTo(0, 0)
+      return
+    }
+    // A pasted Settings link has no page behind it, so fall back to Overview.
+    if (history.state?.settings) history.back()
+    else navigate('Overview')
   }
 
   function dismiss(count: number) {
@@ -153,16 +165,12 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       navigate={navigate}
       state={state}
       offline={offline}
+      onSettings={toggleSettings}
+      stamp={
+        <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
+      }
       preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
     >
-      <div className="project-bar">
-        <b>{data.project}</b>
-        <span className="grow" />
-        <small aria-live="off">{offline ? 'Saved ' + stamp(data.at) : 'Updated ' + time(data.at)}</small>
-        <IconButton label="Refresh project" onClick={() => void refresh()}>
-          <RefreshCw size={17} />
-        </IconButton>
-      </div>
       {page !== 'Settings' && session.owner && !offline && (
         <PlanControls plan={data.plan} refresh={refresh} />
       )}
