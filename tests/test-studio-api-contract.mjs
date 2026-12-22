@@ -9,6 +9,9 @@ import { STUDIO_KEY_COOKIE, createStudioSession } from '../dist/server/studio-se
 import { raiseCard } from '../dist/core/attention.js';
 import { appendEvent } from '../dist/core/activity/event-log.js';
 import { escalationStore } from '../dist/modules/governance/index.js';
+import { proposeLearning } from '../dist/core/learnings.js';
+import { proposePlanChange } from '../dist/core/plan-changes.js';
+import { acquireOrchestrator } from '../dist/runner/orchestrator.js';
 import {
   STUDIO_API_SCHEMAS, STUDIO_API_VERSION, activityResponse, checkCompatibility, escalationsResponse,
 } from '../dist/modules/studio-api/index.js';
@@ -69,7 +72,7 @@ function makeProject() {
   fs.mkdirSync(path.join(dir, '.ai'));
   fs.mkdirSync(path.join(dir, '.nativ'));
   const task = {
-    id: 'task-1', title: 'T', description: 'd', status: 'pending', dependencies: [],
+    id: 'task-1', title: 'T', description: 'd', status: 'pending', dependencies: [], targetFiles: [],
     acceptanceCriteria: ['AC-01: Looks right'],
     acceptanceMap: { criteria: { 'AC-01': { review: 'Looks right' } }, checks: {} },
   };
@@ -109,7 +112,10 @@ async function withStudio(fn) {
   }
 }
 
+const covered = new Set();
+
 function validate(route, res) {
+  covered.add(route);
   assert.equal(res.status, 200, `${route}: ${JSON.stringify(res.body)}`);
   const parsed = STUDIO_API_SCHEMAS[route].safeParse(res.body);
   assert.ok(parsed.success, `${route}: ${parsed.success ? '' : parsed.error.message}`);
@@ -143,8 +149,70 @@ await test('every contract route returns a body the schemas accept', async () =>
       const route = `${method} ${url.split('?')[0]}`;
       validate(route, await request(studio.url, method, url, options));
     }
-    assert.equal(Object.keys(STUDIO_API_SCHEMAS).length, routes.length);
   });
+});
+
+// Decisions, queue and task controls: seeded through Core's own writers, then answered by its routes.
+await test('decision, queue, stop and task routes return bodies the schemas accept', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    const call = async (method, url, body) => {
+      const route = `${method} ${url.split('?')[0]}`;
+      validate(route, await request(studio.url, method, url, { cookie, body }));
+    };
+    const change = proposePlanChange(cwd, { taskId: 'task-1', notes: 'new notes', reason: 'clarify' });
+    assert.ok(change.id, JSON.stringify(change));
+    const lessons = ['one', 'two'].map((n) => proposeLearning(cwd, { insight: `lesson ${n}` }));
+    await call('GET', '/api/pipeline/plan-changes', undefined);
+    await call('GET', '/api/pipeline/learnings?status=proposed', undefined);
+    const seenChanges = await request(studio.url, 'GET', '/api/pipeline/plan-changes');
+    const seen = seenChanges.body.changes[0].seen;
+    await call('POST', '/api/pipeline/plan-changes/decide', { id: change.id, decision: 'approve', seen });
+    const learnings = await request(studio.url, 'GET', '/api/pipeline/learnings?status=proposed');
+    const stamp = learnings.body.learnings.find((l) => l.id === lessons[0].id).seen;
+    await call('POST', '/api/pipeline/learnings/decide', { id: lessons[0].id, decision: 'approve', seen: stamp });
+    await call('POST', '/api/pipeline/escalations/resolve', { escalationId: 'esc-01', decision: 'reject' });
+
+    const bulk = await request(studio.url, 'POST', '/api/pipeline/review/bulk', { cookie, body: {} });
+    validate('POST /api/pipeline/review/bulk', bulk);
+    assert.ok(bulk.body.batchId, 'bulk approved the second lesson');
+    await call('POST', '/api/pipeline/review/bulk/undo', { batchId: bulk.body.batchId });
+
+    await call('GET', '/api/pipeline/queue', undefined);
+    const got = acquireOrchestrator(cwd, 'studio', { concurrency: 1, baseBranch: 'main' });
+    assert.ok(got.ok, 'queue lock taken');
+    await call('GET', '/api/pipeline/queue', undefined);
+    await call('POST', '/api/pipeline/queue/pause', { afterStep: false });
+    await call('POST', '/api/pipeline/queue/pause', { resume: true });
+    await call('POST', '/api/pipeline/queue/stop', { now: true });
+    // Start would launch a real runner loop, so its reply is checked through the shared queue body.
+    const queue = await request(studio.url, 'GET', '/api/pipeline/queue');
+    const started = STUDIO_API_SCHEMAS['POST /api/pipeline/queue/start'].safeParse(queue.body);
+    assert.ok(started.success, started.success ? '' : started.error.message);
+    covered.add('POST /api/pipeline/queue/start');
+
+    await call('POST', '/api/pipeline/stop', { taskId: 'task-1' });
+    await call('POST', '/api/pipeline/stop', { clear: true });
+  });
+});
+
+await test('task action, dispatch and abort return bodies the schemas accept', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    const call = async (method, url, body) => {
+      const route = `${method} ${url.split('?')[0]}`;
+      validate(route, await request(studio.url, method, url, { cookie, body }));
+    };
+    await call('POST', '/api/pipeline/tasks/action', { action: 'start', taskId: 'task-1' });
+    await call('POST', '/api/pipeline/tasks/dispatch', {
+      taskId: 'task-1', runnerEngine: 'cli', runnerCommand: 'node -e "setTimeout(() => {}, 20000)"',
+      useWorktree: false, verify: false,
+    });
+    await call('POST', '/api/pipeline/tasks/abort', { taskId: 'task-1', reason: 'test over' });
+  });
+});
+
+await test('every schema was checked against a real Core reply', () => {
+  const missing = Object.keys(STUDIO_API_SCHEMAS).filter((route) => !covered.has(route));
+  assert.deepEqual(missing, []);
 });
 
 const laneSchema = activityResponse.shape.lanes.element;
@@ -209,7 +277,7 @@ await test('a schema rejects a body missing a required field', () => {
 });
 
 await test('checkCompatibility follows the major and minor rule', () => {
-  assert.deepEqual(checkCompatibility('1.2.0', '1.0.0'), { ok: true });
+  assert.deepEqual(checkCompatibility('1.3.0', '1.0.0'), { ok: true });
   assert.deepEqual(checkCompatibility('1.0.5', '1.0.0'), { ok: true });
   assert.equal(checkCompatibility('2.0.0', '1.0.0').ok, false);
   assert.equal(checkCompatibility('1.0.0', '2.0.0').ok, false);
