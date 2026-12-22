@@ -28,8 +28,8 @@ test('live progress refreshes, reports changes since the last visit and separate
 }) => {
   await connect(page)
   await expect(page.locator('.check-in')).toContainText('No decisions waiting')
-  await expect(page.locator('.progress')).toContainText('1 of 5 tasks complete')
-  await expect(page.locator('.work-queue')).toContainText('Three checks timed out')
+  await expect(page.locator('.progress')).toContainText('1 of 5 done')
+  await expect(page.locator('.warning')).toContainText('Three checks timed out')
   host.state.tasks[1].status = 'completed'
   host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
   await page.reload()
@@ -338,8 +338,8 @@ test('Blocked tasks opens every milestone filtered to Blocked and keeps its scop
   page,
 }) => {
   await connect(page)
-  await expect(page.locator('.work-queue')).toContainText('Migrate pairing store')
-  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await expect(page.locator('.warning')).toContainText('2 blocked tasks')
+  await page.locator('.warning').click()
   await expect(page.getByLabel('Milestone')).toHaveValue('')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
   await expect(page.locator('.tasks .line')).toHaveCount(2)
@@ -359,8 +359,10 @@ test('Up next opens Queued for the active milestone only and progress keeps that
   host.state.tasks[2].status = 'completed'
   host.state.later[0].status = 'pending'
   await connect(page)
-  await expect(page.locator('.work-queue h2')).toHaveText('Up next')
-  await page.locator('.work-queue').getByRole('button', { name: /Tasks/ }).click()
+  await page.getByRole('tab', { name: /Up next/ }).click()
+  await expect(page.getByRole('tab', { name: /Up next/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.work-feed')).toContainText('Add dev link CLI')
+  await page.getByRole('button', { name: 'View all queued tasks' }).click()
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
   await expect(page.locator('.tasks .line')).toHaveCount(1)

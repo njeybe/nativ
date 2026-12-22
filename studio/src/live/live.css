@@ -115,69 +115,6 @@
 .live .card :is(b, small) {
   line-height: 1.4;
 }
-.milestone-title {
-  width: 100%;
-  gap: var(--space-4);
-}
-.milestone-title small {
-  display: block;
-  color: var(--soft);
-  margin-bottom: var(--space-1);
-}
-.milestone-title b {
-  font-size: var(--text-heading);
-  letter-spacing: -0.025em;
-}
-.milestone-title strong {
-  font-size: 2rem;
-  letter-spacing: -0.05em;
-}
-.milestone-title:hover b {
-  color: var(--accent);
-}
-.progress .segments {
-  gap: var(--space-1);
-  margin-top: var(--space-5);
-}
-.progress .segments i {
-  min-width: 5px;
-  height: 13px;
-}
-.progress .totals {
-  flex-wrap: wrap;
-}
-.check-in {
-  display: flex;
-  flex-direction: column;
-}
-.check-in strong {
-  font-size: 1.8rem;
-  line-height: 1;
-  color: var(--teal);
-}
-.request-link {
-  justify-content: start;
-  min-height: var(--target);
-  color: var(--teal);
-  font-weight: 550;
-}
-.pending :is(strong, .request-link) {
-  color: var(--coral);
-}
-.since {
-  align-items: start;
-  flex-direction: column;
-  width: 100%;
-  border-top: 1px solid var(--line);
-  margin-top: auto;
-  padding-top: var(--space-4);
-  gap: var(--space-1);
-  min-height: var(--target);
-}
-.since:hover,
-.request-link:hover {
-  color: var(--accent);
-}
 .monitor-grid .activity {
   grid-column: 1 / -1;
   max-width: none;
@@ -255,38 +192,10 @@
   .monitor-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .progress .totals {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .progress .totals button {
-    justify-content: start;
-  }
 }
 @media (max-width: 910px) {
   .monitor-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .progress .totals {
-    display: flex;
-    justify-content: space-between;
-  }
-  .check-in {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-  .check-in header {
-    justify-content: start;
-    gap: var(--space-2);
-    margin-bottom: 0;
-  }
-  .check-in .since {
-    grid-column: 1/-1;
-    flex-flow: row wrap;
-    align-items: center;
-    justify-content: space-between;
-    padding-top: var(--space-2);
   }
 }
 @media (max-width: 680px) {
@@ -314,34 +223,6 @@
   .live .monitor-runs .line {
     min-height: 78px;
   }
-  .check-in {
-    grid-row: 1;
-  }
-  .check-in strong {
-    font-size: 1.3rem;
-  }
-  .check-in .request-link {
-    font-size: var(--text-small);
-  }
-  .check-in .since {
-    font-size: var(--text-small);
-  }
-  .milestone-title {
-    gap: var(--space-2);
-  }
-  .milestone-title strong {
-    font-size: 1.65rem;
-  }
-  .milestone-title b {
-    font-size: 1rem;
-  }
-  .progress .segments {
-    margin-top: var(--space-3);
-  }
-  .progress > small {
-    display: block;
-    font-size: var(--text-caption);
-  }
   .live .line time {
     max-width: 78px;
     font-size: var(--text-caption);
@@ -354,34 +235,18 @@
   }
 }
 @media (max-width: 390px) {
-  .check-in .request-link > svg:first-child {
-    display: none;
-  }
-  .check-in .request-link {
-    gap: var(--space-1);
-    font-size: var(--text-caption);
-  }
   .live .line {
     gap: 6px;
   }
   .monitor-grid .monitor-runs .line {
     padding-block: var(--space-2);
   }
-  .check-in header {
-    gap: var(--space-2);
-  }
   .monitor-grid .run-state {
     display: none;
   }
 }
 @media (max-width: 350px) {
-  .check-in h2 {
-    font-size: 1rem;
-  }
   .live .status svg {
-    display: none;
-  }
-  .live .check-in .request-link > svg {
     display: none;
   }
 }
@@ -406,9 +271,6 @@
   }
   .monitor-grid .card {
     padding-block: var(--space-2);
-  }
-  .monitor-grid .progress > small {
-    display: none;
   }
   .monitor-grid .segments {
     margin-block: var(--space-2) 0;
@@ -602,4 +464,31 @@
 }
 .connect p[role='alert'] {
   color: var(--coral);
+}
+.checkin .decisions {
+  min-height: var(--target);
+  gap: var(--space-2);
+  color: var(--soft);
+  font-size: inherit;
+}
+.checkin .decisions strong {
+  color: var(--ink);
+  font-size: var(--text-body);
+}
+.checkin .decisions.pending,
+.checkin .decisions.pending strong {
+  color: var(--gold);
+}
+.checkin .decisions:hover {
+  color: var(--ink);
+}
+.live .overview .brief {
+  text-align: left;
+}
+.overview :is(.agent-panel, .release-panel) .empty p {
+  margin: 0;
+  color: var(--soft);
+}
+.overview .release-panel .empty {
+  flex: 1;
 }
