@@ -87,7 +87,7 @@ export const proposalsScript = String.raw`  // ─── Console tab 3: self-hea
     renderHeal();
     var btn = $('rc-heal').querySelector('[data-heal="' + (buttonKey || decision) + '"]');
     if (btn) btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + (decision === 'approve' ? 'Applying…' : 'Rejecting…');
-    var payload = { escalationId: escalation.id, decision: decision };
+    var payload = { escalationId: escalation.id, decision: decision, seen: escalation.seen };
     if (notes) payload.notes = notes;
     postJson('/api/pipeline/escalations/resolve', payload).then(function (body) {
       rc.heal = { taskId: taskId, busy: false, result: { ok: true, message: body.message || 'Escalation resolved.' } };
