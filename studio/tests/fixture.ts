@@ -143,6 +143,57 @@ function reviewWrite(state: ReviewState, path: string, input: Row) {
   return { status: 200, body: { ok: true, reverted: batch.refs, failed: [] } }
 }
 
+function inspectorReplies(query: URLSearchParams, at: string) {
+  const taskId = query.get('taskId')
+  const runId = query.get('run')
+  const branch = query.get('branch')
+  const run = {
+    taskId: 'task-87', status: 'running', engine: 'codex', model: 'gpt-5.2',
+    branch: null, worktreeDir: '.', command: 'verify', startedAt: at, endedAt: null,
+    durationMs: null, exitCode: null, timedOut: false, logBytes: 12, error: null, usage: null,
+  }
+  const tree = {
+    head: 'abc123', isAgentWorktree: true, taskStatus: null, mergeEligible: false,
+    mergeBlockedReason: null, agent: null, provider: null, model: null, filesChanged: 1,
+    aheadOfDev: 0, baseBranch: 'dev', gitError: null, state: 'dirty',
+  }
+  const recorded = runId === 'run-87' || runId === 'run-older'
+  return {
+    'tasks/runs': {
+      runs: taskId === run.taskId ? [
+        { ...run, runId: 'run-87' },
+        { ...run, runId: 'run-older', status: 'completed', model: 'gpt-4.1' },
+      ] : [],
+    },
+    'tasks/logs': {
+      taskId, runId: 'run-87', status: 'running', totalBytes: 12, log: 'runner stdout', truncated: false,
+    },
+    'runs/transcript': {
+      runId, taskId: recorded ? run.taskId : runId, events: recorded ? 2 : 0,
+      text: recorded ? '[00:00] start\n[00:04] says: ' + (runId === 'run-87' ? 'Checking IDs' : 'Earlier attempt') : '',
+    },
+    'transcripts/lane': {
+      events: [{ v: 2, seq: 1, at, step: 1, kind: 'say', text: 'Checking the branch' }],
+    },
+    'tasks/changes': {
+      taskId, scope: 'branch', base: 'dev', bookkeepingHidden: 0,
+      files: [{ path: 'ids.ts', added: 1, removed: 1, status: 'M' }],
+      diff: query.get('full') === 'true' ? '@@ -1 +1 @@\n-oldId\n+checkedId' : undefined,
+    },
+    worktrees: {
+      baseBranch: 'dev',
+      worktrees: [
+        { ...tree, path: 'task', branch: 'agent/task-87', taskId: 'task-87' },
+        { ...tree, path: 'scratch', branch: 'feature/notes' },
+      ],
+    },
+    'worktrees/diff': {
+      taskId, branch: branch ?? 'agent/task-87', hasChanges: true, filesChanged: ['notes.md'],
+      bookkeepingHidden: 0, diff: branch ? '+branch notes' : '+task notes',
+    },
+  }
+}
+
 export async function fixture(origin?: string, options: Options = {}) {
   const key = randomBytes(32).toString('hex')
   const expectedCookie = 'nativ_studio_key=' + key
@@ -202,6 +253,7 @@ export async function fixture(origin?: string, options: Options = {}) {
     broken: options.broken,
     failing: new Set<string>(),
     proofReads: 0,
+    detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
     events: [] as Record<string, unknown>[],
@@ -267,7 +319,8 @@ export async function fixture(origin?: string, options: Options = {}) {
       return
     }
     const human = state.human && req.headers.cookie === expectedCookie
-    const path = new URL(req.url!, 'http://127.0.0.1').pathname.replace('/api/pipeline/', '')
+    const url = new URL(req.url!, 'http://127.0.0.1')
+    const path = url.pathname.replace('/api/pipeline/', '')
     if (req.method === 'PUT' && path === 'settings' && human) {
       const buffers = []
       for await (const chunk of req) buffers.push(chunk)
@@ -343,10 +396,16 @@ export async function fixture(origin?: string, options: Options = {}) {
       res.end(JSON.stringify({ ok: true, api: state.version, core: '0.0.0-test' }))
       return
     }
+    const details = inspectorReplies(url.searchParams, at)
+    if (path === 'tasks/runs' && url.searchParams.has('activeOnly')) {
+      res.end(JSON.stringify({ ok: true, runs: state.runs }))
+      return
+    }
+    if (Object.hasOwn(details, path)) state.detailReads.push(path + url.search)
     const routes: Record<string, unknown> = {
+      ...details,
       session: { human, ...shape('session') },
       queue: { queue: queueView(state.queue) },
-      'tasks/runs': { runs: state.runs },
       tasks: {
         projectName: state.project,
         overallStatus: 'in_progress',

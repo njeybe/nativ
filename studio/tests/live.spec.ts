@@ -642,3 +642,87 @@ for (const owner of [false, true]) {
     await expect(page.getByRole('region', { name: 'Task controls' })).toHaveCount(0)
   })
 }
+
+async function inspectTask(page: Page, owner = true, title = 'Validate worktree IDs') {
+  await connect(page, owner)
+  await nav(page, 'Tasks').click()
+  await page.getByRole('button', { name: new RegExp(title) }).click()
+  return page.getByRole('dialog')
+}
+
+test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({ page }) => {
+  const dialog = await inspectTask(page)
+  await expect(dialog.getByRole('tab')).toHaveText(['Overview', 'Transcript', 'Changes'])
+  await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+  await expect(dialog).toContainText('Model assignment')
+  expect(host.state.detailReads).toEqual([])
+  await dialog.getByRole('tab', { name: 'Transcript' }).click()
+  await expect(dialog).toContainText('2 events')
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  await expect(dialog).toContainText('Checking IDs')
+  await expect(dialog).not.toContainText('runner stdout')
+  expect(host.state.detailReads).toEqual(['tasks/runs?taskId=task-87', 'runs/transcript?run=run-87'])
+  await dialog.getByLabel('Run for task-87').selectOption('run-older')
+  await expect(dialog).toContainText('Earlier attempt')
+  const raw = dialog.getByRole('switch', { name: 'Raw log' })
+  await raw.click()
+  await expect(dialog).toContainText('runner stdout')
+  await expect(dialog).not.toContainText('Earlier attempt')
+  expect(host.state.detailReads.at(-1)).toBe('tasks/logs?taskId=task-87')
+  await raw.click()
+  await expect(dialog).toContainText('Earlier attempt')
+  await expect(dialog).not.toContainText('runner stdout')
+})
+
+test('Changes reads full task diffs and selects worktrees by task or branch alone', async ({ page }) => {
+  const dialog = await inspectTask(page)
+  await dialog.getByRole('tab', { name: 'Changes' }).click()
+  await expect(dialog).toContainText('+checkedId')
+  const source = dialog.getByLabel('Compare changes')
+  await source.selectOption('agent/task-87')
+  await expect(dialog).toContainText('+task notes')
+  expect(host.state.detailReads.at(-1)).toBe('worktrees/diff?taskId=task-87')
+  await source.selectOption('feature/notes')
+  await expect(dialog).toContainText('+branch notes')
+  await expect(dialog).not.toContainText('+checkedId')
+  expect(host.state.detailReads.at(-1)).toBe('worktrees/diff?branch=feature%2Fnotes')
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 760 })
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
+
+test('a failed transcript can be retried without opening the raw log', async ({ page }) => {
+  host.state.failing.add('runs/transcript')
+  const dialog = await inspectTask(page)
+  await dialog.getByRole('tab', { name: 'Transcript' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Could not load transcript')
+  host.state.failing.clear()
+  await dialog.getByRole('button', { name: 'Retry' }).click()
+  await expect(dialog).toContainText('Checking IDs')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+})
+
+test('tasks without recorded events have an empty transcript', async ({ page }) => {
+  const dialog = await inspectTask(page, true, 'Show escalation notes')
+  await dialog.getByRole('tab', { name: 'Transcript' }).click()
+  await expect(dialog).toContainText('No transcript events yet')
+  expect(host.state.detailReads.at(-1)).toBe('runs/transcript?run=task-88')
+})
+
+test('viewer tabs explain access without requesting owner data', async ({ page }) => {
+  const reads: string[] = []
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname
+    if (/^\/api\/(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff)$/.test(path))
+      reads.push(path)
+  })
+  const dialog = await inspectTask(page, false)
+  for (const name of ['Transcript', 'Changes']) {
+    await dialog.getByRole('tab', { name }).click()
+    await expect(dialog.getByRole('tabpanel')).toContainText('Viewer access')
+    await expect(dialog.getByRole('switch')).toHaveCount(0)
+    await expect(dialog.locator('pre')).toHaveCount(0)
+  }
+  expect(reads).toEqual([])
+})

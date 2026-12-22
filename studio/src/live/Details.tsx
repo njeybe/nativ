@@ -5,14 +5,16 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { reviewStatus, subscribeReview } from './client'
 import { DecisionActions, hostOnly, lowRisk, ReviewList, UndoBanner } from './ReviewList'
 import { Notice } from '../components/ui/Notice'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
+import { Changes } from './Changes'
+import { RunLog, runOverview } from './RunLog'
 import { Proofs } from './Proofs'
-import { Monitor, SlidersHorizontal } from 'lucide-react'
+import { Monitor } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
-import { label, settingFor, taskRole, stamp, time } from './summary'
-import { verdictActor, verdictLabel } from './LiveActivity'
+import { label, stamp } from './summary'
 import type { Panel, View } from './view'
 
 // Leaving the live owner state unmounts the proof panel, so returning refetches the evidence.
@@ -91,13 +93,6 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
   const task = data.tasks.find((t) => t.id === taskId)
   if (!task && !lane && !finished) return <h2 id="detail-title">No longer in the current snapshot</h2>
   const role = finished ? finished.role : (lane?.role ?? task!.role)
-  const assigned = !lane && task ? taskRole(task) : role
-  const assignment = assigned ? settingFor(assigned, data.roles) : undefined
-  const planned = task && (!lane || taskRole(task) === assignment?.role) ? task.planned : null
-  const runs = lane || finished ? (lane ? [lane] : []) : data.lanes.filter((l) => l.task === task?.id)
-  const past = finished ? [finished] : data.past.filter((p) => p.task === task?.id)
-  const history = task ? data.events.filter((e) => e.task === task.id).slice(0, 8) : []
-  const verdicts = task ? data.verdicts.filter((v) => v.task === task.id).slice(0, 8) : []
   return (
     <>
       <header>
@@ -113,97 +108,52 @@ export function Details({ panel, view, owner, refresh }: DetailsProps) {
           {task.milestone} · {task.id}
         </small>
       )}
-      {panel.kind === 'task' && task && (
-        <TaskReview key={task.id} task={task.id} unavailable={unavailable} />
-      )}
-      {panel.kind === 'task' && task && owner && !offline && (
-        <TaskControls key={task.id} task={task} refresh={refresh} />
-      )}
-      {task?.reason && (
-        <section>
-          <h3>Why it’s blocked</h3>
-          <p>{task.reason}</p>
-        </section>
-      )}
-      {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
-      {task && inbox(data).pending.some((r) => r.tasks.includes(task.id)) && (
-        <Button variant="secondary" onClick={() => open({ kind: 'requests' })}>
-          View requests
-        </Button>
-      )}
-      <section>
-        <h3>Model assignment</h3>
-        <dl>
-          {runs.map((run) => (
-            <div key={run.id}>
-              <dt>This run · {label(run.role)}</dt>
-              <dd>
-                {run.model ?? 'Not reported'}
-                {run.effort && ' · ' + run.effort}
-              </dd>
-            </div>
-          ))}
-          {past.map((run) => (
-            <div key={run.id}>
-              <dt>
-                Finished run · {run.role ? label(run.role) : 'Role not reported'} · {run.result}
-              </dt>
-              <dd>
-                {run.model ?? 'Not reported'}
-                {run.effort && ' · ' + run.effort}
-              </dd>
-            </div>
-          ))}
-          {!runs.length && !past.length && task?.status !== 'Queued' && (
-            <div>
-              <dt>Recorded run</dt>
-              <dd>Not reported</dd>
-            </div>
+      <Tabs
+        key={[panel.kind, panel.id, taskId].join('/')}
+        defaultValue="overview"
+        style={{ marginTop: 'var(--space-4)' }}
+      >
+        <TabsList
+          variant="line"
+          aria-label="Inspector"
+          style={{ width: '100%', justifyContent: 'space-between', gap: 'var(--space-2)' }}
+        >
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="transcript">Transcript</TabsTrigger>
+          <TabsTrigger value="changes">Changes</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" style={{ paddingTop: 'var(--space-3)' }}>
+          {panel.kind === 'task' && task && (
+            <TaskReview key={task.id} task={task.id} unavailable={unavailable} />
           )}
-          <div>
-            <dt>Next run</dt>
-            <dd>{planned ?? assignment?.model ?? (assignment ? 'Provider default' : 'Unavailable')}</dd>
-          </div>
-        </dl>
-        {assignment && (
-          <Button variant="secondary" onClick={() => open({ kind: 'model', role: assignment.role })}>
-            <SlidersHorizontal size={17} />
-            {label(assignment.role)} model settings
-          </Button>
-        )}
-      </section>
-      {lane && (
-        <p>
-          Started {stamp(lane.started)} · {lane.step}
-        </p>
-      )}
-      {finished && (
-        <p>
-          Ran {stamp(finished.started)} to {stamp(finished.ended)}
-        </p>
-      )}
-      {!!verdicts.length && (
-        <section className="history">
-          <h3>Criterion decisions</h3>
-          {verdicts.map((v, index) => (
-            <div className="flex" key={index}>
-              <time>{time(v.at)}</time>
-              {verdictLabel(v)} · {verdictActor(v)}
-            </div>
-          ))}
-        </section>
-      )}
-      {!!history.length && (
-        <section className="history">
-          <h3>Recent activity</h3>
-          {history.map((event, index) => (
-            <div className="flex" key={index}>
-              <time>{time(event.at)}</time>
-              {event.label}
-            </div>
-          ))}
-        </section>
-      )}
+          {panel.kind === 'task' && task && owner && !offline && (
+            <TaskControls key={task.id} task={task} refresh={refresh} />
+          )}
+          {task?.reason && (
+            <section>
+              <h3>Why it’s blocked</h3>
+              <p>{task.reason}</p>
+            </section>
+          )}
+          {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
+          {task && inbox(data).pending.some((r) => r.tasks.includes(task.id)) && (
+            <Button variant="secondary" onClick={() => open({ kind: 'requests' })}>
+              View requests
+            </Button>
+          )}
+          {runOverview(view, task, lane, finished)}
+        </TabsContent>
+        <TabsContent value="transcript">
+          {unavailable ? (
+            <p role="status">{unavailable}</p>
+          ) : (
+            <RunLog task={taskId} started={(lane ?? finished)?.started} />
+          )}
+        </TabsContent>
+        <TabsContent value="changes">
+          {unavailable ? <p role="status">{unavailable}</p> : <Changes task={taskId} />}
+        </TabsContent>
+      </Tabs>
     </>
   )
 }
