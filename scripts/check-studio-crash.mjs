@@ -125,19 +125,46 @@ function powershell(script) {
   return runTool('powershell', ['-NoProfile', '-Command', script]);
 }
 
-// The Studio host is the launcher's child process.
-function childPids(pid) {
-  if (WINDOWS) {
-    return numberLines(powershell(
-      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { $_.ProcessId }`,
-    ));
-  }
-  return runTool('ps', ['-A', '-o', 'pid=,ppid='])
-    .trim()
+// Windows can add helpers such as conhost.exe under the launcher, so the command line decides.
+// The command line is matched in PowerShell and never returned.
+function windowsChildren(pid) {
+  const script = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | `
+    + `ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.Name, ($_.CommandLine -like '*host.mjs*') }`;
+  return powershell(script)
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '')
+    .map((line) => {
+      const [id, name, isHost] = line.trim().split(/\s+/);
+      return { id: Number(id), name, isHost: isHost === 'True' };
+    });
+}
+
+// The command line is read here only to match host.mjs; it is never printed.
+function linuxChildren(pid) {
+  return runTool('ps', ['-A', '-o', 'pid=,ppid=,comm=,args='])
     .split('\n')
-    .map((row) => row.trim().split(/\s+/).map(Number))
-    .filter(([, parent]) => parent === pid)
-    .map(([child]) => child);
+    .map((row) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(row))
+    .filter((found) => found !== null && Number(found[2]) === pid)
+    .map((found) => ({
+      id: Number(found[1]),
+      name: found[3],
+      isHost: found[4].includes('host.mjs'),
+    }));
+}
+
+// Every child of the launcher, with its process name and id, and whether it runs the host.
+function launcherChildren(pid) {
+  return WINDOWS ? windowsChildren(pid) : linuxChildren(pid);
+}
+
+// The Studio host is the one launcher child whose command line names host.mjs.
+function studioHosts(children) {
+  return children.filter((child) => child.isHost);
+}
+
+function describeChildren(children) {
+  if (children.length === 0) return 'none';
+  return children.map((child) => `${child.name} ${child.id}`).join(', ');
 }
 
 // The Core port belongs to the launcher; the Studio port belongs to the host.
@@ -322,9 +349,14 @@ async function discover(session) {
   );
   const studioPort = Number(LINK.exec(session.output.text)[2]);
   session.ports.push(studioPort);
-  const hosts = childPids(session.launcherPid);
-  assertThat(hosts.length === 1, `launcher has ${hosts.length} child processes, expected 1`);
-  [session.hostPid] = hosts;
+  const children = launcherChildren(session.launcherPid);
+  const hosts = studioHosts(children);
+  assertThat(
+    hosts.length === 1,
+    `launcher has ${hosts.length} Studio host processes, expected 1; `
+      + `children: ${describeChildren(children)}`,
+  );
+  [session.hostPid] = hosts.map((host) => host.id);
   session.procs.push(session.hostPid);
   const cores = [...new Set(listeningPorts(session.launcherPid))];
   assertThat(cores.length === 1, `launcher listens on ${cores.length} ports, expected 1`);
@@ -414,7 +446,7 @@ async function stopsOnSignal(session, name) {
 
 async function signalBeforeReady(session, name) {
   await sleep(SIGNAL_DELAY_MS);
-  session.procs.push(...childPids(session.launcherPid));
+  session.procs.push(...launcherChildren(session.launcherPid).map((child) => child.id));
   session.ports.push(...listeningPorts(session.launcherPid));
   sendSignal(session.launcherPid, name);
   await expectEnded(session, `${name} before the host was ready`);
