@@ -1,6 +1,6 @@
 // Studio launch: per-platform browser command and the plain, linkable URL line.
 import assert from 'node:assert/strict';
-import { browserCommand, launchLines } from '../dist/commands/db.js';
+import { browserCommand, isWsl, launchLines } from '../dist/commands/db.js';
 
 let failures = 0;
 function test(name, fn) {
@@ -48,6 +48,36 @@ test('linux uses xdg-open with the bare URL', () => {
 
 test('non-win32 options do not set windowsVerbatimArguments', () => {
   assert.notEqual(browserCommand(URL_KEYED, 'linux').options.windowsVerbatimArguments, true);
+});
+
+test('WSL uses powershell.exe Start-Process', () => {
+  const c = browserCommand(URL_KEYED, 'linux', true);
+  assert.equal(c.command, 'powershell.exe');
+  assert.deepEqual(c.args, [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `Start-Process '${URL_KEYED}'`,
+  ]);
+});
+
+test('WSL doubles single quotes in the URL', () => {
+  const c = browserCommand("http://127.0.0.1:4983/?a='b", 'linux', true);
+  assert.equal(c.args[3], "Start-Process 'http://127.0.0.1:4983/?a=''b'");
+});
+
+test('non-http URLs are refused on every platform', () => {
+  for (const platform of ['win32', 'darwin', 'linux']) {
+    assert.throws(() => browserCommand('file:///etc/passwd', platform));
+  }
+  assert.throws(() => browserCommand('javascript:alert(1)', 'linux', true));
+});
+
+test('isWsl detects WSL 1, WSL 2 and plain Linux', () => {
+  assert.equal(isWsl({ WSL_DISTRO_NAME: 'Ubuntu' }, '5.15.0-generic'), true);
+  assert.equal(isWsl({}, '4.4.0-19041-Microsoft'), true);
+  assert.equal(isWsl({}, '6.18.58.1-microsoft-standard-WSL2'), true);
+  assert.equal(isWsl({}, '6.8.0-45-generic'), false);
 });
 
 test('URL line has no ANSI escape and nothing after the URL', () => {

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, type SpawnOptions } from 'node:child_process';
 import pc from 'picocolors';
@@ -164,7 +165,15 @@ export interface BrowserCommand {
 }
 
 // Windows: cmd joins args raw, so the quoted title and URL must not be re-escaped.
-export function browserCommand(url: string, platform: NodeJS.Platform): BrowserCommand {
+export function browserCommand(
+  url: string,
+  platform: NodeJS.Platform,
+  wsl = false,
+): BrowserCommand {
+  const protocol = new URL(url).protocol;
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error(`Refusing to open a non-http URL: ${protocol}`);
+  }
   const base: SpawnOptions = { stdio: 'ignore', detached: true, windowsHide: true };
   if (platform === 'win32') {
     return {
@@ -173,8 +182,21 @@ export function browserCommand(url: string, platform: NodeJS.Platform): BrowserC
       options: { ...base, windowsVerbatimArguments: true },
     };
   }
+  if (platform === 'linux' && wsl) {
+    const quoted = url.replace(/'/g, "''");
+    return {
+      command: 'powershell.exe',
+      args: ['-NoProfile', '-NonInteractive', '-Command', `Start-Process '${quoted}'`],
+      options: base,
+    };
+  }
   const command = platform === 'darwin' ? 'open' : 'xdg-open';
   return { command, args: [url], options: base };
+}
+
+export function isWsl(env: NodeJS.ProcessEnv, release: string): boolean {
+  if (env.WSL_DISTRO_NAME) return true;
+  return release.toLowerCase().includes('microsoft');
 }
 
 export function launchLines(url: string, keyed: boolean): string[] {
@@ -191,9 +213,16 @@ export function openBrowser(url: string): void {
     console.log('  Could not open a browser. Open the link above.');
   };
   try {
-    const { command, args, options } = browserCommand(url, process.platform);
+    const { command, args, options } = browserCommand(
+      url,
+      process.platform,
+      isWsl(process.env, os.release()),
+    );
     const child = spawn(command, args, options);
     child.on('error', onFailure);
+    child.on('exit', (code) => {
+      if (code) onFailure();
+    });
     child.unref();
   } catch {
     onFailure();
