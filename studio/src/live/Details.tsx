@@ -1,6 +1,9 @@
 import { inbox, unmatchedLabel } from './inbox'
 import type { RequestCard } from './contract'
-import { useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { reviewStatus, subscribeReview } from './client'
+import { DecisionActions, hostOnly, lowRisk, ReviewList, UndoBanner } from './ReviewList'
+import { Notice } from '../components/ui/Notice'
 import { Proofs } from './Proofs'
 import { Monitor, SlidersHorizontal } from 'lucide-react'
 import { Button } from '../components/ui/Button'
@@ -32,7 +35,7 @@ export function Details({ panel, view, owner }: { panel: Panel; view: View; owne
     : owner
       ? undefined
       : 'Viewer access. Only an owner can review evidence.'
-  if (panel.kind === 'requests') return <InboxPanel view={view} />
+  if (panel.kind === 'requests') return <InboxPanel view={view} owner={owner} />
   if (panel.kind === 'model') return <h2 id="detail-title">Role unavailable</h2>
   const lane = panel.kind === 'lane' ? data.lanes.find((l) => l.id === panel.id) : undefined
   const finished = panel.kind === 'lane' ? data.past.find((p) => p.id === panel.id) : undefined
@@ -73,7 +76,9 @@ export function Details({ panel, view, owner }: { panel: Panel; view: View; owne
       )}
       {!!task?.waiting.length && <p>Waiting on {task.waiting.join(', ')}.</p>}
       {task && inbox(data).pending.some((r) => r.tasks.includes(task.id)) && (
-        <p>Review the open request on the host computer.</p>
+        <Button variant="secondary" onClick={() => open({ kind: 'requests' })}>
+          View requests
+        </Button>
       )}
       <section>
         <h3>Model assignment</h3>
@@ -159,7 +164,7 @@ function OwnerDecision({ item, view }: { item: RequestCard; view: View }) {
       <small>
         {view.data.project} · {stamp(item.raised)}
       </small>
-      {item.sensitive && (
+      {hostOnly(item) && (
         <small className="flex">
           <Monitor size={16} /> Review on host
         </small>
@@ -214,33 +219,80 @@ function OwnerDecision({ item, view }: { item: RequestCard; view: View }) {
   )
 }
 
-function InboxPanel({ view }: { view: View }) {
-  const { pending, count, history } = inbox(view.data)
+function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
+  const status = useSyncExternalStore(subscribeReview, reviewStatus)
+  const { pending, count, history } = inbox(status.fresh?.snapshot ?? view.data)
   const [expanded, setExpanded] = useState(false)
+  const [reviewing, setReviewing] = useState<string>()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const allowed = owner && !view.offline && status.fresh?.owner !== false
+  const ready = allowed && !status.busy && !status.needsRefresh
+  const eligible = pending.filter(lowRisk)
+  const current = pending.find((item) => item.id === reviewing)
+  const list = reviewing === 'list' && eligible.length > 0
+  const back = () => setReviewing(undefined)
+  useEffect(() => {
+    if (!ready || (!current && !list)) setReviewing(undefined)
+  }, [ready, current, list])
+  useEffect(() => {
+    heading.current?.focus()
+  }, [reviewing, status.result, status.error])
   return (
     <>
-      <h2 id="detail-title">Needs you</h2>
-      <h3>Owner decisions · {count} open</h3>
-      {pending.map((item) => (
-        <OwnerDecision key={item.id} item={item} view={view} />
-      ))}
-      {!count && <EmptyState title="No decisions waiting" />}
-      <section className="decision">
-        <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          Decision history ({history.length})
-        </Button>
-        {expanded && !history.length && <p>No past decisions</p>}
-        {expanded &&
-          history.map((entry) => (
-            <p key={entry.id}>
-              <b>
-                {entry.id} · {label(entry.decision)}
-              </b>
-              <br />
-              {entry.actor ?? 'Actor unknown'} · {stamp(entry.at)}
-            </p>
+      <h2 id="detail-title" tabIndex={-1} ref={heading}>
+        Needs you
+      </h2>
+      {allowed && status.busy && <Notice>Checking the decision with the host…</Notice>}
+      {allowed && status.error && <Notice error>{status.error}</Notice>}
+      {allowed && status.needsRefresh && (
+        <Notice>Waiting for a fresh snapshot before another decision.</Notice>
+      )}
+      {allowed && status.result && <Notice>{status.result}</Notice>}
+      {ready && status.batches.map((batch) => <UndoBanner key={batch.batchId} {...batch} />)}
+      {ready && list ? (
+        <ReviewList key={JSON.stringify(eligible)} items={eligible} back={back} />
+      ) : ready && current && !hostOnly(current) ? (
+        <>
+          <OwnerDecision item={current} view={view} />
+          <DecisionActions key={JSON.stringify(current)} item={current} back={back} />
+        </>
+      ) : (
+        <>
+          <h3>Owner decisions · {count} open</h3>
+          {ready && eligible.length > 0 && (
+            <Button variant="secondary" onClick={() => setReviewing('list')}>
+              Review low-risk changes ({eligible.length})
+            </Button>
+          )}
+          {pending.map((item) => (
+            <div key={item.id}>
+              <OwnerDecision item={item} view={view} />
+              {ready && !hostOnly(item) && (
+                <Button variant="secondary" onClick={() => setReviewing(item.id)}>
+                  Review
+                </Button>
+              )}
+            </div>
           ))}
-      </section>
+          {!count && <EmptyState title="No decisions waiting" />}
+          <section className="decision">
+            <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              Decision history ({history.length})
+            </Button>
+            {expanded && !history.length && <p>No past decisions</p>}
+            {expanded &&
+              history.map((entry) => (
+                <p key={entry.id}>
+                  <b>
+                    {entry.id} · {label(entry.decision)}
+                  </b>
+                  <br />
+                  {entry.actor ?? 'Actor unknown'} · {stamp(entry.at)}
+                </p>
+              ))}
+          </section>
+        </>
+      )}
     </>
   )
 }

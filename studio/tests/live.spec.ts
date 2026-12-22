@@ -442,3 +442,102 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   await page.keyboard.press('Escape')
   await expect(review).toBeFocused()
 })
+
+function ownerRequest() {
+  Object.assign(host.state.escalations[0], {
+    classification: 'REQUIRE_HUMAN_DECISION',
+    type: 'dependency_conflict',
+    summary: 'Use the older package.',
+  })
+}
+
+function proposedChanges() {
+  const proposal = { status: 'proposed', createdAt: new Date().toISOString(), seen: 'original' }
+  host.state.learnings.push({ ...proposal, id: 'learn-1', insight: 'Run the focused test first.' })
+  const plan = { ...proposal, taskId: 'task-90', reason: 'Update the plan.' }
+  host.state.changes.push(
+    { ...plan, id: 'pc-1', change: { notes: 'Check the link.' } },
+    { ...plan, id: 'pc-2', change: { addDependencies: ['task-87'] } },
+    { ...plan, id: 'pc-3', change: { addTargetFiles: ['src/a.ts'] } },
+  )
+}
+
+for (const choice of ['Approve', 'Reject']) {
+  test(choice + ' records a decision separately from the task state', async ({ page }) => {
+    ownerRequest()
+    await connect(page, true)
+    await page.locator('.request-link').click()
+    const dialog = page.getByRole('dialog')
+    const review = dialog.getByRole('button', { name: 'Review', exact: true })
+    await review.press('Enter')
+    await expect(dialog).toContainText('Use the older package.')
+    await dialog.getByRole('button', { name: 'Leave pending' }).click()
+    await review.click()
+    await dialog.getByRole('button', { name: choice }).click()
+    expect(host.state.forwarded).toEqual([])
+    await dialog.getByRole('button', { name: /Confirm/ }).click()
+    await expect(dialog).toContainText(choice === 'Approve' ? 'Approval recorded' : 'Rejection recorded')
+    await expect(dialog).toContainText(
+      choice === 'Approve' ? 'task-89 is waiting' : 'task-89 is still blocked',
+    )
+    await expect(dialog).toContainText('No decisions waiting')
+    expect(host.state.forwarded).toEqual(['escalations/resolve'])
+  })
+}
+
+test('only the detailed low-risk list allows selection and a batch can be undone', async ({ page }) => {
+  proposedChanges()
+  host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await page.setViewportSize({ width: 320, height: 640 })
+  await connect(page, true)
+  await page.locator('.request-link').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Review on host')
+  await expect(dialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(4)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /Approve/ })).toHaveCount(0)
+  await dialog.getByRole('button', { name: /Review low-risk/ }).click()
+  await expect(dialog).toContainText('Add dependencies: task-87')
+  await expect(dialog).not.toContainText('src/a.ts')
+  const boxes = dialog.getByRole('checkbox')
+  await expect(boxes).toHaveCount(3)
+  for (const box of await boxes.all()) await box.check()
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: /Approve selected/ }).click()
+  await dialog.getByRole('button', { name: /Confirm approval/ }).click()
+  await dialog.getByRole('button', { name: 'Undo' }).click()
+  await expect(dialog).toContainText('3 reverted')
+  await expect(dialog).toContainText('5 open')
+  expect(host.state.forwarded).toEqual(['review/bulk', 'review/bulk/undo'])
+})
+
+for (const owner of [false, true]) {
+  test((owner ? 'offline owners' : 'viewers') + ' have no decision actions', async ({ page }) => {
+    proposedChanges()
+    await connect(page, owner)
+    await page.locator('.request-link').click()
+    if (owner) {
+      host.state.offline = true
+      await signal(page, 'offline')
+      await expect(page.getByRole('dialog')).toContainText('Last update')
+    }
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Check the link.')
+    await expect(dialog.getByRole('button', { name: /Review|Approve|Reject|Undo/ })).toHaveCount(0)
+    expect(host.state.forwarded).toEqual([])
+  })
+}
+
+test('a lost approval reply triggers a fresh read without replaying the write', async ({ page }) => {
+  ownerRequest()
+  await connect(page, true)
+  await page.locator('.request-link').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Approve' }).click()
+  host.state.lostResponse = true
+  await dialog.getByRole('button', { name: /Confirm approval/ }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Reply lost')
+  await expect(dialog).toContainText('No decisions waiting')
+  expect(host.state.forwarded).toEqual(['escalations/resolve'])
+})

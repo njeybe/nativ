@@ -247,6 +247,10 @@ export async function fixture(origin?: string, options: Options = {}) {
       const input = JSON.parse(Buffer.concat(buffers).toString())
       state.forwarded.push(path)
       const reply = reviewWrite(state, path, input)
+      if (state.lostResponse) {
+        res.destroy()
+        return
+      }
       res.writeHead(reply.status).end(JSON.stringify(reply.body))
       return
     }
