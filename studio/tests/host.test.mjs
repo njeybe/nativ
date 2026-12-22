@@ -16,8 +16,8 @@ import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
 const client = String(STUDIO_CLIENT)
 
-async function host(t) {
-  const f = await fixture()
+async function host(t, options) {
+  const f = await fixture(undefined, options)
   t.after(f.close)
   let cookie = ''
   const request = (path, payload, headers = {}) =>
@@ -420,6 +420,7 @@ test('a settings or providers outage keeps the dashboard and logs the route once
     await pair(true)
     const read = async () => {
       core.info = undefined
+      core.providerRead = undefined
       const response = await request('snapshot')
       assert.equal(response.status, 200, route)
       return (await response.json()).snapshot
@@ -438,6 +439,62 @@ test('a settings or providers outage keeps the dashboard and logs the route once
     assert.equal(logged().length, 2, route)
     assert.match(logged()[1], /recovered/)
   }
+})
+
+test('a viewer snapshot answers with its roles while the providers route never answers', async (t) => {
+  const { state, request, pair } = await host(t, { hang: ['providers'] })
+  await pair(false)
+  const response = await request('snapshot')
+  assert.equal(response.status, 200)
+  const { snapshot } = await response.json()
+  assert.ok(snapshot.roles.length > 0)
+  assert.ok(state.settingsQueries.length > 0)
+  assert.ok(state.settingsQueries.every((query) => query === '?check=0'))
+})
+
+test('an owner snapshot answers while the providers route is still pending', async (t) => {
+  const { request, pair } = await host(t, { hang: ['providers'] })
+  await pair(true)
+  const response = await request('snapshot')
+  assert.equal(response.status, 200)
+  const payload = await response.json()
+  assert.equal('providers' in payload, false)
+  assert.equal(payload.canEdit, false)
+  assert.deepEqual(payload.snapshot.models, [])
+  assert.ok(payload.snapshot.roles.length > 0)
+})
+
+test('a later provider refresh keeps the last known models until the new list arrives', async (t) => {
+  const { core, request, pair } = await host(t)
+  await pair(true)
+  const before = await (await request('snapshot')).json()
+  assert.equal(before.canEdit, true)
+  const realFetch = globalThis.fetch
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  interceptCore(t, core, (url) => {
+    if (!url.includes('/providers')) return undefined
+    return gate.then(async () => {
+      const reply = await (await realFetch(url)).json()
+      reply.providers[0].models.push({ id: 'gpt-6', label: 'GPT 6', efforts: ['low'], locked: false })
+      return Response.json(reply)
+    })
+  })
+  core.providerRead.at = 0
+  const during = await (await request('snapshot')).json()
+  assert.equal(during.providers, 'ok')
+  assert.equal(during.canEdit, true)
+  assert.equal(during.snapshot.models.length, 2)
+  release()
+  let after = during
+  for (let i = 0; i < 200 && after.snapshot.models.length !== 3; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    after = await (await request('snapshot')).json()
+  }
+  assert.equal(after.snapshot.models.length, 3)
+  assert.ok(after.snapshot.models.some((model) => model.id === 'gpt-6'))
 })
 
 async function proofHost(t, options = {}) {

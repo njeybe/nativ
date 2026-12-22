@@ -262,6 +262,20 @@ export function parsePortOption(value: string | undefined, fallback: number): nu
   return null;
 }
 
+/** Signals that stop a running Studio. SIGHUP means the terminal was closed. */
+export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
+/** After SIGHUP the terminal may be gone, so a write failing with EIO or EPIPE is ignored. */
+export function printStopLine(line: string, signal: string): void {
+  try {
+    console.log(line);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (signal === 'SIGHUP' && (code === 'EIO' || code === 'EPIPE')) return;
+    throw err;
+  }
+}
+
 export async function runDbUi(targetDirArg?: string, options: { port?: string; open?: boolean } = {}): Promise<void> {
   const targetDir = resolveDir(targetDirArg);
   const port = parsePortOption(options.port, DEFAULT_STUDIO_PORT);
@@ -302,14 +316,12 @@ export async function runDbUi(targetDirArg?: string, options: { port?: string; o
   if (options.open !== false) openBrowser(launchUrl);
 
   await new Promise<void>((resolve) => {
-    const shutdown = () => {
-      process.off('SIGINT', shutdown);
-      process.off('SIGTERM', shutdown);
-      console.log(pc.dim('\nStopping DB Studio…'));
+    const shutdown = (signal: string): void => {
+      for (const name of STOP_SIGNALS) process.off(name, shutdown);
+      printStopLine(pc.dim('\nStopping DB Studio…'), signal);
       handle.server.closeAllConnections?.();
       handle.close().then(resolve, resolve);
     };
-    process.on('SIGINT', shutdown);
-    process.on('SIGTERM', shutdown);
+    for (const name of STOP_SIGNALS) process.on(name, shutdown);
   });
 }

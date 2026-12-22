@@ -155,6 +155,18 @@ await test('every contract route returns a body the schemas accept', async () =>
   });
 });
 
+await test('settings with check=0 skips the provider check and keeps the same shape', async () => {
+  await withStudio(async (studio) => {
+    const fast = await request(studio.url, 'GET', '/api/pipeline/settings?check=0');
+    validate('GET /api/pipeline/settings', fast);
+    assert.deepEqual(fast.body.issues, []);
+    const checked = await request(studio.url, 'GET', '/api/pipeline/settings');
+    validate('GET /api/pipeline/settings', checked);
+    assert.deepEqual(Object.keys(fast.body), Object.keys(checked.body));
+    assert.deepEqual(fast.body.settings, checked.body.settings);
+  });
+});
+
 // Decisions, queue and task controls: seeded through Core's own writers, then answered by its routes.
 await test('decision, queue, stop and task routes return bodies the schemas accept', async () => {
   await withStudio(async (studio, cwd, cookie) => {

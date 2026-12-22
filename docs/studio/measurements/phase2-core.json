@@ -1,0 +1,52 @@
+{
+  "generatedAt": "2026-12-22T16:20:52.573Z",
+  "env": {
+    "platform": "linux",
+    "release": "6.18.58.1-microsoft-standard-WSL2",
+    "cpuModel": "AMD Ryzen 7 7435HS",
+    "cpuCount": 16,
+    "totalMemoryBytes": 10429001728,
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "gitHead": "0109febf8f82ecc45f901b0513b1d897cda5e45f",
+    "packageVersion": "3.8.2"
+  },
+  "cli": {
+    "runs": 20,
+    "warmups": 2,
+    "version": {
+      "medianMs": 249.36,
+      "p95Ms": 254.95
+    },
+    "status": {
+      "medianMs": 253.81,
+      "p95Ms": 260.44
+    },
+    "taskNext": {
+      "medianMs": 341.06,
+      "p95Ms": 346.37
+    }
+  },
+  "task": {
+    "runs": 5,
+    "startCompleteMedianMs": 790.93
+  },
+  "package": {
+    "packedSizeBytes": 1705094,
+    "unpackedSizeBytes": 5637968,
+    "fileCount": 1417,
+    "installed": {
+      "bytes": 45409226,
+      "packageCount": 138,
+      "reason": null
+    }
+  },
+  "tests": {
+    "skipped": true,
+    "passed": null,
+    "total": null,
+    "wallTimeMs": null,
+    "failed": [],
+    "flaky": []
+  }
+}

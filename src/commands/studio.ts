@@ -4,7 +4,14 @@ import readline from 'node:readline';
 import { fork, type ChildProcess } from 'node:child_process';
 import pc from 'picocolors';
 import { resolveAssetDir } from '../modules/state/index.js';
-import { openBrowser, parsePortOption, runDbUi, startCore, type CoreStart } from './db.js';
+import {
+  openBrowser,
+  parsePortOption,
+  runDbUi,
+  STOP_SIGNALS,
+  startCore,
+  type CoreStart,
+} from './db.js';
 
 const DEFAULT_NEW_STUDIO_PORT = 4790;
 const READY_TIMEOUT_MS = 20_000;
@@ -88,6 +95,11 @@ function waitForReply(child: ChildProcess): Promise<HostReply> {
   });
 }
 
+// SIGKILL: a frozen host never handles SIGTERM, so it would keep both ports open.
+function killHost(child: ChildProcess): void {
+  if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+}
+
 async function closeCore(core: CoreStart): Promise<void> {
   core.handle.server.closeAllConnections?.();
   await core.handle.close();
@@ -104,16 +116,14 @@ function waitForInterrupt(): Promise<void> {
     const done = (): void => {
       if (finished) return;
       finished = true;
-      process.off('SIGINT', done);
-      process.off('SIGTERM', done);
+      for (const name of STOP_SIGNALS) process.off(name, done);
       input?.close();
       if (input) process.stdin.pause();
       resolve();
     };
     input?.on('SIGINT', done);
     input?.on('close', done);
-    process.on('SIGINT', done);
-    process.on('SIGTERM', done);
+    for (const name of STOP_SIGNALS) process.on(name, done);
   });
 }
 
@@ -167,21 +177,23 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
   const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)));
   let stopping = false;
   const onSignal = (): void => {
-    if (stopping) return;
+    if (stopping) {
+      killHost(child);
+      return;
+    }
     stopping = true;
     if (child.exitCode !== null || child.signalCode !== null) return;
     if (child.connected) child.send({ type: 'stop' });
-    const timer = setTimeout(() => child.kill(), STOP_GRACE_MS);
+    const timer = setTimeout(() => killHost(child), STOP_GRACE_MS);
     void exited.then(() => clearTimeout(timer));
   };
-  process.on('SIGINT', onSignal);
-  process.on('SIGTERM', onSignal);
+  for (const name of STOP_SIGNALS) process.on(name, onSignal);
 
   try {
     child.send(startMessage(studio, core, port, options));
     const reply = await waitForReply(child);
     if (reply.type === 'failed') {
-      if (child.exitCode === null && child.signalCode === null) child.kill();
+      killHost(child);
       await exited;
       if (!stopping) {
         console.error(pc.red(`\n✖ ${plain(reply.message)}`));
@@ -198,9 +210,8 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
     console.log(pc.dim('  Press Ctrl+C to stop.\n'));
     await waitForInterrupt();
   } finally {
-    process.off('SIGINT', onSignal);
-    process.off('SIGTERM', onSignal);
-    if (child.exitCode === null && child.signalCode === null) child.kill();
+    for (const name of STOP_SIGNALS) process.off(name, onSignal);
+    killHost(child);
     await closeCore(core);
   }
 }

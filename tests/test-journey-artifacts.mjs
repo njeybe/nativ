@@ -34,12 +34,11 @@ assert.ok(out.notes.some((n) => n.startsWith('console.json cut')));
 assert.ok(out.artifacts.find((a) => a.file === 'console.json').bytes <= 300);
 assert.ok(out.artifacts.reduce((s, a) => s + a.bytes, 0) <= limits.totalBytes);
 
-const stored = [];
-const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
-  if (e.isDirectory()) walk(path.join(d, e.name));
-  else stored.push(path.join(d, e.name));
+const listFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const full = path.join(dir, e.name);
+  return e.isDirectory() ? listFiles(full) : [full];
 });
-walk(home);
+const stored = listFiles(home);
 const mine = stored.filter((f) => f.includes('proof-artifacts'));
 assert.equal(mine.length, 4);
 for (const f of mine.filter((x) => x.endsWith('.json'))) {
@@ -52,6 +51,15 @@ const requests = mine.find((f) => f.endsWith('requests.json'));
 const requestsText = fs.readFileSync(requests, 'utf8');
 assert.ok(requestsText.includes('[redacted]'));
 assert.ok(requestsText.includes('"d":"zz"'), 'short non-secret value is kept');
+
+// a short secret inside a marker word must not damage the marker
+const shortRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-art-short-root-'));
+const shortFrom = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-art-short-from-'));
+fs.writeFileSync(path.join(shortRoot, '.env'), 'WORD_TOKEN=abcdef\nSHORT_TOKEN=dac\nONE_PIN=q\n');
+fs.writeFileSync(path.join(shortFrom, 'console.json'), 'tok abcdef dac q');
+collectArtifacts(shortRoot, 'task-5', 'a1', 'c', shortFrom, limits);
+const shortConsole = listFiles(home).find((f) => f.includes(`${path.sep}task-5${path.sep}`));
+assert.equal(fs.readFileSync(shortConsole, 'utf8'), 'tok [redacted] [redacted] [redacted]');
 
 // total cap
 const capped = collectArtifacts(root, 'task-2', 'a1', 'c', from, { ...limits, totalBytes: 60 });

@@ -55,15 +55,23 @@ function isRedactable(key: string, value: string): boolean {
   return value.length >= MIN_SECRET_LENGTH;
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // Secret-named keys are redacted at any length; other values under 4 characters
 // (a port, DEBUG=1) are left alone because they would mangle a log.
+// One pass, longest first, so a marker is never searched again.
 function redactText(text: string, root: string): string {
   const values = Object.entries(loadEnvFiles(root))
     .filter(([key, value]) => isRedactable(key, value))
     .map(([, value]) => value)
     .sort((a, b) => b.length - a.length);
   let out = text;
-  for (const value of values) out = out.split(value).join(REDACTED);
+  if (values.length > 0) {
+    const pattern = new RegExp(values.map(escapeRegExp).join('|'), 'g');
+    out = text.replace(pattern, REDACTED);
+  }
   return redactSecrets(out).split(MASK).join(REDACTED);
 }
 

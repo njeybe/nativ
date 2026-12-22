@@ -129,6 +129,19 @@ async function incompatibleCore(origin: string) {
   }
 }
 
+// Resolves when the read ends or after ms, whichever comes first; the timer is cleared either way.
+async function waitUpTo(read: Promise<void>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+  })
+  try {
+    await Promise.race([read, limit])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function failedValidation(err: unknown) {
   if (err instanceof z.ZodError) return true
   return err instanceof HostError && err.status === 502
@@ -367,6 +380,10 @@ const PLAN_ROUTES = {
   stop: ['queue/stop', {}],
 } as const
 const STALE = 'This request changed. Review it again.'
+// Reads skip Core's provider check, which can outlast the host's 10 second request limit.
+const READ_SETTINGS = 'settings?check=0'
+// Core's provider check runs up to 20 seconds, so this route gets more time than the 10 second default.
+const PROVIDERS_LIMIT = 25000
 // Core refusals the owner can act on; their message is passed through.
 const CONTROL_PATHS = ['queue/', 'stop', 'tasks/action', 'tasks/dispatch', 'tasks/abort']
 const runsInput = z.looseObject({ runs: z.array(z.looseObject({ taskId: z.string() })) })
@@ -402,7 +419,10 @@ export class Core {
   readonly project: string
   private updating = false
   private failed = new Map<string, string>()
-  private info?: { at: number; roles: Assignment[]; providers?: Providers }
+  private info?: { at: number; roles: Assignment[] }
+  private providerRead?: { at: number; value: Providers }
+  private providerRefresh?: Promise<void>
+  private providerFault?: HostError
   private pending?: Promise<Snapshot>
   private compat = { at: Date.now(), incompatible: false }
 
@@ -418,13 +438,14 @@ export class Core {
     cookie?: string,
     body?: unknown,
     method = body ? 'PUT' : 'GET',
+    limit = 10000,
   ): Promise<unknown> {
     const response = await fetch(this.origin + '/api/pipeline/' + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(limit),
     }).catch(() => {
       throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
     })
@@ -477,7 +498,7 @@ export class Core {
   private async readRoles() {
     if (this.info && Date.now() - this.info.at < 30000) return this.info.roles
     try {
-      const roles = settings(validated('GET /api/pipeline/settings', await this.api('settings')))
+      const roles = settings(validated('GET /api/pipeline/settings', await this.api(READ_SETTINGS)))
       this.info = { at: Date.now(), roles }
       reportRoute(this.failed, 'GET /api/pipeline/settings')
       return roles
@@ -490,23 +511,51 @@ export class Core {
     }
   }
 
-  /** The models owners may pick, and whether the provider read worked, found nothing or failed. */
-  async providers(): Promise<Providers> {
-    const info = this.info
-    if (info?.providers) return info.providers
-    let found: Providers
+  /**
+   * The models owners may pick and whether the provider read worked, found nothing or failed.
+   * Waits at most one second, and only while no result is known; undefined if it is still running.
+   */
+  async providers(): Promise<Providers | undefined> {
+    this.throwProviderFault()
+    const last = this.providerRead
+    if (last && Date.now() - last.at < 30000) return last.value
+    const refresh = this.startProviderRefresh()
+    if (last) return last.value
+    await waitUpTo(refresh, 1000)
+    this.throwProviderFault()
+    return this.providerRead?.value
+  }
+
+  private throwProviderFault() {
+    if (!this.providerFault) return
+    const fault = this.providerFault
+    this.providerFault = undefined
+    throw fault
+  }
+
+  private startProviderRefresh() {
+    this.providerRefresh ??= this.refreshProviders().finally(() => {
+      this.providerRefresh = undefined
+    })
+    return this.providerRefresh
+  }
+
+  // Never rejects: a contract error waits for the next snapshot, any other failure reads as failed.
+  private async refreshProviders() {
     try {
-      const parsed = validated('GET /api/pipeline/providers', await this.api('providers'))
+      const raw = await this.api('providers', undefined, undefined, 'GET', PROVIDERS_LIMIT)
+      const parsed = validated('GET /api/pipeline/providers', raw)
       const state = connected(parsed).length ? 'ok' : 'none'
-      found = { models: catalog(parsed), state }
+      this.providerRead = { at: Date.now(), value: { models: catalog(parsed), state } }
       reportRoute(this.failed, 'GET /api/pipeline/providers')
     } catch (err) {
-      rethrowContract(err)
+      if (err instanceof HostError && err.status === 502) {
+        this.providerFault = err
+        return
+      }
       reportRoute(this.failed, 'GET /api/pipeline/providers', err)
-      found = { models: [], state: 'failed' }
+      this.providerRead = { at: Date.now(), value: { models: [], state: 'failed' } }
     }
-    if (info) info.providers = found
-    return found
   }
 
   private async read(): Promise<Snapshot> {
@@ -578,8 +627,10 @@ export class Core {
     this.updating = true
     try {
       const [roles, models] = await Promise.all([
-        this.api('settings').then((raw) => settings(validated('GET /api/pipeline/settings', raw))),
-        this.api('providers').then((raw) => catalog(validated('GET /api/pipeline/providers', raw))),
+        this.api(READ_SETTINGS).then((raw) => settings(validated('GET /api/pipeline/settings', raw))),
+        this.api('providers', undefined, undefined, 'GET', PROVIDERS_LIMIT).then((raw) =>
+          catalog(validated('GET /api/pipeline/providers', raw)),
+        ),
       ])
       if (!roles.some((r) => matches(r, expected)) || next.role !== expected.role)
         throw new HostError(409, 'The assignment changed. Reopen the role to review it.')
@@ -745,7 +796,7 @@ export class Core {
   }
 
   async projectSettings() {
-    const raw = await this.api('settings')
+    const raw = await this.api(READ_SETTINGS)
     return this.numericValues(validated('GET /api/pipeline/settings', raw))
   }
 
