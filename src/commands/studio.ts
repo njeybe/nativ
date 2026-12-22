@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import { fork, type ChildProcess } from 'node:child_process';
 import pc from 'picocolors';
 import { resolveAssetDir } from '../modules/state/index.js';
@@ -92,17 +93,25 @@ async function closeCore(core: CoreStart): Promise<void> {
   await core.handle.close();
 }
 
-function resetRawMode(): void {
-  if (process.stdin.isTTY) process.stdin.setRawMode(false);
-}
-
+// A dead host can leave the terminal raw, so Ctrl+C arrives as a 0x03 byte, not SIGINT.
+// A readline interface on stdin turns that byte into an event and restores the terminal.
 function waitForInterrupt(): Promise<void> {
   return new Promise((resolve) => {
+    const input = process.stdin.isTTY
+      ? readline.createInterface({ input: process.stdin, terminal: true, historySize: 0 })
+      : undefined;
+    let finished = false;
     const done = (): void => {
+      if (finished) return;
+      finished = true;
       process.off('SIGINT', done);
       process.off('SIGTERM', done);
+      input?.close();
+      if (input) process.stdin.pause();
       resolve();
     };
+    input?.on('SIGINT', done);
+    input?.on('close', done);
     process.on('SIGINT', done);
     process.on('SIGTERM', done);
   });
@@ -184,7 +193,6 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
     if (options.open !== false) (options.opener ?? openBrowser)(reply.openUrl ?? reply.url);
     const code = await exited;
     if (stopping || code === 0) return;
-    resetRawMode();
     console.log(pc.red('\nThe Studio window stopped working. nativ is still running.'));
     console.log(`  ${core.human.launchUrl(coreUrl(core))}`);
     console.log(pc.dim('  Press Ctrl+C to stop.\n'));

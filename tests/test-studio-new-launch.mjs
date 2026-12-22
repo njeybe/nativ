@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-new-launch-'));
 process.env.NATIV_HOME = path.join(tmp, 'home');
@@ -72,20 +73,20 @@ function alive(pid) {
 }
 
 function fakeTerminal() {
-  const stdin = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+  const realStdin = Object.getOwnPropertyDescriptor(process, 'stdin');
   const stdout = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
   const rawCalls = [];
-  Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+  const stdin = new PassThrough();
+  stdin.isTTY = true;
+  stdin.setRawMode = (on) => { rawCalls.push(on); return stdin; };
+  Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
   Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
-  process.stdin.setRawMode = (on) => { rawCalls.push(on); return process.stdin; };
   const restore = () => {
-    delete process.stdin.setRawMode;
-    for (const [stream, desc] of [[process.stdin, stdin], [process.stdout, stdout]]) {
-      if (desc) Object.defineProperty(stream, 'isTTY', desc);
-      else delete stream.isTTY;
-    }
+    Object.defineProperty(process, 'stdin', realStdin);
+    if (stdout) Object.defineProperty(process.stdout, 'isTTY', stdout);
+    else delete process.stdout.isTTY;
   };
-  return { rawCalls, restore };
+  return { stdin, rawCalls, restore };
 }
 
 const project = path.join(tmp, 'project');
@@ -158,7 +159,7 @@ await test('a crash after ready keeps Core answering until Ctrl+C', async () => 
   let result;
   try {
     result = await launch(studio, {}, async () => {
-      await until(() => terminal.rawCalls.length > 0, 'raw mode reset');
+      await until(() => terminal.rawCalls.includes(true), 'terminal wait');
       const res = await fetch(`http://127.0.0.1:${studio.read().msg.corePort}/`);
       assert.ok(res.status < 500);
       assert.ok((await res.text()).includes('<title>Nativ Studio</title>'));
@@ -167,9 +168,27 @@ await test('a crash after ready keeps Core answering until Ctrl+C', async () => 
   } finally {
     terminal.restore();
   }
-  assert.deepEqual(terminal.rawCalls, [false]);
+  assert.equal(terminal.rawCalls.at(-1), false);
   assert.ok(result.lines.some((l) => l.includes('The Studio window stopped working. nativ is still running.')));
   assert.ok(result.lines.some((l) => l.includes('?key=')));
+  assert.equal(await portOpen(studio.read().msg.corePort), false);
+});
+
+await test('the 0x03 byte alone ends the wait after a crash and frees the terminal', async () => {
+  const studio = fakeStudio(`
+    process.send({ type: 'ready', url: 'http://127.0.0.1:5/', openUrl: null });
+    setTimeout(() => process.exit(7), 100);`);
+  const terminal = fakeTerminal();
+  try {
+    await launch(studio, {}, async () => {
+      await until(() => terminal.rawCalls.includes(true), 'terminal wait');
+      terminal.stdin.write(Buffer.from([0x03]));
+    });
+    assert.equal(terminal.rawCalls.at(-1), false);
+    assert.equal(terminal.stdin.isPaused(), true);
+  } finally {
+    terminal.restore();
+  }
   assert.equal(await portOpen(studio.read().msg.corePort), false);
 });
 
