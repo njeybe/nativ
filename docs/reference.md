@@ -621,7 +621,7 @@ nativ task add <title> [targetDir] [options]
 | `--spec-refs <refs>` | Contract anchors, e.g. `ui_specs.md#appointment-list` or `api_contracts.json#GET /appointments` |
 | `--complexity <level>` | `simple`, `standard` or `complex`. Without it, nativ stores a suggested size with its reasons (file count, file risk, past failures and findings on those files, and whether the check covers them). A size you give is kept; the suggestion is shown beside it |
 | `--accept <text>` | "Done when" line; repeatable, each value kept whole |
-| `--acceptance-map <json or file>` | Which checks prove which `--accept` lines: JSON text, or a path to a JSON file. An invalid map is refused. See [Evidence](evidence.md) |
+| `--acceptance-map <json or file>` | Which checks prove which `--accept` lines: JSON text, or a path to a JSON file. An invalid map is refused. A task that targets screen files with no journey check gets a warning, not a refusal, when Playwright is installed. See [Evidence](evidence.md) and [Journeys](journeys.md) |
 | `--fast-path` | Route to the fast-path milestone for quick fixes |
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
 | `--notes <text>` | Task notes; required with `--kind manual` |

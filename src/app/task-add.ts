@@ -8,6 +8,8 @@ import type { SizeSuggestion, SizeRisk } from '../modules/insights/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import { PlanCheck } from './task-shared.js';
 import { pathReasons, RISK_THRESHOLDS } from './risk.js';
+import { missingJourneyWarning } from './journey-warning.js';
+import { hasPlaywright } from '../modules/gate/index.js';
 import {
   AddTaskOptions, AddResult, TaskAddResult, AddFailure, failAdd, pickMilestone, checkLinks,
   fileRetiresProposal, buildTask,
@@ -17,6 +19,13 @@ function riskOf(file: string, root: string): SizeRisk {
   const score = pathReasons(file, root).reduce((sum, r) => sum + r.weight, 0);
   if (score >= RISK_THRESHOLDS.high) return 'high';
   return score >= RISK_THRESHOLDS.medium ? 'medium' : 'low';
+}
+
+/** Prints the journey warning on stderr; a project without Playwright sees nothing new. */
+function warnMissingJourney(targetDir: string, task: MasterPlanTask, options: AddTaskOptions): void {
+  const warning = missingJourneyWarning(task.targetFiles ?? [], task.acceptanceMap);
+  if (warning === null || options.origin === 'quick') return;
+  if (hasPlaywright(targetDir)) console.error('Warning: ' + warning);
 }
 
 /** Size from the task's files, risk, past failures and findings, and its check. */
@@ -96,6 +105,7 @@ export async function addTask(
   });
   if (!added) return failAdd('no_plan', 'The plan could not be edited.');
   if ('ok' in added) return added;
+  warnMissingJourney(targetDir, added.result.task, options);
   const retires = fileRetiresProposal(targetDir, added.result.task.id, added.retiresTests);
   return { ok: true, result: added.result, fastPath: options.fastPath === true, retires, size: added.size };
 }

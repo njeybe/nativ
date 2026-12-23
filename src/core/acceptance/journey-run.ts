@@ -57,7 +57,7 @@ export function readCheckReport(
   }
 }
 
-function hasPlaywright(dir: string): boolean {
+export function hasPlaywright(dir: string): boolean {
   try {
     requireFrom(path.join(dir, 'noop.js')).resolve('@playwright/test', { paths: [dir] });
     return true;
