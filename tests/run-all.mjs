@@ -128,7 +128,7 @@ const NODE_SUITES = [
   'owner-profile', 'studio-boundaries', 'package-contents', 'cli-no-studio',
   'feature-map', 'feature-map-store', 'journey-map', 'journey-settings', 'journey-driver',
   'journey-artifacts', 'journey-run', 'journey-stale', 'journey-text', 'journey-text-callers',
-  'journey-login', 'journey-evidence', 'journey-followup', 'journey-warning',
+  'journey-login', 'journey-evidence', 'journey-followup', 'journey-guides', 'journey-warning',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [

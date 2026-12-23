@@ -106,14 +106,18 @@ Do not invent the layout.
 
 ## 7. Before you finish
 1. Run the task's `verificationCommand` (or `nativ verify <taskId>`).
-2. Check the source for emojis. There must be none.
-3. Check the UI has no sideways scrolling or clipping on phone, tablet and desktop widths.
-4. Check every item in the task's `acceptanceCriteria`.
-5. Pre-flight, all must pass:
+2. When the task has a `journey` check, write or update the journey file together with the
+   feature, and run it before you hand back (`nativ verify <taskId>` runs it). Check the saved
+   data, not only the screen. Use test data or a stand-in, never the live database. If the
+   task changes a user action and has no journey, say so in your report.
+3. Check the source for emojis. There must be none.
+4. Check the UI has no sideways scrolling or clipping on phone, tablet and desktop widths.
+5. Check every item in the task's `acceptanceCriteria`.
+6. Pre-flight, all must pass:
    - Button labels, inputs, placeholders and form labels meet contrast: 4.5:1 for body
      text, 3:1 for large text.
    - Re-read every string you wrote that the spec did not give. Rewrite anything vague,
      broken or invented.
-6. Run the Pre-flight in the profile's DIGEST.md.
-7. Run `nativ design check <your UI files or folders>`. Fix every error. Fix each warning, or
+7. Run the Pre-flight in the profile's DIGEST.md.
+8. Run `nativ design check <your UI files or folders>`. Fix every error. Fix each warning, or
    explain it in your report. It reads the Design Profile in `.ai/ui_specs.md`.
