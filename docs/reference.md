@@ -52,7 +52,7 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 | Step | You ask Claude to... | What happens |
 | :--- | :--- | :--- |
 | 1. Explore | run the **explorer** (existing code only) | A map of components, routes, models and conventions, plus drift from the contracts. The architect saves it as `.ai/codebase_map.md`. |
-| 2. Design | use the **architect** | Experience-First or Data-First track, design brief, style tiles, wireframes, component map. It stops for your approval after each contract. |
+| 2. Design | use the **architect** | Experience-First or Data-First track, design brief, style tiles, wireframes, component map. A redesign starts with a clickable mockup of the main screen for your approval, then the UI spec. It stops for your approval after each contract. |
 | 3. Plan | let the architect add tasks | Each task has `targetFiles`, `acceptanceCriteria`, `specRefs` and a `complexity` level. |
 | 4. Build | run `nativ task next` and delegate to a **worker** | The worker gets only what it needs: contract slices, settled escalations and approved lessons. |
 | 5. Check | let the worker complete the task | The gatekeeper runs your verify phases, then the task's command, then a code-style check. |
@@ -621,7 +621,7 @@ nativ task add <title> [targetDir] [options]
 | `--spec-refs <refs>` | Contract anchors, e.g. `ui_specs.md#appointment-list` or `api_contracts.json#GET /appointments` |
 | `--complexity <level>` | `simple`, `standard` or `complex`. Without it, nativ stores a suggested size with its reasons (file count, file risk, past failures and findings on those files, and whether the check covers them). A size you give is kept; the suggestion is shown beside it |
 | `--accept <text>` | "Done when" line; repeatable, each value kept whole |
-| `--acceptance-map <json or file>` | Which checks prove which `--accept` lines: JSON text, or a path to a JSON file. An invalid map is refused. See [Evidence](evidence.md) |
+| `--acceptance-map <json or file>` | Which checks prove which `--accept` lines: JSON text, or a path to a JSON file. An invalid map is refused. A task that targets screen files with no journey check gets a warning, not a refusal, when Playwright is installed. See [Evidence](evidence.md) and [Journeys](journeys.md) |
 | `--fast-path` | Route to the fast-path milestone for quick fixes |
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
 | `--notes <text>` | Task notes; required with `--kind manual` |
