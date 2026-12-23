@@ -1,3 +1,8 @@
+import { markSvg } from './shell/brand.js';
+
+// The same app icon as the rail, as a data URI: no request, no CSP change (img-src already allows data:).
+const faviconHref = 'data:image/svg+xml,' + encodeURIComponent(markSvg);
+
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 }
@@ -18,6 +23,7 @@ export const documentStart = String.raw`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Nativ Studio</title>
+<link rel="icon" type="image/svg+xml" href="${faviconHref}">
 <script>${themeScript}</script>
 <style>
 `;

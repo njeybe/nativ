@@ -2,8 +2,11 @@
 export const sidebarCss = String.raw`.bento-side { gap: 4px; padding: 20px 12px; }
 .bento-side .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; border: 0;
   background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; width: 100%; }
-.brand-mark { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: var(--fg);
-  color: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+.brand-mark { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; overflow: hidden; display: none; }
+.brand-mark svg { display: block; width: 100%; height: 100%; }
+.bento-side .brand .wordmark { height: 20px; color: #171417; }
+:root[data-theme="dark"] .bento-side .brand .wordmark { color: #FFCE20; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .bento-side .brand .wordmark { color: #FFCE20; } }
 .brand-name { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; }
 #side-nav { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .bento-side .nav { flex: 1; display: flex; flex-direction: column; gap: 4px; }
@@ -25,12 +28,14 @@ export const sidebarCss = String.raw`.bento-side { gap: 4px; padding: 20px 12px;
   .bento-side .nav-item, .bento-side .brand { justify-content: center; }
   .bento-side .brand { padding-left: 0; padding-right: 0; }
   .bento-side .brand .nav-text { display: none; }
+  .bento-side .brand-mark { display: block; }
 }
 @media (max-width: 720px) {
   .bento-side .nav-hint { display: block; }
   .bento-side .nav-item, .bento-side .brand { justify-content: flex-start; }
   .bento-side .brand { padding-left: 8px; }
   .bento-side .brand .nav-text { display: inline; }
+  .bento-side .brand-mark { display: none; }
   .bento-side .nav-text { display: inline; }
 }
 `;

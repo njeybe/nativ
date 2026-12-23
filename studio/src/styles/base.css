@@ -31,8 +31,9 @@ dd {
   align-items: start;
 }
 
-.light img {
-  filter: invert(1);
+.studio.light aside img,
+.studio.light .top img {
+  content: url('../wordmark-ink.svg');
 }
 button,
 select,
