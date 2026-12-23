@@ -120,6 +120,36 @@ for (const [name, text, level, wire] of [
   assert.ok(at < text.search(wire), `${name} places Design Profile before the wireframes`);
 }
 
+// Redesign mockup: the spec template allows it only for a redesign, and the guides name it.
+const squash = (text) => text.replace(/\s+/g, ' ');
+assert.ok(!ui.includes('No HTML mockups.'), 'ui_specs.md still bans HTML mockups');
+assert.ok(ui.includes('.ai/design/mockup.html'), 'ui_specs.md names the redesign mockup');
+const redesignGuides = [
+  ['architect.md', architect],
+  ['plugin architect.md', pluginArchitect],
+  ['GEMINI.md', gemini],
+  ['dot-ai architect.md', dotArchitect],
+];
+for (const [name, text] of redesignGuides) {
+  for (const term of ['.ai/design/mockup.html', 'Preserve or Overhaul', '--retires-tests']) {
+    assert.ok(text.includes(term), `${name} does not mention "${term}"`);
+  }
+}
+for (const [name, text, wire] of [
+  ['architect.md', architect, /\*\*Wireframes\.\*\*/],
+  ['GEMINI.md', gemini, /Wireframes, as ASCII/],
+]) {
+  assert.ok(text.indexOf('.ai/design/mockup.html') < text.search(wire),
+    `${name} places the mockup before the wireframes`);
+}
+const frontendMockup = squash(frontend);
+const flutterMockup = squash(flutter);
+for (const [name, text] of [['frontend.md', frontendMockup], ['flutter-developer.md', flutterMockup]]) {
+  for (const term of ['.ai/design/mockup.html', 'spacing, alignment or grouping', 'behavior, data, navigation or copy']) {
+    assert.ok(text.includes(term), `${name} does not mention "${term}"`);
+  }
+}
+
 console.log('test-design-templates: ok');
 
 // nativ design rules are gone from every architect guide

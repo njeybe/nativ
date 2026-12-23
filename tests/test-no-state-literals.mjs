@@ -65,11 +65,11 @@ const TEXT_BASELINE = {
   'templates/dot-ai/subagents/database.md': 3,
   'templates/dot-ai/subagents/db-migration.md': 2,
   'templates/dot-ai/subagents/devops-agent.md': 2,
-  'templates/dot-ai/subagents/flutter-developer.md': 5,
-  'templates/dot-ai/subagents/frontend.md': 8,
+  'templates/dot-ai/subagents/flutter-developer.md': 6,
+  'templates/dot-ai/subagents/frontend.md': 9,
   'templates/dot-ai/subagents/qa-tester.md': 2,
   'templates/dot-ai/subagents/security-auditor.md': 1,
-  'templates/dot-ai/ui_specs.md': 2,
+  'templates/dot-ai/ui_specs.md': 4,
 };
 const TEXT_RE = /(^|[^A-Za-z0-9_])\.(ai|nativ)\//;
 

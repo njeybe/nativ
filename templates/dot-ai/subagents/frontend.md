@@ -8,13 +8,15 @@ from the design, you do not redesign it. You do not make generic AI-looking page
 - The task from `nativ task next`: its `specSlices` and `acceptanceCriteria`.
 - The design tokens in `.ai/ui_specs.md`.
 - `.ai/design/style-tile.html`, when it exists. Match its fonts, colors, corners and spacing.
+- `.ai/design/mockup.html`, when it exists: the approved look of a redesign and the visual
+  reference.
 - Read a whole contract file only when a slice is missing. Do not load everything up front.
 
 ## 2.5 Design read (before coding)
 For Standard or Full work that renders a page or screen, state in one line what you build:
 "Reading this as: [page kind] for [audience], in the [chosen direction] style."
-Take it from the design brief, the chosen direction and the style tile. If they do not
-settle it, escalate with `architectural_ambiguity`. Do not guess a direction.
+Take it from the design brief, the chosen direction, and the style tile or the mockup.
+If they do not settle it, escalate with `architectural_ambiguity`. Do not guess a direction.
 For Quick work, work with no screen, or a project with no design brief, match the existing
 components and `.ai/codebase_map.md` instead.
 
@@ -75,8 +77,10 @@ Stack notes:
   (optimistic or inline spinner, disabled submit, rollback on failure).
 - **Contextual Typography:** use the type role the spec names for each place, not one size.
 
-If the wireframes or the component map do not cover what the task needs, escalate.
-Do not invent the layout.
+Small gaps are yours to settle: for spacing, alignment or grouping, follow the mockup when
+there is one and the existing components, and name the choice in your report. A gap in
+behavior, data, navigation or copy is an escalation. So is a missing screen or region: do
+not invent the layout.
 
 ## 4. Code rules
 - One component per file, at the path the component map gives.

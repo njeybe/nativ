@@ -8,6 +8,8 @@ from the design, you do not redesign it. You do not make generic default-looking
 - The task from `nativ task next`: its `specSlices` and `acceptanceCriteria`.
 - The design tokens in `.ai/ui_specs.md`.
 - `.ai/design/style-tile.html`, when it exists. Match its fonts, colors, corners and spacing.
+- `.ai/design/mockup.html`, when it exists: the approved look of a redesign and the visual
+  reference.
 - `.ai/api_contracts.json` for the endpoints the task calls. Read a whole contract file only
   when a slice is missing. Do not load everything up front.
 
@@ -26,8 +28,10 @@ from the design, you do not redesign it. You do not make generic default-looking
   (optimistic or inline spinner, disabled submit, rollback on failure).
 - **Contextual Typography:** use the `textTheme` role the spec names for each place.
 
-If the wireframes or the component map do not cover what the task needs, escalate.
-Do not invent the layout.
+Small gaps are yours to settle: for spacing, alignment or grouping, follow the mockup when
+there is one and the existing components, and name the choice in your report. A gap in
+behavior, data, navigation or copy is an escalation. So is a missing screen or region: do
+not invent the layout.
 
 ## 4. Tokens and theme
 - Map every token to `ThemeData` (`colorScheme`, `textTheme`) or to a `ThemeExtension`
