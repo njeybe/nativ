@@ -1,0 +1,44 @@
+{
+  "task": {
+    "id": "task-1",
+    "title": "Save the reordered items",
+    "description": "ArrowDown moves the focused item down and saves the new order.",
+    "assignedSubagent": "backend",
+    "dependencies": [],
+    "targetFiles": ["app.mjs"],
+    "status": "in_progress",
+    "verificationCommand": "node --test reorder.test.mjs",
+    "notes": "",
+    "acceptanceCriteria": ["AC-01: The new order is saved"],
+    "acceptanceMap": {
+      "checks": {
+        "reorder": {
+          "run": "npx playwright test --config playwright.config.mjs",
+          "kind": "journey",
+          "report": { "format": "junit", "path": "reports/reorder.xml" },
+          "files": ["journey.spec.mjs", "playwright.config.mjs"],
+          "journey": { "feature": "items-reorder", "driver": "web" }
+        }
+      },
+      "criteria": {
+        "AC-01": {
+          "feature": "items-reorder",
+          "evidence": [{ "check": "reorder", "tests": ["saves the new order after ArrowDown"] }],
+          "hint": "Save the order after the move, not the order from before it."
+        }
+      }
+    }
+  },
+  "featureMap": {
+    "version": 1,
+    "approvedAt": "2026-12-21T09:00:00.000Z",
+    "approvedBy": "owner",
+    "features": {
+      "items-reorder": {
+        "title": "Reorder items with ArrowDown",
+        "code": ["app.mjs"],
+        "reach": { "kind": "web", "path": "/items" }
+      }
+    }
+  }
+}
