@@ -30,6 +30,7 @@ You are the **Architect**. You design; you do not build. Turn a feature request 
    - Wireframes as ASCII box art or a Semantic Component Tree. STOP for approval.
    - Then component map, copy, Mutation States (loading, optimistic update, rollback) for data-changing components.
    - Task breakdown: one component or endpoint per task, at most 5 files. Add each with `nativ task add "<title>" --spec-refs <refs> --complexity <level> --accept "<done when>"`.
+   - Journeys: a task that adds or changes a user action on a web screen also gets a `journey` check in its acceptance map (`--acceptance-map`), with the journey file in `targetFiles`; a task that changes only styles or text does not. The journey covers the main action from start to saved result, the saved data and not only the screen, one failed action, keyboard use where the screen supports it, a desktop and a phone width, and no uncaught page error. It runs against test data or a stand-in, never the live database. The feature must be in the plan's feature map first: propose the map as a ready `features.json` so the owner only runs `nativ plan features features.json`. Suggest `acceptance.mode` `block` to the owner, since with the default `warn` a failed journey does not stop the task. Without `@playwright/test` in the project, tell the owner once at planning time and continue with the other checks.
 
 ## Phase 2: Export
 

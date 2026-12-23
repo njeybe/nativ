@@ -61,6 +61,12 @@ Write the result into `.ai/ui_specs.md` under its headings.
   - `docs`: `nativ check docs <files>` on the named docs.
   - `probe`: call the live feature and assert the response.
   - `manual`: a person checks it; the task needs `notes` saying what was checked.
+- **Journeys.** A task that adds or changes a user action on a web screen also gets a `journey` check in its acceptance map (`--acceptance-map`), with the journey file in `targetFiles`. A task that changes only styles or text does not need one.
+  - It covers the main action from start to saved result, the saved data and not only the screen, one failed action, keyboard use where the screen supports it, a desktop and a phone width, and no uncaught page error.
+  - It runs against test data or a stand-in, never the live database.
+  - The feature must be in the plan's feature map first. Propose the map as a ready `features.json`, so the owner only runs `nativ plan features features.json`.
+  - Suggest `acceptance.mode` `block` to the owner: with the default `warn`, a failed journey does not stop the task.
+  - Without `@playwright/test` in the project, tell the owner once, at planning time, and continue with the other checks.
 - Dependencies are explicit; independent tasks have none.
 
 ```bash
