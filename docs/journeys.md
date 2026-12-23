@@ -83,6 +83,30 @@ Settings for the drivers and the size limits go in the project's `.nativ/config.
   If neither exists, the journey fails at the `start` step and names the setting to add.
 - A missing or invalid value fails loudly and names the setting. Every limit must be a positive number.
 
+## When a task needs a journey
+
+A task that adds or changes a user action on a screen needs a journey. A task that changes only a style or a
+text does not. Examples of a user action: submitting a form, saving an order, moving an item in a list.
+
+A UI journey covers:
+
+- The main action, from start to the saved result.
+- The saved data, not only what the screen shows. The check reads the data back from the app.
+- One failed action, such as a wrong password or a rejected save.
+- Keyboard use, where the screen supports it.
+- A desktop width and a phone width.
+- No uncaught page error.
+
+The journey runs against test data or a stand-in. It never uses the live database.
+
+The architect proposes the feature as a JSON file, and the owner runs `nativ plan features` on that file (see
+[The feature map](#the-feature-map)). The architect also suggests `acceptance.mode` `block`. The default stays
+`warn`, where a failed journey does not stop the task.
+
+`nativ task add` warns, and does not block, when the target files include screen files (`.tsx`, `.jsx`, `.vue`,
+`.svelte`, `.astro` or `.html`, not tests or stories) and the acceptance map has no journey check. The warning is
+printed on stderr and the task is still saved. A project without Playwright gets no such warning.
+
 ## Writing a journey check
 
 A journey is a check of kind `journey` in the task's acceptance map. It needs a `report` (JUnit or TAP), and a
@@ -116,7 +140,8 @@ The project writes its own Playwright config and journey files. nativ only sets 
   logs as JSON files into `NATIV_JOURNEY_DIR`.
 
 The fixture in `tests/fixtures/journey-login/` shows all of this for a login page with an account lockout. Copy
-from it.
+from it. The fixture [tests/fixtures/journey-save](../tests/fixtures/journey-save/) is a second example: a list
+whose unit test passes while its save is broken. The journey fails on the saved data and keeps the screenshot.
 
 A journey criterion is stale when the feature's map entry, the journey object, or any file under the feature's
 `code` changes. The same rules as other checks apply: strict mode, regression entries and the risk policy.

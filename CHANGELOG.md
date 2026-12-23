@@ -4,6 +4,7 @@
 
 ### Added
 
+- UI tasks ask for a journey (#108). The architect guides say when a task needs a browser journey, what it covers and that it runs on test data, never the live database. The frontend and verifier guides write, run and review the journey and its screenshots. `nativ task add` warns, and does not block, when a task targets screen files and its acceptance map has no journey check, in a project with Playwright. See [journeys](docs/journeys.md)
 - `nativ studio` opens the new Studio. Core runs in this terminal, and the Studio host runs as its own process. The browser on this computer signs in as owner through a single-use link that `nativ studio` opens; other devices sign in with the 8-digit code from `pair`. Each project's browser cookie is named by its port, so two projects open at once do not sign each other out. Ctrl+C ends it
 - `nativ studio` options: `-p, --port` (default 4790), `--no-open`, `--origin <url>` for a private HTTPS address for your other devices, and `--contact <mailto>` for decision alerts. Decision alerts need the optional `web-push` package. The studio> prompt has `pair`, `owner`, `open` (a fresh link for this computer), `list`, `revoke <device|all>` and `quit`
 - If the Studio files are not in the install, `nativ studio` says so and opens the previous Studio. If the Studio stops after it starts, nativ keeps running and prints a link to the previous Studio. It does not open it
