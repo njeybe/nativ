@@ -113,13 +113,17 @@ Turn it on in this order:
 1. Keep `warn`. Add a map to the tasks that matter, starting with the open ones.
 2. Run `nativ verify --milestone <id>` and read the outcomes. Fix the `missing` and `failed` entries.
 3. Check that the criteria you care about show `passed`.
-4. Set the mode. This is for you to run in a terminal:
+4. Set the mode by editing the config file yourself. Run `nativ where` and note the `State folder` line. The file is config.json in the `local` folder inside it. Set `mode` under `acceptance`, and keep the other keys:
 
-   ```bash
-   nativ settings set acceptance.mode block
+   ```json
+   {
+     "acceptance": {
+       "mode": "block"
+     }
+   }
    ```
 
-   You can also edit `acceptance.mode` in the project's `.nativ/config.json`.
+   If `nativ where` reports `Mode: legacy`, the file is `.nativ/config.json` in the project instead.
 
 A block failure counts as a failed attempt, like any other check. The three-attempt limit and the approval gates stay as they are.
 
