@@ -52,7 +52,7 @@ Seven roles. Each one has a single job and hands a concrete result to the next.
 | Step | You ask Claude to... | What happens |
 | :--- | :--- | :--- |
 | 1. Explore | run the **explorer** (existing code only) | A map of components, routes, models and conventions, plus drift from the contracts. The architect saves it as `.ai/codebase_map.md`. |
-| 2. Design | use the **architect** | Experience-First or Data-First track, design brief, style tiles, wireframes, component map. It stops for your approval after each contract. |
+| 2. Design | use the **architect** | Experience-First or Data-First track, design brief, style tiles, wireframes, component map. A redesign starts with a clickable mockup of the main screen for your approval, then the UI spec. It stops for your approval after each contract. |
 | 3. Plan | let the architect add tasks | Each task has `targetFiles`, `acceptanceCriteria`, `specRefs` and a `complexity` level. |
 | 4. Build | run `nativ task next` and delegate to a **worker** | The worker gets only what it needs: contract slices, settled escalations and approved lessons. |
 | 5. Check | let the worker complete the task | The gatekeeper runs your verify phases, then the task's command, then a code-style check. |
