@@ -13,7 +13,7 @@ const budgets = {
   'templates/claude-agents/worker.md': 700,
   'templates/claude-agents/verifier.md': 737, // +25 contract drift check, +30 verdict step (3.2), +62 screens (#108)
   'templates/claude-agents/explorer.md': 850,
-  'templates/claude-agents/architect.md': 2361, // +233 journey rules (#108)
+  'templates/claude-agents/architect.md': 2589, // +233 journey rules (#108), +228 redesign (#107)
   'templates/claude-agents/researcher.md': 700,
   'templates/claude-agents/documenter.md': 700,
 };

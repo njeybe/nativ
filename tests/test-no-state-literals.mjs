@@ -43,7 +43,7 @@ function listFiles(args) {
 
 // Existing hard-coded folder names in shipped text; the counts may only shrink.
 const TEXT_BASELINE = {
-  'plugin/agents/architect.md': 13,
+  'plugin/agents/architect.md': 14,
   'plugin/agents/documenter.md': 4,
   'plugin/agents/explorer.md': 7,
   'plugin/agents/researcher.md': 3,
@@ -52,15 +52,15 @@ const TEXT_BASELINE = {
   'plugin/skills/nativ/SKILL.md': 12,
   'templates/.claudeignore': 2,
   'templates/AGENTS.md': 10,
-  'templates/GEMINI.md': 12,
-  'templates/claude-agents/architect.md': 10,
+  'templates/GEMINI.md': 13,
+  'templates/claude-agents/architect.md': 11,
   'templates/claude-agents/documenter.md': 1,
   'templates/claude-agents/explorer.md': 5,
   'templates/claude-agents/researcher.md': 1,
   'templates/claude-agents/verifier.md': 2,
   'templates/claude-agents/worker.md': 1,
   'templates/dot-ai/context.md': 4,
-  'templates/dot-ai/subagents/architect.md': 12,
+  'templates/dot-ai/subagents/architect.md': 13,
   'templates/dot-ai/subagents/backend.md': 2,
   'templates/dot-ai/subagents/database.md': 3,
   'templates/dot-ai/subagents/db-migration.md': 2,

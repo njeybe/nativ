@@ -40,14 +40,14 @@ for (const term of ['planning level', 'design brief', 'two directions', 'style t
 assert.ok(architect.includes('.ai/design/direction-a.html'), 'architect.md names the direction tile paths');
 
 const briefStep = architect.search(/Design brief \(Standard and Full\)/);
-const directionsStep = architect.search(/Two directions \(Full only\)/);
+const directionsStep = architect.search(/Two directions \(Full only/);
 assert.ok(briefStep >= 0, 'architect.md has a design brief step');
 assert.ok(briefStep < directionsStep, 'architect.md writes the brief before the directions');
 assert.ok(/primary platform/i.test(architect.slice(briefStep, directionsStep)), 'architect.md brief step records the primary platform');
 const gemini = fs.readFileSync(path.join(root, 'templates', 'GEMINI.md'), 'utf8');
 const geminiBrief = gemini.search(/fill the Design Brief section/);
 assert.ok(geminiBrief >= 0, 'GEMINI.md has a design brief step');
-assert.ok(geminiBrief < gemini.search(/Full only: exactly two/), 'GEMINI.md writes the brief before the directions');
+assert.ok(geminiBrief < gemini.search(/Full only, not in a redesign: exactly two/), 'GEMINI.md writes the brief before the directions');
 assert.ok(/primary platform/i.test(gemini.slice(geminiBrief, geminiBrief + 300)), 'GEMINI.md brief step records the primary platform');
 
 const frontendPath = path.join(root, 'templates', 'dot-ai', 'subagents', 'frontend.md');
