@@ -6,6 +6,7 @@ import {
   parseJsonLoose, resolveState, statePath, withFileLockSync, writeJsonAtomicSync,
   type MasterPlan, type MasterPlanTask, type TaskClaims,
 } from '../../modules/state/index.js';
+import { isSettled } from '../../modules/plan/index.js';
 
 export interface StopEvent {
   /** 'stop' ends the main session's turn; 'subagent-stop' ends a sub-agent. */
@@ -59,7 +60,7 @@ function workerVerdict(stop: StopEvent, claims: TaskClaims, tasks: MasterPlanTas
 }
 
 function pmVerdict(facts: StopFacts, tasks: MasterPlanTask[]): StopVerdict {
-  const asked = tasks.find((t) => t.pendingQuestion);
+  const asked = tasks.find((t) => t.pendingQuestion && !isSettled(t));
   if (asked?.pendingQuestion) {
     const question = asked.pendingQuestion.question.replace(/\s+/g, ' ').trim().slice(0, QUESTION_CHARS);
     return {

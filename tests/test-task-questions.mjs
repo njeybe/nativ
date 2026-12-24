@@ -5,6 +5,7 @@ import path from 'node:path';
 import { askQuestion, answerQuestion, readAnswers } from '../dist/core/questions.js';
 import { runTaskAnswer } from '../dist/commands/task/task-ask.js';
 import { mintGrant } from '../dist/core/grants.js';
+import { completeTask } from '../dist/app/task-complete.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'questions-'));
 fs.mkdirSync(path.join(root, '.ai'));
@@ -73,6 +74,27 @@ const source = 'plan:notes.md';
 const okRun = await runTaskAnswer('t1', 'ok', root, { keyProvider: key, args: 't1 ok', source });
 assert.ok(okRun);
 assert.equal(getTask('t1').pendingQuestion, undefined);
+
+// completing a task with an open question clears the question
+const doneRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'questions-done-'));
+fs.mkdirSync(path.join(doneRoot, '.ai'));
+const donePlan = {
+  version: '1.0.0', projectName: 'q', lastUpdated: '', overallStatus: 'in_progress',
+  activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [{
+    id: 'd1', title: 'd1', description: '', assignedSubagent: 'backend', dependencies: [],
+    targetFiles: [], status: 'in_progress', verificationCommand: 'node -e "process.exit(0)"',
+    pendingQuestion: { id: 'q9', question: 'Still open?', askedAt: '', askedBy: 'w1' },
+  }] }],
+};
+fs.writeFileSync(path.join(doneRoot, '.ai', 'master_plan.json'), JSON.stringify(donePlan));
+const completed = await completeTask({ taskId: 'd1', root: doneRoot, isolation: 'none' });
+assert.equal(completed.ok, true, JSON.stringify(completed));
+const doneTask = JSON.parse(fs.readFileSync(path.join(doneRoot, '.ai', 'master_plan.json'), 'utf8'))
+  .milestones[0].tasks[0];
+assert.equal(doneTask.status, 'completed');
+assert.equal(doneTask.pendingQuestion, undefined);
+fs.rmSync(doneRoot, { recursive: true, force: true });
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('task questions ok');

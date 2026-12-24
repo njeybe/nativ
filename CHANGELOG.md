@@ -60,6 +60,7 @@
 - `nativ studio` and `nativ db ui` clean up when the terminal closes (SIGHUP), as they do on Ctrl+C. A Studio host that does not stop within the grace period is force-killed, and a second Ctrl+C force-kills it at once. Before, a closed terminal ended nativ without its cleanup, so agent runs it had started were not stopped, and a frozen host kept nativ and both ports open
 - The Studio's first dashboard no longer waits for the provider check. Role settings are read without it, and an owner's first snapshot waits at most one second for the model list. While the list is still being checked, Models says "Checking which models are available."; with no roles it keeps "No available models."
 - Journey logs keep the `[redacted]` marker whole when a secret is very short. Before, a short value such as `dac` could change markers already inserted, so `tok abcdef` became a damaged marker. No secret value was exposed (#77)
+- A task completed with an open question no longer keeps the question, and the stop hook no longer tells the project manager a worker is waiting for a completed or dropped task. An unfinished task's question still sends it back
 
 ## 3.8.2 - 2026-12-19
 

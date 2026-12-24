@@ -116,6 +116,7 @@ export function complete(root: string, taskId: string, notes?: string) {
     task.completedAt = new Date().toISOString();
     delete task.claimedBy;
     delete task.claimedAt;
+    delete task.pendingQuestion;
     if (notes) task.notes = notes;
     const settled = milestone.tasks.every(isSettled);
     const next = settled ? settleMilestone(plan, milestone).next : undefined;
