@@ -19,14 +19,34 @@ instead, because owner access needs a person at the terminal.
 The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
 `--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
 the next free port. With `--origin`, the port is fixed: if it is busy, Studio stops and names the
-port, so your private address never reaches another Studio. Press Ctrl+C in the terminal to stop.
+port, so your private address never reaches another Studio. If that port is busy, Studio says
+so and names it. Close the other Studio, or start this one with another `-p` and point the
+private address there. Press Ctrl+C in the terminal to stop.
 
 If the Studio files are missing from the install, `nativ studio` says so and opens the previous
 Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
 
 ## Pair a device
 
-Enter a command at the `studio>` prompt on your computer.
+Connect a phone from the website on the computer. Open **Settings**, then **Devices**, and choose
+**Connect a phone**.
+
+1. If there is no private address yet, enter one first, as in
+   [Reach the computer from an iPhone](#reach-the-computer-from-an-iphone).
+2. Choose **Viewer** or **Owner** access, then **Show code**.
+3. On the phone, scan the QR code, or enter the eight-digit code in the Studio app. The QR code
+   appears only while the private address is active.
+
+**Connected devices** lists each phone with its access and expiry. Remove a phone there; it is
+signed out and must pair again. **Private address** shows the saved address. Changing or turning
+off the address signs out connected phones.
+
+Only the owner browser on the computer manages devices. A phone or a viewer sees a note that
+devices are managed on the computer.
+
+## Pair from the terminal
+
+When the website is not open, enter these commands at the `studio>` prompt on your computer.
 
 | Command | Effect |
 | --- | --- |
@@ -43,8 +63,8 @@ interactive terminal there is no owner access. Only enter the eight-digit pairin
 after two minutes or five failed guesses, and replaces any earlier unused code.
 
 Sessions last up to 12 hours and live in host memory. A host restart requires pairing again.
-If Core restarts, pair again as owner to restore model changes. **Unpair device** in preferences
-ends the session and clears that browser's saved project while connected.
+If Core restarts, pair again as owner to restore model changes. **Unpair device** under **This browser** in
+Settings ends the session and clears that browser's saved project while connected.
 
 ## Reach the computer from an iPhone
 
@@ -52,29 +72,36 @@ Use Tailscale, a private network that links your own devices. `tailscale serve` 
 only with devices on your tailnet. Never use `tailscale funnel`. It publishes Studio to the
 internet.
 
-On the computer, share Studio's port over your tailnet. The names below are examples. Use your
-own computer and tailnet names.
+1. Turn on Tailscale on the computer and on the iPhone.
+2. On the computer, share Studio's port over your tailnet. Use the port that `nativ studio`
+   shows, 4790 by default. The names below are examples. Use your own computer and tailnet names.
 
-```sh
-sudo tailscale serve --bg 4790
-nativ studio --origin https://<computer>.<tailnet>.ts.net
-```
+   ```sh
+   sudo tailscale serve --bg 4790
+   ```
 
-With `--origin` the automatic sign-in is off. Then, on the iPhone:
+3. On the computer, open **Settings**, then **Devices**. In **Private address**, enter
+   `https://<computer>.<tailnet>.ts.net` and save. The address is saved for this project.
+4. Choose **Connect a phone**, pick the access, and choose **Show code**. On the iPhone, scan the
+   QR code, or open the address in Safari and enter the eight-digit code.
 
-1. Turn on Tailscale.
-2. Open `https://<computer>.<tailnet>.ts.net` in Safari.
-3. On the computer, type `pair` for a viewer or `owner` at the `studio>` prompt. Enter the
-   eight-digit code on the phone.
+The computer keeps its own owner sign-in at `127.0.0.1`, so the computer stays signed in while
+the phone uses the private address.
 
-To stop sharing Studio with your phone, run this on the computer:
+You can also start with `nativ studio --origin https://<computer>.<tailnet>.ts.net`. That sets the
+address for this run only and does not change the address saved for the project. Sign-in on the
+computer still works.
+
+To stop sharing Studio with your phone, turn off the address in **Devices**, then run this on the
+computer:
 
 ```sh
 sudo tailscale serve --https=443 off
 ```
 
-If the phone shows **Request origin refused**, the address reaches a Studio started without that
-`--origin`. Stop that Studio, then start `nativ studio` with the `--origin` for this address.
+If the phone shows **Request origin refused**, phone access is off for this Studio, usually because
+the saved address points to another port. In **Devices**, **Phone access is off** names that port.
+Run the `tailscale serve` command it shows, then choose **Use on this port**.
 
 Studio does not set up networking, certificates or a tunnel. The `tailscale serve` command does
 that part. Other private setups work the same way: a trusted HTTPS reverse proxy that forwards
@@ -164,18 +191,19 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
 
 ## Settings
 
-**Settings** is the sixth destination, from the gear. It has three groups.
+**Settings** is the sixth destination, from the gear. It starts with **Devices**, which only the
+owner browser on the computer manages: connect a phone, see connected devices, remove a phone and
+save the private address. Then it has three groups.
 
-- **This browser** holds appearance and **Decision alerts** for this device.
+- **This browser** holds appearance, **Decision alerts** and **Unpair device** for this device.
 - **Project** holds **Project settings** and **Home layout**. Project settings are numbers
   such as parallel tasks, check timeouts and activity retention. Each has a range that Core
   also enforces. Saving asks you to confirm, because changes apply to everyone. Home layout
   chooses the tiles and density of the Core home page. Viewers and offline owners read only.
 - **Host tools** lists what opens only on the computer. That is database browsing, record
-  edits, provider credentials, sensitive decisions and device pairing. It shows how to open
-  the database: run `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac),
-  type Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
-  `revoke <id>` at the `studio>` prompt.
+  edits, provider credentials and sensitive decisions. It shows how to open the database: run
+  `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac), type Database and
+  choose **Go to Database**.
 
 Opening Settings keeps the search text. Returning to Tasks, Activity or Models shows it again.
 
@@ -261,8 +289,9 @@ the computer**, and keep it off the phone, command line and chat. For other port
 
 ## Verify a setup
 
-Pair a viewer first. Compare the active milestone and agents with Core, then take the device
-offline and confirm the saved timestamp and read-only controls. Reconnect and revoke the
-device from the host. Studio should return to pairing. For phone release testing, repeat
+Connect a viewer phone first, from **Settings**, **Devices**. Compare the active milestone and
+agents with Core, then take the device offline and confirm the saved timestamp and read-only
+controls. Reconnect, then remove the phone in **Settings**, **Devices**. Studio should return to
+pairing. For phone release testing, repeat
 over the private connection away from home and verify a new request on the installed app.
 Use an isolated project for real owner writes and device notification delivery checks.

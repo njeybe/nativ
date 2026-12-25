@@ -50,7 +50,7 @@ Status words:
 | Command palette | Deferred | Not in the PWA. |
 | Provider connection and keys | Deferred | Host only, for safety. |
 | Database browser, drift and migrations | Deferred | Host only, for safety. |
-| Device pairing and revocation | Deferred | Host terminal only. |
+| Device pairing and revocation | Relocated | **Settings → Devices** connects a phone, lists devices and removes one. Only the owner browser on the computer manages devices. The `pair`, `owner`, `list` and `revoke` commands still work at the `studio>` prompt. |
 
 ## Deprecated screens
 
