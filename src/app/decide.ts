@@ -1,12 +1,10 @@
 import {
-  loadPlan, resolveMainRoot, resolveState, statePath, ROLE_TABLE,
+  resolveMainRoot, resolveState, statePath, ROLE_TABLE,
 } from '../modules/state/index.js';
-import { scoreTasksOf } from '../modules/gate/index.js';
-import { lessonBaseline, readEvents, scoresWithRollup } from '../modules/insights/index.js';
-import type { BaselineTask } from '../modules/insights/index.js';
+import { readEvents } from '../modules/insights/index.js';
 import {
-  activeDelegation, appendDigest, decidePlanChange, isCanary, isRefusal, placeCanaryAfterDecision, recordCanaryDecision,
-  resolveEscalation, runDecideChecks,
+  activeDelegation, appendDigest, baselineReader, decidePlanChange, isCanary, isRefusal,
+  placeCanaryAfterDecision, recordCanaryDecision, resolveEscalation, runDecideChecks,
 } from '../modules/governance/index.js';
 import type { DigestKind } from '../modules/governance/index.js';
 import { consumeGrant, credentialStoreKey, REFUSAL } from '../modules/guards/index.js';
@@ -52,26 +50,10 @@ export function settleCandidate(root: string, learningId: string, decision: stri
   saveCandidates(file, rejectCandidate(store, cand.fingerprint, now));
 }
 
-/** Earlier first-try results, with the files each task was meant to change. */
-function baselineTasks(root: string): BaselineTask[] {
-  const plan = loadPlan(statePath(resolveState(root), 'plan'));
-  if (!plan) return [];
-  const planTasks = scoreTasksOf(plan);
-  const files = new Map(planTasks.map((t) => [t.id, t.targetFiles]));
-  const scores = scoresWithRollup(root, readEvents(root).events, planTasks);
-  return scores.filter((s) => s.attempts.length > 0).map((s) => ({
-    role: s.doer.role,
-    files: files.get(s.taskId) ?? [],
-    finishedAt: s.attempts[s.attempts.length - 1].at,
-    firstTry: s.firstTry,
-  }));
-}
-
 function baselineOf(root: string, id: string, approve: boolean): LessonBaseline {
   const lesson = loadLearnings(root).learnings.find((l) => l.id === id);
   if (!approve || !lesson) return UNKNOWN_BASELINE;
-  const query = { role: lesson.role, files: lesson.files ?? [], before: new Date().toISOString() };
-  return lessonBaseline(baselineTasks(root), query);
+  return baselineReader(root)(lesson, new Date().toISOString());
 }
 
 type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };

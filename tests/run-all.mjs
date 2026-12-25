@@ -170,7 +170,7 @@ const TSX_SUITES = [
   'hook-read-guard', 'parts-cli-args', 'root-external', 'worktree-markers-external',
   'state-callers-b', 'state-callers-c', 'state-callers-d', 'state-callers-e', 'state-callers-f',
   'state-callers-g', 'state-callers-h', 'state-callers-i', 'state-guard-home-wide',
-  'check-suggestions', 'doctor-safety', 'lesson-baseline-stamp', 'lesson-baseline',
+  'check-suggestions', 'doctor-safety', 'lesson-baseline-stamp', 'lesson-baseline', 'lesson-history',
   'lesson-candidates', 'lesson-confidence', 'lesson-decide', 'lesson-delivery-event',
   'lesson-draft', 'lesson-effect-scorecard', 'lesson-effect-store', 'lesson-effect-update',
   'lesson-effect', 'lesson-escalate-type', 'lesson-expiry-pass', 'lesson-fingerprint',

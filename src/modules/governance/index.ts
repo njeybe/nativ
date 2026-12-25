@@ -11,6 +11,7 @@ export * from '../../core/decide-checks.js';
 export * from '../../core/drift-budget.js';
 export * from '../../core/canaries.js';
 export * from '../../core/pm-review.js';
+export * from '../../core/lesson-history.js';
 export * from '../../core/attention.js';
 export * from '../../core/delegation.js';
 export * from '../../core/evals/judge.js';
