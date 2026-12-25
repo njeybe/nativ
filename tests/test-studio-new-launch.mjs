@@ -166,11 +166,11 @@ await test('an Enter link prints the open line and the link, or only the link wi
     process.send({ type: 'open', url: ${JSON.stringify(link)} });
     setTimeout(() => process.exit(0), 300);`);
   const opened = await launch(studio);
-  assert.ok(opened.lines.includes('Opened Studio in your browser.'));
+  assert.ok(opened.lines.includes('Opening Studio in your browser.'));
   assert.ok(opened.lines.includes('If it did not open, use this link: ' + link));
   const quiet = await launch(studio, { open: false });
   assert.ok(quiet.lines.includes('Sign in: ' + link));
-  assert.ok(!quiet.lines.includes('Opened Studio in your browser.'));
+  assert.ok(!quiet.lines.includes('Opening Studio in your browser.'));
 });
 
 await test('a failed start prints the --legacy hint and sets exit code 1', async () => {

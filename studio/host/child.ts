@@ -39,7 +39,7 @@ function printBanner(info: HostInfo, input: z.infer<typeof start>) {
   const project = info.project.replace(/[\u0000-\u001f\u007f]/g, '')
   console.log('nativ Studio ·', project)
   if (input.interactive && input.open) {
-    console.log('Studio is open in your browser. Press Enter to open it again, or Ctrl+C to stop.')
+    console.log('Opening Studio in your browser. Press Enter to open it again, or Ctrl+C to stop.')
     console.log('If it did not open, use this link:')
   } else if (input.interactive) {
     console.log('Press Enter for a new sign-in link, or Ctrl+C to stop.')

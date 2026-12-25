@@ -66,7 +66,7 @@ function answerOpenRequests(
     if (!link || !isSignInLink(link, readyUrl)) return;
     if (!open) return console.log('Sign in: ' + link);
     opener(link);
-    console.log('Opened Studio in your browser.');
+    console.log('Opening Studio in your browser.');
     console.log('If it did not open, use this link: ' + link);
   });
 }
