@@ -2901,6 +2901,7 @@
     "skillMap": "state:skill_map.json",
     "stop": "settings:stop.json",
     "stopNudges": "settings:stop-nudges.json",
+    "studioAddress": "settings:studio-address.json",
     "subagentsDir": "state:subagents",
     "tasteDir": "state:design/taste",
     "telemetry": "state:telemetry.json",
