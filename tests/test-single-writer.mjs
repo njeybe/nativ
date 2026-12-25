@@ -15,6 +15,7 @@ const OWNERS = {
   plan: ['src/modules/plan/plan-store.ts'],
   escalations: ['src/modules/governance/escalation-store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
+  studioAddress: ['src/commands/studio.ts'],
   rulesBaseline: ['src/core/rules/rule-baseline.ts'],
   checkProofs: ['src/core/packs/pack-proof.ts'],
   proofArtifacts: ['src/core/acceptance/journey-artifacts.ts'],

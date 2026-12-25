@@ -53,6 +53,7 @@ export const STATE_NAMES = {
   designDir: state('contract', 'design', true),
   subagentsDir: state('contract', 'subagents', true),
   config: settings('settings', 'config.json'),
+  studioAddress: settings('settings', 'studio-address.json'),
   rulesBaseline: settings('settings', 'rules-baseline.json'),
   unlocks: settings('record', 'unlocks.json'),
   eventsDir: settings('record', 'events', true),

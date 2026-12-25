@@ -3,7 +3,12 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fork, type ChildProcess } from 'node:child_process';
 import pc from 'picocolors';
-import { resolveAssetDir } from '../modules/state/index.js';
+import {
+  resolveAssetDir,
+  resolveState,
+  statePath,
+  writeJsonAtomicSync,
+} from '../modules/state/index.js';
 import {
   openBrowser,
   parsePortOption,
@@ -35,6 +40,83 @@ type HostReply =
 interface Studio {
   host: string;
   web: string;
+}
+
+interface SavedAddress {
+  origin: string;
+  port: number;
+}
+
+interface AddressMessage {
+  id: string;
+  address: SavedAddress | null;
+}
+
+function isHttpsOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && url.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+function isPort(port: unknown): port is number {
+  return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function parseSavedAddress(raw: unknown): SavedAddress | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { origin, port } = raw as Record<string, unknown>;
+  if (typeof origin !== 'string' || !isHttpsOrigin(origin) || !isPort(port)) return null;
+  return { origin, port };
+}
+
+// Reads the private address kept for this project; a broken file is ignored with one warning.
+function readSavedAddress(file: string): SavedAddress | null {
+  if (!fs.existsSync(file)) return null;
+  try {
+    const saved = parseSavedAddress(JSON.parse(fs.readFileSync(file, 'utf8')));
+    if (saved) return saved;
+  } catch {
+    // Reported below with the file name, so the launch still goes ahead.
+  }
+  console.error(`Ignoring ${file}: it does not hold a valid Studio address.`);
+  return null;
+}
+
+function parseAddressMessage(raw: unknown): AddressMessage | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const msg = raw as Record<string, unknown>;
+  if (msg.type !== 'address' || typeof msg.id !== 'string') return null;
+  if (msg.origin === null) return { id: msg.id, address: null };
+  const address = parseSavedAddress(msg);
+  return address ? { id: msg.id, address } : null;
+}
+
+// Writes the address, or removes the file when the host sent a null origin.
+function saveAddress(file: string, address: SavedAddress | null): boolean {
+  try {
+    if (address) writeJsonAtomicSync(file, address);
+    else fs.rmSync(file, { force: true });
+    return true;
+  } catch (err) {
+    console.error(pc.red(`\n✖ Could not save the Studio address to ${file}: ${errorText(err)}\n`));
+    return false;
+  }
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function answerAddressRequests(child: ChildProcess, file: string): void {
+  child.on('message', (raw: unknown) => {
+    const message = parseAddressMessage(raw);
+    if (!message) return;
+    const ok = saveAddress(file, message.address);
+    if (child.connected) child.send({ type: 'address-saved', id: message.id, ok });
+  });
 }
 
 function findStudio(studioDir?: string): Studio | null {
@@ -142,7 +224,13 @@ function coreUrl(core: CoreStart): string {
   return `http://127.0.0.1:${core.handle.port}/`;
 }
 
-function startMessage(studio: Studio, core: CoreStart, port: number, options: NewStudioOptions) {
+function startMessage(
+  studio: Studio,
+  core: CoreStart,
+  port: number,
+  options: NewStudioOptions,
+  savedAddress: SavedAddress | null,
+) {
   return {
     type: 'start',
     corePort: core.handle.port,
@@ -152,6 +240,7 @@ function startMessage(studio: Studio, core: CoreStart, port: number, options: Ne
     origin: options.origin,
     contact: options.contact,
     interactive: core.interactive,
+    savedAddress,
   };
 }
 
@@ -164,6 +253,9 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
   const port = parsePortOption(options.port === undefined ? undefined : String(options.port), DEFAULT_NEW_STUDIO_PORT);
   if (port === null) return;
 
+  const addressFile = statePath(resolveState(targetDir), 'studioAddress');
+  const savedAddress = readSavedAddress(addressFile);
+
   let core: CoreStart;
   try {
     core = await startCore(targetDir);
@@ -175,6 +267,7 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
 
   const child = fork(studio.host, [], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true });
   const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)));
+  answerAddressRequests(child, addressFile);
   let stopping = false;
   const onSignal = (): void => {
     if (stopping) {
@@ -190,7 +283,7 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
   for (const name of STOP_SIGNALS) process.on(name, onSignal);
 
   try {
-    child.send(startMessage(studio, core, port, options));
+    child.send(startMessage(studio, core, port, options, savedAddress));
     const reply = await waitForReply(child);
     if (reply.type === 'failed') {
       killHost(child);
