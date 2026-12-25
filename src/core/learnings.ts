@@ -8,7 +8,7 @@ import {
   newEffect, UNKNOWN_BASELINE, type LessonBaseline, type LessonEffect,
 } from './lessons/effect.js';
 import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
-export { HIDDEN_AND_NEWLINE };
+export { HIDDEN_AND_NEWLINE, UNKNOWN_BASELINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';
 import { resolveState, statePath } from '../modules/state/index.js';
 import {
@@ -286,8 +286,28 @@ export function lessonContent(l: Pick<Learning, 'insight' | 'details' | 'role' |
 /**
  * Approves or rejects a lesson. Pass `seen` (from lessonContent) to refuse when the lesson changed
  * after the human looked at it. `by` names the decider; without it any old name is dropped.
- * Returns an error message, or the updated lesson.
+ * Returns an error message, or the updated lesson. Approvals must pass a baseline.
  */
+export function decideLearning(
+  root: string,
+  id: string,
+  decision: LearningDecision,
+  note: string | undefined,
+  seen: string | undefined,
+  by: string | undefined,
+  decider: Decider | undefined,
+  baseline: LessonBaseline,
+): Learning | string;
+/** Rejecting, expiring and retiring store no baseline. */
+export function decideLearning(
+  root: string,
+  id: string,
+  decision: Exclude<LearningDecision, 'approved'>,
+  note?: string,
+  seen?: string,
+  by?: string,
+  decider?: Decider,
+): Learning | string;
 export function decideLearning(
   root: string,
   id: string,

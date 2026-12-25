@@ -4,7 +4,8 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
-import { decideLearning, listLearnings, type Learning } from '../learnings.js';
+import { decideLearning, listLearnings, UNKNOWN_BASELINE, type Learning } from '../learnings.js';
+import { baselineReader, type BaselineReader } from '../lesson-history.js';
 import { decidePlanChange, isRefusal, listPlanChanges, type PlanChange } from '../plan-changes.js';
 import { appendDigest, listDigest, markSeen, type DigestResult } from '../review-digest.js';
 import { undoDigestEntry } from './undo.js';
@@ -91,8 +92,11 @@ function digestFor(
 
 const NO_DIGEST = 'The digest entry could not be written.';
 
-function approveLesson(root: string, l: Learning, d: Decider): BulkItem | string {
-  const res = decideLearning(root, l.id, 'approved', undefined, undefined, undefined, d);
+function approveLesson(
+  root: string, l: Learning, d: Decider, readBaseline: BaselineReader,
+): BulkItem | string {
+  const baseline = l.rule ? UNKNOWN_BASELINE : readBaseline(l, new Date().toISOString());
+  const res = decideLearning(root, l.id, 'approved', undefined, undefined, undefined, d, baseline);
   if (typeof res === 'string') return res;
   const item = { kind: 'lesson' as const, ref: l.id };
   const digestId = digestFor(root, item, `Approved lesson: ${l.insight}`, d, {});
@@ -127,6 +131,7 @@ function approveChange(root: string, c: PlanChange, d: Decider): BulkItem | stri
 /** Approves every low-risk item (or only the ids given) and records one undoable batch. */
 export function bulkApprove(root: string, ids?: string[], opts: BulkOptions = {}): BulkApproval {
   const d = personFor(root, opts.by);
+  const readBaseline = baselineReader(root);
   const { lessons, changes } = lowRiskItems(root);
   const want = (id: string): boolean => !ids || ids.includes(id);
   const items: BulkItem[] = [];
@@ -135,7 +140,9 @@ export function bulkApprove(root: string, ids?: string[], opts: BulkOptions = {}
     if (typeof out === 'string') skipped.push({ kind, ref, reason: out });
     else items.push(out);
   };
-  for (const l of lessons.filter((x) => want(x.id))) take('lesson', l.id, approveLesson(root, l, d));
+  for (const l of lessons.filter((x) => want(x.id))) {
+    take('lesson', l.id, approveLesson(root, l, d, readBaseline));
+  }
   for (const c of changes.filter((x) => want(x.id))) take('plan_change', c.id, approveChange(root, c, d));
   // Digest entries only get marked read; that is not undone with the batch.
   const unread = listDigest(root, { unread: true });
