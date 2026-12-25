@@ -75,9 +75,9 @@ function SignInCard() {
   return (
     <>
       <LogIn size={32} />
-      <h1>Studio was restarted.</h1>
-      <p>Press Enter in the terminal where nativ studio runs. Studio opens here again.</p>
-      <p>If no terminal is running, run nativ studio.</p>
+      <h1>Open Studio again</h1>
+      <p>Run nativ studio in your project folder.</p>
+      <p className="connect-hint">Still running? Press Enter in its terminal.</p>
     </>
   )
 }

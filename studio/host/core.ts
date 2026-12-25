@@ -381,7 +381,7 @@ const PLAN_ROUTES = {
 } as const
 const STALE = 'This request changed. Review it again.'
 export const signInAgain = 'Sign in again on this computer.'
-const SIGN_IN_AGAIN = 'Sign in again to make changes. Press Enter in the terminal where nativ studio runs.'
+export const SIGN_IN_AGAIN = 'Sign in again to make changes. Run nativ studio in your project folder.'
 // Reads skip Core's provider check, which can outlast the host's 10 second request limit.
 const READ_SETTINGS = 'settings?check=0'
 // Core's provider check runs up to 20 seconds, so this route gets more time than the 10 second default.

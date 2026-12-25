@@ -492,8 +492,8 @@ async function enterOpensNewLink(session) {
     () => `Enter printed no new sign-in link\n${session.output.text}`,
   );
   const links = signInLinks(session.output.text);
-  assertThat(links.at(-1) !== links.at(-2), 'Enter printed the same sign-in link again');
-  ok('Enter in the terminal prints a new sign-in link');
+  assertThat(links.at(-1) === links.at(-2), 'Enter printed a different sign-in link');
+  ok('Enter in the terminal prints the same sign-in link again');
   session.helper.stdin.write('CTRL_C\n');
   await expectEnded(session, 'Ctrl+C while Studio runs');
   const modes = await readModes(session);

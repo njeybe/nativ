@@ -45,6 +45,10 @@
   display: block;
   font-size: var(--text-caption);
 }
+.connect .connect-hint {
+  font-size: var(--text-caption);
+  margin-bottom: 0;
+}
 .live-settings {
   --preview-gap: var(--space-3);
 }

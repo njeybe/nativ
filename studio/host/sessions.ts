@@ -7,29 +7,40 @@ export interface Session {
   ownerCookie?: string
 }
 
-const linkLifetime = 5 * 60 * 1000
-export const linkMessage =
-  'This link was already used or is too old. In the terminal where nativ studio runs, press Enter.'
+type Link = { token: string; ownerCookie?: string }
 
-// A session lasts until the host stops, so it is kept in memory only.
+export const linkMessage =
+  'This link is from an earlier start of Studio. Run nativ studio in your project folder.'
+
+// A link and its sessions last until the host stops, so they are kept in memory only.
 export class Sessions {
   private sessions = new Map<string, Session>()
-  private link?: { token: string; expires: number; ownerCookie?: string }
+  // Keyed by the owner grant ('' for a read-only start), so each start's link is made once.
+  private links = new Map<string, Link>()
 
   issueLink(ownerCookie?: string) {
+    const key = ownerCookie ?? ''
+    const existing = this.links.get(key)
+    if (existing) return existing.token
     const token = randomBytes(32).toString('hex')
-    this.link = { token, ownerCookie, expires: Date.now() + linkLifetime }
+    this.links.set(key, { token, ownerCookie })
     return token
   }
 
+  hasLink(token: string) {
+    return this.findLink(token) !== undefined
+  }
+
   acceptLink(token: string) {
-    const pending = this.link
-    if (pending && pending.expires <= Date.now()) this.link = undefined
-    if (!pending || !this.link || !/^[0-9a-f]{64}$/.test(token)) throw new HostError(401, linkMessage)
-    if (!timingSafeEqual(Buffer.from(token), Buffer.from(pending.token)))
-      throw new HostError(401, linkMessage)
-    this.link = undefined
-    return this.createSession(pending.ownerCookie)
+    const link = this.findLink(token)
+    if (!link) throw new HostError(401, linkMessage)
+    return this.createSession(link.ownerCookie)
+  }
+
+  private findLink(token: string) {
+    if (!/^[0-9a-f]{64}$/.test(token)) return undefined
+    const given = Buffer.from(token)
+    return [...this.links.values()].find((link) => timingSafeEqual(given, Buffer.from(link.token)))
   }
 
   private createSession(ownerCookie?: string) {
@@ -44,7 +55,7 @@ export class Sessions {
   }
 
   clear() {
-    this.link = undefined
+    this.links.clear()
     for (const session of this.sessions.values()) session.ownerCookie = undefined
     this.sessions.clear()
   }

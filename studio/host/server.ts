@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
-import { Core, HostError, signInAgain } from './core.ts'
+import { Core, HostError, SIGN_IN_AGAIN, signInAgain } from './core.ts'
 import { Sessions, linkMessage, type Session } from './sessions.ts'
 
 // Detail reads are fetched on demand for the owner and never join the offline snapshot.
@@ -133,6 +133,20 @@ function sessionKey(req: IncomingMessage, name: string) {
   return part?.slice(name.length + 1) ?? ''
 }
 
+// A plain page with no script; its style is allowed by the page's CSP.
+function linkPage(message: string) {
+  const style =
+    'body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;' +
+    'background:#fff;color:#111}' +
+    '@media (prefers-color-scheme:dark){body{background:#111;color:#eee}}' +
+    'main{max-width:28rem;padding:1.5rem;text-align:center}'
+  return (
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+    '<title>Studio</title><style>' + style + '</style>' +
+    '<main><h1>Studio</h1><p>' + message + '</p></main>'
+  )
+}
+
 // No Max-Age: the browser keeps it until Studio stops, like the host's sessions.
 function cookie(name: string, key: string) {
   return name + '=' + key + '; Path=/; HttpOnly; SameSite=Strict'
@@ -152,17 +166,13 @@ export function studioHost({ core, sessions, dist }: Options) {
 
   function openLink(req: IncomingMessage, res: ServerResponse, name: string) {
     const token = new URL(req.url ?? '', 'http://127.0.0.1').searchParams.get('token') ?? ''
-    try {
-      res.setHeader('Set-Cookie', cookie(name, sessions.acceptLink(token)))
-    } catch (err) {
-      if (!(err instanceof HostError) || err.status !== 401) throw err
-      // A browser that is already signed in goes straight to Studio.
-      if (sessions.lookup(sessionKey(req, name))) return redirect(res, '/')
+    if (!sessions.hasLink(token)) {
       res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
-      return res.end(
-        '<!doctype html><meta charset="utf-8"><title>Studio</title><p>' + linkMessage + '</p>',
-      )
+      return res.end(linkPage(linkMessage))
     }
+    // A browser that is already signed in goes straight to Studio, with no second session.
+    if (sessions.lookup(sessionKey(req, name))) return redirect(res, '/')
+    res.setHeader('Set-Cookie', cookie(name, sessions.acceptLink(token)))
     redirect(res, '/?opened=1')
   }
 
@@ -238,10 +248,7 @@ export function studioHost({ core, sessions, dist }: Options) {
       return json(res, await core.saveHome(auth, await body(req), signed))
     if (route === 'GET /api/proofs') {
       if (!(await core.human(auth)) || !signed()) {
-        throw new HostError(
-          403,
-          'Sign in again to make changes. Press Enter in the terminal where nativ studio runs.',
-        )
+        throw new HostError(403, SIGN_IN_AGAIN)
       }
       const proof = await core.proofs(query.get('task'))
       if (!signed()) throw new HostError(401, signInAgain)

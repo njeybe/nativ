@@ -6,7 +6,7 @@ import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName, signInAgain } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
-import { Sessions } from '../host/sessions.ts'
+import { Sessions, linkMessage } from '../host/sessions.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
 import { changes } from '../src/live/summary.ts'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
@@ -41,21 +41,79 @@ async function host(t, options) {
   return { ...f, request, signIn }
 }
 
-test('sign-in links are short-lived and single use, and a session lasts until the host stops', (t) => {
+test('a sign-in link works until the host stops, and each use opens a session', (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   const sessions = new Sessions()
   const link = sessions.issueLink()
-  const session = sessions.acceptLink(link)
-  assert.throws(() => sessions.acceptLink(link))
-  assert.ok(sessions.lookup(session))
-  const stale = sessions.issueLink()
-  t.mock.timers.tick(5 * 60 * 1000 + 1)
-  assert.throws(() => sessions.acceptLink(stale))
-  const kept = sessions.acceptLink(sessions.issueLink())
-  t.mock.timers.tick(13 * 60 * 60 * 1000)
-  assert.ok(sessions.lookup(kept))
+  const first = sessions.acceptLink(link)
+  const second = sessions.acceptLink(link)
+  assert.notEqual(first, second)
+  t.mock.timers.tick(60 * 60 * 1000)
+  assert.equal(sessions.issueLink(), link)
+  assert.ok(sessions.acceptLink(link))
+  assert.ok(sessions.lookup(first))
   sessions.clear()
-  assert.equal(sessions.lookup(kept), undefined)
+  assert.equal(sessions.lookup(second), undefined)
+  assert.throws(() => sessions.acceptLink(link), { status: 401 })
+})
+
+test('the owner link opens owner sessions and the read-only link opens read-only ones', () => {
+  const sessions = new Sessions()
+  const owner = sessions.lookup(sessions.acceptLink(sessions.issueLink('grant')))
+  const viewer = sessions.lookup(sessions.acceptLink(sessions.issueLink()))
+  assert.equal(owner.ownerCookie, 'grant')
+  assert.equal(viewer.ownerCookie, undefined)
+})
+
+function getFrom(url, host) {
+  const { port, pathname, search } = new URL(url)
+  const options = { host: '127.0.0.1', port, path: pathname + search, headers: { host } }
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(options, (res) => {
+      res.resume()
+      resolve(res)
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+test('a sign-in link works twice from 127.0.0.1 and from localhost', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const link = f.issueLink(true)
+  const port = new URL(link).port
+  const first = await fetch(link, { redirect: 'manual' })
+  assert.equal(first.status, 303)
+  const second = await getFrom(link, 'localhost:' + port)
+  assert.equal(second.statusCode, 303)
+  assert.match(second.headers['set-cookie'][0], /^studio_session_\d+=[0-9a-f]{64}; /)
+  const again = await fetch(link, { redirect: 'manual' })
+  assert.equal(again.status, 303)
+})
+
+test('a signed-in browser that opens the link goes to / and gets no new session', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const link = f.issueLink(true)
+  const first = await fetch(link, { redirect: 'manual' })
+  const cookie = first.headers.get('set-cookie').split(';')[0]
+  const again = await fetch(link, { redirect: 'manual', headers: { cookie } })
+  assert.equal(again.status, 303)
+  assert.equal(again.headers.get('location'), '/')
+  assert.equal(again.headers.get('set-cookie'), null)
+})
+
+test('a link from an earlier start gets 401 and the earlier-start page', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const old = f.issueLink(false)
+  await f.restartHost()
+  const stale = await fetch(old, { redirect: 'manual' })
+  assert.equal(stale.status, 401)
+  assert.match(await stale.text(), /This link is from an earlier start of Studio\./)
+  const fresh = await fetch(f.issueLink(false), { redirect: 'manual' })
+  assert.equal(fresh.status, 303)
 })
 
 test('the host restricts endpoints and credentials, including after it stops sessions', async (t) => {
@@ -593,7 +651,7 @@ test('proof metadata is refused once owner authorization expires', async (t) => 
   assert.equal(response.status, 403)
   assert.match(
     (await response.json()).error,
-    /Sign in again to make changes\. Press Enter in the terminal where nativ studio runs\./,
+    /Sign in again to make changes\. Run nativ studio in your project folder\./,
   )
   assert.equal(calls.filter((call) => call.includes('/proofs')).length, before)
 })
@@ -1212,10 +1270,7 @@ test('project settings outside the definition never reach Core', async (t) => {
   assert.equal(calls.length, before)
 })
 
-const linkMessage =
-  'This link was already used or is too old. In the terminal where nativ studio runs, press Enter.'
-
-test('a single-use sign-in link opens an owner session once', async (t) => {
+test('a sign-in link opens an owner session each time, and a bad token gets the earlier-start page', async (t) => {
   const f = await host(t)
   const token = f.sessions.issueLink('owner-grant')
   const open = (value) => fetch(f.address + '/api/open?token=' + value, { redirect: 'manual' })
@@ -1224,16 +1279,19 @@ test('a single-use sign-in link opens an owner session once', async (t) => {
   assert.equal(response.headers.get('location'), '/?opened=1')
   const setCookie = response.headers.get('set-cookie')
   assert.match(setCookie, /^studio_session_\d+=[0-9a-f]{64}; .*HttpOnly; SameSite=Strict/)
-  const reused = await open(token)
-  assert.equal(reused.status, 401)
-  assert.equal(reused.headers.get('set-cookie'), null)
-  assert.equal(reused.headers.get('content-type'), 'text/html; charset=utf-8')
-  const page = await reused.text()
-  assert.match(page, /already used or is too old/)
+  const again = await open(token)
+  assert.equal(again.status, 303)
+  assert.match(again.headers.get('set-cookie'), /^studio_session_\d+=[0-9a-f]{64};/)
+  const bad = await open('0'.repeat(64))
+  assert.equal(bad.status, 401)
+  assert.equal(bad.headers.get('set-cookie'), null)
+  assert.equal(bad.headers.get('content-type'), 'text/html; charset=utf-8')
+  const page = await bad.text()
+  assert.match(page, /This link is from an earlier start of Studio\./)
   assert.doesNotMatch(page, new RegExp(token + '|<script'))
 })
 
-test('a used sign-in link sends a browser that is already signed in to Studio', async (t) => {
+test('a sign-in link sends a browser that is already signed in to Studio, with no new session', async (t) => {
   const f = await host(t)
   const token = f.sessions.issueLink('owner-grant')
   const open = (headers = {}) =>
@@ -1242,8 +1300,10 @@ test('a used sign-in link sends a browser that is already signed in to Studio', 
   const signedIn = await open({ cookie })
   assert.equal(signedIn.status, 303)
   assert.equal(signedIn.headers.get('location'), '/')
+  assert.equal(signedIn.headers.get('set-cookie'), null)
   const signedOut = await open()
-  assert.equal(signedOut.status, 401)
+  assert.equal(signedOut.status, 303)
+  assert.equal(signedOut.headers.get('location'), '/?opened=1')
 })
 
 test('a link without an owner cookie opens a viewer session', async (t) => {
@@ -1252,21 +1312,13 @@ test('a link without an owner cookie opens a viewer session', async (t) => {
   assert.equal(f.sessions.lookup(session).ownerCookie, undefined)
 })
 
-test('bad, expired and replaced link tokens give 401 and keep the valid link', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] })
+test('bad link tokens give 401 and the valid link keeps working', () => {
   const sessions = new Sessions()
   const token = sessions.issueLink()
   for (const bad of ['', 'abc', 'g'.repeat(64), '0'.repeat(64), token + '0'])
     assert.throws(() => sessions.acceptLink(bad), { status: 401, message: linkMessage })
-  const kept = sessions.issueLink()
-  assert.throws(() => sessions.acceptLink(token), { status: 401 })
-  assert.ok(sessions.acceptLink(kept))
-  const stale = sessions.issueLink()
-  t.mock.timers.tick(5 * 60 * 1000 + 1)
-  assert.throws(() => sessions.acceptLink(stale), { status: 401, message: linkMessage })
-  const cleared = sessions.issueLink()
-  sessions.clear()
-  assert.throws(() => sessions.acceptLink(cleared), { status: 401 })
+  assert.ok(sessions.acceptLink(token))
+  assert.ok(sessions.acceptLink(token))
 })
 
 test('the link route refuses a wrong host', async (t) => {

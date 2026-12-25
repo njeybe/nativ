@@ -152,7 +152,7 @@ test('when Core is asleep snapshots stay readable,writes stop and revocation cle
   host.state.offline = false
   host.sessions.clear()
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.locator('h1')).toHaveText('Studio was restarted.')
+  await expect(page.locator('h1')).toHaveText('Open Studio again')
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
 })
 

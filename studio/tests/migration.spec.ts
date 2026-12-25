@@ -279,7 +279,7 @@ test('closing the Studio host leaves Core unchanged and a restart replays nothin
   await host.restartHost()
   expect(await readCore()).toEqual(before)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Studio was restarted.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Open Studio again' })).toBeVisible()
   expect(host.state.controls).toEqual(writes)
   expect(host.state.writes).toBe(0)
   expect(host.state.forwarded).toEqual([])
