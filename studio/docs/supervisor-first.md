@@ -38,7 +38,7 @@ inside the Studio repository. Live data and owner approvals come after this phas
       relevant layouts, including focus return after dismissing a dialog or sheet.
 - [x] Narrow, tablet and wide reviews cover both themes, reduced motion and reduced
       transparency. Text stays legible and floating navigation leaves controls reachable.
-- [x] `npm test` and `npm run test:e2e` pass, including offline reload, viewer restrictions
+- [x] `npm test` and `npm run test:e2e` pass, including offline reload, read-only restrictions
       and the distinction between current and future model assignments.
 
 The Phase 0 review covered Chromium and WebKit at narrow, tablet and wide sizes.

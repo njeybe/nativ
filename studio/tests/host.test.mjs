@@ -576,7 +576,10 @@ test('proof metadata is refused once owner authorization expires', async (t) => 
   const before = calls.filter((call) => call.includes('/proofs')).length
   const response = await request('proofs?task=task-7')
   assert.equal(response.status, 403)
-  assert.match((await response.json()).error, /Sign in again/)
+  assert.match(
+    (await response.json()).error,
+    /Sign in again to make changes\. Press Enter in the terminal where nativ studio runs\./,
+  )
   assert.equal(calls.filter((call) => call.includes('/proofs')).length, before)
 })
 

@@ -380,6 +380,7 @@ const PLAN_ROUTES = {
   stop: ['queue/stop', {}],
 } as const
 const STALE = 'This request changed. Review it again.'
+const SIGN_IN_AGAIN = 'Sign in again to make changes. Press Enter in the terminal where nativ studio runs.'
 // Reads skip Core's provider check, which can outlast the host's 10 second request limit.
 const READ_SETTINGS = 'settings?check=0'
 // Core's provider check runs up to 20 seconds, so this route gets more time than the 10 second default.
@@ -457,7 +458,7 @@ export class Core {
       if (reason && [400, 404, 409].includes(response.status))
         throw new HostError(response.status === 409 ? 409 : 422, reason)
       if (response.status === 403) {
-        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+        throw new HostError(403, SIGN_IN_AGAIN)
       }
       if (path.startsWith('proofs') && response.status === 404)
         throw new HostError(404, 'Core has no such proof.')
@@ -641,7 +642,7 @@ export class Core {
         throw new HostError(422, 'Choose an available model and effort.')
       await this.plan()
       if (!(await this.human(cookie)) || !stillPaired())
-        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+        throw new HostError(403, SIGN_IN_AGAIN)
       const { role, provider, model, effort } = next
       const result = await this.api('settings', cookie, {
         settings: { roles: { [role]: { provider, model, effort } } },
@@ -679,7 +680,7 @@ export class Core {
       await response.body?.cancel()
       if (response.status === 404) throw new HostError(404, 'The artifact is gone.')
       if (response.status === 403) {
-        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+        throw new HostError(403, SIGN_IN_AGAIN)
       }
       throw coreDown(response.status)
     }
@@ -708,7 +709,7 @@ export class Core {
       if (MISSING_CODES.includes(code)) throw new HostError(404, 'Core has no such item.')
       if (response.status === 400) throw new HostError(422, 'Core declined this request.')
       if (response.status === 403) {
-        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+        throw new HostError(403, SIGN_IN_AGAIN)
       }
       throw coreDown(response.status)
     }
@@ -829,7 +830,7 @@ export class Core {
     const { task, criterion, result, note } = parsed.data
     const body = { task: segment(task, 'task'), criterion: segment(criterion, 'criterion'), result, note }
     if (!(await this.human(cookie)) || !stillPaired())
-      throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+      throw new HostError(403, SIGN_IN_AGAIN)
     const raw = await this.api('proofs/decide', cookie, body, 'POST')
     validated('POST /api/pipeline/proofs/decide', raw)
   }
@@ -857,7 +858,7 @@ export class Core {
 
   private async owner(cookie: string, stillPaired: () => boolean) {
     if (!(await this.human(cookie)) || !stillPaired())
-      throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+      throw new HostError(403, SIGN_IN_AGAIN)
   }
 
   /** The current state of each task, read after a decision so the owner sees its effect. */
