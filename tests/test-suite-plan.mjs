@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  SOLO_SUITES, SOLO_WHEN_REGISTERED, parseRunnerArgs, poolSize, suiteCommand,
+  SOLO_SUITES, SOLO_WHEN_REGISTERED, parseRunnerArgs, pickShard, poolSize, suiteCommand,
 } from './helpers/suite-plan.mjs';
 import { SUITE_NAMES } from './run-all.mjs';
 
@@ -22,7 +22,25 @@ assert.equal(poolSize({ totalMemBytes: 100 * GB, cpus: 4 }), 3);
 assert.equal(poolSize({ totalMemBytes: 1 * GB, cpus: 2, requested: 5 }), 5);
 assert.equal(poolSize({ totalMemBytes: GB, cpus: 2, requested: 50 }), 8);
 
-assert.deepEqual(parseRunnerArgs([], {}), { filter: undefined, serial: false, jobs: undefined });
+assert.deepEqual(parseRunnerArgs([], {}), {
+  filter: undefined, serial: false, jobs: undefined, shard: undefined,
+});
+assert.deepEqual(parseRunnerArgs(['--shard', '2/4'], {}).shard, { index: 2, count: 4 });
+for (const bad of ['0/4', '5/4', 'x', '1', '1/0', '1/2/3']) {
+  assert.throws(() => parseRunnerArgs(['--shard', bad], {}), /--shard/, bad);
+}
+assert.throws(() => parseRunnerArgs(['--shard'], {}), /--shard/);
+
+const positions = SUITE_NAMES.map((name, k) => k);
+assert.equal(pickShard(positions, undefined), positions);
+for (const count of [2, 4, 6]) {
+  const shards = [];
+  for (let index = 1; index <= count; index += 1) shards.push(pickShard(positions, { index, count }));
+  const all = shards.flat().sort((a, b) => a - b);
+  assert.deepEqual(all, positions, `n=${count} covers every suite once`);
+  const sizes = shards.map((s) => s.length);
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1, `n=${count} sizes ${sizes}`);
+}
 assert.equal(parseRunnerArgs(['studio'], {}).filter, 'studio');
 assert.equal(parseRunnerArgs(['--serial'], {}).serial, true);
 assert.equal(parseRunnerArgs(['--jobs', '3'], {}).jobs, 3);

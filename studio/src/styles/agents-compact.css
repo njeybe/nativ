@@ -1,0 +1,378 @@
+.roster .small-duration {
+  display: none;
+}
+
+@container dashboard (max-width: 980px) {
+  .run-timeline {
+    --time-gap: 20px;
+  }
+  .time-axis,
+  .timeline-row {
+    grid-template-columns: 258px minmax(0, 1fr) 86px 14px;
+  }
+  .run-identity {
+    column-gap: 10px;
+  }
+  .run-identity .agent-label b {
+    font-size: var(--text-body);
+  }
+  .agent-extras {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .agent-extras .line {
+    gap: 9px;
+    font-size: var(--text-small);
+  }
+  .next-models .line > small {
+    font-size: var(--text-caption);
+  }
+  .inherited {
+    font-size: 0.74rem;
+    margin-right: 8px;
+  }
+}
+
+@container dashboard (max-width: 805px) {
+  .agent-extras .line {
+    min-height: 61px;
+  }
+  .agent-extras .recent .line .grow small {
+    display: block;
+    margin: 2px 0 0;
+    font-size: var(--text-caption);
+  }
+  .inherited {
+    display: block;
+    margin: 0;
+    text-align: right;
+  }
+  .roster .switcher button {
+    padding-inline: 10px;
+  }
+  .role-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+  }
+  .role-groups:has(> :only-child) {
+    grid-template-columns: 1fr;
+  }
+  .role-groups .status,
+  .role-groups .line small {
+    font-size: var(--text-caption);
+  }
+}
+
+@container dashboard (max-width: 710px) {
+  .timeline-row {
+    grid-template-columns: minmax(0, 1fr) auto 15px;
+    grid-template-areas: 'identity state arrow' 'plot plot plot';
+    gap: 0 14px;
+    padding-block: 4px 0;
+  }
+  .run-identity {
+    grid-area: identity;
+  }
+  .run-result {
+    grid-area: state;
+  }
+  .timeline-row .row-arrow {
+    grid-area: arrow;
+  }
+  .time-plot {
+    grid-area: plot;
+    padding-block: 2px 20px;
+    margin-inline-end: 7px;
+  }
+  .time-axis div {
+    margin-inline-end: 7px;
+  }
+  .time-axis {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 39px;
+  }
+  .time-axis > span,
+  .time-grid {
+    display: none;
+  }
+  .time-axis time:first-child {
+    justify-content: start;
+  }
+  .time-axis time:last-child {
+    justify-content: end;
+  }
+  .time-lane {
+    height: 13px;
+  }
+  .time-band:last-child::after {
+    width: 7px;
+    height: 7px;
+  }
+  .failure-point {
+    width: 15px;
+    height: 15px;
+  }
+  .role-groups {
+    grid-template-columns: 1fr;
+    reading-flow: grid-rows;
+  }
+  .role-groups section:has(.Running, .Blocked) {
+    order: -1;
+  }
+  .time-key {
+    min-height: 46px;
+  }
+  .agent-extras .card header {
+    flex-wrap: wrap;
+  }
+}
+
+@container dashboard (max-width: 630px) {
+  .agent-extras {
+    grid-template-columns: 1fr;
+  }
+  .agent-extras .recent .line .grow small {
+    display: inline;
+    margin-left: 10px;
+  }
+  .roster .switcher {
+    display: none;
+  }
+  .roster .small-duration {
+    display: grid;
+  }
+  .small-duration select {
+    font-size: var(--text-small);
+    background: var(--panel-fill);
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 680px) {
+  .agent-board .agent-extras {
+    display: none;
+  }
+  .agent-board .agent-summary {
+    gap: 12px;
+    padding-inline: 2px;
+    font-size: 0.8rem;
+  }
+  .agent-summary span {
+    gap: 5px;
+  }
+  .agent-board .roster {
+    padding-block: 0;
+  }
+  .roster header {
+    min-height: 61px;
+  }
+  .roster .tabs-list {
+    gap: 16px;
+  }
+  .roster .tabs-trigger {
+    font-size: 0.94rem;
+    min-height: 61px;
+    gap: 5px;
+  }
+  .roster .tabs-trigger span {
+    font-size: 0.73rem;
+  }
+  .roster .small-duration select {
+    font-size: 0.82rem;
+  }
+  .timeline-row {
+    gap: 0 5px;
+    padding-top: 9px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'identity state' 'plot plot';
+  }
+  .timeline-row .row-arrow {
+    display: none;
+  }
+  .run-identity {
+    gap: 5px 10px;
+  }
+  .run-identity .agent-label {
+    gap: 5px 7px;
+  }
+  .run-identity .agent-label b {
+    font-size: 0.96rem;
+  }
+  .run-identity .agent-task {
+    font-size: 0.84rem;
+  }
+  .run-identity .model-name {
+    font-size: 0.72rem;
+    padding: 1px 5px;
+  }
+  .run-identity .agent-task small {
+    font-size: 0.76rem;
+    margin-left: 1px;
+  }
+  .run-result .status {
+    font-size: var(--text-caption);
+    gap: 4px;
+  }
+  .run-result .status svg {
+    width: 14px;
+  }
+  .run-result small {
+    font-size: 0.75rem;
+  }
+  .time-plot {
+    padding-block: 5px 21px;
+  }
+  .time-key {
+    font-size: 0.75rem;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .time-key span {
+    gap: 6px;
+  }
+  .time-axis {
+    font-size: 0.74rem;
+  }
+  .roster header:has(.input-control) {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-bottom: 12px;
+  }
+  .roster header .field:has(.input-control) {
+    width: 100%;
+  }
+  .role-groups .line {
+    font-size: var(--text-small);
+  }
+  .role-groups {
+    padding-top: var(--space-4);
+  }
+}
+
+@media (max-width: 680px) and (min-height: 870px) {
+  .roster .timeline-row {
+    padding-block: 12px 8px;
+  }
+}
+@media (max-width: 385px) {
+  .agent-board .agent-summary {
+    font-size: 0.75rem;
+    gap: 9px;
+  }
+  .agent-summary span {
+    gap: 3px;
+  }
+  .roster .tabs-trigger span {
+    display: none;
+  }
+  .roster .tabs-list {
+    gap: 12px;
+  }
+  .roster .tabs-trigger {
+    font-size: 0.87rem;
+  }
+  .roster .small-duration select {
+    padding-inline: 4px;
+  }
+  .time-key {
+    font-size: 0.71rem;
+  }
+  .time-key i {
+    width: 12px;
+  }
+  .run-identity {
+    column-gap: 7px;
+  }
+  .run-identity .agent-label b {
+    font-size: 0.88rem;
+  }
+  .run-identity .agent-task {
+    font-size: 0.8rem;
+  }
+  .run-result .status {
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 350px) {
+  .agent-summary button svg,
+  .run-result .status svg {
+    display: none;
+  }
+  .run-identity .agent-task small {
+    display: none;
+  }
+}
+@media (max-width: 680px) and (max-height: 730px) {
+  .timeline-row {
+    padding-top: 0;
+  }
+  .run-identity {
+    padding-block: 9px;
+  }
+  .time-plot {
+    padding-block: 1px 12px;
+  }
+  .time-key {
+    min-height: 42px;
+  }
+  .roster header,
+  .roster .tabs-trigger {
+    min-height: 54px;
+  }
+}
+@media (min-height: 815px) {
+  @container dashboard (max-width: 710px) {
+    .timeline-row {
+      grid-template-rows: auto auto auto;
+      padding-top: 4px;
+    }
+    .time-plot {
+      padding-bottom: 9px;
+    }
+    .last-action {
+      position: static;
+      clip-path: none;
+      grid-area: 3 / 1 / 4 / -1;
+      width: auto;
+      height: auto;
+      font-size: 0.76rem;
+      color: var(--soft);
+      padding-bottom: 14px;
+    }
+    .last-action time {
+      font-size: inherit;
+      margin-right: 6px;
+    }
+  }
+}
+@media (min-width: 681px) and (max-height: 810px) {
+  @container dashboard (min-width: 711px) {
+    .run-timeline {
+      --row-height: 74px;
+    }
+    .roster header,
+    .roster .tabs-trigger {
+      min-height: 60px;
+    }
+    .time-axis {
+      min-height: 40px;
+    }
+    .time-key {
+      min-height: 44px;
+    }
+    .agent-extras .line {
+      min-height: 48px;
+      padding-block: 7px;
+    }
+    .agent-extras .recent .line .grow small {
+      display: inline;
+      margin-left: 8px;
+    }
+    .agent-extras .card {
+      padding-block: 10px;
+    }
+    .role-groups .line {
+      min-height: 58px;
+      padding-block: 6px;
+    }
+  }
+}

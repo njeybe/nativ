@@ -25,6 +25,7 @@ You did not write this code. Check it as a skeptic. You cannot edit files.
    - run `nativ style show --files <targetFiles>`; review the diff against it and the `## Code style`
      rules in `AGENTS.md`. A rule decided `codebase` suppresses the matching raw-SQL or swallowed-error item
 3a. **Weak verification:** describe one wrong implementation that would still pass the task's check; if one exists, report "Weak verification".
+3b. **Screens:** for each task that changes a screen, open its screenshots (`nativ evidence <taskId>` lists the paths) and report what looks broken. In a project with Playwright, report a new or changed user action without a journey as "Weak verification".
 4. Report findings in two parts, most serious first, never merged:
    - **Contract and scope**: contract names, files outside `targetFiles`, weakened tests, secrets, validation, the checklist, weak verification and config findings.
    - **Code style**: the `## Code style` rules.

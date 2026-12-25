@@ -32,6 +32,30 @@ function layoutOf(names) {
   return Object.fromEntries(sorted.map(([key, v]) => [key, `${v.root}:${v.rel}`]));
 }
 
+const readSource = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+// Studio API: routes come from the server's source text, events and cookie from its modules.
+function studioRoutes() {
+  const server = readSource('src/server/studio-server.ts');
+  const cases = [...server.matchAll(/case '([A-Z]+ \/[^']*)':/g)].map((m) => m[1]);
+  const fontPrefix = readSource('src/server/routes/font-routes.ts').match(/FONT_PREFIX = '([^']+)'/);
+  assert.ok(fontPrefix, 'FONT_PREFIX not found in font-routes.ts');
+  assert.ok(server.includes('isFontPath(url.pathname)'), 'font route is no longer dispatched');
+  return [...new Set([...cases, `GET ${fontPrefix[1]}<file>`])].sort();
+}
+
+async function studioSurface() {
+  const hub = await load('server/event-hub.js');
+  const session = await load('server/studio-session.js');
+  const heartbeats = [...readSource('src/server/event-hub.ts').matchAll(/broadcast\('([a-z_]+)'/g)];
+  const events = [...hub.PIPELINE_EVENT_NAMES, ...hub.RUNNER_EVENT_NAMES, ...heartbeats.map((m) => m[1])];
+  return {
+    routes: studioRoutes(),
+    events: [...new Set(events)].sort(),
+    cookie: session.STUDIO_KEY_COOKIE,
+  };
+}
+
 async function buildSurface() {
   const { createProgram } = await load('index.js');
   const { createMcpServer } = await load('mcp/server.js');
@@ -43,6 +67,7 @@ async function buildSurface() {
     mcpTools: Object.keys(tools).sort().map((n) => toolEntry(n, tools[n])),
     planFormat: STATE_NAMES.plan.rel,
     stateLayout: layoutOf(STATE_NAMES),
+    studio: await studioSurface(),
   };
 }
 

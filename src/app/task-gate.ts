@@ -1,8 +1,7 @@
 // The completion gate: test integrity, verification and their events.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { resolveCliEntry, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
+import { resolveCliEntry, resolveGitHead, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import type { MasterPlanTask } from '../modules/state/index.js';
 import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { resolveAgentId } from '../modules/plan/index.js';
@@ -10,9 +9,9 @@ import {
   CircuitBreaker, TestIntegrityGuard, runTaskVerification, evaluateSkip, digestFailure,
   resolveVerifyTimeout, formatDuration, isTimeout, extractCodes, runsFullSuite,
   submitJob, startDetached, markIntentToAdd, finishVerification, readJob, effectiveStatus, jobLogPath,
-  treeFingerprint, pidAlive,
+  treeFingerprint, pidAlive, createJob, updateJob, resultAcceptanceText,
 } from '../modules/gate/index.js';
-import type { VerificationResult } from '../modules/gate/index.js';
+import { displayError, staticCheckText, type VerificationResult } from '../modules/gate/index.js';
 import { recordGateResult } from '../modules/governance/index.js';
 import { appendEvent, attemptFacts, cleanText, cleanPath, readEvents } from '../modules/insights/index.js';
 import type { VerifyData, ActivityEvent } from '../modules/insights/index.js';
@@ -159,6 +158,10 @@ export async function runGate(
 ): Promise<Gate> {
   const taskId = task.id;
   if (input.skipVerify) {
+    const bypassed = gitState(workDir);
+    // A bypass still records the accepted state: the merge then catches later
+    // edits, where --force would skip every merge check.
+    if (bypassed) recordVerifiedJob(targetDir, task, bypassed);
     const vResult: VerificationResult = {
       command: task.verificationCommand || 'none', durationMs: 0, exitCode: 0,
       stdout: '', stderr: '', skipped: true, success: true,
@@ -196,13 +199,24 @@ export async function runGate(
       const reason = `Task [${taskId}] cannot complete: ${skip.message}`;
       return { stop: { ok: false, code: 'skip_blocked', reason, status: task.status } };
     }
+    // A skip the gate accepts still records the accepted state: the merge then
+    // catches later edits, where --force would skip every merge check.
+    recordPassedState(targetDir, task, workDir);
     const warn = skip.action === 'warn' ? skip.message : undefined;
-    return { vResult, note: { kind: 'skipped', warn, taskId } };
+    const staticText = staticCheckText(vResult);
+    const warnings = vResult.warnings;
+    const note: VerificationNote = { kind: 'skipped', warn, taskId };
+    if (staticText) note.staticText = staticText;
+    if (warnings) note.warnings = warnings;
+    return { vResult, note };
   }
+  recordPassedState(targetDir, task, workDir);
   const elapsed = (vResult.durationMs / 1000).toFixed(2);
   const note: VerificationNote = {
     kind: 'passed', elapsed, isolation: vResult.isolation ?? 'none',
     command: task.verificationCommand, warnings: vResult.warnings ?? [],
+    staticText: staticCheckText(vResult),
+    acceptanceText: resultAcceptanceText(vResult, taskId) || undefined,
   };
   return { vResult, note };
 }
@@ -217,8 +231,33 @@ function startWorker(job: JobRecord, jobsDir: string): void {
   startDetached(job, { entry: CLI_ENTRY, jobsDir });
 }
 
-function headCommit(dir: string): string {
-  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+type GitState = { commit: string; fingerprint: string };
+
+// Null without a commit, so no record. With paths the fingerprint covers only them;
+// without paths it covers the whole worktree.
+function gitState(dir: string, paths?: string[]): GitState | null {
+  const commit = resolveGitHead(dir);
+  if (!commit) return null;
+  return { commit, fingerprint: treeFingerprint(dir, paths) };
+}
+
+// Read after the check passed: files the check itself wrote belong to the record.
+function recordPassedState(targetDir: string, task: MasterPlanTask, workDir: string): void {
+  const state = gitState(workDir);
+  if (state) recordVerifiedJob(targetDir, task, state);
+}
+
+// Records what a passing check ran against as a finished job, for the merge gate. The changed
+// command text keeps a later check from reusing it as a result.
+function recordVerifiedJob(
+  targetDir: string, task: MasterPlanTask, state: GitState,
+): void {
+  const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
+  const job = createJob(jobsDir, {
+    root: targetDir, taskId: task.id, command: `verified: ${task.verificationCommand}`,
+    timeoutMs: 0, ...state,
+  });
+  updateJob(jobsDir, job.id, { status: 'passed', exitCode: 0, finishedAt: Date.now() });
 }
 
 function jobResult(command: string, jobsDir: string, id: string): VerificationResult {
@@ -255,10 +294,12 @@ async function runJobCheck(
   const jobsDir = statePath(resolveState(targetDir), 'jobsDir');
   const settings = resolveActiveProfileSettings(resolveMainRoot(workDir));
   const isolation = input.isolation ?? settings.verifyIsolation;
+  const git = gitState(workDir, task.targetFiles);
+  // Without git nothing proves the tree is unchanged, so the key is never reused.
   const submitted = submitJob({
     root: workDir, taskId: task.id, command, jobsDir, timeoutMs: limit.ms, isolation,
-    commit: headCommit(workDir),
-    fingerprint: treeFingerprint(workDir, task.targetFiles),
+    commit: git?.commit ?? 'no-git',
+    fingerprint: git?.fingerprint ?? `no-git-${Date.now()}`,
     isAlive: deps.isAlive,
   });
   const job = submitted.job;
@@ -276,7 +317,7 @@ async function runJobCheck(
     return { stop: { ok: false, code: 'job_lost', jobId: job.id, reason } };
   }
   const ran = jobResult(command, jobsDir, job.id);
-  const opts = { cwd: workDir, timeout: limit.ms, isolation };
+  const opts = { cwd: workDir, timeout: limit.ms, isolation, acceptanceSource: 'complete' as const };
   return { vResult: await finishVerification(task, opts, ran, settings.verifyIsolationFailure) };
 }
 
@@ -285,7 +326,9 @@ async function runCheck(
 ): Promise<Ran> {
   const isFull = input.jobDeps?.isFullSuite ?? runsFullSuite;
   if (isFull(task.verificationCommand)) return runJobCheck(input, task, workDir, targetDir, limit);
-  const opts = { cwd: workDir, timeout: limit.ms, isolation: input.isolation };
+  const opts = {
+    cwd: workDir, timeout: limit.ms, isolation: input.isolation, acceptanceSource: 'complete' as const,
+  };
   return { vResult: await runTaskVerification(task, opts) };
 }
 
@@ -294,7 +337,7 @@ async function verifyFailed(
 ): Promise<CompleteResult> {
   const taskId = task.id;
   const digest = digestFailure(targetDir, taskId, vResult);
-  const showError = vResult.error && !vResult.stderr?.includes(vResult.error);
+  const error = displayError(vResult);
   const failure: VerifyFailure = {
     taskId,
     exitCode: vResult.exitCode,
@@ -302,9 +345,12 @@ async function verifyFailed(
     command: vResult.command,
     stderr: digest.stderr,
     stdout: digest.stdout,
-    error: showError ? vResult.error : undefined,
+    error: error && !vResult.stderr?.includes(error) ? error : undefined,
     logFile: digest.logFile ?? undefined,
     status: task.status,
+    staticText: staticCheckText(vResult),
+    ruleFindings: vResult.ruleFindings,
+    acceptanceText: resultAcceptanceText(vResult, taskId) || undefined,
   };
   const blocked = exhausted
     ? await blockTask({ taskId, reason: 'Verification failed after 3 attempts (gate)', root: targetDir })

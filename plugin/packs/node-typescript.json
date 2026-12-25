@@ -27,6 +27,25 @@
       "kind": "integration",
       "command": "{pm} run build",
       "requires": { "packageJson": { "scripts": ["build"] } }
+    },
+    {
+      "id": "lint",
+      "kind": "static-config",
+      "command": "{pm} run lint",
+      "timeoutSeconds": 180,
+      "requires": { "packageJson": { "scripts": ["lint"] } }
+    },
+    {
+      "id": "dependency-rules",
+      "kind": "static-config",
+      "command": "npx depcruise src",
+      "timeoutSeconds": 180,
+      "requires": {
+        "packageJson": { "anyDependency": ["dependency-cruiser"] },
+        "anyFiles": [
+          ".dependency-cruiser.js", ".dependency-cruiser.cjs", ".dependency-cruiser.mjs", ".dependency-cruiser.json"
+        ]
+      }
     }
   ]
 }

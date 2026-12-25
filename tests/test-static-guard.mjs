@@ -24,7 +24,16 @@ async function hook(payload, options = {}) {
 const decision = (o) => o?.hookSpecificOutput?.permissionDecision ?? 'none';
 
 // Deny: every human-only verb, plain or compound, any invocation style.
+for (const command of ['nativ check rules', 'nativ task add --accept "works"']) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny');
+  assert.equal(rawDenyReason(command), null);
+}
+const accepts = [
+  'nativ check rules --accept .', 'nativ check rules . --accept', 'echo hi && nativ check rules --accept',
+];
+for (const command of accepts) assert.ok(rawDenyReason(command));
 const denied = [
+  ...accepts,
   'nativ task unlock task-1', 'nativ learn approve 3', 'nativ learn reject 3', 'nativ plan approve',
   'nativ plan reject', 'nativ style decide x', 'nativ digest undo', 'nativ digest seen', 'nativ db sync --yes',
   'nativ task complete t1 --no-verify', 'nativ forget', 'nativ migrate --remove-old', 'nativ plan agree',

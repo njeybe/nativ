@@ -49,11 +49,11 @@ function pluginBin(deps: DevDeps): string {
   return path.join(installPath, 'bin', 'nativ.mjs');
 }
 
-// A small file that imports the clone's cli counts as a link, marked or hand-made.
+// Only a small file counts as a link: the published bundle contains the mark text in its body.
 function isLinkFile(content: string, cli: string): boolean {
-  if (content.includes(SHIM_MARK)) return true;
-  const small = content.length < 2048;
-  return small && (content.includes(pathToFileURL(cli).href) || content.includes(cli));
+  if (content.length >= 2048) return false;
+  if (content.split('\n', 1)[0] === SHIM_MARK) return true;
+  return content.includes(pathToFileURL(cli).href) || content.includes(cli);
 }
 
 export function devLink(deps: DevDeps): void {

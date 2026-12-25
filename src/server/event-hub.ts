@@ -9,9 +9,14 @@ export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const EVENT_DEBOUNCE_MS = 100;
 export const WATCH_POLL_INTERVAL_MS = 1000;
 
-export type PipelineEventName =
-  | 'plan_change' | 'telemetry_change' | 'activity_change' | 'queue_change'
-  | 'transcript_event' | 'inbox_change' | 'attention_change' | 'provider_change' | 'settings_change';
+export const PIPELINE_EVENT_NAMES = [
+  'plan_change', 'telemetry_change', 'activity_change', 'queue_change',
+  'transcript_event', 'inbox_change', 'attention_change', 'provider_change', 'settings_change',
+] as const;
+export type PipelineEventName = (typeof PIPELINE_EVENT_NAMES)[number];
+
+export const RUNNER_EVENT_NAMES = ['runner_status', 'runner_log', 'runner_token_usage'] as const;
+export type RunnerEventName = (typeof RUNNER_EVENT_NAMES)[number];
 
 /** Files in .ai/ that drive /api/events, mapped to the event a change emits. Anything else (tmp/lock files) is ignored. */
 const rel = (name: StateName): string => STATE_NAMES[name].rel;
@@ -90,7 +95,7 @@ export class PipelineEventHub {
   }
 
   /** Pushes an agent-supervisor event (`runner_status`, `runner_log`, `runner_token_usage`) to every connected client. */
-  publish(event: 'runner_status' | 'runner_log' | 'runner_token_usage', data: unknown): void {
+  publish(event: RunnerEventName, data: unknown): void {
     if (this.closed || this.clients.size === 0) return;
     this.broadcast(event, data);
   }

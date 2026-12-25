@@ -1,4 +1,6 @@
-import { rolesOfKind } from '../../modules/state/index.js';
+import {
+  CHANGE_KINDS, rolesOfKind, type ChangeKind,
+} from '../../modules/state/index.js';
 import { PART_IDS, isPartId } from '../../modules/settings/parts.js';
 
 export type SettingsRole =
@@ -29,6 +31,54 @@ export interface Settings {
   activity: { retainDays: number; retainMegabytes: number };
   parts: string[];
   studio: { home: { tiles: string[] | null; density: 'comfortable' | 'compact' } };
+  acceptance: { mode: AcceptanceMode; policy: PolicyRule[] };
+  journeys: JourneySettings;
+}
+
+export const JOURNEY_DRIVERS = ['web', 'api'] as const;
+export type JourneyDriverName = (typeof JOURNEY_DRIVERS)[number];
+
+export interface JourneyDriverSetting {
+  start?: string;
+  health?: string;
+  readyMs: number;
+}
+
+export interface JourneyLimits {
+  screenshotBytes: number;
+  recordingBytes: number;
+  logBytes: number;
+  totalBytes: number;
+}
+
+export interface JourneySettings {
+  drivers: Partial<Record<JourneyDriverName, JourneyDriverSetting>>;
+  limits: JourneyLimits;
+}
+
+const JOURNEY_READY_MS = 30000;
+const JOURNEY_MAX_BYTES = 1073741824;
+
+export const ACCEPTANCE_MODES = ['warn', 'block', 'off'] as const;
+export type AcceptanceMode = (typeof ACCEPTANCE_MODES)[number];
+
+/** Weakest to strongest: a check at or above a kind can prove it. */
+export const POLICY_KINDS = ['docs', 'static-config', 'unit', 'integration', 'probe'] as const;
+export type PolicyKind = (typeof POLICY_KINDS)[number];
+export const POLICY_MODES = ['warn', 'block'] as const;
+
+export interface PolicyRequire {
+  kind?: PolicyKind;
+  review?: boolean;
+  regression?: boolean;
+  mode?: (typeof POLICY_MODES)[number];
+}
+
+export interface PolicyRule {
+  name: string;
+  files?: string[];
+  changeKind?: ChangeKind;
+  require: PolicyRequire;
 }
 
 const DEFAULT_ROLE: RoleSetting = { provider: 'claude-cli', model: null, effort: null };
@@ -56,6 +106,16 @@ export const SETTINGS_DEFAULTS: Settings = {
   activity: { retainDays: 14, retainMegabytes: 100 },
   parts: [...PART_IDS],
   studio: { home: { tiles: null, density: 'comfortable' } },
+  acceptance: { mode: 'warn', policy: [] },
+  journeys: {
+    drivers: {},
+    limits: {
+      screenshotBytes: 2097152,
+      recordingBytes: 10485760,
+      logBytes: 524288,
+      totalBytes: 26214400,
+    },
+  },
 };
 
 type Raw = Record<string, unknown>;
@@ -158,6 +218,146 @@ function readStudio(root: Raw): Settings['studio'] {
   return { home: { tiles: tiles as string[] | null, density } };
 }
 
+function policyError(label: string, field: string, problem: string): Error {
+  return new Error(`Setting acceptance.policy ${label}, field ${field}: ${problem}.`);
+}
+
+function badPattern(pattern: string): boolean {
+  if (pattern.trim() === '' || /[{[!]/.test(pattern)) return true;
+  if (/^([\\/]|[A-Za-z]:)/.test(pattern)) return true;
+  return pattern.split(/[\\/]/).includes('..');
+}
+
+function readPolicyFiles(label: string, value: unknown): string[] {
+  const ok = Array.isArray(value) && value.length > 0 && value.every((f) => typeof f === 'string');
+  if (!ok) throw policyError(label, 'files', 'must be a non-empty list of file patterns');
+  for (const pattern of value as string[]) {
+    if (badPattern(pattern)) {
+      const why = 'must be a relative pattern without {, [, ! or ..';
+      throw policyError(label, 'files', `"${pattern}" ${why}`);
+    }
+  }
+  return value as string[];
+}
+
+function readFlag(label: string, require: Raw, field: 'review' | 'regression'): boolean | undefined {
+  const value = require[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw policyError(label, `require.${field}`, 'must be true or false');
+  return value;
+}
+
+function readRequire(label: string, raw: unknown): PolicyRequire {
+  if (!isRecord(raw)) throw policyError(label, 'require', 'must be an object');
+  const out: PolicyRequire = {};
+  const { kind, mode } = raw;
+  if (kind !== undefined) {
+    if (!POLICY_KINDS.includes(kind as PolicyKind)) {
+      throw policyError(label, 'require.kind', `must be one of ${POLICY_KINDS.join(', ')}`);
+    }
+    out.kind = kind as PolicyKind;
+  }
+  if (mode !== undefined) {
+    if (!POLICY_MODES.includes(mode as (typeof POLICY_MODES)[number])) {
+      throw policyError(label, 'require.mode', `must be one of ${POLICY_MODES.join(', ')}`);
+    }
+    out.mode = mode as PolicyRequire['mode'];
+  }
+  const review = readFlag(label, raw, 'review');
+  const regression = readFlag(label, raw, 'regression');
+  if (review !== undefined) out.review = review;
+  if (regression !== undefined) out.regression = regression;
+  return out;
+}
+
+function readPolicyRule(raw: unknown, index: number, seen: Set<string>): PolicyRule {
+  const at = `entry ${index + 1}`;
+  if (!isRecord(raw)) throw policyError(at, 'entry', 'must be an object');
+  const name = raw.name;
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw policyError(at, 'name', 'must be a non-empty string');
+  }
+  const label = `entry "${name}"`;
+  if (seen.has(name)) throw policyError(label, 'name', 'is used twice');
+  seen.add(name);
+  if (raw.files === undefined && raw.changeKind === undefined) {
+    throw policyError(label, 'files', 'needs files or changeKind');
+  }
+  const rule: PolicyRule = { name, require: readRequire(label, raw.require) };
+  if (raw.files !== undefined) rule.files = readPolicyFiles(label, raw.files);
+  if (raw.changeKind !== undefined) {
+    if (!CHANGE_KINDS.includes(raw.changeKind as ChangeKind)) {
+      throw policyError(label, 'changeKind', `must be one of ${CHANGE_KINDS.join(', ')}`);
+    }
+    rule.changeKind = raw.changeKind as ChangeKind;
+  }
+  return rule;
+}
+
+function readPolicy(section: Raw): PolicyRule[] {
+  const raw = section.policy;
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Setting acceptance.policy must be a list of rules.');
+  const seen = new Set<string>();
+  return raw.map((entry, index) => readPolicyRule(entry, index, seen));
+}
+
+function readAcceptance(root: Raw): Settings['acceptance'] {
+  const section = readSection(root, 'acceptance');
+  const mode = section.mode ?? 'warn';
+  if (!ACCEPTANCE_MODES.includes(mode as AcceptanceMode)) {
+    throw new Error(`Setting acceptance.mode must be one of ${ACCEPTANCE_MODES.join(', ')}.`);
+  }
+  return { mode: mode as AcceptanceMode, policy: readPolicy(section) };
+}
+
+function readDriverText(driver: Raw, field: 'start' | 'health', key: string): string | undefined {
+  const value = driver[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`Setting ${key}.${field} must be a non-empty string.`);
+  }
+  return value;
+}
+
+function readDriver(name: JourneyDriverName, raw: unknown): JourneyDriverSetting {
+  const key = `journeys.drivers.${name}`;
+  if (!isRecord(raw)) throw new Error(`Setting ${key} must be an object.`);
+  const out: JourneyDriverSetting = {
+    readyMs: readInt(raw, 'readyMs', `${key}.readyMs`, 1000, 300000, JOURNEY_READY_MS),
+  };
+  const start = readDriverText(raw, 'start', key);
+  const health = readDriverText(raw, 'health', key);
+  if (start !== undefined) out.start = start;
+  if (health !== undefined) out.health = health;
+  return out;
+}
+
+function readJourneyLimits(section: Raw): JourneyLimits {
+  const dflt = SETTINGS_DEFAULTS.journeys.limits;
+  const read = (field: keyof JourneyLimits) =>
+    readInt(section, field, `journeys.limits.${field}`, 1, JOURNEY_MAX_BYTES, dflt[field]);
+  return {
+    screenshotBytes: read('screenshotBytes'),
+    recordingBytes: read('recordingBytes'),
+    logBytes: read('logBytes'),
+    totalBytes: read('totalBytes'),
+  };
+}
+
+function readJourneys(root: Raw): JourneySettings {
+  const section = readSection(root, 'journeys');
+  const rawDrivers = section.drivers ?? {};
+  if (!isRecord(rawDrivers)) throw new Error('Setting journeys.drivers must be an object.');
+  const drivers: JourneySettings['drivers'] = {};
+  for (const name of JOURNEY_DRIVERS) {
+    if (rawDrivers[name] !== undefined) drivers[name] = readDriver(name, rawDrivers[name]);
+  }
+  const limits = section.limits ?? {};
+  if (!isRecord(limits)) throw new Error('Setting journeys.limits must be an object.');
+  return { drivers, limits: readJourneyLimits(limits) };
+}
+
 function readParts(root: Raw): string[] {
   const parts = root.parts;
   if (parts === undefined) return [...PART_IDS];
@@ -235,5 +435,7 @@ export function parseSettings(rawConfig: unknown): Settings {
     },
     parts: readParts(root),
     studio: readStudio(root),
+    acceptance: readAcceptance(root),
+    journeys: readJourneys(root),
   };
 }

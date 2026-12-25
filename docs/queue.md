@@ -1,6 +1,6 @@
 # Queue runner
 
-`nativ queue` runs the plan in the background. It takes the next tasks of the active milestone,
+`nativ run` starts the queue. It takes the next tasks of the active milestone,
 runs their workers in parallel, merges each finished task into a milestone branch, runs a milestone
 check and the documenter, archives the milestone and moves on to the next one. Nothing in the loop
 is an LLM choosing the order: the plan's dependencies and target files decide what runs.
@@ -11,23 +11,27 @@ your Claude usage limit is reached.
 ## Start and stop
 
 ```bash
-nativ queue start [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
-nativ queue stop [targetDir] [--now]
-nativ queue pause [targetDir] [--resume] [--json]
-nativ queue status [targetDir] [--json]
+nativ run [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
+nativ run status [targetDir] [--json]
+nativ run pause [targetDir] [--resume] [--after-step] [--json]
+nativ run stop [targetDir] [--now]
 ```
 
-- `start` holds the orchestrator lock until it stops. Press Ctrl+C once to stop after the active
-  runs finish; press it twice to stop now.
-- `--concurrency <n>` sets the workers at once, from 1 to 4 (default 2).
+Existing scripts can keep using `nativ queue start`, `nativ queue status`, `nativ queue pause`
+and `nativ queue stop`. Both forms control the same queue. Use startup options only when starting
+the queue. For a project folder named `status`, `pause` or `stop`, pass its absolute path.
+
+- `nativ run` holds the terminal and the orchestrator lock until the queue stops. Press Ctrl+C
+  once to stop after the active runs finish or twice to stop now.
+- `--concurrency <n>` sets the workers at once, from 1 to 8 (default 2).
 - `--engine <engine>` is `cli` (default) or `native`.
 - `--detach` starts the queue as a background process, prints its pid and writes its log to
   `.nativ/queue.log`.
 - `stop` asks the running queue to stop after its active runs. `--now` aborts the active runs
   instead; their tasks go back to pending.
-- `pause` is an owner pause. The running queue dispatches nothing new; its active runs finish.
-  `--resume` clears the pause, and `--json` prints the result as JSON. It needs no key from the
-  command line. The Studio's pause route, `POST /api/pipeline/queue/pause`, needs the owner key.
+- `pause` stops new work and lets active runs finish. Add `--after-step` to hold active agents
+  after their current step. `nativ run pause --resume` clears the pause. Use `--json` for the result
+  as JSON. Only the Studio's pause route, `POST /api/pipeline/queue/pause`, needs the owner key.
 - `status` shows the state, the milestone, active runs, holds and any pause. `--json` prints the
   queue state as JSON. It also prints "The queue is not running." when nothing holds the lock.
 
@@ -45,7 +49,7 @@ While the queue owns the plan, `nativ task start` refuses to claim tasks, with a
 `nativ stop [targetDir] [--task <id>] [--clear]` asks the agents you run in chat to stop writing.
 Without `--task` it applies to all chat agents; with `--task <id>` only to the lane holding that
 task. The flag expires after 2 hours, and `--clear` removes it at once. Queue workers ignore it:
-use `nativ queue stop` for them.
+use `nativ run stop` for them.
 
 ## Milestone branches
 
@@ -133,7 +137,7 @@ Set the queue in `.nativ/config.json` under `queue`. Every key is optional:
 
 | Key | Default | Meaning |
 | :--- | :--- | :--- |
-| `concurrency` | `2` | Workers at once, 1 to 4. `--concurrency` overrides it |
+| `concurrency` | `2` | Workers at once, 1 to 8. `--concurrency` overrides it |
 | `branchPrefix` | `nativ/` | Prefix of the milestone branches |
 | `maxFixRounds` | `1` | Automatic fix rounds per milestone, 0 to 3 |
 | `docFiles` | `README.md`, `CHANGELOG.md`, `docs/` | Files the documenter may change |

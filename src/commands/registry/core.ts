@@ -4,6 +4,7 @@ import { assignableRoles, MCP_TOOLS, ROLE_TABLE } from '../../modules/state/inde
 import { registerUndoer } from '../../modules/governance/index.js';
 import { updateArchivedTasks } from '../../modules/gate/index.js';
 import { gatedLoad, record, type Fn } from './plan.js';
+import { TASK_LIST, TASK_VERIFY } from './task.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Opts = Record<string, any>;
@@ -352,6 +353,11 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     load: async () => (await import('../registry.js')).runParts as Fn,
   }),
   record({
+    id: 'config', path: ['config'], usage: 'config [targetDir]',
+    description: 'Show the profile, models, parts and settings (read-only) and how to change them',
+    load: async () => (await import('../overview.js')).runConfig as Fn,
+  }),
+  record({
     id: 'where', path: ['where'], usage: 'where [targetDir]',
     description: 'Show where the project state lives, its size and mode',
     options: [{ flags: '--json', help: 'Output the location as JSON' }],
@@ -402,38 +408,8 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     ],
     load: async () => (await import('../validate.js')).runValidate as Fn,
   }),
-  record({
-    id: 'tasks', path: ['tasks'], usage: 'tasks [targetDir]',
-    description: 'List all project tasks with optional filters (--available, --status, --milestone, --json)',
-    options: [
-      { flags: '-a, --available', help: 'Show only available unblocked tasks ready for execution' },
-      { flags: '-s, --status <status>', help: 'Filter tasks by status (pending, in_progress, completed, blocked)' },
-      { flags: '-m, --milestone <id>', help: 'Filter tasks by milestone ID or name' },
-      { flags: '--fast-path', help: 'Show only fast-path tasks' },
-      { flags: '--json', help: 'Output filtered tasks as JSON (a summary per task)' },
-      { flags: '--full', help: 'With --json, include every task field' },
-    ],
-    load: async () => {
-      const { runTaskList } = await import('../task.js');
-      return (dir, o) => runTaskList(dir as string, { ...(o as Opts), brief: !(o as Opts).full });
-    },
-  }),
-  record({
-    id: 'verify', path: ['verify'], usage: 'verify [taskId] [targetDir]',
-    description: 'Execute task verification commands to prevent regressions and validate build health',
-    options: [
-      { flags: '-a, --all', help: 'Run verification commands for all completed tasks in the project' },
-      { flags: '-m, --milestone <id>', help: 'Run verification commands for all tasks in a specific milestone' },
-      { flags: '--json', help: 'Output verification telemetry as JSON' },
-      {
-        flags: '--timeout <ms>', parser: (v: string) => parseInt(v),
-        help: 'Execution timeout in milliseconds per command (default 120000)',
-      },
-      { flags: '--isolation <mode>', help: 'Run checks in place (none) or in a clean copy (clean)' },
-      { flags: '--clean', help: 'Short for --isolation clean' },
-    ],
-    load: async () => (await import('../verify.js')).runVerify as Fn,
-  }),
+  record({ id: 'tasks', path: ['tasks'], usage: 'tasks [targetDir]', ...TASK_LIST }),
+  record({ id: 'verify', path: ['verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY }),
   record({
     id: 'bench', path: ['bench'], usage: 'bench [targetDir]',
     description: 'Run synthetic evaluation benchmarks across concurrency, invariants, verifications, '
@@ -485,8 +461,11 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
     description: 'PM only: approve or reject a lesson, plan-change, style or escalation proposal',
     roles: ROLE_TABLE.filter((r) => r.verbs.includes('decide')).map((r) => r.id),
     options: [
-      { flags: '--goal <text>', help: 'Goal id from the plan agreement, e.g. G1' },
-      { flags: '--serves <text>', help: 'Task the decision serves, in an agreed milestone, e.g. task-12' },
+      { flags: '--goal <text>', help: 'Goal id from the plan agreement, e.g. G1 (not needed for a lesson)' },
+      {
+        flags: '--serves <text>',
+        help: 'Task the decision serves, in an agreed milestone, e.g. task-12 (not needed for a lesson)',
+      },
       {
         flags: '--source <text>',
         help: 'Where the proposal came from: plan:<path>, contract:<name>, lesson:<id>, '
@@ -533,10 +512,11 @@ export const DEV_RECORDS: CommandRecord[] = [
 export const STUDIO_RECORDS: CommandRecord[] = [
   record({
     id: 'studio', path: ['studio'], usage: 'studio [targetDir]',
-    description: 'Launch the local Nativ DB Studio web dashboard (alias for `db ui`)',
+    description: 'Open nativ Studio in your browser',
     options: [
-      { flags: '-p, --port <port>', help: 'Port to listen on (default 4983)' },
+      { flags: '-p, --port <port>', help: 'Port for Studio (default 4790; with --legacy 4983)' },
       { flags: '--no-open', help: 'Do not open the browser automatically' },
+      { flags: '--legacy', help: 'Open the previous Studio' },
     ],
     load: async () => (await import('../registry.js')).runStudio as Fn,
   }),

@@ -25,8 +25,12 @@ export interface DecideCheckInput {
 /** An extra check (drift, suspension, review); returns a refusal text or null. */
 export type DecideGate = (input: DecideCheckInput) => string | null;
 
+// A lesson belongs to no milestone, so it needs no goal or served task.
+const LESSON_OPTIONAL: string[] = ['goal', 'serves'];
+
 function missingField(input: DecideCheckInput): string | null {
-  const absent = DECIDE_FIELDS.find((f) => !input[f]?.trim());
+  const optional = input.kind === 'lesson' ? LESSON_OPTIONAL : [];
+  const absent = DECIDE_FIELDS.find((f) => !optional.includes(f) && !input[f]?.trim());
   return absent ? `decide needs --${absent} (all of: ${DECIDE_FIELDS.map((f) => `--${f}`).join(' ')}).` : null;
 }
 
@@ -43,9 +47,21 @@ function servesFiles(root: string, taskId: string): string[] {
 
 function goalRefusal(input: DecideCheckInput): string | null {
   const { root, goal, serves } = input;
+  if (input.kind === 'lesson') return lessonGoalRefusal(input);
   if (!readAgreement(root)?.goals.some((g) => g.id === goal)) return `Goal ${goal} is not in the agreement.`;
   if (!isInsideAgreement(root, serves!)) return `Task ${serves} is not in an agreed milestone.`;
   if (goalCoversFiles(root, goal!, servesFiles(root, serves!))) return null;
+  return `Files of ${serves} fall outside the areas of goal ${goal}.`;
+}
+
+function lessonGoalRefusal(input: DecideCheckInput): string | null {
+  const { root } = input;
+  const goal = input.goal?.trim();
+  const serves = input.serves?.trim();
+  if (goal && !readAgreement(root)?.goals.some((g) => g.id === goal)) return `Goal ${goal} is not in the agreement.`;
+  if (serves && !isInsideAgreement(root, serves)) return `Task ${serves} is not in an agreed milestone.`;
+  if (!goal || !serves) return null;
+  if (goalCoversFiles(root, goal, servesFiles(root, serves))) return null;
   return `Files of ${serves} fall outside the areas of goal ${goal}.`;
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@njeybe/nativ",
-  "version": "3.8.2",
+  "version": "3.9.0",
   "description": "Role-based multi-agent workflow harness: Claude Code by default, other AI agents pluggable",
   "type": "module",
   "main": "dist/index.js",
@@ -21,10 +21,11 @@
     "build": "tsc",
     "sync-plugin": "node scripts/sync-plugin.mjs",
     "bundle-plugin": "node scripts/bundle-plugin.mjs",
+    "build-studio": "node scripts/build-studio.mjs",
     "release-check": "node scripts/release-check.mjs",
     "watch": "tsc -w",
     "prepare": "npm run build",
-    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs --bundled",
+    "prepublishOnly": "npm run build && node scripts/sync-plugin.mjs --check && npm run bundle-plugin && node scripts/check-plugin-paths.mjs --bundled && node scripts/build-studio.mjs --check",
     "start": "node bin/cli.js",
     "test": "node tests/run-all.mjs"
   },
@@ -52,7 +53,6 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
-    "@google-cloud/firestore": "^9.2.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "commander": "^12.1.0",
     "mongodb": "^7.6.0",
@@ -62,7 +62,17 @@
     "proper-lockfile": "^4.1.2",
     "zod": "^4.6.5"
   },
+  "peerDependencies": {
+    "@google-cloud/firestore": "^9.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@google-cloud/firestore": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@google-cloud/firestore": "^9.2.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.5.0",
     "@types/pg": "^8.23.1",
     "@types/proper-lockfile": "^4.1.4",

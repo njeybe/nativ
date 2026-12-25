@@ -65,6 +65,19 @@ function restoreSkills(task: MasterPlanTask, before: Json): void {
   else delete task.skills;
 }
 
+const sameMap = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Refusal when the map the change set was edited since or the task is done; checked before any edit. */
+function mapRefusal(task: MasterPlanTask, set: unknown): string | null {
+  if (task.status === 'completed') return `${task.id} is completed, so its acceptance map cannot change back.`;
+  return sameMap(task.acceptanceMap, set) ? null : `The acceptance map of ${task.id} changed since.`;
+}
+
+function restoreMap(task: MasterPlanTask, before: Json): void {
+  if (before.acceptanceMap) task.acceptanceMap = before.acceptanceMap;
+  else delete task.acceptanceMap;
+}
+
 function reopenMilestone(plan: MasterPlan, taskId: string): void {
   const m = plan.milestones.find((x) => x.tasks.some((t) => t.id === taskId));
   if (!m || m.status !== 'completed') return;
@@ -100,6 +113,10 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
     return m ? `${rec.taskId} is archived in ${m}, so this cannot be undone.` : `No task ${rec.taskId}.`;
   }
   const c = rec.change;
+  if (c.acceptanceMap !== undefined) {
+    const stale = mapRefusal(task, c.acceptanceMap);
+    if (stale) return stale;
+  }
   if (c.drop) return revertDrop(plan, task, rec, before);
   if (c.release && task.status !== 'pending') return `${task.id} is ${task.status}, not pending.`;
   if (c.notes !== undefined && task.notes !== c.notes) return `The notes of ${task.id} changed since.`;
@@ -123,6 +140,7 @@ function revertInPlan(plan: MasterPlan, rec: Json, before: Json): string | null 
   if (c.changeKind !== undefined) restoreChangeKind(task, before);
   if (c.verifyTimeoutMs !== undefined) restoreTimeout(task, before);
   if (c.verificationCommand !== undefined) restoreCommand(task, before);
+  if (c.acceptanceMap !== undefined) restoreMap(task, before);
   if (c.release) task.status = 'blocked';
   return null;
 }

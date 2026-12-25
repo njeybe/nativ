@@ -77,6 +77,7 @@ async function writeCompletion(
     hit.task.completedAt = new Date().toISOString();
     delete hit.task.claimedBy;
     delete hit.task.claimedAt;
+    delete hit.task.pendingQuestion;
     if (input.notes) hit.task.notes = input.notes;
     written = true;
     // Completed and dropped tasks both settle a milestone

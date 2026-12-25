@@ -11,7 +11,7 @@ Pick one level and design track and write them here:
 
 - **Quick:** small fix, fast-path task, no design phase.
 - **Standard:** new screen in an existing design. Flow + wireframe or component tree + component map. Reuse existing tokens.
-- **Full:** new app, new platform or redesign. Discovery questions, brief, flows, two directions with style tiles, wireframes or component trees, component map.
+- **Full:** new app, new platform or redesign. Discovery questions, brief, flows, two directions with style tiles, wireframes or component trees, component map. A redesign uses the mockup instead of the two directions with style tiles.
 
 - **Experience-First (Outside-In):** UI flows and screen data needs drive API contracts and DB schema.
 - **Data-First (Inside-Out):** Core database schema or pipeline models drive API contracts and UI views.
@@ -71,6 +71,7 @@ Exactly two directions.
 - **Direction B:**
 - **Chosen and why:**
 - **Full level only:** style tile at `.ai/design/style-tile.html`
+- **Redesign only:** no directions; approved mockup at `.ai/design/mockup.html`, approved on <date>. The mockup is the visual reference. This file records its rules: tokens, type roles, layout patterns and copy. Exact sizes for each component are not needed.
 
 ---
 
@@ -130,7 +131,7 @@ Choose the format that best communicates the layout:
 1. **ASCII Box Art:** Max 80 columns. Best for mobile screens, simple CRUD lists, and master-detail views.
 2. **Semantic Component Tree:** Indented hierarchy with layout annotations (e.g. grid, split-view, v-stack, h-stack). Best for dense dashboards, data tables, and responsive multi-column web views.
 
-Label each region `<ComponentName>`. One desktop wireframe per key screen, plus mobile for the primary screen. Use real content. No HTML mockups.
+Label each region `<ComponentName>`. One desktop wireframe per key screen, plus mobile for the primary screen. Use real content. HTML mockup by mode: a redesign (Redesign mode Preserve or Overhaul) has one approved, clickable mockup of the main screen at `.ai/design/mockup.html`. Its other screens, and all other work, use wireframes.
 
 ```
 +--------------------------------------------------+

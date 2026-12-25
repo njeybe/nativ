@@ -195,9 +195,17 @@ const denyHome = [
   'nativ task add --title "${ NATIV_HOME := /tmp/x }" --notes y',
   ': ${NATIV_HOME:=/tmp/x}; nativ status',
   ': ${NATIV_HOME=/tmp/x}',
+  // cmd.exe ignores single quotes, so these split the command there.
+  "nativ task add --title 'a & set NATIV_HOME=C:/x & nativ status & '",
+  "nativ task add --title 'a && set NATIV_HOME=C:/x && nativ status && '",
+  "nativ task add --title 'a | set NATIV_HOME=C:/x | nativ status | '",
 ];
 for (const c of denyHome) {
   assert.match(guard.credentialReadReason(c) ?? '', /NATIV_HOME may not be set/, `should deny: ${c}`);
+}
+for (const sep of ['&', '&&', '|']) {
+  const cmd = `nativ task add --title 'a ${sep} set NATIV_HOME=C:/x ${sep} nativ status ${sep} '`;
+  assert.ok(credentialReadReason(cmd), `cmd.exe ${sep} inside single quotes is denied`);
 }
 assert.equal(credentialReadReason('nativ task add --notes "plain note"'), null, 'plain note allowed');
 assert.equal(credentialReadReason('nativ status'), null, 'plain nativ command allowed');

@@ -85,5 +85,23 @@ assert.equal(fs.readFileSync(`${bin}.release`, 'utf8'), realBundle, 'backup kept
 dev.devUnlink(deps());
 assert.equal(fs.readFileSync(bin, 'utf8'), realBundle);
 
+// A large published bundle that contains the mark text in its body is not a shim.
+const markText = '// nativ dev link: imports the clone, undo with nativ dev unlink';
+const bigBundle = `// bundle\n${'code();\n'.repeat(500)}const m = ${JSON.stringify(markText)};\n`;
+fs.rmSync(`${bin}.release`, { force: true });
+fs.writeFileSync(bin, bigBundle);
+lines.length = 0;
+dev.devStatus(deps());
+assert.match(lines.join('\n'), /hooks:\s+bundle/);
+assert.match(lines.join('\n'), /MCP server:\s+bundle/);
+dev.devLink(deps());
+assert.equal(fs.readFileSync(`${bin}.release`, 'utf8'), bigBundle, 'bundle saved as .release');
+assert.ok(fs.readFileSync(bin, 'utf8').startsWith(markText), 'shim written');
+
+// A real shim still reads as the clone.
+lines.length = 0;
+dev.devStatus(deps());
+assert.match(lines.join('\n'), /hooks:\s+clone/);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('dev link ok');

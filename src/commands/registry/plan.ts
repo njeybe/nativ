@@ -62,6 +62,10 @@ const VERIFY_TIMEOUT: OptionSpec = {
 };
 const VERIFY: OptionSpec = { flags: '--verify <command>', help: 'Replace the task verification command' };
 const CHANGE: OptionSpec = { flags: '--change <kind>', help: 'Change kind: breaking, feature, fix or internal' };
+const ACCEPTANCE_MAP: OptionSpec = {
+  flags: '--acceptance-map <json or file>',
+  help: 'Replace the whole acceptance map: JSON text, or a path to a JSON file',
+};
 const RELEASE: OptionSpec = { flags: '--release', help: 'Move a blocked task back to pending' };
 const STORED_JSON: OptionSpec = { flags: '--json', help: 'Output the stored record as JSON' };
 
@@ -92,6 +96,7 @@ export const LEARN_RECORDS: CommandRecord[] = [
       },
       { flags: '--task <taskId>', help: 'The task where it came up' },
       { flags: '-d, --details <details>', help: 'Longer explanation' },
+      { flags: '--rule <json or file>', help: 'Project rule and its passing and failing examples' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_ROLE)' },
       { flags: '--json', help: 'Output the stored learning as JSON' },
     ],
@@ -148,7 +153,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
       },
       { flags: '--task <taskId>', help: 'The task where it came up' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)' },
-      ADD_DEPS, REMOVE_DEPS, ADD_FILES, RETIRES, NOTES, VERIFY_TIMEOUT, VERIFY, RELEASE,
+      ADD_DEPS, REMOVE_DEPS, ADD_FILES, RETIRES, NOTES, VERIFY_TIMEOUT, VERIFY, ACCEPTANCE_MAP, RELEASE,
       { flags: '--drop', help: 'Drop the task (excludes every other change option)' },
       { flags: '--replaced-by <taskId>', help: 'With --drop: the task that takes over its dependents' },
       STORED_JSON,
@@ -163,7 +168,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
       { flags: '--reason <why>', help: 'Why the plan changes (required)' },
       ADD_DEPS, REMOVE_DEPS,
       { flags: '--set-deps <ids>', help: 'Replace the dependency list' },
-      ADD_FILES, RETIRES, SKILLS, NOTES, VERIFY_TIMEOUT, VERIFY, CHANGE, RELEASE, STORED_JSON,
+      ADD_FILES, RETIRES, SKILLS, NOTES, VERIFY_TIMEOUT, VERIFY, CHANGE, ACCEPTANCE_MAP, RELEASE, STORED_JSON,
     ],
     load: async () => (await planMod()).runPlanEdit as Fn,
   }),
@@ -197,6 +202,12 @@ export const PLAN_RECORDS: CommandRecord[] = [
       YES,
     ],
     load: async () => (await planMod()).runPlanAgree as Fn,
+  }),
+  record({
+    id: 'plan.features', path: ['plan', 'features'], usage: 'features <file> [targetDir]',
+    description: 'Write the feature map from a JSON file (owner only, interactive terminal only)',
+    options: [YES, JSON_OPT],
+    load: async () => (await planMod()).runPlanFeatures as Fn,
   }),
   record({
     id: 'plan.list', path: ['plan', 'list'], usage: 'list [targetDir]',

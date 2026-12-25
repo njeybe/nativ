@@ -98,6 +98,66 @@ try {
   allowed('python3 edit.py', root, null);
   allowed('python3 edit.py', root, 'architect');
 
+  // An unreadable plan keeps the agent confined to the worktree its cwd is in.
+  const planFile = path.join(root, '.ai', 'master_plan.json');
+  const planText = fs.readFileSync(planFile, 'utf8');
+  fs.rmSync(planFile);
+  denied(`cd ${root} && python3 edit.py`, wt);
+  allowed(`cd ${root} && cat a.txt`, wt);
+  fs.writeFileSync(planFile, planText);
+
+  const doneTasks = [...tasks, { id: 't2', status: 'completed', targetFiles: [] }];
+  fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({ milestones: [{ tasks: doneTasks }] }));
+  const doneWt = path.join(root, '.worktrees', 'task-t2');
+  fs.mkdirSync(doneWt, { recursive: true });
+  const closedReason = denied(`cd ${doneWt} && python3 edit.py`);
+  assert.ok(closedReason.includes('t2') && closedReason.includes('completed'), 'names task and status');
+  assert.ok(closedReason.includes('new or reopened task'), 'says a follow-up needs a new task');
+  assert.ok(!closedReason.includes(wt), 'never names another task worktree');
+  assert.ok(!closedReason.includes('t1'), 'never names another task');
+  assert.ok(denied('python3 edit.py').includes(`cd ${wt}`), 'other folders keep the usual message');
+
+  const fromDone = denied('python3 edit.py', doneWt);
+  assert.ok(fromDone.includes('this command would run in the worktree of t2'), 'inside keeps command sentence');
+  assert.ok(fromDone.includes('new or reopened task'), 'closed own worktree');
+  allowed('cat a.txt', doneWt);
+  for (const command of [`cd ${root} && python3 edit.py`, `cd ${wt} && python3 edit.py`]) {
+    const why = denied(command, doneWt);
+    assert.ok(why.includes('this agent works in the worktree of t2'), `agent sentence: ${command}`);
+    assert.ok(!why.includes('this command would run'), `no command sentence: ${command}`);
+    assert.ok(why.includes('t2') && why.includes('new or reopened task'), command);
+    assert.ok(!why.includes('t1') && !why.includes(wt), 'names no other task or worktree');
+  }
+  allowed(`cd ${root} && cat a.txt`, doneWt);
+
+  // A worker's environment names its task: a closed task owns no worktree anywhere.
+  const savedEnv = { id: process.env.NATIV_TASK_ID, wt: process.env.NATIV_WORKTREE };
+  const restoreEnv = () => {
+    for (const [key, value] of [['NATIV_TASK_ID', savedEnv.id], ['NATIV_WORKTREE', savedEnv.wt]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+  try {
+    process.env.NATIV_TASK_ID = 't2';
+    process.env.NATIV_WORKTREE = doneWt;
+    for (const cwd of [doneWt, root]) {
+      const why = denied('python3 edit.py', cwd);
+      assert.ok(why.includes('t2') && why.includes('new or reopened task'), `env closed: ${cwd}`);
+      assert.ok(!why.includes('t1') && !why.includes('Start it with') && !why.includes('cd '), why);
+    }
+    allowed('cat a.txt', root);
+    process.env.NATIV_TASK_ID = 't1';
+    process.env.NATIV_WORKTREE = wt;
+    allowed('python3 edit.py', wt);
+    assert.ok(denied('python3 edit.py', root).includes(`cd ${wt}`), 'in progress keeps usual message');
+    fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), '{ not json');
+    allowed('python3 edit.py', wt);
+    denied('python3 edit.py', root);
+  } finally {
+    restoreEnv();
+  }
+
   fs.rmSync(path.join(root, '.worktrees'), { recursive: true });
   allowed('python3 edit.py');
   console.log('worktree shell escape: ok');

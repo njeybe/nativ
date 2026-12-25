@@ -141,7 +141,10 @@ export const panelMountScript = String.raw`  // ─── Right panel: mount, re
     var isEsc = /^esc-/.test(id);
     var body = { cardId: id, action: btn.getAttribute('data-action') };
     if (btn.getAttribute('data-provider')) body.provider = btn.getAttribute('data-provider');
-    if (isEsc) body = { escalationId: id, decision: btn.getAttribute('data-action') };
+    if (isEsc) {
+      var shown = (pipe.escalations || []).filter(function (x) { return x.id === id; })[0] || {};
+      body = { escalationId: id, decision: btn.getAttribute('data-action'), seen: shown.seen };
+    }
     postJson(isEsc ? '/api/pipeline/escalations/resolve' : '/api/pipeline/attention/act', body).then(function (r) {
       toast(r.message || 'Done', 'ok');
     }, function (err) {

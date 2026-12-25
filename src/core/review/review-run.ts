@@ -18,7 +18,7 @@ import { ProviderError, type CompleteRequest, type ProviderRole } from '../../pr
 import { notifyHuman } from '../notify.js';
 import { resolveRole } from '../model-routing.js';
 import { loadSettings } from '../settings/load.js';
-import type { Decider, ReviewReason, ReviewState } from '../decider.js';
+import { cleanReviewNote, type Decider, type ReviewReason, type ReviewState } from '../decider.js';
 import type { MasterPlan } from '../../scanner/types.js';
 import { asEscalation, runHardRules, type EscalationReview, type ReviewRecord } from './hard-rules.js';
 import { buildPacket } from './packet.js';
@@ -32,6 +32,8 @@ export interface ReviewOutcome {
   ref: string;
   result: 'approved' | 'rejected' | 'held' | 'skipped' | 'failed';
   reason?: string;
+  /** Why a rule held the record. */
+  note?: string;
   reviewId?: string;
   digestId?: string;
   /** The reviewer role; set on dry runs and model reviews. */
@@ -150,17 +152,22 @@ function newReviewId(): string {
   return `rv-${crypto.randomBytes(4).toString('hex')}`;
 }
 
-async function hold(ctx: Ctx, r: ReviewRecord, reason: ReviewReason, review: Partial<ReviewState>): Promise<void> {
+async function hold(
+  ctx: Ctx, r: ReviewRecord, reason: ReviewReason, review: Partial<ReviewState>, rawNote?: string,
+): Promise<void> {
+  const note = cleanReviewNote(rawNote);
   const state = {
     id: review.id ?? newReviewId(), at: new Date().toISOString(), role: review.role ?? 'rule',
-    model: review.model ?? 'none', verdict: 'human', reason, held: true,
+    model: review.model ?? 'none', verdict: 'human', reason, held: true, ...(note ? { note } : {}),
   };
   stampReview(ctx.root, r.kind, refOf(r), state);
   logDecision(ctx.root, r, 'hold', null, 'human');
   const summary = `${r.kind} ${refOf(r)} needs the owner: ${reason}`;
   const sent = await notifyHuman(ctx.root, { event: 'human_decision', taskId: taskOf(r) ?? '', summary });
   for (const e of sent.errors) ctx.deps.log(`Notification failed: ${e}`);
-  ctx.out.push({ kind: r.kind, ref: refOf(r), result: 'held', reason, reviewId: state.id });
+  ctx.out.push({
+    kind: r.kind, ref: refOf(r), result: 'held', reason, ...(note ? { note } : {}), reviewId: state.id,
+  });
 }
 
 /** One fresh tool-less provider call; stop codes end the run, other failures hold the record. */
@@ -212,7 +219,7 @@ async function reviewOne(ctx: Ctx, r: ReviewRecord, forced?: ReviewerRole): Prom
     ctx.out.push({ kind: r.kind, ref: refOf(r), result: 'skipped', reason: rule.rule });
     return;
   }
-  if (rule.result === 'human') return hold(ctx, r, rule.reason, {});
+  if (rule.result === 'human') return hold(ctx, r, rule.reason, {}, rule.note);
   const packet = buildPacket(ctx.root, { plan: ctx.plan, escalations: openEscalations(ctx.root) }, r);
   if (rule.result === 'reject') {
     ctx.out.push(settle(ctx, r, false, { kind: 'rule', rule: rule.rule }, packet.seen, undefined));

@@ -8,6 +8,13 @@
   "checks": [
     { "id": "vet", "kind": "static-config", "command": "go vet ./...", "timeoutSeconds": 180 },
     { "id": "build", "kind": "integration", "command": "go build ./...", "timeoutSeconds": 180 },
-    { "id": "test", "kind": "unit", "command": "go test ./...", "timeoutSeconds": 300 }
+    { "id": "test", "kind": "unit", "command": "go test ./...", "timeoutSeconds": 300 },
+    {
+      "id": "lint",
+      "kind": "static-config",
+      "command": "golangci-lint run",
+      "timeoutSeconds": 180,
+      "requires": { "anyFiles": [".golangci.yml", ".golangci.yaml", ".golangci.toml", ".golangci.json"] }
+    }
   ]
 }

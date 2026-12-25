@@ -14,6 +14,9 @@ import {
 import { escalationStore } from '../modules/governance/index.js';
 import { checkContractDrift, loadContractDriftSettings, type DriftIssue } from '../modules/guards/index.js';
 import { findArchivedMilestoneId } from '../modules/plan/index.js';
+import {
+  artifactKey, currentProof, gapsFirst, loadProof, type ArtifactRecord, type ProofCriterion,
+} from '../modules/gate/index.js';
 import { describeOverrides, refused, withoutBookkeeping, type OverrideView, type Refused } from './task-shared.js';
 import { loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskSummary } from './risk.js';
 
@@ -21,7 +24,7 @@ export { describeOverrides };
 
 const run = promisify(execFile);
 
-export const EVIDENCE_FORMAT_VERSION = 1;
+export const EVIDENCE_FORMAT_VERSION = 2;
 
 /** Distinct paths kept per hook rule, so a noisy agent cannot bloat the pack. */
 const MAX_GUARD_PATHS = 20;
@@ -59,6 +62,17 @@ export interface EvidenceCost {
   models: string[];
 }
 
+/** An artifact listed by path under the settings root; its content is never read. */
+export interface EvidenceArtifact extends ArtifactRecord {
+  path: string;
+  /** When the attempt that produced it ran. */
+  at: string;
+}
+
+export interface EvidenceCriterion extends Omit<ProofCriterion, 'artifacts'> {
+  artifacts?: EvidenceArtifact[];
+}
+
 export interface EvidenceTask {
   id: string;
   title: string;
@@ -67,6 +81,8 @@ export interface EvidenceTask {
   role: string;
   completedAt?: string;
   acceptanceCriteria: string[];
+  /** Each criterion with its proof, gaps first; stale when the code changed since it ran. */
+  criteria: EvidenceCriterion[];
   targetFiles: string[];
   verificationCommand: string;
   gate: EvidenceGate;
@@ -166,6 +182,20 @@ function gateOf(events: ActivityEvent[]): EvidenceGate {
   };
 }
 
+function withArtifactPaths(root: string, task: MasterPlanTask): EvidenceCriterion[] {
+  const proof = currentProof(root, task).criteria;
+  const at = loadProof(root, task.id).attempts.at(-1)?.at;
+  return gapsFirst(proof).map(({ artifacts, ...rest }) => {
+    if (!artifacts || !at) return rest;
+    const listed = artifacts.map((a) => ({
+      ...a,
+      at,
+      path: ['proof-artifacts', task.id, at, a.check].map(artifactKey).concat(a.file).join('/'),
+    }));
+    return { ...rest, artifacts: listed };
+  });
+}
+
 const inTargets = (file: string, targets: string[]) => targets.some((t) => matchesTarget(file, t));
 
 function verdictOf(events: ActivityEvent[]): EvidenceTask['verdict'] {
@@ -173,7 +203,7 @@ function verdictOf(events: ActivityEvent[]): EvidenceTask['verdict'] {
   let latest: EvidenceTask['verdict'] = null;
   for (const e of events) {
     if (e.kind === 'task' && e.data.action === 'complete') completedAt = e.at;
-    if (e.kind === 'verdict') latest = { result: e.data.result, at: e.at, findings: e.data.findings, stale: false };
+    if (e.kind === 'verdict' && !('criterion' in e.data)) latest = { result: e.data.result, at: e.at, findings: e.data.findings, stale: false };
   }
   if (latest && completedAt > latest.at) latest.stale = true;
   return latest;
@@ -324,6 +354,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
       role: task.assignedSubagent,
       ...(task.completedAt ? { completedAt: task.completedAt } : {}),
       acceptanceCriteria: task.acceptanceCriteria ?? [],
+      criteria: withArtifactPaths(root, task),
       targetFiles: task.targetFiles,
       verificationCommand: task.verificationCommand,
       gate: gateOf(mine),
@@ -407,6 +438,36 @@ function costCell(c: EvidenceCost | null): string {
   return '-';
 }
 
+const MAX_SHOWN_CASES = 5;
+
+function casesText(cases: string[]): string {
+  if (!cases.length) return '';
+  const shown = cases.slice(0, MAX_SHOWN_CASES).join(', ');
+  const more = cases.length - MAX_SHOWN_CASES;
+  return ` Cases: ${shown}${more > 0 ? ` and ${more} more` : ''}.`;
+}
+
+function artifactLines(c: EvidenceCriterion): string[] {
+  if (!c.artifacts?.length) return [];
+  const stale = c.stale ? ' (stale)' : '';
+  const items = c.artifacts.map((a) => `- ${a.kind}: ${code(a.path)} (${a.bytes} bytes, ${a.at})`);
+  return [`Artifacts for ${c.id}${stale}:`, ...items, ''];
+}
+
+function proofRows(criteria: EvidenceCriterion[]): string[] {
+  if (!criteria.length) return [];
+  return [
+    '**Acceptance proof**',
+    '',
+    '| Criterion | Outcome | Why | Checks | At |',
+    '| :--- | :--- | :--- | :--- | :--- |',
+    ...criteria.map((c) => `| ${c.id}: ${cell(c.text)} | ${c.outcome} | ${cell(c.reason + casesText(c.cases))} | `
+      + `${c.checks.length ? cell(c.checks.join(', ')) : '-'} | ${c.at ?? '-'} |`),
+    '',
+    ...criteria.flatMap(artifactLines),
+  ];
+}
+
 function taskSection(t: EvidenceTask): string[] {
   const out = [`### ${t.id}: ${cell(t.title)}`, ''];
   out.push(`Milestone ${code(t.milestoneId)} · ${t.role} · ${t.status}`
@@ -416,6 +477,7 @@ function taskSection(t: EvidenceTask): string[] {
   if (t.acceptanceCriteria.length) out.push(...t.acceptanceCriteria.map((c) => `- ${c}`));
   else out.push('- None written in the plan.');
   out.push('');
+  out.push(...proofRows(t.criteria));
 
   const g = t.gate;
   const check = t.verificationCommand ? code(t.verificationCommand) : 'no task check';

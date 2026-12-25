@@ -26,7 +26,10 @@ import {
   type PlanChangeDecision,
   type PlanChangeStatus,
 } from '../core/plan-changes.js';
-import type { MasterPlan } from '../scanner/types.js';
+import { checkFeatureMap, loosensFeatureMap, planStore } from '../modules/plan/index.js';
+import { readAcceptanceMapArg } from '../modules/app/index.js';
+import type { FeatureMap } from '../modules/state/index.js';
+import type { AcceptanceMap, MasterPlan } from '../scanner/types.js';
 
 export interface PlanProposeOptions {
   reason?: string;
@@ -42,6 +45,7 @@ export interface PlanProposeOptions {
   release?: boolean;
   drop?: boolean;
   replacedBy?: string;
+  acceptanceMap?: string;
   json?: boolean;
 }
 
@@ -76,6 +80,11 @@ function changeLines(c: PlanChange): string[] {
   if (b.release) lines.push('release: blocked to pending');
   if (b.notes !== undefined) lines.push(`notes become: ${b.notes}`);
   if (b.changeKind) lines.push(`change kind becomes ${b.changeKind}`);
+  if (b.acceptanceMap) {
+    const { checks, criteria } = b.acceptanceMap;
+    const counts = `${Object.keys(checks).length} checks, ${Object.keys(criteria).length} criteria`;
+    lines.push(`acceptance map replaced (${counts})`);
+  }
   if (b.verifyTimeoutMs !== undefined) lines.push(`gate time limit becomes ${b.verifyTimeoutMs} ms`);
   if (b.verificationCommand !== undefined) lines.push(`verify command becomes: ${b.verificationCommand}`);
   if (b.drop) {
@@ -83,6 +92,17 @@ function changeLines(c: PlanChange): string[] {
     lines.push(`drop the task (${b.drop.reason}${to})`);
   }
   return lines;
+}
+
+/** The map from the option; undefined when it is not given or was refused (already reported). */
+function mapOf(text?: string): AcceptanceMap | undefined | null {
+  if (text === undefined) return undefined;
+  const arg = readAcceptanceMapArg(text);
+  if ('error' in arg) {
+    fail(arg.error);
+    return null;
+  }
+  return arg.map;
 }
 
 function readPlan(root: string): MasterPlan | null {
@@ -122,6 +142,8 @@ function fullText(root: string, c: PlanChange): string[] {
 
 export async function runPlanPropose(taskId: string, targetDirArg?: string, options: PlanProposeOptions = {}) {
   const root = rootOf(targetDirArg);
+  const acceptanceMap = mapOf(options.acceptanceMap);
+  if (acceptanceMap === null) return;
   const result = proposePlanChange(root, {
     taskId,
     addDependencies: ids(options.addDeps),
@@ -131,6 +153,7 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
     verificationCommand: options.verify,
+    acceptanceMap,
     release: options.release,
     drop: options.drop ? { reason: options.reason, replacedBy: options.replacedBy } : undefined,
     reason: options.reason ?? '',
@@ -212,10 +235,12 @@ export async function runPlanList(
 function printWaiting(items: PlanChange[]): void {
   const proposed = items.filter((i) => i.status === 'proposed');
   const waiting = proposed.filter((i) => !i.review).length;
-  const held = proposed.filter((i) => i.review?.held).map((i) => `nativ plan approve ${i.id}`);
+  const heldItems = proposed.filter((i) => i.review?.held);
+  const held = heldItems.map((i) => `nativ plan approve ${i.id}`);
   if (waiting || held.length) console.log('');
   if (waiting) console.log(pc.yellow(`  ${waiting} waiting for review: nativ review`));
   if (held.length) console.log(pc.yellow(`  ${held.length} held for you: ${held.join('; ')}`));
+  for (const i of heldItems) if (i.review?.note) console.log(pc.yellow(`    ${i.id}: ${i.review.note}`));
 }
 
 export interface PlanAgreeOptions {
@@ -282,6 +307,49 @@ export async function runPlanAgree(targetDirArg?: string, options: PlanAgreeOpti
   console.log(pc.green('\n✔ Plan agreed\n'));
 }
 
+export interface PlanFeaturesOptions {
+  yes?: boolean;
+  json?: boolean;
+}
+
+function readFeatureFile(file: string): unknown {
+  try {
+    return parseJsonLoose(fs.readFileSync(path.resolve(file), 'utf8'));
+  } catch (error) {
+    fail(`The feature map file cannot be read: ${(error as Error).message}`);
+    return null;
+  }
+}
+
+export async function runPlanFeatures(file: string, targetDirArg?: string, options: PlanFeaturesOptions = {}) {
+  if (refuseHeadless('nativ plan features', 'Ask the owner to run it in a terminal.')) return;
+  const root = rootOf(targetDirArg);
+  const map = readFeatureFile(file);
+  if (map === null) return;
+  const problems = checkFeatureMap(map);
+  if (problems.length) {
+    fail(`The feature map is invalid:\n${problems.map((p) => `  ${p.path}: ${p.message}`).join('\n')}`);
+    return;
+  }
+  const next = map as FeatureMap;
+  const known = planStore.readPlan(root)?.featureMap?.features ?? {};
+  const added = Object.keys(next.features).filter((id) => !(id in known));
+  console.log(`\n  Features added: ${added.length ? added.join(', ') : 'none'}`);
+  const loosened = loosensFeatureMap(planStore.readPlan(root)?.featureMap, next);
+  for (const reason of loosened) console.log(pc.yellow(`  Loosens: ${reason}`));
+  if (!options.yes && !(await confirm('\n  Write this feature map? [y/N] '))) {
+    console.log(pc.dim('  Nothing changed.\n'));
+    return;
+  }
+  const result = await planStore.setFeatureMap(root, next, resolvePerson(root) ?? 'owner');
+  if (!result.ok) {
+    fail(result.reason);
+    return;
+  }
+  if (options.json) console.log(JSON.stringify({ added, loosened }, null, 2));
+  else console.log(pc.green('\n✔ Feature map written\n'));
+}
+
 export interface PlanEditOptions {
   reason?: string;
   addDeps?: string;
@@ -294,12 +362,15 @@ export interface PlanEditOptions {
   verifyTimeout?: number;
   verify?: string;
   change?: string;
+  acceptanceMap?: string;
   release?: boolean;
   json?: boolean;
 }
 
 export async function runPlanEdit(taskId: string, targetDirArg?: string, options: PlanEditOptions = {}) {
   const root = rootOf(targetDirArg);
+  const acceptanceMap = mapOf(options.acceptanceMap);
+  if (acceptanceMap === null) return;
   const result = editPlanDirect(root, {
     taskId,
     addDependencies: ids(options.addDeps),
@@ -312,6 +383,7 @@ export async function runPlanEdit(taskId: string, targetDirArg?: string, options
     verifyTimeoutMs: options.verifyTimeout,
     verificationCommand: options.verify,
     changeKind: options.change,
+    acceptanceMap,
     release: options.release,
     reason: options.reason,
   });

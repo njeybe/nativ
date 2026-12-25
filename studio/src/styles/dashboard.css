@@ -1,0 +1,103 @@
+.segments {
+  display: flex;
+  gap: 6px;
+  margin: var(--space-4) 0 6px;
+}
+.segments i {
+  flex: 1;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--tone);
+}
+.segments .Queued,
+.totals .Queued i {
+  background: color-mix(in srgb, var(--soft) 50%, var(--surface));
+}
+.totals {
+  display: flex;
+  justify-content: space-between;
+}
+.totals button {
+  font-size: var(--text-control);
+  color: var(--soft);
+  min-height: var(--target);
+  gap: 6px;
+}
+.totals b,
+.totals button:hover {
+  color: var(--ink);
+}
+.totals i {
+  background: var(--tone);
+  margin-right: 2px;
+}
+dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.work {
+  background: var(--blue);
+}
+.check {
+  background: var(--teal);
+}
+.fail {
+  background: var(--coral);
+}
+.recent {
+  padding-block: calc(var(--pad) - 6px);
+}
+.recent .line {
+  min-height: clamp(50px, 6vh, 68px);
+  font-size: 0.95rem;
+}
+.tasks,
+.models,
+.activity {
+  max-width: 1120px;
+}
+
+.task-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+.task-search .field:first-child {
+  flex: 1;
+}
+.task-search .field:last-child {
+  flex-shrink: 0;
+}
+.worker {
+  background: var(--selected);
+  padding: 14px 18px;
+  border-radius: var(--radius-control);
+  margin: 21px 0 9px;
+  min-height: 74px;
+}
+.model-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 30px;
+}
+.model-list .line:nth-child(2) {
+  border-top: none;
+}
+@media (max-width: 910px) {
+  .recent .line {
+    gap: var(--space-2);
+    font-size: 0.865rem;
+  }
+  .recent time {
+    font-size: var(--text-caption);
+  }
+  .link {
+    font-size: 0.85rem;
+  }
+  .model-list {
+    display: block;
+  }
+  .model-list .line:nth-child(2) {
+    border-top: 1px solid var(--line);
+  }
+}

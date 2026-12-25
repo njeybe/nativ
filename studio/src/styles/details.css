@@ -1,0 +1,68 @@
+.detail h2 {
+  font-size: 1.48rem;
+  display: block;
+  line-height: 1.28;
+  margin: 22px 0 var(--space-2);
+}
+.detail h2 small {
+  white-space: nowrap;
+}
+.detail section {
+  margin-top: 26px;
+}
+.history .flex {
+  min-height: 34px;
+  font-size: var(--text-control);
+}
+.history h3 {
+  margin-bottom: var(--space-2);
+}
+dl {
+  margin: 6px 0 18px;
+}
+dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--target);
+}
+dt {
+  color: var(--soft);
+}
+
+.detail form .stacked,
+.detail form .choices {
+  margin: 23px 0;
+}
+.detail form h2 {
+  display: flex;
+  margin-top: 0;
+}
+
+.local {
+  display: block;
+  text-align: center;
+  margin-top: var(--space-3);
+  font-size: 0.83rem;
+}
+
+.settings {
+  inset: auto auto 26px 26px;
+  width: min(340px, 93vw);
+}
+.settings > div {
+  padding: 14px var(--space-5) 22px;
+}
+
+.settings .field {
+  min-height: 58px;
+  font-size: var(--text-control);
+  width: 100%;
+}
+.settings .switch {
+  border-bottom: 1px solid var(--line);
+}
+.settings > div > small {
+  display: block;
+  margin-top: var(--space-2);
+}

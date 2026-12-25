@@ -73,6 +73,13 @@ function smokeSteps(state) {
       git('add', '-A');
       git('commit', '-q', '-m', 'init');
     }],
+    ['smoke: installed package contains the Studio', () => {
+      const root = path.join(state.prefix, isWindows ? '' : 'lib', 'node_modules', '@njeybe', 'nativ');
+      for (const file of ['host.mjs', path.join('web', 'index.html')]) {
+        const full = path.join(root, 'dist', 'studio', file);
+        if (!fs.existsSync(full)) throw new StepFailure(`installed package is missing dist/studio/${file}`);
+      }
+    }],
     ['smoke: --version matches package.json', () => {
       const got = nativ('--version').trim();
       if (got !== state.version) throw new StepFailure(`installed ${got}, package.json ${state.version}`);
@@ -105,6 +112,8 @@ function buildSteps() {
   const steps = [
     ['remove bundle outputs', removeBundleOutputs],
     ['npm run build', () => run(npm, ['run', 'build'])],
+    ['npm run build-studio', () => run(npm, ['run', 'build-studio'])],
+    ['build-studio --check', () => run('node', ['scripts/build-studio.mjs', '--check'])],
   ];
   if (!quick) steps.push(['node tests/run-all.mjs', () => run('node', ['tests/run-all.mjs'])]);
   steps.push(

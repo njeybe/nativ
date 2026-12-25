@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseJsonLoose } from './enforcement.js';
 import { scanEnvReads } from './env-reads.js';
 import { checkStyleDrift } from './style/style-drift.js';
+import { shippedHelp, shippedTag } from './rules/findings.js';
 
 /**
  * Code-shape check: flags over-long lines and long comment blocks in a task's target files.
@@ -170,10 +171,14 @@ export function checkCodeShape(targetDir: string, targetFiles: string[] = []): C
   return report;
 }
 
-function formatBlock(head: string, issues: CodeShapeIssue[]): string {
-  const shown = issues.slice(0, MAX_SHOWN).map((i) => `  ${i.file}:${i.line} ${i.message}`);
+const blockOrWarn = (mode: CodeShapeMode): 'warn' | 'block' => (mode === 'block' ? 'block' : 'warn');
+
+function formatBlock(head: string, issues: CodeShapeIssue[], mode: 'warn' | 'block'): string {
+  const shown = issues.slice(0, MAX_SHOWN)
+    .map((i) => `  ${i.file}:${i.line} ${i.message} ${shippedTag(i.kind, mode)}`);
   const more = issues.length > MAX_SHOWN ? [`  ...and ${issues.length - MAX_SHOWN} more`] : [];
-  return [head, ...shown, ...more].join('\n');
+  const help = shippedHelp(issues.map((i) => i.kind));
+  return [head, ...shown, ...more, ...help].join('\n');
 }
 
 /** Short plain-language summary, config findings first; empty string when nothing to report. */
@@ -183,19 +188,25 @@ export function formatCodeShapeReport(report: CodeShapeReport): string {
   const drift = report.issues.filter((i) => i.category === 'drift');
   const blocks: string[] = [];
   if (config.length > 0) {
-    blocks.push(formatBlock(report.configMode === 'block'
+    const mode = blockOrWarn(report.configMode);
+    const head = mode === 'block'
       ? `Config: ${config.length} silent fallback(s) must be fixed before this task can pass.`
-      : `Config: ${config.length} silent fallback warning(s). Verification is not affected.`, config));
+      : `Config: ${config.length} silent fallback warning(s). Verification is not affected.`;
+    blocks.push(formatBlock(head, config, mode));
   }
   if (style.length > 0) {
-    blocks.push(formatBlock(report.mode === 'block'
+    const mode = blockOrWarn(report.mode);
+    const head = mode === 'block'
       ? `Code shape: ${style.length} issue(s) must be fixed before this task can pass.`
-      : `Code shape: ${style.length} style warning(s). Verification is not affected.`, style));
+      : `Code shape: ${style.length} style warning(s). Verification is not affected.`;
+    blocks.push(formatBlock(head, style, mode));
   }
   if (drift.length > 0) {
-    blocks.push(formatBlock(report.driftMode === 'block'
+    const mode = blockOrWarn(report.driftMode);
+    const head = mode === 'block'
       ? `Style drift: ${drift.length} issue(s) must be fixed before this task can pass.`
-      : `Style drift: ${drift.length} drift warning(s). Verification is not affected.`, drift));
+      : `Style drift: ${drift.length} drift warning(s). Verification is not affected.`;
+    blocks.push(formatBlock(head, drift, mode));
   }
   return blocks.join('\n');
 }

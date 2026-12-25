@@ -71,6 +71,7 @@
         "src/core/task-ledger.ts",
         "src/core/questions.ts",
         "src/core/skills/**",
+        "src/core/acceptance-map/**",
         "src/modules/plan/**"
       ]
     },
@@ -180,6 +181,7 @@
         "src/core/style/style-types.ts",
         "src/core/style/style-read.ts",
         "src/core/contract-drift/**",
+        "src/core/rules/**",
         "src/modules/guards/**"
       ]
     },
@@ -191,6 +193,7 @@
         "src/core/verifier/**",
         "src/core/jobs/**",
         "src/core/checks/**",
+        "src/core/acceptance/**",
         "src/core/packs/**",
         "src/core/human-gate.ts",
         "src/core/verify-timeout.ts",
@@ -263,6 +266,11 @@
         "src/modules/execution/**"
       ]
     },
+    "studio-api": {
+      "layer": "L0",
+      "part": "studio",
+      "owns": ["src/modules/studio-api/**"]
+    },
     "studio": {
       "layer": "L4",
       "part": "studio",
@@ -311,6 +319,7 @@
   },
   "allowedEdges": {
     "state": [],
+    "studio-api": [],
     "settings": ["state"],
     "db": ["state"],
     "release": ["state", "plan", "settings"],

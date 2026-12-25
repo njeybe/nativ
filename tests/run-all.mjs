@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { JOB_SUITES } from './helpers/job-suites.mjs';
 import {
-  SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, poolSize, suiteCommand,
+  SOLO_SUITES, STATE_DIRS, guardBaseline, newStateDirs, parseRunnerArgs, pickShard, poolSize,
+  suiteCommand,
 } from './helpers/suite-plan.mjs';
 import { printResult, runPhases } from './helpers/suite-pool.mjs';
 import { buildTimingsFile, formatSlowest, formatWallTime } from './helpers/suite-timing.mjs';
@@ -22,20 +23,32 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NODE_SUITES = [
   'agent-turn-limits', 'role-registry', 'role-table', 'static-guard-roles', 'help-allowed', 'critical-list',
   'stop-rules','card-open','no-role-literals', 'lazy-commands',
-  'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings',
+  'profiles', 'task-router', 'task-fields','design-templates', 'spec-slices', 'learnings', 'learned-rules',
   'contract-generator', 'test-timings', 'suite-plan', 'suite-pool',
   'verify-gatekeeper', 'mcp-server', 'data-studio', 'fragmented-env', 'env-example-detection', 'contract-governor',
-  'worktree-lifecycle', 'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
+  'agent-supervisor', 'runner-enforcement-hook', 'native-tools', 'concurrency-locks',
   'task-claims', 'grants', 'grant-key-fallback', 'task-questions', 'task-next-answers',
   'answer-source', 'decide-pm', 'decide-fields', 'decide-gates','doctor-enforcement',
   'delegation-guard', 'hook-model-inject', 'contract-drift', 'evidence-pack', 'verifier-verdict', 'file-claims',
   'cursor-hooks', 'opencode-hooks', 'instruction-drift', 'risk-ranking',
+  'rules-reader',
+  'rules-graph',
+  'rules-config', 'studio-package', 'studio-workflow',
+  'rules-code',
+  'rules-contracts',
+  'rules-architecture',
+  'rules-baseline',
+  'rules-gate',
+  'check-rules',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
   'event-log', 'activity-normalize', 'hook-event', 'hook-inbox-fast-path', 'hook-heartbeat', 'stop-guard',
   'hook-stop', 'auto-review', 'activity-hooks-setup', 'activity-gate-events',
   'activity-bridge', 'activity-lanes', 'activity-git-changes', 'watch-render', 'activity-feed',
   'providers', 'tier1-liaison', 'enforcement', 'enforcement-default', 'setup-doctor', 'update', 'validate',
   'plugin-manifest', 'code-shape',
+  'rules-shipped',
+  'acceptance-map', 'acceptance-map-plan', 'acceptance-engine',
+  'acceptance-gate', 'acceptance-review', 'acceptance-behavior', 'acceptance-policy',
   'model-routing', 'notify', 'token-budget', 'transcript', 'v2-e2e',
   'taste-bundle', 'taste-digest', 'init-design', 'design-check',
   'gitignore-block', 'env-reads', 'verify-env', 'clean-tree', 'check-docs', 'portability-lint', 'm16-templates',
@@ -45,7 +58,7 @@ const NODE_SUITES = [
   'style-decide', 'style-delivery', 'style-prompt', 'style-templates', 'style-drift',
   'plan-status', 'plan-changes', 'plan-command', 'dropped-lifecycle', 'dropped-readers', 'mcp-plan-propose',
   'plan-change-gate', 'studio-session', 'studio-plan-changes-api', 'studio-plan-changes-ui', 'studio-dropped-ui',
-  'studio-launch',
+  'studio-launch', 'studio-api-contract',
   'gate-attempts', 'gate-encoding', 'decider-records', 'activity-decision-event', 'plan-change-files', 'review-digest',
   'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
@@ -57,7 +70,8 @@ const NODE_SUITES = [
   'review-consistency', 'approval-policy', 'pm-proposal-review','runner-prompt-delivery', 'style-slice',
   'activity-queue-events', 'activity-scorecard-events', 'complete-blocked', 'documenter-tools',
   'finding-command', 'h9-paths', 'mcp-complete-worktree', 'milestone-branch', 'milestone-check-findings',
-  'milestone-check', 'milestone-verdict-prompt', 'milestone-finish', 'module-split', 'orchestrator', 'queue-command',
+  'milestone-check', 'milestone-rules',
+  'milestone-verdict-prompt', 'milestone-finish', 'module-split', 'orchestrator', 'queue-command',
   'queue-pause-handoff', 'queue-questions', 'queue-runner', 'runner-limit', 'runner-verify-event', 'scorecard-command',
   'scorecard-fold', 'scorecard-refresh', 'scorecard-rollup', 'status-scorecard', 'stop-flag',
   'studio-scorecard-api', 'supervisor-pause', 'task-fixes', 'telemetry-attempts', 'triage-calibration',
@@ -98,7 +112,7 @@ const NODE_SUITES = [
   'task-complete-scope',
   'command-paths', 'config-safety-hooks', 'config-safety', 'directive-delivery',
   'finding-harness-gap', 'gate-false-pass', 'golden-fixtures', 'grant-e2e', 'hook-unregistered',
-  'local-agents-refresh', 'pack-proof', 'pack-schema', 'pipeline-tasks-model',
+  'local-agents-refresh', 'pack-proof', 'pack-schema', 'pack-linters', 'pipeline-tasks-model',
   'plan-verify-command', 'plugin-bundle', 'plugin-init-command', 'plugin-release',
   'scorecard-time-view', 'setup-no-project-files', 'setup-plugin-step', 'setup-user-deny-mirror',
   'suite-registry', 'task-next-by-id', 'task-next-empty',
@@ -111,10 +125,16 @@ const NODE_SUITES = [
   'worktree-shell-escape',
   'delegate-command', 'delegation', 'delegation-decide', 'delegation-lessons', 'delegation-status',
   'module-new-files',
-  'owner-profile',
+  'owner-profile', 'studio-boundaries', 'package-contents', 'cli-no-studio',
+  'feature-map', 'feature-map-store', 'journey-map', 'journey-settings', 'journey-driver',
+  'journey-artifacts', 'journey-run', 'journey-stale', 'journey-text', 'journey-text-callers',
+  'journey-login', 'journey-save', 'journey-evidence', 'journey-followup', 'journey-guides', 'journey-warning',
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
+  'studio-new-launch',
+  'studio-proofs-routes',
+  'worktree-lifecycle',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
@@ -334,15 +354,21 @@ function headCommit() {
 }
 
 async function main() {
-  const { filter, serial, jobs } = parseRunnerArgs(process.argv.slice(2), process.env);
+  const { filter, serial, jobs, shard } = parseRunnerArgs(process.argv.slice(2), process.env);
   const known = loadKnown();
-  const suites = [
+  const named = [
     ...NODE_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'node' }) })),
     ...TSX_SUITES.map((name) => ({ name, ...suiteCommand({ name, runner: 'tsx' }) })),
     ...SCOPED_SUITES.map((s) => ({
       name: s.name, ...suiteCommand({ name: s.name, runner: 'tsx', args: s.args }),
     })),
   ].filter((s) => !filter || s.name.includes(filter));
+  const suites = pickShard(named, shard);
+  if (shard) console.log(`Shard ${shard.index}/${shard.count}: ${suites.length} suites`);
+  if (shard && !suites.length) {
+    console.error(`--shard ${shard.index}/${shard.count} selects no suites.`);
+    process.exit(1);
+  }
 
   // Strip the override, CI and host session variables so each suite sees a plain headless agent.
   // Suites that test the override or a project directory set those variables themselves.

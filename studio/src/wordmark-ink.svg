@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -73 920 264" width="920" height="264" fill="#171417" role="img" aria-label="nativ">
+  <title>nativ</title>
+  <g id="runner">
+    <path d="M8 10C42 25 70 0 109 0C139 0 150 11 143 31C161 13 183 6 203 6C227 6 244 17 250 30C215 24 181 37 156 56C188 60 230 84 254 56C251 75 237 108 224 146C245 140 262 149 263 164C237 178 188 187 148 185L173 111C179 93 173 80 158 80C142 80 133 92 125 112L107 160C93 171 66 164 44 154C33 168 15 178 4 173C0 153 23 106 37 104C44 103 56 114 70 120L97 39C64 42 30 57 8 10Z"/>
+    <ellipse cx="208.5" cy="48.25" rx="7.15" ry="13.35" transform="rotate(18.5 208.5 48.25)"/>
+    <ellipse cx="232" cy="48.25" rx="7.15" ry="13.35" transform="rotate(18.5 232 48.25)"/>
+  </g>
+  <g id="lettering" transform="translate(61.78068 0) skewX(-18.75)">
+    <path id="letter-a" fill-rule="evenodd" transform="translate(254 0)" d="M0 95C0 39 29 1 72 1C94 1 108 10 116 26L119 6C139 6 159 5 177 0V182H118L116 162C105 179 88 187 67 187C26 187 0 154 0 95ZM63 95C63 124 72 137 88 137C106 137 116 120 116 95C116 66 107 51 90 51C73 51 63 65 63 95Z"/>
+    <path id="letter-t" fill-rule="evenodd" transform="translate(444 0)" d="M0 6H24V-27Q56 -28 85 -47V6H131L126 53H85V111C85 129 92 136 106 136C115 136 124 134 132 129L128 177C116 183 103 187 87 187C45 187 24 168 24 129V53H0Z"/>
+    <path id="letter-i" fill-rule="evenodd" transform="translate(591 0)" d="M0 6H61V182H0ZM-3 -39C-3 -56 11 -69 33 -69C54 -69 65 -58 65 -41C65 -23 51 -10 29 -10C8 -10 -3 -21 -3 -39Z"/>
+    <path id="letter-v" fill-rule="evenodd" transform="translate(668 0)" d="M0 6H66L90 122C107 77 116 42 118 6C141 7 162 5 181 0C175 65 149 131 116 182H52Z"/>
+  </g>
+</svg>

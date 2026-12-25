@@ -7,3 +7,6 @@ export * from '../../core/skills/skill-map.js';
 export * from '../../core/skills/match.js';
 export * as planStore from './plan-store.js';
 export * from '../../core/skills/plugin-dirs.js';
+export * from '../../core/acceptance-map/criteria.js';
+export * from '../../core/acceptance-map/loosen.js';
+export * from '../../core/acceptance-map/features.js';

@@ -1,0 +1,44 @@
+{
+  "task": {
+    "id": "task-1",
+    "title": "Lock the account",
+    "description": "Five wrong passwords lock the account.",
+    "assignedSubagent": "backend",
+    "dependencies": [],
+    "targetFiles": ["app.mjs"],
+    "status": "in_progress",
+    "verificationCommand": "node -e 0",
+    "notes": "",
+    "acceptanceCriteria": ["AC-03: Lock the account after five failed attempts"],
+    "acceptanceMap": {
+      "checks": {
+        "lockout": {
+          "run": "npx playwright test --config playwright.config.mjs",
+          "kind": "journey",
+          "report": { "format": "junit", "path": "reports/lockout.xml" },
+          "files": ["journey.spec.mjs", "playwright.config.mjs"],
+          "journey": { "feature": "login", "driver": "web" }
+        }
+      },
+      "criteria": {
+        "AC-03": {
+          "feature": "login",
+          "evidence": [{ "check": "lockout", "tests": ["locks the account after five wrong passwords"] }],
+          "hint": "Make the fifth wrong password lock the account."
+        }
+      }
+    }
+  },
+  "featureMap": {
+    "version": 1,
+    "approvedAt": "2026-12-21T09:00:00.000Z",
+    "approvedBy": "owner",
+    "features": {
+      "login": {
+        "title": "Log in and lock the account",
+        "code": ["app.mjs"],
+        "reach": { "kind": "web", "path": "/login" }
+      }
+    }
+  }
+}

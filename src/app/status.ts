@@ -2,8 +2,10 @@
 import fs from 'node:fs';
 import pc from 'picocolors';
 import { resolveState, statePath } from '../modules/state/index.js';
-import type { MasterPlan } from '../modules/state/index.js';
-import { countedTasks } from '../modules/plan/index.js';
+import type { EscalationRecord, MasterPlan, StateLocation } from '../modules/state/index.js';
+import { countedTasks, doneTaskIds, planStore } from '../modules/plan/index.js';
+import type { QueueOwnsLoop } from './task-shared.js';
+import { isPartEnabled, loadSettings } from '../modules/settings/index.js';
 import {
   loadTelemetry, formatTelemetrySummary, recomputeTelemetrySummary,
 } from '../modules/insights/index.js';
@@ -168,6 +170,109 @@ export function projectStatus(
   } catch (err: any) {
     const errors = [pc.red(`✖ Failed to read or parse .ai/master_plan.json: ${err.message}`)];
     return { errors, lines: [], failed: true };
+  }
+}
+
+type Milestone = MasterPlan['milestones'][number];
+type Step = [command: string, why: string];
+
+function progress(milestones: Milestone[]): Counts {
+  const counts: Counts = { total: 0, completed: 0, dropped: 0 };
+  for (const m of milestones) {
+    const kept = m.archived ? archivedKept(m.archived) : countedTasks(m.tasks).length;
+    counts.total += kept;
+    counts.completed += m.archived ? kept : m.tasks.filter((t) => t.status === 'completed').length;
+  }
+  return counts;
+}
+
+// Read strictly: a damaged file must not look like "no blockers".
+function openEscalations(state: StateLocation): EscalationRecord[] {
+  const file = statePath(state, 'escalations');
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
+  if (!text) return [];
+  const records: EscalationRecord[] = JSON.parse(text).escalations;
+  return records.filter((e) => e.status === 'pending_review');
+}
+
+function nextSteps(plan: MasterPlan, escalations: number, parts: readonly string[], queued: boolean): Step[] {
+  const tasks = plan.milestones.flatMap((m) => m.tasks);
+  const blocked = tasks.find((t) => t.status === 'blocked');
+  const running = tasks.find((t) => t.status === 'in_progress');
+  const done = doneTaskIds(plan);
+  const active = plan.milestones.find((m) => m.id === plan.activeMilestoneId && !m.archived);
+  const open = active ? active.tasks.filter((t) => t.status === 'pending') : [];
+  const ready = open.some((t) => (t.dependencies ?? []).every((d) => done.has(d)));
+  const finished = !!active?.tasks.length && active.tasks.every((t) => done.has(t.id) || t.status === 'dropped');
+  const steps: Step[] = [];
+  if (blocked) steps.push([`nativ task show ${blocked.id}`, 'see why it is blocked']);
+  if (escalations && isPartEnabled(parts, 'contracts')) steps.push(['nativ triage --all', 'sort escalations']);
+  if (running) steps.push([`nativ task show ${running.id}`, 'see the task in progress']);
+  if (queued) steps.push(['nativ run status', 'inspect the running queue']);
+  else if (ready && isPartEnabled(parts, 'queue')) steps.push(['nativ run', 'start the queue']);
+  else if (ready) steps.push(['nativ task next', 'see the next ready task']);
+  if (finished) steps.push([`nativ verify --milestone ${active!.id}`, 'check the finished milestone']);
+  steps.push(['nativ status', 'full progress'], ['nativ --help', 'everyday commands']);
+  return steps;
+}
+
+function blockerLines(plan: MasterPlan, escalations: EscalationRecord[]): string[] {
+  const blocked = plan.milestones.flatMap((m) => m.tasks).filter((t) => t.status === 'blocked');
+  const lines = [
+    ...blocked.map((t) => `  ${t.id} blocked: ${(t.notes || t.title).split('\n')[0]}`),
+    ...escalations.map((e) => `  ${e.id} waiting on ${e.stage ?? 'architect'} (${e.taskId}): ${e.summary}`),
+  ];
+  return lines.length ? [pc.bold('Blockers:'), ...lines] : ['Blockers: none'];
+}
+
+function overviewLines(plan: MasterPlan, state: StateLocation, parts: readonly string[], queued: boolean): string[] {
+  const escalations = openEscalations(state);
+  const all = progress(plan.milestones);
+  const lines = [
+    pc.bold(pc.cyan(`nativ: ${plan.projectName}`)),
+    `Overall: ${plan.overallStatus.replace('_', ' ')}, ${all.completed}/${all.total} tasks done`,
+  ];
+  const active = plan.milestones.find((m) => m.id === plan.activeMilestoneId);
+  if (active) {
+    const counts = progress([active]);
+    lines.push(`Milestone ${active.id}: ${active.name}, ${counts.completed}/${counts.total} tasks done`);
+  }
+  const running = plan.milestones.flatMap((m) => m.tasks).filter((t) => t.status === 'in_progress');
+  if (running.length) lines.push(pc.bold('In progress:'), ...running.map((t) => `  ${t.id}: ${t.title}`));
+  lines.push(...blockerLines(plan, escalations), '', pc.bold('Next:'));
+  const steps = nextSteps(plan, escalations.length, parts, queued);
+  const width = Math.max(...steps.map(([command]) => command.length));
+  lines.push(...steps.map(([command, why]) => `  ${command.padEnd(width)}  ${why}`));
+  return lines;
+}
+
+function onboarding(root: string): string[] {
+  return [
+    `No nativ project in ${root}.`,
+    '',
+    pc.bold('Get started:'),
+    '  nativ init     set up nativ here',
+    '  nativ doctor   check the Claude Code integration',
+    '  nativ --help   everyday commands',
+  ];
+}
+
+/** Short read-only summary for bare `nativ`: progress, blockers and next actions. */
+export function projectOverview(state: StateLocation, queueOwnsLoop?: QueueOwnsLoop): StatusRun {
+  try {
+    const root = state.projectRoot;
+    const planPath = statePath(state, 'plan');
+    if (state.mode === 'unmanaged') return { errors: [], lines: onboarding(root), failed: false };
+    const plan = planStore.readPlan(root);
+    if (!plan || !Array.isArray(plan.milestones) || !plan.projectName || !plan.overallStatus) {
+      throw new Error(`Missing or invalid plan at ${planPath}`);
+    }
+    const parts = loadSettings(root).parts;
+    const queued = isPartEnabled(parts, 'queue') && !!queueOwnsLoop?.(root);
+    return { errors: [], lines: overviewLines(plan, state, parts, queued), failed: false };
+  } catch (err: any) {
+    const errors = [pc.red(`✖ Cannot read the project state: ${err.message}`)];
+    return { errors, lines: ['Run nativ validate to check the project files.'], failed: true };
   }
 }
 

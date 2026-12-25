@@ -1,4 +1,5 @@
 import { sidebarCss } from '../styles/sidebar.js';
+import { markSvg, wordmarkSvg } from './brand.js';
 
 // Document head close, then the three panels: sidebar, main (left open) and the right panel below.
 // The sidebar styles load last so they win over the older shell rules.
@@ -15,7 +16,8 @@ export function markupHead(version: string, projectName: string, _projectHidden:
 <aside class="side bento-side" aria-label="Studio navigation">
   <button type="button" class="brand" id="brand" data-palette="open" title="${title}"
     aria-label="nativ studio, open the command palette" data-project="${projectName}" data-version="${version}">
-    <span class="brand-mark" aria-hidden="true">n</span><span class="nav-text brand-name">nativ studio</span>
+    <span class="brand-mark" aria-hidden="true">${markSvg}</span>${wordmarkSvg}
+    <span class="nav-text brand-name">studio</span>
   </button>
   <div id="side-nav"></div>
 </aside>

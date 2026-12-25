@@ -6,7 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { completeTask } from '../dist/app/task-complete.js';
 import { renderComplete } from '../dist/app/task-text.js';
-import { runJob, updateJob } from '../dist/modules/gate/index.js';
+import { listJobs, runJob, updateJob } from '../dist/modules/gate/index.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 
 console.log('--- Gate full-suite job ---');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-gate-job-'));
@@ -132,5 +133,36 @@ const before = starts;
 const inline = await complete('inline');
 assert.equal(inline.ok, true, JSON.stringify(inline));
 assert.equal(starts, before);
+
+// No git: a full-suite check still runs as a job, and its key is never reused.
+const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-gate-job-nogit-'));
+fs.mkdirSync(path.join(bare, '.ai'), { recursive: true });
+fs.writeFileSync(path.join(bare, 'a.txt'), 'one');
+const barePlan = path.join(bare, '.ai', 'master_plan.json');
+const bareTask = (id) => task(id, cmd(`${bump}`));
+fs.writeFileSync(barePlan, JSON.stringify({
+  version: '1.0.0', projectName: 'gj', lastUpdated: new Date().toISOString(),
+  overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [bareTask('ng')] }],
+}));
+const startsBeforeBare = starts;
+const noGit = await completeTask({ taskId: 'ng', root: bare, jobDeps: deps, isolation: 'none' });
+assert.equal(noGit.ok, true, JSON.stringify(noGit));
+assert.equal(starts, startsBeforeBare + 1, 'the check ran as a job');
+
+// Without git the key is never reused: a second completion starts a new job.
+const bareRaw = JSON.parse(fs.readFileSync(barePlan, 'utf8'));
+bareRaw.milestones[0].tasks[0].status = 'in_progress';
+delete bareRaw.milestones[0].tasks[0].completedAt;
+fs.writeFileSync(barePlan, JSON.stringify(bareRaw));
+const noGitAgain = await completeTask({ taskId: 'ng', root: bare, jobDeps: deps, isolation: 'none' });
+assert.equal(noGitAgain.ok, true, JSON.stringify(noGitAgain));
+assert.equal(starts, startsBeforeBare + 2, 'a second no-git completion starts a new job');
+
+// No verified record is written without git.
+const bareJobs = listJobs(statePath(resolveState(bare), 'jobsDir'));
+const verifiedJobs = bareJobs.filter((j) => j.taskId === 'ng' && j.command.startsWith('verified:'));
+assert.equal(verifiedJobs.length, 0, 'no verified record without git');
+fs.rmSync(bare, { recursive: true, force: true });
 
 console.log('Gate full-suite job OK');

@@ -1,8 +1,10 @@
 // Checks, ids and routing the add use case uses.
+import fs from 'node:fs';
+import { checkAcceptanceMap } from '../modules/plan/index.js';
 import { isDocPath, FIX_REASONS, CHANGE_KINDS, validateMasterPlanTask } from '../modules/state/index.js';
 import type {
   MasterPlan, MasterPlanMilestone, MasterPlanTask, TaskFix, FixReason, TaskComplexity, VerificationKind,
-  SubagentType, ChangeKind,
+  SubagentType, ChangeKind, AcceptanceMap, FeatureMap,
 } from '../modules/state/index.js';
 import { configuredInvocation, cliString, resolveCliInvocation } from '../modules/setup/index.js';
 import { archivedTaskIds } from '../modules/gate/index.js';
@@ -31,6 +33,8 @@ export interface AddTaskOptions {
   fixes?: string | string[];
   retiresTests?: string | string[];
   change?: string;
+  /** Map JSON text or a path to a JSON file (CLI), or the map itself (MCP). */
+  acceptanceMap?: string | AcceptanceMap;
 }
 
 export interface TaskAddResult {
@@ -286,6 +290,46 @@ export function checkCannotCatchWarnings(targetFiles: string[], verify: string):
   return warnings;
 }
 
+export type MapArg = { map: AcceptanceMap } | { error: string };
+
+function parseMapText(text: string, source: string): MapArg {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    return { error: `The acceptance map in ${source} is not valid JSON: ${(err as Error).message}` };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { error: `The acceptance map in ${source} must be a JSON object.` };
+  }
+  return { map: parsed as AcceptanceMap };
+}
+
+/** The map from JSON text, or from the file at that path when the text does not start with `{`. */
+export function readAcceptanceMapArg(value: string): MapArg {
+  const text = value.trim();
+  if (text.startsWith('{')) return parseMapText(text, 'the --acceptance-map value');
+  let raw: string;
+  try {
+    raw = fs.readFileSync(text, 'utf8');
+  } catch (err) {
+    return { error: `Cannot read the acceptance map file ${text}: ${(err as Error).message}` };
+  }
+  return parseMapText(raw, text);
+}
+
+/** The map for a new task, or the failure naming every problem. */
+function mapForTask(
+  value: AddTaskOptions['acceptanceMap'], criteria: string[], features?: FeatureMap,
+): MapArg | undefined {
+  if (value === undefined) return undefined;
+  const arg = typeof value === 'string' ? readAcceptanceMapArg(value) : { map: value };
+  if ('error' in arg) return arg;
+  if (!criteria.length) return { error: 'An acceptance map needs the task to have acceptance criteria (--accept).' };
+  const problems = checkAcceptanceMap({ acceptanceCriteria: criteria, acceptanceMap: arg.map }, features);
+  return problems.length ? { error: problems.join('; ') } : arg;
+}
+
 export function buildTask(
   plan: MasterPlan,
   o: AddTaskOptions,
@@ -305,6 +349,8 @@ export function buildTask(
   if (changeKind !== undefined && !(CHANGE_KINDS as readonly string[]).includes(changeKind)) {
     return failAdd('INVALID_CHANGE_KIND', `--change must be one of ${CHANGE_KINDS.join(', ')}`);
   }
+  const mapped = mapForTask(o.acceptanceMap, acceptanceCriteria, plan.featureMap);
+  if (mapped && 'error' in mapped) return failAdd('INVALID_ACCEPTANCE_MAP', mapped.error);
   const notes = (o.notes ?? '').trim();
   if (kind === 'manual' && !notes) {
     return failAdd('MANUAL_NEEDS_NOTES', 'A manual check needs --notes saying what the person must confirm');
@@ -336,6 +382,7 @@ export function buildTask(
     ...(changeKind ? { changeKind: changeKind as ChangeKind } : {}),
     ...(links.fixes.length ? { fixes: links.fixes } : {}),
     ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
+    ...(mapped ? { acceptanceMap: mapped.map } : {}),
   };
   const problems = validateMasterPlanTask(task);
   if (problems.length) return failAdd('INVALID_TASK', problems.join('; '));

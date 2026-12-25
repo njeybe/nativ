@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isAdult } from './age.mjs';
+
+test('treats 18 as an adult', () => {
+  assert.equal(isAdult(18), true);
+});
+
+test('treats 30 as an adult', () => {
+  assert.equal(isAdult(30), true);
+});
+
+test('treats 5 as a child', () => {
+  assert.equal(isAdult(5), false);
+});

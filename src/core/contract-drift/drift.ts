@@ -6,6 +6,7 @@ import type { CodeRoute, ContractRoute, DriftIssue, DriftReport } from './types.
 import { extractCodeRoutes } from './code-routes.js';
 import { readApiContract, readComponentMap } from './contract-read.js';
 import { endsWithRoute, joinDisplayPath, joinRoutePath, methodsMatch } from './route-path.js';
+import { shippedHelp, shippedTag } from '../rules/findings.js';
 import { loadContractDriftSettings, modeForKind, type ContractDriftSettings } from './settings.js';
 
 export interface DriftOptions {
@@ -145,17 +146,22 @@ export function contractDriftGate(root: string, o: Omit<DriftOptions, 'settings'
 
 const MAX_SHOWN = 10;
 
-export function formatDriftIssues(title: string, issues: DriftIssue[]): string[] {
+export function formatDriftIssues(title: string, issues: DriftIssue[], mode: 'warn' | 'block'): string[] {
   if (!issues.length) return [];
-  const lines = [`${title} (${issues.length}):`, ...issues.slice(0, MAX_SHOWN).map((i) => `  - ${i.message}`)];
+  const tag = (i: DriftIssue) => ` ${shippedTag(i.kind, mode)}`;
+  const lines = [
+    `${title} (${issues.length}):`,
+    ...issues.slice(0, MAX_SHOWN).map((i) => `  - ${i.message}${tag(i)}`),
+  ];
   if (issues.length > MAX_SHOWN) lines.push(`  ... and ${issues.length - MAX_SHOWN} more (nativ contract diff)`);
+  lines.push(...shippedHelp(issues.map((i) => i.kind)));
   return lines;
 }
 
 /** Short gate text: what blocks, then what only warns. */
-export function formatDriftGate(gate: DriftGate): string[] {
+export function formatDriftGate(gate: Pick<DriftGate, 'blocking' | 'warnings'>): string[] {
   return [
-    ...formatDriftIssues('Contract drift (block)', gate.blocking),
-    ...formatDriftIssues('Contract drift (warn; does not block)', gate.warnings),
+    ...formatDriftIssues('Contract drift (block)', gate.blocking, 'block'),
+    ...formatDriftIssues('Contract drift (warn; does not block)', gate.warnings, 'warn'),
   ];
 }

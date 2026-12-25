@@ -48,4 +48,26 @@ const file = join(mkdtempSync(join(tmpdir(), 'lc-')), 'lesson_candidates.json');
 saveCandidates(file, store);
 assert.ok(existsSync(file));
 assert.deepEqual(loadCandidates(file), store);
+// Evidence for a drafted fingerprint joins it; no second candidate appears.
+const sig2 = { kind: 'verify', area: 'src/drafted', role: 'backend', codes: [] };
+let ds = addEvidence({ candidates: [], rejected: {} }, sig2, { taskId: 'a', eventId: '1' }, t0);
+ds = { ...ds, candidates: ds.candidates.map((c) => ({ ...c, status: 'drafted', learningId: 'learn-9' })) };
+ds = addEvidence(ds, sig2, { taskId: 'b', eventId: '2' }, t0 + DAY);
+assert.equal(ds.candidates.length, 1);
+assert.equal(ds.candidates[0].status, 'drafted');
+assert.equal(ds.candidates[0].learningId, 'learn-9');
+assert.equal(ds.candidates[0].evidence.length, 2);
+
+// A store with duplicate ids loads as one candidate per id.
+const dup = (status, n) => ({
+  ...ds.candidates[0], status, evidence: [{ taskId: 't' + n, eventId: 'e' + n }],
+});
+const dupFile = join(mkdtempSync(join(tmpdir(), 'lc-')), 'dup.json');
+const copies = Array.from({ length: 12 }, (_, i) => ({ ...dup('open', i + 10), learningId: undefined }));
+saveCandidates(dupFile, { rejected: {}, candidates: [copies[0], dup('drafted', 1), ...copies.slice(1)] });
+const healed = loadCandidates(dupFile);
+assert.equal(healed.candidates.length, 1);
+assert.equal(healed.candidates[0].status, 'drafted');
+assert.equal(healed.candidates[0].learningId, 'learn-9');
+assert.equal(healed.candidates[0].evidence.length, MAX_EVIDENCE);
 console.log('lesson candidates ok');

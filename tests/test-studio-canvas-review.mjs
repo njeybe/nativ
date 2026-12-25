@@ -21,7 +21,7 @@ function setup({ key = true, low = [lessonRow, planRow], one = [dropRow, { id: '
     lessons: [{ id: 'ln-1', insight: 'Stub the clock', proposedBy: 'worker', taskId: 'task-238', seen: 'h1' }],
     planChanges: [{ id: 'pc-1', reason: 'Reorder', proposedBy: 'verifier', seen: 'h2',
       change: { addDependencies: ['task-3'] } }],
-    escalations: [{ id: 'esc-1', taskId: 't', reason: 'Remove the column', proposedPatch: { op: 'DROP', path: 'a.b' } },
+    escalations: [{ id: 'esc-1', seen: 'h4', taskId: 't', reason: 'Remove the column', proposedPatch: { op: 'DROP', path: 'a.b' } },
       { id: 'esc-2', taskId: 't', type: 'missing_credential', reason: 'Needs sign-in' }],
     errors: { digest: null }, loaded: {} };
     var fetchPipeline = function () { return Promise.resolve(); }; Studio.repaint = function () {};
@@ -85,7 +85,7 @@ console.log('ok digest');
 // Header count carries the fact and equals the queue
 html = setup().page.render();
 assert.ok(html.includes('data-fact="review-count" data-count="4">Review<'));
-assert.ok(html.includes('Things agents want you to approve. Low-risk items can be approved together.'));
+assert.ok(html.includes('Code agents changed, riskiest first, and things agents want you to approve. Low-risk items can be approved together.'));
 
 // Keyless: rows show, one line replaces the buttons
 html = setup({ key: false }).page.render();
@@ -120,7 +120,7 @@ assert.equal(s.ctx.calls[1][1].seen, 'h2');
 assert.equal(s.ctx.calls[1][1].decision, 'reject');
 await s.page.actions['rv-approve'](el('esc-1', { value: 'ok' }));
 assert.deepEqual(JSON.parse(JSON.stringify(s.ctx.calls[2])),
-  ['/api/pipeline/escalations/resolve', { escalationId: 'esc-1', decision: 'approve', notes: 'ok' }]);
+  ['/api/pipeline/escalations/resolve', { escalationId: 'esc-1', decision: 'approve', notes: 'ok', seen: 'h4' }]);
 console.log('ok routes');
 
 // A failure puts the row back and toasts the reason

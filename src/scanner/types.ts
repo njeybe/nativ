@@ -58,6 +58,70 @@ export interface TaskDrop {
   at: string;
 }
 
+export type CheckKind = 'unit' | 'integration' | 'static-config' | 'docs' | 'probe' | 'journey';
+
+export type JourneyDriver = 'web' | 'api' | 'cli';
+
+export interface JourneyCheck {
+  feature: string;
+  driver: JourneyDriver;
+}
+
+export interface CheckReport {
+  format: 'junit' | 'tap';
+  /** Report file for junit; tap is read from stdout. */
+  path?: string;
+}
+
+export interface AcceptanceCheck {
+  run: string;
+  kind: CheckKind;
+  report?: CheckReport;
+  files?: string[];
+  seed?: boolean;
+  journey?: JourneyCheck;
+}
+
+export interface EvidenceEntry {
+  check: string;
+  tests?: string[];
+  regression?: boolean;
+}
+
+export interface CriterionRequirement {
+  evidence?: EvidenceEntry[];
+  tests?: string[];
+  kind?: CheckKind;
+  review?: string;
+  hint?: string;
+  /** Feature id from the feature map; for readers, the check decides the proof. */
+  feature?: string;
+}
+
+export type FeatureReach =
+  | { kind: 'web'; path: string }
+  | { kind: 'api'; route: string }
+  | { kind: 'cli'; command: string };
+
+export interface Feature {
+  title?: string;
+  code: string[];
+  reach: FeatureReach;
+}
+
+export interface FeatureMap {
+  version: number;
+  approvedAt?: string;
+  approvedBy?: string;
+  features: Record<string, Feature>;
+}
+
+/** Which checks prove which criteria; written by the architect through plan commands. */
+export interface AcceptanceMap {
+  checks: Record<string, AcceptanceCheck>;
+  criteria: Record<string, CriterionRequirement>;
+}
+
 export interface MasterPlanTask {
   id: string;
   title: string;
@@ -70,10 +134,7 @@ export interface MasterPlanTask {
   /** Gate time limit in ms (1 000 to 3 600 000); absent uses config or the default. */
   verifyTimeoutMs?: number;
   notes?: string;
-  /**
-   * Fast-path task: a small, self-contained change added outside the Tier-1 planned milestones
-   * (e.g. via `nativ task add --fast-path`). Absent or false means a planned task.
-   */
+  /** Small change added outside the planned milestones (`task add --fast-path`). */
   fastPath?: boolean;
   /** Set by `nativ task quick`; absent for every other task. */
   origin?: 'quick';
@@ -90,6 +151,8 @@ export interface MasterPlanTask {
   completedAt?: string;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
+  /** Which checks prove which criteria; absent means no mapping. */
+  acceptanceMap?: AcceptanceMap;
   /** Earlier tasks this one fixes, each with why. */
   fixes?: TaskFix[];
   /** Repo-relative test files this task deletes on purpose; the test-integrity check allows only these. */
@@ -167,6 +230,16 @@ function isTaskFix(value: unknown): boolean {
   return typeof fix.taskId === 'string' && (FIX_REASONS as readonly unknown[]).includes(fix.reason);
 }
 
+function isPlainObject(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isAcceptanceMapShape(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  const map = value as Record<string, unknown>;
+  return isPlainObject(map.checks) && isPlainObject(map.criteria);
+}
+
 export function validateMasterPlanTask(task: unknown): string[] {
   if (!task || typeof task !== 'object' || Array.isArray(task)) return ['task must be an object'];
   const t = task as Record<string, unknown>;
@@ -195,6 +268,9 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.origin !== undefined && t.origin !== 'quick') errors.push(`${label}: "origin" must be "quick"`);
   for (const field of ['specRefs', 'skills', 'acceptanceCriteria'] as const) {
     if (t[field] !== undefined && !isStringArray(t[field])) errors.push(`${label}: "${field}" must be an array of strings`);
+  }
+  if (t.acceptanceMap !== undefined && !isAcceptanceMapShape(t.acceptanceMap)) {
+    errors.push(`${label}: "acceptanceMap" must be an object with "checks" and "criteria" objects`);
   }
   if (t.fixes !== undefined && !(Array.isArray(t.fixes) && t.fixes.every(isTaskFix))) {
     errors.push(`${label}: "fixes" must be an array of { taskId, reason } entries`);
@@ -261,6 +337,7 @@ export interface MasterPlan {
   overallStatus: 'pending' | 'in_progress' | 'completed';
   activeMilestoneId: string;
   milestones: MasterPlanMilestone[];
+  featureMap?: FeatureMap;
 }
 
 export const ESCALATION_TYPES = [

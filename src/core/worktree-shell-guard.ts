@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveMainRoot, resolveState, worktreeDirFor } from '../modules/state/index.js';
-import { loadOpenTasks, worktreeTaskFromPath, type WriteCheckResult } from './enforcement.js';
+import { resolveMainRoot, resolveState, statePath, worktreeDirFor } from '../modules/state/index.js';
+import { loadOpenTasks, parseJsonLoose, worktreeTaskFromPath, type WriteCheckResult } from './enforcement.js';
 
 const READ_ONLY_PROGRAMS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'rg', 'wc']);
 const READ_ONLY_GIT = new Set(['status', 'diff', 'log', 'show']);
@@ -87,15 +87,72 @@ function holdsWorktree(mainRoot: string, taskId: string): boolean {
   return fs.existsSync(worktreeDirFor(resolveState(mainRoot), taskId));
 }
 
-/** The worktrees this agent may run in: its env, the one its cwd is in, else every held one. */
-function ownWorktrees(mainRoot: string, cwd: string): { dirs: string[]; taskIds: string[] } {
+type ClosedTask = { taskId: string; status: string };
+
+/** The task as closed when its status is known and not in progress; null for an unknown status. */
+function closedTask(mainRoot: string, taskId: string): ClosedTask | null {
+  const status = taskStatus(mainRoot, taskId);
+  if (status === null || status === 'in_progress') return null;
+  return { taskId, status };
+}
+
+// Worktrees this agent may run in: env task, then cwd worktree, then held ones.
+// A known closed task owns none; an unreadable plan keeps the agent confined.
+function ownWorktrees(
+  mainRoot: string,
+  cwd: string,
+): { dirs: string[]; taskIds: string[]; closed: ClosedTask | null } {
   const loc = resolveState(mainRoot);
-  if (process.env.NATIV_TASK_ID && process.env.NATIV_WORKTREE) {
-    return { dirs: [process.env.NATIV_WORKTREE], taskIds: [process.env.NATIV_TASK_ID] };
+  const envTask = process.env.NATIV_TASK_ID;
+  if (envTask && process.env.NATIV_WORKTREE) {
+    const closed = closedTask(mainRoot, envTask);
+    if (closed) return { dirs: [], taskIds: [], closed };
+    return { dirs: [process.env.NATIV_WORKTREE], taskIds: [envTask], closed: null };
   }
-  const here = worktreeTaskFromPath(cwd, mainRoot);
-  const ids = here ? [here] : loadOpenTasks(mainRoot).map((t) => t.id).filter((id) => holdsWorktree(mainRoot, id));
-  return { dirs: ids.map((id) => worktreeDirFor(loc, id)), taskIds: ids };
+  const found = worktreeTaskFromPath(cwd, mainRoot);
+  const closed = found ? closedTask(mainRoot, found) : null;
+  if (closed) return { dirs: [], taskIds: [], closed };
+  const held = loadOpenTasks(mainRoot).map((t) => t.id).filter((id) => holdsWorktree(mainRoot, id));
+  const ids = found ? [found] : held;
+  return { dirs: ids.map((id) => worktreeDirFor(loc, id)), taskIds: ids, closed: null };
+}
+
+/** The plan status of a task, or null when the plan or the task cannot be read. */
+function taskStatus(mainRoot: string, taskId: string): string | null {
+  type Plan = { milestones?: Array<{ tasks?: Array<{ id?: unknown; status?: unknown }> }> };
+  let plan: Plan;
+  try {
+    plan = parseJsonLoose<Plan>(fs.readFileSync(statePath(resolveState(mainRoot), 'plan'), 'utf8'));
+  } catch {
+    return null;
+  }
+  for (const milestone of plan.milestones ?? []) {
+    const task = (milestone.tasks ?? []).find((t) => t.id === taskId);
+    if (task && typeof task.status === 'string') return task.status;
+  }
+  return null;
+}
+
+/** The task and status of a folder that is the worktree of a task no longer in progress. */
+function closedWorktree(mainRoot: string, dir: string | null): ClosedTask | null {
+  if (!dir) return null;
+  const taskId = worktreeTaskFromPath(dir, mainRoot);
+  return taskId ? closedTask(mainRoot, taskId) : null;
+}
+
+/** Explains a folder that is the worktree of a task no longer in progress; null for other folders. */
+function closedWorktreeReason(mainRoot: string, dir: string | null): string | null {
+  const closed = closedWorktree(mainRoot, dir);
+  if (!closed) return null;
+  return `nativ role enforcement: this command would run in the worktree of ${closed.taskId}, which is ` +
+    `${closed.status}. That worktree takes no more edits; a follow-up needs a new or reopened task.`;
+}
+
+/** Explains an agent whose task is closed, for a command that runs elsewhere. */
+function closedAgentReason(closed: ClosedTask): string {
+  return `nativ role enforcement: this agent works in the worktree of ${closed.taskId}, which is ` +
+    `${closed.status}. It takes no more edits there or anywhere else; a follow-up needs a new or ` +
+    'reopened task.';
 }
 
 /** Denies, in every mode, a task agent's shell command that works outside its worktree. */
@@ -106,8 +163,8 @@ export function checkWorktreeShell(
 ): WriteCheckResult | null {
   if (!isTaskWriter) return null;
   const mainRoot = resolveMainRoot(cwd);
-  const { dirs, taskIds } = ownWorktrees(mainRoot, cwd);
-  if (!dirs.length) return null;
+  const { dirs, taskIds, closed: closedOwner } = ownWorktrees(mainRoot, cwd);
+  if (!dirs.length && !closedOwner) return null;
 
   // Best-effort nudge only: it does not parse python3 -c or bash -c; the gate's main-checkout
   // check (task-68) is the backstop.
@@ -149,9 +206,12 @@ export function checkWorktreeShell(
   }
   if (!escaped) return null;
 
+  // An agent in a closed worktree owns none, so its reason names only that task.
+  const closedReason = closedWorktreeReason(mainRoot, escapedDir) ??
+    (closedOwner ? closedAgentReason(closedOwner) : null);
   const cds = dirs.map((dir) => `cd ${dir}`).join(' or ');
   const where = escapedDir ?? 'an unknown folder';
-  const reason = `nativ role enforcement: this command would run in ${where}, outside the ` +
+  const reason = closedReason ?? `nativ role enforcement: this command would run in ${where}, outside the ` +
     `worktree of ${taskIds.join(', ')}. Start it with ${cds}.`;
   return { decision: 'deny', mode: 'block', rule: 'worktree_escape', reason, root: mainRoot, relPath: null, taskIds };
 }

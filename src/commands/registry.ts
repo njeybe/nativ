@@ -32,6 +32,7 @@ function folderArg(args: unknown[], dirIndex?: number): string | undefined {
 }
 
 type DbModule = typeof import('./db.js');
+type StudioModule = typeof import('./studio.js');
 type QueueModule = typeof import('./queue.js');
 type RunsModule = typeof import('./runs.js');
 
@@ -60,9 +61,13 @@ export async function runDbUi(...a: Args<DbModule['runDbUi']>) {
   return (await import('./db.js')).runDbUi(...a);
 }
 
-export async function runStudio(...a: Args<DbModule['runDbUi']>) {
-  await gate('studio', a[0] as string | undefined);
-  return (await import('./db.js')).runDbUi(...a);
+type StudioOptions = Parameters<StudioModule['runNewStudio']>[1] & { legacy?: boolean };
+
+export async function runStudio(targetDir?: string, options: StudioOptions = {}) {
+  await gate('studio', targetDir);
+  if (!options.legacy) return (await import('./studio.js')).runNewStudio(targetDir, options);
+  const port = options.port === undefined ? undefined : String(options.port);
+  return (await import('./db.js')).runDbUi(targetDir, { port, open: options.open });
 }
 
 export async function runQueueStart(...a: Args<QueueModule['runQueueStart']>) {

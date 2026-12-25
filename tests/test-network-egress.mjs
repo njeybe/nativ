@@ -24,6 +24,8 @@ const CALL_SITE_FILES = {
   'src/core/notify.ts': 'owner-configured notify webhook',
   'src/core/test-generator.ts': 'generated API tests hit the developer base URL (localhost default)',
   'src/server/studio-ui/shell/core.ts': 'Studio UI fetches its own origin',
+  'src/core/acceptance/journey-driver.ts': 'local app health and journey calls on 127.0.0.1 only',
+  'src/core/acceptance/journey-run.ts': 'local app health and journey calls on 127.0.0.1 only',
 };
 // Files that may mention a non-provider host in text only (docs, examples, schema ids).
 const HOST_TEXT_FILES = {
@@ -45,6 +47,9 @@ const DB_DRIVER_FILES = new Set([
 const CALL_RE =
   /(?<![.\w])fetch\(|\bdoFetch\(|\bhttps?\.(request|get)\(|\bnew WebSocket\(|\bbaseURL\s*:|\bbaseUrl\s*:\s*['"`]/;
 const URL_RE = /https?:\/\/([a-z0-9.-]+)/gi;
+// The Runner app icon declares the SVG namespace; only this literal token is exempt, and only in brand.ts.
+const BRAND_FILE = 'src/server/studio-ui/shell/brand.ts';
+const SVG_NAMESPACE = '<svg xmlns="http://www.w3.org/2000/svg"';
 
 const files = execFileSync('git', ['ls-files', 'src'], { cwd: root, encoding: 'utf8' })
   .split('\n')
@@ -68,7 +73,8 @@ for (const file of files) {
     if (/new Anthropic\(/.test(line) && file !== 'src/providers/claude-api.ts') {
       violations.push(`${where} unpinned SDK client; use createPinnedAnthropicClient`);
     }
-    for (const m of line.matchAll(URL_RE)) {
+    const urlText = file === BRAND_FILE ? line.replace(SVG_NAMESPACE, '') : line;
+    for (const m of urlText.matchAll(URL_RE)) {
       const host = m[1].toLowerCase();
       if (ALLOWED_HOSTS.has(host)) continue;
       if (HOST_TEXT_FILES[file]) continue;

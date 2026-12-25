@@ -31,7 +31,11 @@ jobs:
           git config --global user.name "nativ CI"
           git config --global user.email "ci@nativ.invalid"
       - run: npm ci
+      - run: npm ci
+        working-directory: studio
       - run: npm run build
+      - run: npm run build-studio
+      - run: node scripts/build-studio.mjs --check
       - run: npm test
         env:
           NATIV_TEST_JOBS: '1'
