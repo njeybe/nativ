@@ -157,7 +157,7 @@ Use these commands when you want an additional step.
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
 | [`scorecard`](#nativ-scorecard) | First try, scope, cost and quality per role and model | You, Agent |
 | [`eval rate` / `eval judge`](#nativ-eval) | Rate finished tasks yourself, and run the LLM judge on a sample | `rate`: You only; `judge`: You, Agent |
-| [`studio`](#nativ-studio) / `db ui` | Studio at <http://127.0.0.1:4790>, where phones connect from Settings, Devices; `db ui` opens the previous page at <http://localhost:4983> | You |
+| [`studio`](#nativ-studio) / `db ui` | Studio at <http://127.0.0.1:4790>, on this computer only; `db ui` opens the previous page at <http://localhost:4983> | You |
 | [`runs list` / `show`](#nativ-runs) | List recorded agent runs and replay one turn by turn | You, Agent |
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
 | [`bench`](#nativ-bench) | Synthetic benchmarks | You, Agent |
@@ -1387,7 +1387,7 @@ The Studio exposes the usage-limit window at `GET /api/pipeline/usage`. Its `sha
 
 #### `nativ studio`
 
-A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. Core runs in the terminal and the Studio host runs as its own process. The browser on this computer signs in as owner through a single-use link that `nativ studio` opens. Phones connect from **Settings**, **Devices** in that browser, which is the only place that manages devices. The `studio>` prompt has the same codes: `pair` for a viewer and `owner` for an owner. `open` prints a new link for this computer. Ctrl+C ends it. It loads nothing from the internet.
+A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. It runs only on this computer. Core runs in the terminal and the Studio host runs as its own process. The browser signs in as owner through a single-use link that `nativ studio` opens. At the `studio>` prompt, `open` prints a new link and `quit` stops it. Ctrl+C ends it. It loads nothing from the internet.
 
 ```bash
 nativ studio [targetDir] [-p, --port <port>] [--no-open]

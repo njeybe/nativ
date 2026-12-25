@@ -107,8 +107,8 @@ for this visit. The quick controls in the status menu share the same values.
 
 ## Live inspector and Settings
 
-The live PWA opens the [Inspector](../src/components/Inspector.tsx) for a task, an agent run,
-a model or **Needs you**. It is a side panel on desktop and a full-screen sheet on phones.
+The live Studio opens the [Inspector](../src/components/Inspector.tsx) for a task, an agent run,
+a model or **Needs you**. It is a side panel on a wide window and a full-screen sheet on a narrow one.
 A task or run shows six tabs built on the shared Tabs: Overview, Transcript, Changes, Checks,
 Evidence and Decisions. The route keeps the open panels and tab in the URL hash, and Escape
 returns to the parent.
@@ -164,18 +164,17 @@ one action. Use a plain card for groups that contain interactive rows.
 
 ## Verification
 
-`npm test` checks model and task rules. `npm run test:e2e` builds the production PWA and
+`npm test` checks model and task rules. `npm run test:e2e` builds the production app and
 checks offline reload, viewer restrictions, model changes, storage failure, keyboard and
 touch flows, contrast, motion, layout and accessibility. It also checks the output and
 offline cache for Storybook assets.
 
 `npm run test:storybook` builds the catalog separately, renders every story and checks
 field associations, hover, keyboard focus, overlays, materials and notifications.
-Storybook uses explicit controls for TypeScript 7 and a separate Vite configuration so
-the catalog never registers the PWA service worker. Loading placeholders are available
+Storybook uses explicit controls for TypeScript 7 and a separate Vite configuration. Loading placeholders are available
 in the catalog without adding a delay to the local demo.
 
 For a second browser engine, install Playwright WebKit and run
 `npx playwright test --browser=webkit` after building the app. Browser emulation covers
-the layouts and interactions. For device sign-off, check the installed iPhone PWA's
-safe areas, keyboard and glass effect on hardware.
+the layouts and interactions. For sign-off on hardware, check the safe areas, keyboard and glass effect on each target
+browser.

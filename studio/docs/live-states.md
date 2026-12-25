@@ -88,7 +88,7 @@ Use EmptyState in the affected Card or TabsContent. Retain useful neighbors, cur
 | Live owner, roles present, models empty or canEdit false, no more precise signal | Models Notice “No models available.” “Check providers on the host to change models.” Keep AssignmentGroup and “View default”. |
 | Live owner, roles present, no providers field yet | Models Notice and locked text “Checking which models are available.” No title. Keep AssignmentGroup and “View default”. With no roles, Models stays “Model settings unavailable”. |
 | Explicit successful provider read confirms zero connected | “No provider connected.” “Connect a provider on the host to change models.” Host signal required. Never infer from models.length alone. |
-| Settings first visit | AppearanceCard defaults to Dark. Retain This browser, Project and Host tools. DeviceSettings shows alert switch only to supported owners with pushKey. Skeleton while loading, never populate fields with demo values. |
+| Settings first visit | AppearanceCard defaults to Dark. Retain This browser, Project and Host tools. Skeleton while loading, never populate fields with demo values. |
 
 ## Partial data
 
@@ -109,7 +109,7 @@ When live and session.owner is false, show “Viewer” in the source menu and a
 | Tasks | No Add task, claim, run or stop. Worktrees tab says “Only an owner can view worktrees.” “You can still browse Board and Flow.” No private detail fetch. |
 | Activity | Keep feed, filters and linked summaries. For evidence use “Viewer access. Only an owner can review evidence.” No decisions or proof downloads. |
 | Models | “View only”, “Viewer access. Only an owner can change models.” and “View default”. No edit or save. Viewer catalog is deliberately empty. |
-| Settings | “Viewer access is read-only.” Show fetched project values without editable fields. “Only an owner can view or change the Home layout.” “Decision alerts are available to owners.” Keep local appearance and connected “Unpair device”. |
+| Settings | “Viewer access is read-only.” Show fetched project values without editable fields. “Only an owner can view or change the Home layout.” Keep local appearance. |
 
 ## Approved values and data limits
 
@@ -120,5 +120,5 @@ When live and session.owner is false, show “Viewer” in the source menu and a
 - Activity merges events and verdicts by time. The host reads a 60 minute window, capped at 300 raw events, and returns up to 100 recognized events and 100 verdicts. Charts summarize returned records only. No exact lifetime totals. Use model or run links only for unambiguous matches.
 - Task rows use planned only for Queued, recorded lane or past model otherwise. No failure count, detailed retry history or arbitrary dependency graph in the snapshot. Use reason and waiting IDs. Never substitute future assignments for run records.
 - No fixed 16-role directory or independent specialty overrides. Use roles and observed specialties via inheritedRoles(). Missing assignment model means “Provider default”. Scope future changes to the project. Use catalog efforts only. Provider counts reflect assignments, never connectivity.
-- Session supplies access, expiry, alerts and device info. Settings, Home layout, worktrees, proofs, transcripts, checks and changes need their existing separate reads. No offline detail placeholders posing as data. Saved catalogs are stripped. Older saved sessions can lack plan or past runs. Hide unsupported plan state instead of presenting the schema’s idle default as observed.
+- Session supplies access and expiry. Settings, Home layout, worktrees, proofs, transcripts, checks and changes need their existing separate reads. No offline detail placeholders posing as data. Saved catalogs are stripped. Older saved sessions can lack plan or past runs. Hide unsupported plan state instead of presenting the schema’s idle default as observed.
 
