@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
-import { Core, HostError } from './core.ts'
+import { Core, HostError, signInAgain } from './core.ts'
 import { Sessions, linkMessage, type Session } from './sessions.ts'
 
 // Detail reads are fetched on demand for the owner and never join the offline snapshot.
@@ -50,8 +50,6 @@ const proxyHeaders = [
   'forwarded',
   'tailscale-user-login',
 ]
-
-const signInAgain = 'Sign in again on this computer.'
 
 type Options = {
   core: Core

@@ -3,7 +3,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { fixture, finishedActivity } from './fixture.ts'
-import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
+import { Core, checkCoreVersion, readProjectName, signInAgain } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Sessions } from '../host/sessions.ts'
@@ -429,7 +429,10 @@ async function proofHost(t, options = {}) {
           milestones: [],
         }),
       )
-    if (route === 'proofs') return res.end(JSON.stringify(options.broken ? { ok: true } : proof))
+    if (route === 'proofs') {
+      options.onProofs?.()
+      return res.end(JSON.stringify(options.broken ? { ok: true } : proof))
+    }
     if (route === 'proofs/artifact') {
       res.setHeader('Content-Type', 'text/html')
       return res.end('<b>x</b>')
@@ -566,6 +569,18 @@ test('an older Core without manualReview keeps pending reviews and never guesses
     proof.criteria.map((c) => c.review),
     [true, false, false],
   )
+})
+
+test('proof metadata asks for sign-in again when the session ends during the read', async (t) => {
+  const hooks = { endSession: () => {} }
+  const { request, signIn, sessions } = await proofHost(t, {
+    onProofs: () => hooks.endSession(),
+  })
+  await signIn(true)
+  hooks.endSession = () => sessions.clear()
+  const response = await request('proofs?task=task-7')
+  assert.equal(response.status, 401)
+  assert.equal((await response.json()).error, signInAgain)
 })
 
 test('proof metadata is refused once owner authorization expires', async (t) => {
