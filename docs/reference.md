@@ -979,7 +979,7 @@ nativ learn propose "Set the date picker locale before it mounts" \
 nativ learn list [targetDir] [-s, --status proposed|approved|rejected|retired] [--role <role>] [--json]
 ```
 
-`learn list` also shows the retire candidates: approved lessons with no measured gain over baseline after 8 deliveries, and lessons whose files no longer exist. Each candidate gives its reason.
+`learn list` also shows the retire candidates: approved lessons with no measured gain over baseline after 8 deliveries, and lessons whose files no longer exist. Each candidate gives its reason. A lesson whose baseline is unknown (fewer than 5 earlier tasks in its role and area) is never a no-gain candidate. Lessons approved before the baseline fix get their baseline once from the tasks finished before their approval; they are never expired for no gain, but they still show up here.
 
 #### `nativ learn retire`
 

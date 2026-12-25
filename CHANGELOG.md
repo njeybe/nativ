@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Lessons are judged against a real baseline (#114). A baseline with fewer than 5 earlier tasks in the same role and area is unknown, shown as "vs unknown before", and is never stored as 0%. A real 0% on 5 or more tasks stays 0%
+- Every way to approve a lesson stores its calculated baseline: Studio, `nativ learn approve`, agent review, bulk review and the project manager's decision. The approval function needs the baseline at compile time. A lesson with no role or no files is compared with every earlier task, and archived tasks count by the role and files they had in the plan
+- A lesson approved before this fix gets its baseline once, from the tasks finished before its approval, on the next lesson pass or `nativ lessons mine`. These lessons are never expired for no gain; with 8 or more deliveries and no gain they appear as retire candidates for you to decide. The 60-day stale rule still applies. A second pass changes nothing
+- Lessons approved after this fix still expire for no gain as before, once they have 10 deliveries and no gain over a known baseline
+- An unreadable activity log no longer stops a lesson approval: the baseline is stored as unknown and one line on stderr names the lesson. Recalculating older lessons still stops on a read error and saves nothing
+- Rejecting a lesson reads no history
+
 ## 3.9.0 - 2026-12-26
 
 ### Added
