@@ -1570,6 +1570,130 @@ test('changing or clearing the private address ends phone sessions and keeps the
   assert.equal(snapshot.status, 200)
 })
 
+// Calls studioHost directly, since the fixture cannot start with a saved address that is off.
+async function savedHost(t, { fail = false, ...options }) {
+  const key = 'a'.repeat(64)
+  const source = createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const human = req.headers.cookie === 'nativ_studio_key=' + key
+    res.setHeader('Content-Type', 'application/json')
+    if (url.pathname === '/api/pipeline/session') return res.end(JSON.stringify({ ok: true, human }))
+    if (url.pathname === '/api/pipeline/tasks')
+      return res.end(
+        JSON.stringify({
+          ok: true,
+          projectName: 'nativ',
+          overallStatus: 'in_progress',
+          activeMilestoneId: null,
+          milestones: [],
+        }),
+      )
+    res.writeHead(404).end('{}')
+  })
+  await new Promise((resolve) => source.listen(0, '127.0.0.1', resolve))
+  t.after(() => closeServer(source))
+  const core = new Core(source.address().port, 'nativ')
+  const grant = await core.authorize('http://127.0.0.1:' + source.address().port + '/?key=' + key)
+  const pairing = new Pairing()
+  const saves = []
+  const onAddress = async (origin) => {
+    saves.push(origin)
+    if (fail) throw Error('disk full')
+  }
+  const server = studioHost({ core, pairing, dist: '.', onAddress, ...options })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => closeServer(server))
+  const address = 'http://127.0.0.1:' + server.address().port
+  const opened = await send(
+    address,
+    { host: '127.0.0.1:' + server.address().port },
+    '/api/open?token=' + pairing.issueLink(grant),
+  )
+  assert.equal(opened.status, 303)
+  return { address, pairing, saves, computer: computerAt({ address }, cookieOf(opened)) }
+}
+
+function closeServer(server) {
+  server.close()
+  server.closeAllConnections()
+}
+
+test('a failed address save answers 500 and leaves the address, phones and code as they were', async (t) => {
+  const f = await savedHost(t, {
+    origin: 'https://studio.example',
+    source: 'saved',
+    saved: { origin: 'https://studio.example', port: 1 },
+    fail: true,
+  })
+  const phone = { host: 'studio.example', origin: 'https://studio.example' }
+  const paired = await send(f.address, phone, '/api/pair', 'POST', { code: f.pairing.issue() })
+  assert.equal(paired.status, 200)
+  const issued = await send(f.address, f.computer, '/api/devices/code', 'POST', { access: 'viewer' })
+  assert.equal(issued.status, 200)
+  const before = JSON.parse((await send(f.address, f.computer, '/api/devices')).text)
+  const failed = await send(f.address, f.computer, '/api/devices/address', 'PUT', {
+    origin: 'https://other.example',
+  })
+  assert.equal(failed.status, 500)
+  assert.match(JSON.parse(failed.text).error, /Nothing changed/)
+  assert.deepEqual(f.saves, ['https://other.example'])
+  const after = JSON.parse((await send(f.address, f.computer, '/api/devices')).text)
+  assert.deepEqual(after.address, before.address)
+  assert.equal(after.address.origin, 'https://studio.example')
+  assert.equal(after.devices.filter((device) => !device.local).length, 1)
+  assert.deepEqual(after.devices, before.devices)
+  assert.ok(after.pending)
+  assert.deepEqual(after.pending, before.pending)
+})
+
+test('an address that is off can be cleared, and turned on for the current port', async (t) => {
+  const f = await savedHost(t, { saved: { origin: 'https://studio.example', port: 1 } })
+  const port = Number(new URL(f.address).port)
+  const off = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
+  assert.deepEqual(off, {
+    origin: 'https://studio.example',
+    source: 'saved',
+    active: false,
+    port,
+    savedPort: 1,
+  })
+  const phone = { host: 'studio.example', origin: 'https://studio.example' }
+  const refused = await send(f.address, phone, '/api/pair', 'POST', { code: f.pairing.issue() })
+  assert.equal(refused.status, 403)
+  const on = await send(f.address, f.computer, '/api/devices/address', 'PUT', {
+    origin: 'https://studio.example',
+  })
+  assert.equal(on.status, 200)
+  const active = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
+  assert.deepEqual(active, {
+    origin: 'https://studio.example',
+    source: 'saved',
+    active: true,
+    port,
+    savedPort: port,
+  })
+  const cleared = await send(f.address, f.computer, '/api/devices/address', 'PUT', { origin: null })
+  assert.equal(cleared.status, 200)
+  const none = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
+  assert.deepEqual(none, { origin: null, source: null, active: false, port, savedPort: null })
+  assert.deepEqual(f.saves, ['https://studio.example', null])
+})
+
+test('an active address saved on another port is saved again, then left alone', async (t) => {
+  const f = await savedHost(t, {
+    origin: 'https://studio.example',
+    source: 'saved',
+    saved: { origin: 'https://studio.example', port: 1 },
+  })
+  const same = { origin: 'https://studio.example' }
+  assert.equal((await send(f.address, f.computer, '/api/devices/address', 'PUT', same)).status, 200)
+  assert.deepEqual(f.saves, ['https://studio.example'])
+  const listed = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
+  assert.equal(listed.savedPort, listed.port)
+  assert.equal((await send(f.address, f.computer, '/api/devices/address', 'PUT', same)).status, 200)
+  assert.deepEqual(f.saves, ['https://studio.example'])
+})
+
 test('the prompt explains where a code goes and never repeats the digits', () => {
   const answer = promptAnswer('12345678')
   assert.match(answer, /browser of the device you want to pair/)
