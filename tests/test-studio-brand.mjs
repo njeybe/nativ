@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { markSvg, wordmarkSvg } from '../src/server/studio-ui/shell/brand.ts';
 import { renderStudioHtml } from '../src/server/studio-ui.ts';
 
@@ -50,17 +50,15 @@ assert.equal(rootFill(markSvg), '#171417', 'Ink app icon');
 assert.ok(markSvg.includes(tile) && mark.includes(tile), 'Sun tile in both');
 console.log('ok app icon');
 
-// Installed PNG icons are tracked files with the sizes the Studio manifest expects.
-const pngSize = (file) => {
-  const bytes = readFileSync(file);
-  assert.equal(bytes.toString('latin1', 1, 4), 'PNG', `${file} is a PNG`);
-  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
-};
-const pngSizes = { 'apple-touch-icon.png': 180, 'icon-192.png': 192, 'icon-512.png': 512, 'maskable.png': 512 };
-for (const [file, size] of Object.entries(pngSizes)) {
-  assert.deepEqual(pngSize(`studio/public/${file}`), [size, size], file);
+// The installable app is gone, so no PNG icon files and no install links remain.
+const removedIcons = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'maskable.png'];
+for (const file of removedIcons) {
+  assert.equal(existsSync(`studio/public/${file}`), false, `studio/public/${file} is removed`);
 }
-console.log('ok installed icons');
+const studioIndex = read('studio/index.html');
+assert.ok(!studioIndex.includes('apple-touch-icon'), 'studio/index.html names no apple-touch-icon');
+assert.ok(!studioIndex.includes('manifest'), 'studio/index.html names no manifest');
+console.log('ok install icons removed');
 
 console.log('--- Studio brand: rendered page, favicon and theme ---');
 const html = renderStudioHtml({ version: '1.0.0' });
