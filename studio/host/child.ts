@@ -11,11 +11,21 @@ const start = z.strictObject({
   port,
   web: z.string().min(1),
   origin: z.string().optional(),
+  savedAddress: z.strictObject({ origin: z.string().min(1), port }).optional(),
   contact: z.string().optional(),
   interactive: z.boolean(),
 })
 const stop = z.strictObject({ type: z.literal('stop') })
-const message = z.discriminatedUnion('type', [start, stop])
+const addressSaved = z.strictObject({
+  type: z.literal('address-saved'),
+  id: z.number().int(),
+  ok: z.boolean(),
+})
+const message = z.discriminatedUnion('type', [start, stop, addressSaved])
+
+// The parent answers within five seconds; without an answer the address is not saved.
+const ADDRESS_WAIT_MS = 5000
+const ADDRESS_NOT_SAVED = 'The address was not saved.'
 
 const send = process.send?.bind(process)
 if (!send) {
@@ -25,6 +35,8 @@ if (!send) {
 
 let host: Host | undefined
 let started = false
+let addressId = 0
+const pendingAddress = new Map<number, (ok: boolean) => void>()
 
 function fail(text: string) {
   send?.({ type: 'failed', message: text }, () => process.exit(1))
@@ -33,6 +45,29 @@ function fail(text: string) {
 function stopHost() {
   host?.close()
   process.exit(0)
+}
+
+// Asks the parent to save the address; it takes effect only when the parent confirms.
+function saveAddress(origin: string | null, port: number) {
+  const id = ++addressId
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingAddress.delete(id)
+      reject(Error(ADDRESS_NOT_SAVED))
+    }, ADDRESS_WAIT_MS)
+    pendingAddress.set(id, (ok) => {
+      clearTimeout(timer)
+      if (ok) resolve()
+      else reject(Error(ADDRESS_NOT_SAVED))
+    })
+    send?.({ type: 'address', id, origin, port })
+  })
+}
+
+function answerAddress(reply: z.infer<typeof addressSaved>) {
+  const pending = pendingAddress.get(reply.id)
+  pendingAddress.delete(reply.id)
+  pending?.(reply.ok)
 }
 
 async function launch(input: z.infer<typeof start>) {
@@ -47,14 +82,22 @@ async function launch(input: z.infer<typeof start>) {
       port: input.port,
       web: input.web,
       origin: input.origin,
+      savedAddress: input.savedAddress,
+      saveAddress,
       contact: input.contact,
       interactive: input.interactive,
       signIn: true,
-      banner: ({ project, url, openUrl }) => {
-        console.log('nativ Studio ·', project.replace(/[\u0000-\u001f\u007f]/g, ''), '·', url)
-        if (openUrl) console.log('Sign in:', openUrl)
+      banner: (info) => {
+        console.log('nativ Studio ·', info.project.replace(/[\u0000-\u001f\u007f]/g, ''), '·', info.url)
+        if (info.openUrl) console.log('Sign in:', info.openUrl)
+        if (info.privateOrigin) console.log('Phone access:', info.privateOrigin)
+        if (info.savedPort !== null)
+          console.log(
+            `Phone access is off: your private address points to port ${info.savedPort}, ` +
+              `and this Studio uses port ${info.port}.`,
+          )
         if (input.interactive) printCommands()
-        send?.({ type: 'ready', url, openUrl })
+        send?.({ type: 'ready', url: info.url, openUrl: info.openUrl })
       },
     })
   } catch (err) {
@@ -71,10 +114,12 @@ async function launch(input: z.infer<typeof start>) {
 process.on('message', (raw) => {
   const parsed = message.safeParse(raw)
   if (!parsed.success) return fail('The Studio host got an unreadable message.')
-  if (parsed.data.type === 'stop') return stopHost()
+  const data = parsed.data
+  if (data.type === 'stop') return stopHost()
+  if (data.type === 'address-saved') return answerAddress(data)
   if (started) return
   started = true
-  void launch(parsed.data)
+  void launch(data)
 })
 process.on('disconnect', stopHost)
 process.on('SIGTERM', stopHost)

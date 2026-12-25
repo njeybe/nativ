@@ -32,6 +32,7 @@ function spawn(t) {
   child.on('message', (m) => run.messages.push(m))
   run.ready = () => next('ready')
   run.failed = () => next('failed')
+  run.address = () => next('address')
   t.after(() => child.kill())
   return run
 }
@@ -62,6 +63,36 @@ async function signIn(openUrl) {
     headers: { origin, cookie, 'X-Studio': '1', 'X-Studio-Client': String(STUDIO_CLIENT) },
   })
   return (await snapshot.json()).canEdit
+}
+
+async function signedInCookie(openUrl) {
+  const response = await fetch(openUrl, { redirect: 'manual' })
+  assert.equal(response.status, 303)
+  return response.headers.get('set-cookie').split(';')[0]
+}
+
+// A request from the computer on its loopback address, signed in with the cookie.
+function computer(address, cookie, path, method = 'GET', body) {
+  const origin = new URL(address).origin
+  return fetch(origin + path, {
+    method,
+    headers: {
+      origin,
+      cookie,
+      'X-Studio': '1',
+      'X-Studio-Client': String(STUDIO_CLIENT),
+      'content-type': 'application/json',
+    },
+    body: body && JSON.stringify(body),
+  })
+}
+
+async function freePort() {
+  const probe = createServer()
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve))
+  const port = probe.address().port
+  await new Promise((resolve) => probe.close(resolve))
+  return port
 }
 
 async function portIsFree(port) {
@@ -195,4 +226,114 @@ test('a web folder without index.html gives a failed message and exit code 1', a
   const failed = await run.failed()
   assert.equal(failed.message, 'The Studio files are missing.')
   assert.equal(await run.exit, 1)
+})
+
+test('with a private origin the sign-in link stays on loopback and signs in as owner', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  const port = await freePort()
+  const origin = 'https://studio.example.internal'
+  run.child.send(startMessage(f, { port, origin }).message)
+  const ready = await run.ready()
+  assert.equal(ready.url, 'http://127.0.0.1:' + port)
+  assert.match(ready.openUrl, /^http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=[0-9a-f]{64}$/)
+  assert.equal(await signIn(ready.openUrl), true)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+
+test('a saved address on the port it was saved on is active', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  const port = await freePort()
+  const origin = 'https://studio.example.internal'
+  run.child.send(startMessage(f, { port, savedAddress: { origin, port } }).message)
+  const ready = await run.ready()
+  const cookie = await signedInCookie(ready.openUrl)
+  const overview = await (await computer(ready.url, cookie, '/api/devices')).json()
+  assert.equal(overview.address.active, true)
+  assert.equal(overview.address.origin, origin)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+
+test('a saved address on another port stays off and the banner says why', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  const port = await freePort()
+  const savedAddress = { origin: 'https://studio.example.internal', port: port + 1 }
+  run.child.send(startMessage(f, { port, savedAddress }).message)
+  const ready = await run.ready()
+  const cookie = await signedInCookie(ready.openUrl)
+  const overview = await (await computer(ready.url, cookie, '/api/devices')).json()
+  assert.equal(overview.address.active, false)
+  assert.equal(overview.address.savedPort, port + 1)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+  assert.match(
+    run.output,
+    new RegExp(
+      `Phone access is off: your private address points to port ${port + 1}, ` +
+        `and this Studio uses port ${port}\\.`,
+    ),
+  )
+})
+
+test('an address change the parent confirms takes effect', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f).message)
+  const ready = await run.ready()
+  const cookie = await signedInCookie(ready.openUrl)
+  const origin = 'https://studio.example.internal'
+  const put = computer(ready.url, cookie, '/api/devices/address', 'PUT', { origin })
+  const asked = await run.address()
+  assert.equal(asked.origin, origin)
+  assert.equal(asked.port, Number(new URL(ready.url).port))
+  run.child.send({ type: 'address-saved', id: asked.id, ok: true })
+  assert.equal((await put).status, 200)
+  const overview = await (await computer(ready.url, cookie, '/api/devices')).json()
+  assert.equal(overview.address.active, true)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+
+test('an address change the parent refuses is reported as not saved', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f).message)
+  const ready = await run.ready()
+  const cookie = await signedInCookie(ready.openUrl)
+  const put = computer(ready.url, cookie, '/api/devices/address', 'PUT', {
+    origin: 'https://studio.example.internal',
+  })
+  const asked = await run.address()
+  run.child.send({ type: 'address-saved', id: asked.id, ok: false })
+  assert.equal((await put).status, 500)
+  const overview = await (await computer(ready.url, cookie, '/api/devices')).json()
+  assert.equal(overview.address.active, false)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+
+test('an address change the parent never answers is reported as not saved', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f).message)
+  const ready = await run.ready()
+  const cookie = await signedInCookie(ready.openUrl)
+  const put = await computer(ready.url, cookie, '/api/devices/address', 'PUT', {
+    origin: 'https://studio.example.internal',
+  })
+  assert.equal(put.status, 500)
+  const overview = await (await computer(ready.url, cookie, '/api/devices')).json()
+  assert.equal(overview.address.active, false)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
 })
