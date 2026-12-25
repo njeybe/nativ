@@ -1106,6 +1106,23 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
+test('live Settings theme previews keep a gap and stay under 36rem at 1440 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openSettings(page)
+  const labels = page.locator('.color-schemes label')
+  await expect(labels).toHaveCount(3)
+  const boxes = await labels.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON()),
+  )
+  for (const [index, box] of boxes.entries()) {
+    expect(box.width).toBeLessThan(220)
+    if (index === 0) continue
+    const previous = boxes[index - 1]
+    expect(box.x - (previous.x + previous.width)).toBeGreaterThanOrEqual(8)
+  }
+  expect(boxes[2].x + boxes[2].width - boxes[0].x).toBeLessThanOrEqual(576)
+})
+
 test('live Settings shares browser preferences, keeps five destinations and restores its link', async ({
   page,
 }) => {

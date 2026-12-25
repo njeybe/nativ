@@ -47,7 +47,7 @@ export function AppearanceCard({ appearance }: { appearance: AppearanceControls 
       <Switch
         label="Reduce motion"
         icon={<Wind size={19} />}
-        help={appearance.systemMotion ? 'Turned on by your device.' : 'Skip animations and transitions.'}
+        help={appearance.systemMotion ? "Turned on by your computer's settings." : 'Skip animations and transitions.'}
         checked={appearance.reduceMotion}
         disabled={appearance.systemMotion}
         onChange={appearance.setMotion}

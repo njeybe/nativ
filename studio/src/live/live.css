@@ -45,6 +45,12 @@
   display: block;
   font-size: var(--text-caption);
 }
+.live-settings {
+  --preview-gap: var(--space-3);
+}
+.live-settings .color-schemes {
+  max-width: 36rem;
+}
 .live .top {
   margin-bottom: 0;
 }
