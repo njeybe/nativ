@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { Select } from '../ui/Select'
 
-const modes = ['In progress', 'All done', 'Viewer', 'Offline'] as const
+const modes = ['In progress', 'All done', 'Read-only', 'Offline'] as const
 export type Mode = (typeof modes)[number]
 export interface DemoControls {
   mode: Mode

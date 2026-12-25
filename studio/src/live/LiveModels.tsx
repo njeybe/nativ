@@ -42,11 +42,14 @@ interface Reason {
   refresh?: boolean
 }
 
-// One precise reason at a time: the host signal first, then the generic ones.
+// One precise reason at a time: the Studio signal first, then the generic ones.
 function accessReason(session: Session, offline: boolean): Reason | undefined {
   if (offline) return undefined
   if (!session.owner)
-    return { icon: <Eye size={21} />, text: 'Viewer access. Only an owner can change models.' }
+    return {
+      icon: <Eye size={21} />,
+      text: 'Read-only. To change models, run nativ studio in a terminal.',
+    }
   if (session.providers === 'failed')
     return {
       icon: <CloudOff size={21} />,
@@ -58,7 +61,7 @@ function accessReason(session: Session, offline: boolean): Reason | undefined {
     return {
       icon: <Unplug size={21} />,
       title: 'No provider connected.',
-      text: 'Connect a provider on the host to change models.',
+      text: 'Connect a provider in the terminal to change models.',
     }
   if (session.providers === undefined)
     return { icon: <Clock3 size={21} />, text: 'Checking which models are available.' }
@@ -66,7 +69,7 @@ function accessReason(session: Session, offline: boolean): Reason | undefined {
   return {
     icon: <PackageX size={21} />,
     title: 'No models available.',
-    text: 'Check providers on the host to change models.',
+    text: 'Check providers in the terminal to change models.',
   }
 }
 
@@ -124,7 +127,7 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
     return (
       <Card>
         <EmptyState title="Model settings unavailable">
-          <p>Check model settings on the host.</p>
+          <p>Check model settings in the terminal.</p>
           <Button variant="link" onClick={() => void refresh()}>
             Refresh
           </Button>

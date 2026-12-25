@@ -118,11 +118,8 @@ export const snapshotSchema = z.object({
 export const sessionSchema = z.object({
   snapshot: snapshotSchema,
   device: text,
-  expires: timestamp,
   owner: z.boolean(),
   canEdit: z.boolean(),
-  pushKey: text.nullable(),
-  subscribed: z.boolean(),
   // Owners only: failed is a failed provider read, none is a read with nothing connected.
   providers: z.enum(['ok', 'failed', 'none']).optional(),
 })

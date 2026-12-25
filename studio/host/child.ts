@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { printCommands, runHost, type Host } from './run.ts'
+import { runHost, type Host, type HostInfo } from './run.ts'
 
 const port = z.number().int().min(0).max(65535)
 const start = z.strictObject({
@@ -10,9 +10,8 @@ const start = z.strictObject({
   launchLink: z.string().nullable(),
   port,
   web: z.string().min(1),
-  origin: z.string().optional(),
-  contact: z.string().optional(),
   interactive: z.boolean(),
+  open: z.boolean(),
 })
 const stop = z.strictObject({ type: z.literal('stop') })
 const message = z.discriminatedUnion('type', [start, stop])
@@ -35,6 +34,19 @@ function stopHost() {
   process.exit(0)
 }
 
+// The sign-in link replaces the plain address, which does not sign in on its own.
+function printBanner(info: HostInfo, input: z.infer<typeof start>) {
+  const project = info.project.replace(/[\u0000-\u001f\u007f]/g, '')
+  console.log('nativ Studio ·', project)
+  if (input.interactive && input.open) {
+    console.log('Opening Studio in your browser. Press Enter to open it again, or Ctrl+C to stop.')
+    console.log('If it did not open, use this link:')
+  } else if (input.interactive) {
+    console.log('Press Enter for a new sign-in link, or Ctrl+C to stop.')
+  }
+  console.log('Sign in:', info.openUrl)
+}
+
 async function launch(input: z.infer<typeof start>) {
   const launchLink = input.launchLink ?? undefined
   try {
@@ -46,16 +58,12 @@ async function launch(input: z.infer<typeof start>) {
       launchLink,
       port: input.port,
       web: input.web,
-      origin: input.origin,
-      contact: input.contact,
       interactive: input.interactive,
-      signIn: true,
-      banner: ({ project, url, openUrl }) => {
-        console.log('nativ Studio ·', project.replace(/[\u0000-\u001f\u007f]/g, ''), '·', url)
-        if (openUrl) console.log('Sign in:', openUrl)
-        if (input.interactive) printCommands()
-        send?.({ type: 'ready', url, openUrl })
+      banner: (info) => {
+        printBanner(info, input)
+        send?.({ type: 'ready', url: info.url, openUrl: info.openUrl })
       },
+      onOpen: (url) => send?.({ type: 'open', url }),
     })
   } catch (err) {
     const text = err instanceof Error ? err.message : 'Studio could not start.'
@@ -71,10 +79,11 @@ async function launch(input: z.infer<typeof start>) {
 process.on('message', (raw) => {
   const parsed = message.safeParse(raw)
   if (!parsed.success) return fail('The Studio host got an unreadable message.')
-  if (parsed.data.type === 'stop') return stopHost()
+  const data = parsed.data
+  if (data.type === 'stop') return stopHost()
   if (started) return
   started = true
-  void launch(parsed.data)
+  void launch(data)
 })
 process.on('disconnect', stopHost)
 process.on('SIGTERM', stopHost)

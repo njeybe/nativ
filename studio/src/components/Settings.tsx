@@ -34,8 +34,8 @@ export function Settings({ demo, children, dark, solid, toggleGlass, toggleTheme
         {demo && (
           <>
             <DemoStateSelect {...demo} />
-            <small>Sample release. Your choices stay on this device.</small>
-            <small>For a live project, open the private address shown by the Studio host.</small>
+            <small>Sample release. Your choices stay in this browser.</small>
+            <small>For a live project, run nativ studio in the project folder.</small>
           </>
         )}
         {children}

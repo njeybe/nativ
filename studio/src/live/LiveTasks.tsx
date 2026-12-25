@@ -204,7 +204,7 @@ export function LiveTasks({ owner, view, filter, milestone, tab, query, setQuery
             {view.offline ? (
               <EmptyState icon={<GitBranch />} title="Reconnect to view worktrees." />
             ) : !owner ? (
-              <EmptyState icon={<GitBranch />} title="Viewer access. Only an owner can view worktrees.">
+              <EmptyState icon={<GitBranch />} title="Read-only. To view worktrees, run nativ studio in a terminal.">
                 <p>You can still browse Board and Flow.</p>
               </EmptyState>
             ) : (

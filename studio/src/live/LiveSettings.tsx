@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { AppearanceCard } from '../components/settings/AppearanceCard'
 import { useShellAppearance } from '../components/settings/useAppearance'
@@ -10,10 +10,10 @@ import { Select } from '../components/ui/Select'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Switch } from '../components/ui/Switch'
 import { api, ApiError } from './client'
-import { DeviceSettings } from './DeviceSettings'
 import { HostTools } from './HostTools'
 import { NumberSetting } from './NumberSetting'
 import { PROJECT_SETTINGS, settingError } from './project-settings'
+import type { Session } from './contract'
 
 const settings = z.object({
   values: z
@@ -97,8 +97,12 @@ function useProjectSection<T>(path: string, schema: z.ZodType<T>, enabled: boole
   return { saved, save, busy, feedback, clear: () => setResult(''), failed: !!error }
 }
 
-export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
-  const { session, offline } = device
+interface Props {
+  session: Session
+  offline: boolean
+}
+
+export function LiveSettings({ session, offline }: Props) {
   const appearance = useShellAppearance()
   const owner = session.owner
   const locked = !owner || offline
@@ -141,25 +145,16 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
     >
       <section aria-labelledby="browser-heading">
         <h2 id="browser-heading">This browser</h2>
-        <p>Appearance stays in this browser. Decision alerts apply only to this device.</p>
+        <p>Appearance stays in this browser.</p>
         {appearance.warning && <Notice error>{appearance.warning}</Notice>}
-        <div
-          className="monitor-grid"
-          style={{ '--preview-gap': 'var(--space-3)' } as React.CSSProperties}
-        >
-          <AppearanceCard appearance={appearance} />
-          <Card>
-            <h3>Device and alerts</h3>
-            <DeviceSettings {...device} />
-          </Card>
-        </div>
+        <AppearanceCard appearance={appearance} />
       </section>
       <section aria-labelledby="project-heading">
         <h2 id="project-heading">Project</h2>
         <p>
           Changes apply to everyone.
           {!owner
-            ? ' Viewer access is read-only.'
+            ? ' Read-only. To change project settings, run nativ studio in a terminal.'
             : offline
               ? ' Reconnect to edit project settings.'
               : ''}
@@ -201,7 +196,9 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
           <Card>
             <div style={stack}>
               <h3>Home layout</h3>
-              {!owner && <small>Only an owner can view or change the Home layout.</small>}
+              {!owner && (
+                <small>Read-only. To view or change the Home layout, run nativ studio in a terminal.</small>
+              )}
               {owner && offline && !current && <small>Reconnect to load the Home layout.</small>}
               {owner && current && (
                 <>

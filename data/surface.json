@@ -1261,10 +1261,8 @@
         "targetDir?"
       ],
       "options": [
-        "--contact <mailto>",
         "--legacy",
         "--no-open",
-        "--origin <url>",
         "-p, --port <port>"
       ]
     },

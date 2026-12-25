@@ -11,11 +11,9 @@ test.afterEach(() => host.close())
 const destinations = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models']
 
 async function connect(page: Page, owner = false) {
-  await page.goto(host.address)
-  await page.getByLabel('One-time code').fill(host.issue(owner))
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
 function nav(page: Page, name: string) {
@@ -27,8 +25,7 @@ function signal(page: Page, name: 'online' | 'offline') {
 }
 
 async function openSettings(page: Page) {
-  await page.locator('.source-menu:visible').click()
-  await page.getByRole('link', { name: 'Open Settings' }).click()
+  await page.keyboard.press('Control+,')
   await expect(page.locator('h1')).toHaveText('Settings')
 }
 
@@ -43,7 +40,7 @@ test('Add task gives copyable guidance and returns focus when done', async ({ pa
   await add.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('architect')
-  await expect(dialog).toContainText('host')
+  await expect(dialog).toContainText('terminal')
   await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
   await dialog.getByRole('button', { name: 'Copy command' }).click()
   await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
@@ -97,7 +94,7 @@ for (const owner of [false, true]) {
     await expect(page.locator('.check-in')).toContainText('Review request')
     await expect(page.locator('.check-in')).not.toContainText('No decisions waiting')
     await page.locator('.request-link').click()
-    await expect(dialog).toContainText('Owner decisions · 1 open')
+    await expect(dialog).toContainText('Your decisions · 1 open')
     await expect(dialog).toContainText('The proposed change needs owner review.')
     await expect(dialog).toContainText('No matching task')
     await expect(dialog).not.toContainText('No decisions waiting')
@@ -164,8 +161,6 @@ for (const [label, size] of [
 
 const writeRoutes = [
   ['PUT', 'model'],
-  ['POST', 'subscribe'],
-  ['POST', 'unsubscribe'],
   ['POST', 'proofs/decide'],
   ['POST', 'decide'],
   ['POST', 'review/bulk'],
@@ -221,11 +216,8 @@ for (const owner of [false, true]) {
 
 test('the host refuses every write route for a viewer cookie with 403', async ({ request }) => {
   const headers = { 'x-studio': '1', origin: host.address }
-  const paired = await request.post(host.address + '/api/pair', {
-    headers,
-    data: { code: host.issue(false) },
-  })
-  expect(paired.status()).toBe(200)
+  const opened = await request.get(host.issueLink(false), { maxRedirects: 0 })
+  expect(opened.status()).toBe(303)
   for (const [method, route] of writeRoutes) {
     const reply = await request.fetch(host.address + '/api/' + route, { method, headers, data: {} })
     expect(reply.status(), method + ' ' + route).toBe(403)
@@ -287,7 +279,7 @@ test('closing the Studio host leaves Core unchanged and a restart replays nothin
   await host.restartHost()
   expect(await readCore()).toEqual(before)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Open Studio again' })).toBeVisible()
   expect(host.state.controls).toEqual(writes)
   expect(host.state.writes).toBe(0)
   expect(host.state.forwarded).toEqual([])

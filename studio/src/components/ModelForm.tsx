@@ -88,13 +88,13 @@ export function ModelForm({ role, studio, save }: Props) {
         </section>
       )}
       {locked ? (
-        <p>{offline ? 'Reconnect to change models.' : 'Only an owner can change models.'}</p>
+        <p>{offline ? 'Reconnect to change models.' : 'Read-only. To change models, run nativ studio in a terminal.'}</p>
       ) : (
         <>
           <Button variant="primary" type="submit" disabled={!changed}>
             Save for future runs <Check size={18} />
           </Button>
-          <small className="local">Demo settings stay on this device.</small>
+          <small className="local">Demo settings stay in this browser.</small>
         </>
       )}
     </form>

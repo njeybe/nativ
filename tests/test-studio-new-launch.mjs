@@ -95,8 +95,9 @@ fs.mkdirSync(project, { recursive: true });
 async function launch(studio, extra = {}, whileRunning = async () => {}) {
   const opened = [];
   const out = capture();
+  const { folder = project, ...options } = extra;
   try {
-    const run = runNewStudio(project, { studioDir: studio.dir, opener: (u) => opened.push(u), ...extra });
+    const run = runNewStudio(folder, { studioDir: studio.dir, opener: (u) => opened.push(u), ...options });
     await whileRunning(opened);
     await run;
   } finally {
@@ -132,6 +133,44 @@ await test('a null openUrl opens url; open false opens nothing', async () => {
   assert.deepEqual(first.opened, ['http://127.0.0.1:2/']);
   const second = await launch(fakeStudio(body), { open: false });
   assert.deepEqual(second.opened, []);
+});
+
+await test('open from the host opens only its own sign-in link, or prints it with open false', async () => {
+  const good = 'http://127.0.0.1:4790/api/open?token=abc';
+  const refused = [
+    'http://127.0.0.1:4791/api/open?token=abc',
+    'http://127.0.0.1:4790/?token=abc',
+    'https://127.0.0.1:4790/api/open?token=abc',
+    'http://example.com:4790/api/open?token=abc',
+    'not a url',
+  ];
+  const sends = [...refused, good]
+    .map((url) => `process.send({ type: 'open', url: ${JSON.stringify(url)} });`)
+    .join('\n    ');
+  const studio = fakeStudio(`
+    process.send({ type: 'ready', url: 'http://127.0.0.1:4790/', openUrl: null });
+    ${sends}
+    setTimeout(() => process.exit(0), 300);`);
+  const { opened } = await launch(studio);
+  assert.deepEqual(opened, ['http://127.0.0.1:4790/', good]);
+  const quiet = await launch(studio, { open: false });
+  assert.deepEqual(quiet.opened, []);
+  assert.ok(quiet.lines.includes('Sign in: ' + good));
+  assert.ok(!quiet.lines.some((line) => refused.some((url) => line.includes(url))));
+});
+
+await test('an Enter link prints the open line and the link, or only the link with --no-open', async () => {
+  const link = 'http://127.0.0.1:4790/api/open?token=' + 'a'.repeat(64);
+  const studio = fakeStudio(`
+    process.send({ type: 'ready', url: 'http://127.0.0.1:4790/', openUrl: null });
+    process.send({ type: 'open', url: ${JSON.stringify(link)} });
+    setTimeout(() => process.exit(0), 300);`);
+  const opened = await launch(studio);
+  assert.ok(opened.lines.includes('Opening Studio in your browser.'));
+  assert.ok(opened.lines.includes('If it did not open, use this link: ' + link));
+  const quiet = await launch(studio, { open: false });
+  assert.ok(quiet.lines.includes('Sign in: ' + link));
+  assert.ok(!quiet.lines.includes('Opening Studio in your browser.'));
 });
 
 await test('a failed start prints the --legacy hint and sets exit code 1', async () => {
@@ -237,22 +276,22 @@ await test('the Core key is in neither argv nor environment', async () => {
 await test('a headless start sends launchLink null', async () => {
   const studio = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
     setTimeout(() => process.exit(0), 100);`);
-  await launch(studio, { port: '4791', origin: 'https://a.example', contact: 'me@example.com' });
+  await launch(studio, { port: '4791' });
   const { msg } = studio.read();
   assert.equal(msg.launchLink, null);
   assert.equal(msg.interactive, false);
   assert.equal(msg.port, 4791);
-  assert.equal(msg.origin, 'https://a.example');
-  assert.equal(msg.contact, 'me@example.com');
   assert.equal(msg.web, path.join(studio.dir, 'web'));
 });
 
-await test('a missing build refuses when origin or contact was given', async () => {
-  const empty = { dir: path.join(tmp, 'no-build') };
-  fs.mkdirSync(empty.dir, { recursive: true });
-  const { lines } = await launch(empty, { origin: 'https://a.example' });
-  assert.equal(process.exitCode, 1);
-  assert.ok(lines.some((l) => l.includes('not part of this install')));
+await test('the start message sends no address fields', async () => {
+  const studio = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
+    setTimeout(() => process.exit(0), 100);`);
+  await launch(studio);
+  const { msg } = studio.read();
+  assert.equal(Object.hasOwn(msg, 'origin'), false);
+  assert.equal(Object.hasOwn(msg, 'contact'), false);
+  assert.equal(Object.hasOwn(msg, 'savedAddress'), false);
 });
 
 await test('a missing build falls back to the previous Studio with the reason', async () => {
@@ -326,6 +365,16 @@ await test('SIGHUP during the wait after a crash stops Core and frees the termin
     terminal.restore();
   }
   assert.equal(await portOpen(studio.read().msg.corePort), false);
+});
+
+// The CLI builds its options from the command record, so a removed flag must be absent there.
+const { STUDIO_RECORDS } = await import('../src/commands/registry/core.ts');
+
+await test('nativ studio no longer declares --origin or --contact', async () => {
+  const flags = STUDIO_RECORDS[0].cli.options.map((option) => option.flags);
+  assert.equal(flags.includes('--origin <url>'), false);
+  assert.equal(flags.includes('--contact <mailto>'), false);
+  assert.ok(flags.includes('--no-open'));
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -3,7 +3,7 @@ import { ZodError } from 'zod'
 import { api, ApiError, previous, remember } from './client'
 import { sessionSchema } from './contract'
 
-type Connection = 'checking' | 'pair' | 'live' | 'offline'
+type Connection = 'checking' | 'signedOut' | 'live' | 'offline'
 export type Cause = 'host' | 'core' | 'unknown' | 'core-incompatible' | 'browser-outdated'
 
 // Only the host's own codes prove a version problem; a network failure never does.
@@ -33,7 +33,7 @@ export function useMonitor() {
     setBaseline(undefined)
     setCacheFailed(!remember())
     setCause(undefined)
-    setStatus('pair')
+    setStatus('signedOut')
   }, [])
 
   const refresh = useCallback(
@@ -45,10 +45,6 @@ export function useMonitor() {
         if (!navigator.onLine) throw Error('Offline')
         const response = sessionSchema.parse(await api('snapshot'))
         if (sequence !== request.current || document.hidden) return
-        if (response.expires <= Date.now()) {
-          clear()
-          return
-        }
         if (latest.current?.device !== response.device) setBaseline(response)
         latest.current = response
         setSession(response)
@@ -92,17 +88,23 @@ export function useMonitor() {
       setBaseline(latest.current)
       reconnect()
     }
+    // A signed-out tab keeps checking, so a sign-in in another tab is picked up by itself.
     const timer = window.setInterval(() => {
-      if (latest.current && latest.current.expires <= Date.now()) clear()
-      else if (!document.hidden && navigator.onLine && status !== 'pair') void refresh(false)
+      if (!document.hidden && navigator.onLine) void refresh(false)
     }, 5000)
+    // A signed-out tab also checks when it gets focus.
+    const focus = () => {
+      if (status === 'signedOut') reconnect()
+    }
     addEventListener('offline', offline)
     addEventListener('online', reconnect)
+    addEventListener('focus', focus)
     document.addEventListener('visibilitychange', visibility)
     return () => {
       clearInterval(timer)
       removeEventListener('offline', offline)
       removeEventListener('online', reconnect)
+      removeEventListener('focus', focus)
       document.removeEventListener('visibilitychange', visibility)
     }
   }, [refresh, reconnect, clear, status])
@@ -114,16 +116,13 @@ export function useMonitor() {
     }
   }, [refresh])
 
-  async function pair(code: string) {
-    await api('pair', 'POST', { code })
-    setStatus('checking')
-    await refresh()
+  return {
+    session,
+    baseline: baseline?.snapshot,
+    status,
+    cause,
+    cacheFailed,
+    refresh,
+    reconnect,
   }
-
-  async function forget() {
-    await api('forget', 'POST')
-    clear()
-  }
-
-  return { session, baseline: baseline?.snapshot, status, cause, cacheFailed, refresh, pair, forget, reconnect }
 }

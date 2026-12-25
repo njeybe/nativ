@@ -32,6 +32,7 @@ function spawn(t) {
   child.on('message', (m) => run.messages.push(m))
   run.ready = () => next('ready')
   run.failed = () => next('failed')
+  run.open = () => next('open')
   t.after(() => child.kill())
   return run
 }
@@ -48,6 +49,7 @@ function startMessage(f, extra = {}) {
       port: 0,
       web,
       interactive: false,
+      open: true,
       ...extra,
     },
   }
@@ -127,24 +129,8 @@ test('a busy port moves to the next one', async (t) => {
   assert.ok(port > busy && port <= busy + 9)
 })
 
-test('with a private origin, a busy port fails and names the port instead of moving', async (t) => {
-  const f = await fixture()
-  t.after(f.close)
-  const blocker = createServer()
-  await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve))
-  t.after(() => blocker.close())
-  const busy = blocker.address().port
-  const run = spawn(t)
-  const origin = 'https://studio.example.internal'
-  run.child.send(startMessage(f, { port: busy, origin }).message)
-  const failed = await run.failed()
-  assert.match(failed.message, new RegExp(`Port ${busy} is already in use`))
-  assert.equal(await run.exit, 1)
-  assert.equal(run.messages.filter((m) => m.type === 'ready').length, 0)
-})
-
 test('an incompatible Core gives one failed message and exit code 1', async (t) => {
-  const f = await fixture(undefined, { omitVersion: true })
+  const f = await fixture({ omitVersion: true })
   t.after(f.close)
   const run = spawn(t)
   const { key, message } = startMessage(f)
@@ -195,4 +181,69 @@ test('a web folder without index.html gives a failed message and exit code 1', a
   const failed = await run.failed()
   assert.equal(failed.message, 'The Studio files are missing.')
   assert.equal(await run.exit, 1)
+})
+
+test('a start that names a private origin or saved address is refused as unreadable', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f, { origin: 'https://studio.example.internal' }).message)
+  const failed = await run.failed()
+  assert.equal(failed.message, 'The Studio host got an unreadable message.')
+  assert.equal(await run.exit, 1)
+  assert.equal(run.messages.filter((m) => m.type === 'ready').length, 0)
+})
+
+test('the banner shows one address, and it is the sign-in link', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f).message)
+  const ready = await run.ready()
+  assert.equal(await signIn(ready.openUrl), true)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+  const addresses = run.output.match(/http:\/\/127\.0\.0\.1:\d+/g)
+  assert.deepEqual(addresses, [ready.openUrl.split('/api/')[0]])
+  assert.match(run.output, /Sign in: http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=[0-9a-f]{64}\n/)
+  assert.doesNotMatch(run.output, /type open|Commands:|studio>/)
+})
+
+async function waitForOpens(run, count) {
+  for (let i = 0; i < 100; i++) {
+    const opens = run.messages.filter((m) => m.type === 'open')
+    if (opens.length >= count) return opens
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.fail('no open message ' + count)
+}
+
+test('Enter in the terminal opens the same sign-in link again, and it works each time', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f, { interactive: true }).message)
+  await run.ready()
+  run.child.stdin.write('\n')
+  const [opened] = await waitForOpens(run, 1)
+  assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=[0-9a-f]{64}$/)
+  assert.equal(await signIn(opened.url), true)
+  run.child.stdin.write('\n')
+  const [again] = await waitForOpens(run, 2)
+  assert.equal(again.url, opened.url)
+  assert.equal(await signIn(again.url), true)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+test('typed text without Enter sends nothing, and Ctrl+C stops the host', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f, { interactive: true }).message)
+  await run.ready()
+  run.child.stdin.write('open')
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.equal(run.messages.filter((m) => m.type === 'open').length, 0)
+  run.child.stdin.write(Buffer.from([0x03]))
+  assert.equal(await run.exit, 0)
 })

@@ -90,7 +90,7 @@ function Row({ item, at, panel, open }: { item: Item; at: number; panel?: Panel;
 function summary(data: Snapshot, baseline: Snapshot | undefined, offline: boolean) {
   if (offline) return 'Saved ' + stamp(data.at)
   const since = baseline && baseline !== data && baseline.project === data.project
-  if (!since) return 'First check-in on this device'
+  if (!since) return 'First check-in in this browser'
   const count = data.events.filter((event) => event.at > baseline.at).length
   return count + (count === 1 ? ' event' : ' events') + ' since ' + time(baseline.at)
 }

@@ -17,7 +17,7 @@ function Artifact({ file, query }: { file: ProofArtifact; query: string }) {
     const controller = new AbortController()
     let url = ''
     async function load() {
-      // Native media requests cannot send the paired host's required header.
+      // Native media requests cannot send the signed-in host's required header.
       const response = await fetch('/api/proof-file?' + query, {
         headers: { 'X-Studio': '1' },
         redirect: 'error',

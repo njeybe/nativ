@@ -98,7 +98,7 @@ test('desktop flow, search and the model used for the next run', async ({ page }
   await expect(page.locator('.line')).toContainText('Sonnet 4.5')
 })
 test('four states, model locks and zero results', async ({ page }) => {
-  for (const mode of ['Viewer', 'Offline', 'All done']) {
+  for (const mode of ['Read-only', 'Offline', 'All done']) {
     await page.locator('.source-menu:visible').click()
     await page.locator('.settings select').selectOption(mode)
     await page.keyboard.press('Escape')
@@ -114,22 +114,6 @@ test('four states, model locks and zero results', async ({ page }) => {
       await page.locator('.circle').click()
     }
   }
-})
-test('install metadata and service worker load Studio offline', async ({ page, context }) => {
-  const manifest = await (await page.request.get(new URL('manifest.webmanifest', origin).href)).json()
-  expect(manifest.display).toBe('standalone')
-  expect(manifest.icons).toHaveLength(3)
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-  })
-  await page.reload()
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
-  await context.setOffline(true)
-  await page.reload()
-  await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.message')).toContainText('Offline')
-  await page.locator('nav button').last().click()
-  await expect(page.locator('.models')).toContainText('View only')
 })
 test('responsive layout, mobile drag and settings', async ({ page }) => {
   for (const [width, height] of [
@@ -303,12 +287,12 @@ test('Settings keeps appearance in sync across quick preferences, reloads and sy
   await settings.click()
   await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
   await expect(page.getByRole('switch', { name: 'Reduce motion' })).toBeChecked()
-  await page.getByLabel('Demo state').selectOption('Viewer')
+  await page.getByLabel('Demo state').selectOption('Read-only')
   await page.getByRole('button', { name: 'Reset appearance' }).click()
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
   await expect(page.getByRole('switch', { name: 'Reduce motion' })).not.toBeChecked()
   await expect(page.locator('aside')).toHaveCSS('backdrop-filter', /blur/)
-  await expect(page.getByLabel('Demo state')).toHaveValue('Viewer')
+  await expect(page.getByLabel('Demo state')).toHaveValue('Read-only')
   await page.getByRole('button', { name: 'Model assignments' }).click()
   await expect(page.locator('.models')).toContainText('View only')
 })
@@ -451,24 +435,16 @@ test.describe('phone touch input', () => {
   })
 })
 
-test('production bundle and offline cache exclude the component catalog', async ({ page }) => {
+test('production bundle excludes the component catalog', async () => {
   const files = await readdir('dist', { recursive: true })
   const catalog = /storybook|\.stories\.|iframe\.html|controls-form-fields--|foundations-surfaces--/i
   for (const file of files) {
     expect(file).not.toMatch(catalog)
-    if (!/\.(js|css|html|webmanifest)$/.test(file)) continue
+    if (!/\.(js|css|html)$/.test(file)) continue
     const contents = await readFile('dist/' + file, 'utf8')
     expect(catalog.test(contents), file).toBe(false)
     if (file.endsWith('.css')) expect(contents.includes('gradient(')).toBe(false)
   }
-  const urls = await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-    const keys = await caches.keys()
-    const requests = await Promise.all(keys.map(async (key) => (await caches.open(key)).keys()))
-    return requests.flat().map((request) => request.url)
-  })
-  expect(urls.length).toBeGreaterThan(0)
-  expect(urls.join(' ')).not.toMatch(catalog)
 })
 
 test('contrast and motion settings apply while Studio is open', async ({ page }) => {
@@ -585,7 +561,7 @@ test.describe('Activity and model assignments', () => {
 
   test('viewer and offline access keep model forms read-only', async ({ page }) => {
     await page.getByRole('navigation').getByRole('button', { name: 'Models' }).click()
-    for (const state of ['Viewer', 'Offline']) {
+    for (const state of ['Read-only', 'Offline']) {
       await page.locator('.source-menu:visible').click()
       await page.getByLabel('Demo state').selectOption(state)
       await page.keyboard.press('Escape')
@@ -769,7 +745,7 @@ test.describe('Agent supervision', () => {
     await page.getByRole('button', { name: 'Save for future runs' }).click()
     await expect(next).toContainText('Sonnet 4.5')
     await expect(page.locator('.timeline-row').filter({ hasText: 'Backend' })).toContainText('GPT-5.2')
-    for (const mode of ['Viewer', 'Offline', 'All done']) {
+    for (const mode of ['Read-only', 'Offline', 'All done']) {
       await page.locator('.source-menu:visible').click()
       await page.getByLabel('Demo state').selectOption(mode)
       await page.keyboard.press('Escape')

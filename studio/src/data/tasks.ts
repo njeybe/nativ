@@ -34,7 +34,7 @@ export const sampleTasks: Task[] = [
     title: 'Stabilize worker tests',
     role: 'QA',
     status: 'Blocked',
-    note: 'Three checks timed out under full load. Review the failed test on the host before retrying.',
+    note: 'Three checks timed out under full load. Review the failed test on this computer before retrying.',
     model: 'Gemini Flash',
   },
   {

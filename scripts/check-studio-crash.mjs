@@ -73,6 +73,8 @@ while not closed:
             command = line.strip()
             if command == b'CTRL_C':
                 os.write(master, bytes([3]))
+            elif command == b'ENTER':
+                os.write(master, b'\\r')
             elif command == b'MODES':
                 report('MODES %d' % termios.tcgetattr(slave)[3])
             elif command == b'CLOSE':
@@ -474,6 +476,31 @@ async function ctrlCRestoresTerminal(session) {
   ok('Ctrl+C as the 0x03 byte restores the terminal local modes');
 }
 
+// Every sign-in link printed so far, in order. Output is never printed, since it holds the token.
+function signInLinks(text) {
+  return [...text.matchAll(/Sign in: (http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=\S+)/g)].map(
+    (match) => match[1],
+  );
+}
+
+async function enterOpensNewLink(session) {
+  const before = signInLinks(session.output.text).length;
+  session.helper.stdin.write('ENTER\n');
+  await waitUntil(
+    () => signInLinks(session.output.text).length > before,
+    CLOSE_TIMEOUT_MS,
+    () => `Enter printed no new sign-in link\n${session.output.text}`,
+  );
+  const links = signInLinks(session.output.text);
+  assertThat(links.at(-1) === links.at(-2), 'Enter printed a different sign-in link');
+  ok('Enter in the terminal prints the same sign-in link again');
+  session.helper.stdin.write('CTRL_C\n');
+  await expectEnded(session, 'Ctrl+C while Studio runs');
+  const modes = await readModes(session);
+  assertThat(modes === session.replies.BASE, `terminal local modes are ${modes} after Ctrl+C`);
+  ok('Ctrl+C while Studio runs stops it and restores the terminal');
+}
+
 async function ptyCases(tmp) {
   if (spawnSync('python3', ['--version']).status !== 0) {
     assertThat(!process.env.CI, 'python3 is missing, and CI needs it for the pseudo-terminal cases');
@@ -484,6 +511,7 @@ async function ptyCases(tmp) {
     session.helper.stdin.write('CLOSE\n');
     await expectEnded(session, 'closed terminal');
   });
+  await caseWith(tmp, 'pty-enter', startReadyPty, enterOpensNewLink);
   await caseWith(tmp, 'pty-ctrl-c', startReadyPty, ctrlCRestoresTerminal);
 }
 

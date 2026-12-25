@@ -1,7 +1,12 @@
+import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { PROJECT_SETTINGS } from '../src/live/project-settings.ts'
 import { fixture, finishedActivity } from './fixture.ts'
+
+const settingsShots = fileURLToPath(new URL('../test-results/settings/', import.meta.url))
+mkdirSync(settingsShots, { recursive: true })
 
 let host: Awaited<ReturnType<typeof fixture>>
 
@@ -11,12 +16,9 @@ test.beforeEach(async () => {
 test.afterEach(() => host.close())
 
 async function connect(page: Page, owner = false) {
-  await page.goto(host.address)
-  await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible()
-  await page.getByLabel('One-time code').fill(host.issue(owner))
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
 function nav(page: Page, name: string) {
@@ -35,7 +37,7 @@ test('live progress refreshes, reports changes since the last visit and separate
   await page.reload()
   await expect(page.locator('.since')).toContainText('1 completed · 1 new request')
   await page.getByRole('button', { name: 'Review request' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Review on host')
+  await expect(page.getByRole('dialog')).toContainText('Review on this computer')
   await expect(page.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0)
   await page
     .getByRole('dialog')
@@ -133,7 +135,7 @@ test('the progress ring has 80 ticks and the phone header keeps its counts on on
   expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
 })
 
-test('when Core is asleep snapshots stay readable,writes stop and revocation clears the device', async ({
+test('when Core is asleep snapshots stay readable,writes stop and revocation clears the sign-in', async ({
   page,
 }) => {
   await connect(page, true)
@@ -148,9 +150,9 @@ test('when Core is asleep snapshots stay readable,writes stop and revocation cle
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   host.state.offline = false
-  host.pairing.revoke('all')
+  host.sessions.clear()
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.locator('h1')).toHaveText('Pair this device')
+  await expect(page.locator('h1')).toHaveText('Open Studio again')
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
 })
 
@@ -180,27 +182,6 @@ test('a reload without opened=1 still shows the saved snapshot offline', async (
   await expect(page.locator('.project-stamp:visible')).toContainText('nativ')
 })
 
-test('an installed offline reload stays in the paired project and never shows demo data', async ({
-  page,
-  context,
-}) => {
-  await connect(page)
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-  })
-  await page.reload()
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
-  await context.setOffline(true)
-  await page.reload()
-  await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
-  await expect(page.locator('.progress')).toContainText('Private project access')
-  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
-  await nav(page, 'Models').click()
-  await expect(page.locator('.models')).toContainText('View only')
-  await context.setOffline(false)
-  await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 10000 })
-})
-
 test('live layouts stay in bounds and expose labeled controls', async ({ page }) => {
   await connect(page)
   for (const width of [1440, 820, 390, 320]) {
@@ -225,72 +206,13 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
     }
   }
   await page.getByRole('button', { name: /Backend/ }).click()
-  await expect(page.getByRole('dialog')).toContainText('Viewer access')
+  await expect(page.getByRole('dialog')).toContainText('Read-only')
   await expect(page.locator('dialog select')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.locator('.source-menu:visible').click()
   await expect(page.getByLabel('Demo state')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Unpair device' }).click()
-  await expect(page.locator('h1')).toHaveText('Pair this device')
-  expect(host.pairing.active()).toHaveLength(0)
-})
-
-test('an owner can opt in, open an alert with fresh data, and opt out on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.addInitScript(() => {
-    let subscribed = false
-    const device = {
-      toJSON: () => ({
-        endpoint: 'https://web.push.apple.com/test',
-        keys: { auth: 'a'.repeat(22), p256dh: 'a'.repeat(87) },
-      }),
-      unsubscribe: async () => {
-        subscribed = false
-        return true
-      },
-    }
-    Object.defineProperty(window, 'Notification', {
-      value: { requestPermission: async () => 'granted' },
-    })
-    Object.defineProperty(window, 'PushManager', { value: class {} })
-    Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
-      value: async () => ({
-        active: true,
-        pushManager: {
-          getSubscription: async () => (subscribed ? device : null),
-          subscribe: async () => {
-            subscribed = true
-            return device
-          },
-        },
-      }),
-    })
-  })
-  await connect(page, true)
-  await page.locator('.source-menu:visible').click()
-  const alerts = page.getByRole('switch', { name: 'Decision alerts' })
-  await expect(alerts).not.toBeChecked()
-  await alerts.click()
-  await expect(alerts).toBeChecked()
-  expect(host.pairing.active()[0].subscription?.endpoint).toBe('https://web.push.apple.com/test')
-  host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
-  await page.evaluate(() => {
-    navigator.serviceWorker.dispatchEvent(
-      new MessageEvent('message', { data: { type: 'review-requests' } }),
-    )
-  })
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
-  await expect(page.getByRole('dialog')).toContainText('The proposed change needs owner review.')
-  await page.getByRole('button', { name: 'Close details' }).click()
-  await page.locator('.source-menu:visible').click()
-  await alerts.click()
-  await expect(alerts).not.toBeChecked()
-  expect(host.pairing.active()[0].subscription).toBeUndefined()
-  host.state.escalations[0].status = 'resolved'
-  await page.goto(host.address + '/?review=requests')
-  await expect(page.getByRole('dialog')).toContainText('No decisions waiting')
-  expect(host.state.writes).toBe(0)
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
 })
 
 async function openReview(page: Page) {
@@ -308,7 +230,7 @@ test('viewers and disconnected owners are told why review is unavailable and not
 }) => {
   await connect(page)
   await openReview(page)
-  await expect(page.getByRole('dialog')).toContainText('Only an owner can review evidence')
+  await expect(page.getByRole('dialog')).toContainText('Read-only. To review evidence, run nativ studio in a terminal.')
   await expect(page.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
   expect(host.state.proofReads).toBe(0)
 })
@@ -356,7 +278,7 @@ test('review closes when connectivity or owner access is lost and reloads eviden
 
   host.state.human = false
   await signal(page, 'online')
-  await expect(dialog).toContainText('Only an owner can review evidence')
+  await expect(dialog).toContainText('Read-only. To review evidence, run nativ studio in a terminal.')
   await expect(dialog.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
   const lost = host.state.proofReads
   host.state.human = true
@@ -545,11 +467,11 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   await expect(page.locator('.since')).toContainText('1 new request')
   const review = page.locator('.request-link')
   await review.press('Enter')
-  await expect(dialog).toContainText('Owner decisions · 1 open')
+  await expect(dialog).toContainText('Your decisions · 1 open')
   await expect(dialog).toContainText('No matching task')
   await expect(dialog).toContainText('The proposed change needs owner review.')
   await expect(dialog).toContainText('Task task-999 stays blocked')
-  await expect(dialog).toContainText('Review on host')
+  await expect(dialog).toContainText('Review on this computer')
   await expect(dialog).not.toContainText('No decisions waiting')
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 640 })
@@ -608,7 +530,7 @@ test('only the detailed low-risk list allows selection and a batch can be undone
   await connect(page, true)
   await page.locator('.request-link').click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Review on host')
+  await expect(dialog).toContainText('Review on this computer')
   await expect(dialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(4)
   await expect(dialog.getByRole('checkbox')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /Approve/ })).toHaveCount(0)
@@ -786,7 +708,7 @@ test('phone owners can find plan controls and copy Add task guidance', async ({ 
   await add.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('architect')
-  await expect(dialog).toContainText('host')
+  await expect(dialog).toContainText('terminal')
   await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
   await dialog.getByRole('button', { name: 'Copy command' }).click()
   await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
@@ -894,14 +816,14 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   const dialog = await inspectTask(page, false)
   for (const name of ['Transcript', 'Changes', 'Checks', 'Evidence']) {
     await dialog.getByRole('tab', { name }).click()
-    await expect(dialog.getByRole('tabpanel')).toContainText('Viewer access')
+    await expect(dialog.getByRole('tabpanel')).toContainText('Read-only')
     await expect(dialog.getByRole('switch')).toHaveCount(0)
     await expect(dialog.locator('pre')).toHaveCount(0)
   }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Worktrees' }).click()
-  await expect(page.getByRole('tabpanel')).toContainText('Viewer access')
+  await expect(page.getByRole('tabpanel')).toContainText('Read-only')
   expect(reads).toEqual([])
 })
 
@@ -1162,12 +1084,44 @@ test('each Tasks deep link restores its tab and focused task on reload', async (
 
 async function openSettings(page: Page, owner = true) {
   await connect(page, owner)
-  await page.locator('.source-menu:visible').click()
-  await page.getByRole('link', { name: 'Open Settings' }).click()
+  await page.keyboard.press('Control+,')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page).toHaveURL(/#page=Settings$/)
 }
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`Settings at 1440 px in ${theme} is saved for review`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const scheme = theme === 'light' ? 'Light' : 'Dark'
+    await page.addInitScript((value) => {
+      localStorage.setItem(
+        'nativ-studio.live.appearance.v1',
+        JSON.stringify({ scheme: value, solid: null, reduceMotion: false }),
+      )
+    }, scheme)
+    await openSettings(page)
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+    await page.screenshot({ path: settingsShots + `settings-${theme}.png`, fullPage: true })
+  })
+}
+
+test('live Settings theme previews keep a gap and stay under 36rem at 1440 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openSettings(page)
+  const labels = page.locator('.color-schemes label')
+  await expect(labels).toHaveCount(3)
+  const boxes = await labels.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON()),
+  )
+  for (const [index, box] of boxes.entries()) {
+    expect(box.width).toBeLessThan(220)
+    if (index === 0) continue
+    const previous = boxes[index - 1]
+    expect(box.x - (previous.x + previous.width)).toBeGreaterThanOrEqual(8)
+  }
+  expect(boxes[2].x + boxes[2].width - boxes[0].x).toBeLessThanOrEqual(576)
+})
 
 test('live Settings shares browser preferences, keeps five destinations and restores its link', async ({
   page,
@@ -1261,11 +1215,13 @@ test('viewers can read project values without requesting the owner-only layout',
     if (request.url().endsWith('/api/home')) reads.push(request.url())
   })
   await openSettings(page, false)
-  await expect(page.getByText(/Viewer access is read-only/)).toBeVisible()
+  await expect(page.getByText(/Read-only\. To change project settings/)).toBeVisible()
   await expect(page.getByLabel('Parallel tasks')).toHaveValue('2')
   await expect(page.getByLabel('Parallel tasks')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
-  await expect(page.getByText('Only an owner can view or change the Home layout.')).toBeVisible()
+  await expect(
+    page.getByText('Read-only. To view or change the Home layout, run nativ studio in a terminal.'),
+  ).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Reduce transparency' })).toBeEnabled()
   expect(reads).toEqual([])
   expect(host.state.writes).toBe(0)
@@ -1318,13 +1274,13 @@ for (const owner of [true, false]) {
     })
     await openSettings(page, owner)
     await expect(page.getByLabel('Parallel tasks')).toBeVisible()
-    const tools = page.getByRole('region', { name: 'Host tools' })
+    const tools = page.getByRole('region', { name: 'Computer tools' })
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await tools.scrollIntoViewIfNeeded()
       await expect(tools.getByText('nativ studio --legacy')).toBeVisible()
       await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
-      await expect(tools.getByText('studio>')).toBeVisible()
+      await expect(tools.getByText('studio>')).toHaveCount(0)
       const step = tools.getByRole('listitem').filter({ hasText: 'previous Studio, press' })
       await expect(step.locator('kbd')).toHaveText(['Ctrl', 'K', 'Cmd', 'K'])
       for (const key of await step.locator('kbd').all()) await expect(key).toBeVisible()

@@ -1,96 +1,40 @@
 # Live monitoring in nativ Studio
 
-Studio follows one project on one computer. It uses the local nativ pipeline API. The phone
-talks only to the Studio host. Keep the computer awake and the terminal open while using it.
+Studio is a website on the computer that runs nativ. It follows one project and uses the local
+nativ pipeline API. It listens only on `127.0.0.1`. Keep the computer awake and the terminal open
+while you use it.
 
-## Start on the computer
+## Start on this computer
 
-Use a nativ installation that includes Studio. From the project directory you want to follow,
-run one command in one terminal.
+From the project directory you want to follow, run one command in one terminal.
 
 ```sh
 nativ studio
 ```
 
-The browser opens and signs you in as owner. The sign-in is a single-use link that lasts five
-minutes. If you start `nativ studio` without an interactive terminal, it prints a viewer link
-instead, because owner access needs a person at the terminal.
+The browser opens and signs you in. The sign-in link works until Studio stops, so do not share
+it. To open Studio again, press Enter in the same terminal: it prints the same link. If the
+browser did not open, Studio prints the link to use.
 
 The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
 `--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
-the next free port. With `--origin`, the port is fixed: if it is busy, Studio stops and names the
-port, so your private address never reaches another Studio. Press Ctrl+C in the terminal to stop.
+the next free port. Studio tries each of the next nine ports in turn and stops with a message only when all ten are in use. Press Ctrl+C in the
+terminal to stop. Studio stops with it.
+
+Without an interactive terminal, `nativ studio` is read-only. A Studio started this way, for
+example by an agent, shows everything and changes nothing. Run `nativ studio` from a terminal on
+the computer to make changes.
 
 If the Studio files are missing from the install, `nativ studio` says so and opens the previous
 Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
-
-## Pair a device
-
-Enter a command at the `studio>` prompt on your computer.
-
-| Command | Effect |
-| --- | --- |
-| `pair` | Create a viewer code. Viewers can read the project and inspect model assignments. |
-| `owner` | Create an owner code. Owners can also decide requests, control the plan and tasks, change future models and opt into decision alerts. |
-| `open` | Print a new sign-in link for this computer. It works once and lasts five minutes. |
-| `list` | Show device IDs, access levels and expiration times. The same ID appears in Studio preferences. |
-| `revoke <id>` | End that device's session and stop its alerts. |
-| `revoke all` | End all sessions and cancel any unused code. |
-| `quit` | Shut down the host and clear pairing state. |
-
-When `nativ studio` started the host, `owner` does not ask for the launch link. Without an
-interactive terminal there is no owner access. Only enter the eight-digit pairing code in the PWA. A code is single use, expires
-after two minutes or five failed guesses, and replaces any earlier unused code.
-
-Sessions last up to 12 hours and live in host memory. A host restart requires pairing again.
-If Core restarts, pair again as owner to restore model changes. **Unpair device** in preferences
-ends the session and clears that browser's saved project while connected.
-
-## Reach the computer from an iPhone
-
-Use Tailscale, a private network that links your own devices. `tailscale serve` shares Studio
-only with devices on your tailnet. Never use `tailscale funnel`. It publishes Studio to the
-internet.
-
-On the computer, share Studio's port over your tailnet. The names below are examples. Use your
-own computer and tailnet names.
-
-```sh
-sudo tailscale serve --bg 4790
-nativ studio --origin https://<computer>.<tailnet>.ts.net
-```
-
-With `--origin` the automatic sign-in is off. Then, on the iPhone:
-
-1. Turn on Tailscale.
-2. Open `https://<computer>.<tailnet>.ts.net` in Safari.
-3. On the computer, type `pair` for a viewer or `owner` at the `studio>` prompt. Enter the
-   eight-digit code on the phone.
-
-To stop sharing Studio with your phone, run this on the computer:
-
-```sh
-sudo tailscale serve --https=443 off
-```
-
-If the phone shows **Request origin refused**, the address reaches a Studio started without that
-`--origin`. Stop that Studio, then start `nativ studio` with the `--origin` for this address.
-
-Studio does not set up networking, certificates or a tunnel. The `tailscale serve` command does
-that part. Other private setups work the same way: a trusted HTTPS reverse proxy that forwards
-to `http://127.0.0.1:4790` and keeps the original `Host` header. Keep the native Core port on
-loopback. Never publish either port to the internet.
-
-On iPhone, open the address in Safari, add it to the Home Screen as a web app, then launch and
-pair **inside the installed app**. Allow one online load for offline startup.
 
 ## Read the dashboard
 
 - **Overview** has a check-in line, **Needs you**, **Active agents**, the milestone ring,
   **Recent activity** and **Up next**, and a blocked card.
-  - The check-in line counts changes since your last visit on this device. On a first visit it
-    says **First check-in on this device**. Tap it to open **Activity**.
-  - **Needs you** shows how many requests wait for you. Tap it to open them.
+  - The check-in line counts changes since your last visit on this browser. On a first visit it
+    says **First check-in in this browser**. Select it to open **Activity**.
+  - **Needs you** shows how many requests wait for you. Select it to open them.
   - **Active agents** lists running agents with their model, task and elapsed time. A running
     task with no matching run shows **No run reported**.
   - **Recent activity** shows the latest events. **Up next** shows queued tasks in the active
@@ -108,22 +52,22 @@ pair **inside the installed app**. Allow one online load for offline startup.
   - **Directory** lists agents and subagents. Its search covers agents, models and tasks.
 - **Tasks** has a milestone picker, a status filter and a search for tasks, agents and models.
   Its tabs are **Board**, **Flow** and **Worktrees**. Owners also see **Add task**, which copies
-  the `nativ task add` command for the host.
-  - **Worktrees** lists the project's worktrees. Only an owner can open it. A row opens the
+  the `nativ task add` command to run on the computer.
+  - **Worktrees** lists the project's worktrees. A read-only Studio does not open it. A row opens the
     task's transcript while it runs, or its changes after it finishes.
 - **Activity** has **All** and **Failures** tabs. A **Last 30 minutes** chart and a **By agent**
-  list narrow the feed. Tap a chart bar or an agent to filter.
+  list narrow the feed. Select a chart bar or an agent to filter.
   - It shows up to 100 recognized events from the latest 300 Core events. The agent view uses
     Core's 60-minute activity window.
   - A criterion decision shows its pass or fail and **Decided by** the actor. A decision made
     from the CLI shows **Actor unknown**.
-- **Inspector** opens beside the page on desktop and fills the screen on a phone. Open a task,
-  an agent run, a model or **Needs you**. A task or run has six tabs: **Overview**,
+- **Inspector** opens beside the page on a wide window and fills the window on a narrow one.
+  Open a task, an agent run, a model or **Needs you**. A task or run has six tabs: **Overview**,
   **Transcript**, **Changes**, **Checks**, **Evidence** and **Decisions**. The link keeps the
   tab, so a reload or a pasted link opens the same view. Escape or Back returns to the page.
-- **Evidence review** in task details needs a connected owner. A viewer, or an owner who is
-  offline, sees why instead of the decision controls ("Viewer access. Only an owner can review
-  evidence." or "Reconnect to review evidence."). On reconnect Studio loads current evidence
+- **Evidence review** in task details needs a connected Studio that can make changes. A read-only
+  Studio, or one that is offline, sees why instead of the decision controls ("Read-only. To review
+  evidence, run nativ studio in a terminal." or "Reconnect to review evidence."). On reconnect Studio loads current evidence
   again before you can decide. A stale manual criterion offers **Pass** and **Fail** with a
   note. A stale automated check asks for a rerun instead.
 - **Models** shows the **Worker default** card and the roles in three groups: **Agents**,
@@ -133,15 +77,16 @@ pair **inside the installed app**. Allow one online load for offline startup.
   - **By provider** counts how many roles are assigned to each provider. It does not show
     whether a provider is connected.
   - When no provider is connected, Models says **No provider connected.** and asks you to
-    connect one on the host.
+    connect one on this computer.
   - When no model can be chosen, Models says **No models available.** and asks you to check
-    providers on the host.
+    providers on this computer.
   - When the provider list fails to load, Models says **Couldn't load providers.** Assignments
     stay visible, model changes are paused, and **Refresh** reloads the snapshot.
 
-## Decide and control as an owner
+## Decide and control
 
-Only a connected owner sees these controls. A viewer or an offline owner sees why they are off.
+Only a connected Studio that can make changes shows these controls. A read-only or offline
+Studio shows why they are off.
 
 - **Needs you** lists open requests: review escalations, plan changes and lessons. **Approve**
   or **Reject** shows a confirmation first. Leaving keeps the request pending. Low-risk lessons
@@ -149,13 +94,13 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
 - Each request carries a version stamp. If the request changed after you opened it, the host
   and Core refuse the decision with "This request changed. Review it again." Reopen it and
   decide again. This includes escalations, whose stamp is a hash of the escalation.
-- Access, credential and other sensitive requests show **Review on host** and cannot be decided
-  remotely.
+- Access, credential and other sensitive requests show **Review on host** and are decided only
+  at the computer's terminal or in Core's own pages.
 - **Plan controls** sit beside the page title on wide screens. They show **Run plan**, **Pause
   plan** or **Resume plan**, and a menu for **Stop plan** and **Stop chat agents**. On narrower
-  screens one status button opens that menu, as a sheet on a phone. Plan controls are not shown
-  on Settings. **Stop chat agents** asks all chat agents to stop and leaves the plan running.
-  Both stops ask for confirmation.
+  screens one status button opens that menu. Plan controls are not shown on Settings. **Stop
+  chat agents** asks all chat agents to stop and leaves the plan running. Both stops ask for
+  confirmation.
 - **Task controls** in a task's inspector offer **Claim task**, **Run task** and **Stop task**
   for that one task. Claim and run need a queued task with no unfinished dependencies. Stop
   needs a running task.
@@ -166,16 +111,15 @@ Only a connected owner sees these controls. A viewer or an offline owner sees wh
 
 **Settings** is the sixth destination, from the gear. It has three groups.
 
-- **This browser** holds appearance and **Decision alerts** for this device.
+- **This browser** holds appearance for this browser.
 - **Project** holds **Project settings** and **Home layout**. Project settings are numbers
   such as parallel tasks, check timeouts and activity retention. Each has a range that Core
   also enforces. Saving asks you to confirm, because changes apply to everyone. Home layout
-  chooses the tiles and density of the Core home page. Viewers and offline owners read only.
+  chooses the tiles and density of the Core home page. Read-only and offline Studios only read.
 - **Host tools** lists what opens only on the computer. That is database browsing, record
-  edits, provider credentials, sensitive decisions and device pairing. It shows how to open
-  the database: run `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac),
-  type Database and choose **Go to Database**. For devices, use `pair`, `owner`, `list` and
-  `revoke <id>` at the `studio>` prompt.
+  edits, provider credentials and sensitive decisions. It shows how to open the database: run
+  `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac), type Database and
+  choose **Go to Database**.
 
 Opening Settings keeps the search text. Returning to Tasks, Activity or Models shows it again.
 
@@ -183,58 +127,35 @@ For the Core pages these screens replace, see [the migration table](migration.md
 
 Studio checks the foreground project every five seconds. The role and provider lists can be
 cached for 30 seconds. A save checks the current assignment, model availability, project and
-owner access again. If the response is lost, Studio requests the latest state and never
+sign-in again. If the response is lost, Studio requests the latest state and never
 automatically repeats the save. Core owns the final settings. Sensitive requests still
-require action on the host. The bridge exposes no shell or file operations. Its only task
+require action on the computer. The page exposes no shell or file operations. Its only task
 controls are claim, run and stop for one task, and the plan controls above.
 
 ## When data is missing
 
 The banner at the top of the page says what failed. Saved data stays readable, and changes are
-paused until the connection is back. Tap **Try again** after you fix the cause.
+paused until the connection is back. Select **Try again** after you fix the cause.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| **Can't reach the Studio host.** | The phone cannot reach the host. | Turn on Tailscale or your private connection. Check that the computer is awake and `nativ studio` is running. |
-| **Studio can't reach nativ Core.** | The host runs but Core does not answer. | On the computer, look at the terminal where `nativ studio` runs. If it shows an error or stopped answering, press Ctrl+C and run `nativ studio` again, with the same `--origin` if you use one. Paired devices must pair again after a restart. |
-| **Core changed while Studio was open.** | Core was replaced by a version that this Studio cannot use. | On the computer, restart `nativ studio` with the version of nativ that runs Core. |
-| **Studio has been updated.** | This browser is using an older copy of Studio. | Tap **Reload Studio**. The browser loads the version on the host. |
-| **Couldn't load the project.** | The host sent data Studio cannot read. | Tap **Try again**. If it repeats, check the host terminal for errors. |
+| **Can't reach the Studio host.** | The page cannot reach the Studio host on this computer. | Check that `nativ studio` is still running in its terminal. If it stopped, run `nativ studio` again. |
+| **Studio can't reach nativ Core.** | The host runs but Core does not answer. | Look at the terminal where `nativ studio` runs. If it shows an error or stopped answering, press Ctrl+C and run `nativ studio` again. |
+| **Core changed while Studio was open.** | Core was replaced by a version that this Studio cannot use. | Restart `nativ studio` with the version of nativ that runs Core. |
+| **Studio has been updated.** | This browser is using an older copy of Studio. | Select **Reload Studio**. The browser loads the version on the host. |
+| **Couldn't load the project.** | The host sent data Studio cannot read. | Select **Try again**. If it repeats, check the host terminal for errors. |
+| **Open Studio again.** | The Studio host stopped, so its sign-in ended. A link from an earlier start does not work. | Run `nativ studio` in your project folder. Still running? Press Enter in its terminal. An old tab still signs in by itself. |
 
-With no saved project on this device, the same messages appear on a pairing card. Studio shows no
-sample project in their place.
+## Security
 
-## Optional decision alerts
+Studio runs on this computer only. It listens on `127.0.0.1`, and the sign-in lives in
+this browser. Do not publish its port, and do not put it behind a tunnel or a shared address.
 
-Alerts need the optional `web-push` package. Install it once with `npm install -g web-push`.
-Then give a real Web Push contact address, in addition to your private origin.
+A session and the sign-in link last until Studio stops, and both live in host memory. A host
+restart needs a new sign-in: run `nativ studio` again. Session cookies are HTTP-only and have no expiry. Core's launch key, provider credentials, raw logs,
+commands and transcripts stay on the computer.
 
-```sh
-nativ studio --origin https://studio.example.internal --contact mailto:owner@example.com
-```
-
-Pair as owner, open **Live → Studio preferences** and enable **Decision alerts**. The browser
-must support push and grant permission. While subscribed, the running host checks for new
-owner requests every 15 seconds. Existing requests are skipped. The browser's push service
-receives a generic encrypted message. The lock screen shows only that a decision needs
-attention. Tapping it asks Studio for the latest requests. A resolved request stays closed.
-
-Delivery is best effort. The host keeps push keys and subscriptions in memory. After a host
-restart pair again and re-enable alerts. To stop delivery, turn off the switch or revoke the
-device. Without a contact the host runs without push.
-
-## Offline data and trust
-
-Pair only trusted devices. The service worker stores the application files. It never caches API
-responses. Studio saves the latest limited project snapshot in browser local storage for
-offline reading. It includes project and milestone names, task titles, blocked notes, recent
-activity, model settings and request summaries. Treat these as private project information.
-Core's launch key, provider credentials, raw logs, commands and transcripts are excluded.
-Session cookies are HTTP-only. Offline controls cannot submit changes.
-
-Revocation immediately blocks further host access. A disconnected device may still show its
-local copy. Studio discards it on a rejected reconnect or when it detects expiry. To erase
-the copy on a disconnected device, clear site data there.
+Use an isolated project for real writes and checks.
 
 ## For Studio developers
 
@@ -246,8 +167,7 @@ follow.
 nativ studio --legacy --no-open
 ```
 
-Leave the private launch link in that terminal. In `studio/`, install once and rebuild after
-source changes.
+Keep that terminal open. In `studio/`, install once and rebuild after source changes.
 
 ```sh
 npm ci
@@ -255,14 +175,12 @@ npm run build
 npm run host
 ```
 
-This flow does ask for the launch link for `owner`. Paste it **only into the hidden prompt on
-the computer**, and keep it off the phone, command line and chat. For other ports, use
-`npm run host -- --core-port 4983 --port 4790` with the numbers changed to match.
+This flow prints the sign-in link. Use it only in the terminal on the computer.
+For other ports, use `npm run host -- --core-port 4983 --port 4790` with the numbers changed to
+match.
 
 ## Verify a setup
 
-Pair a viewer first. Compare the active milestone and agents with Core, then take the device
-offline and confirm the saved timestamp and read-only controls. Reconnect and revoke the
-device from the host. Studio should return to pairing. For phone release testing, repeat
-over the private connection away from home and verify a new request on the installed app.
-Use an isolated project for real owner writes and device notification delivery checks.
+Open the project with `nativ studio`. Compare the active milestone and agents with Core, then
+stop the Core process and confirm that the page shows the saved timestamp and read-only
+controls. Restart Core and confirm that the page returns to live data.

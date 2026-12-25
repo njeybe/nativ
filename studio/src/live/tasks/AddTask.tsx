@@ -34,8 +34,8 @@ export function AddTask() {
           <div className="card" style={{ maxWidth: '26rem' }}>
             <h2>Add task</h2>
             <p>
-              Ask the architect to plan the task, or run this command on the host. Replace the title
-              first.
+              Ask the architect to plan the task, or run this command in the terminal. Replace the
+              title first.
             </p>
             <p>
               <code style={{ userSelect: 'all' }}>{command}</code>

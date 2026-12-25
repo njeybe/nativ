@@ -25,11 +25,11 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
     signal: AbortSignal.timeout(method === 'PUT' ? 35000 : 22000),
   })
   if (!result.headers.get('content-type')?.includes('application/json'))
-    throw Error('Studio host unavailable.')
+    throw Error('Studio unavailable.')
   const data = await result.json()
   if (!result.ok) {
     const code = typeof data.code === 'string' ? data.code : undefined
-    throw new ApiError(result.status, data.error || 'The host declined this request.', code)
+    throw new ApiError(result.status, data.error || 'Studio declined this request.', code)
   }
   return data
 }
@@ -54,7 +54,7 @@ export function previous(): Session | undefined {
     const cached = localStorage.getItem(cacheKey)
     if (!cached) return
     const parsed = sessionSchema.safeParse(JSON.parse(cached))
-    if (parsed.success && parsed.data.expires > Date.now()) return parsed.data
+    if (parsed.success) return parsed.data
     localStorage.removeItem(cacheKey)
   } catch {
     return undefined
@@ -79,7 +79,6 @@ export function remember(session?: Session) {
           ...session,
           snapshot,
           canEdit: false,
-          pushKey: null,
           providers: undefined,
         }),
       )

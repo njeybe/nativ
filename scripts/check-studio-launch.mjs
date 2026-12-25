@@ -27,6 +27,11 @@ function assertThat(condition, message) {
   if (!condition) throw new CheckFailure(message);
 }
 
+function loadState() {
+  const stateUrl = pathToFileURL(path.join(repoRoot, 'dist', 'modules', 'state', 'index.js'));
+  return import(stateUrl.href);
+}
+
 async function writeProject(tmp) {
   const home = path.join(tmp, 'home');
   const project = path.join(tmp, 'project');
@@ -35,8 +40,7 @@ async function writeProject(tmp) {
   const init = spawnSync('git', ['init', '-q'], { cwd: project, encoding: 'utf8' });
   assertThat(init.status === 0, 'git init failed');
   process.env[STATE_HOME] = home;
-  const stateUrl = pathToFileURL(path.join(repoRoot, 'dist', 'modules', 'state', 'index.js'));
-  const state = await import(stateUrl.href);
+  const state = await loadState();
   const task = {
     id: 't1', title: 'Launch check', description: '', assignedSubagent: 'backend',
     dependencies: [], targetFiles: [], status: 'pending', verificationCommand: 'true',
@@ -50,12 +54,12 @@ async function writeProject(tmp) {
   return { home, project };
 }
 
-function startLauncher(project, home) {
+function startLauncher(project, home, port) {
   const env = { ...process.env, NATIV_AGENT_ID: 'launch-check', HOME: home, USERPROFILE: home };
   env[STATE_HOME] = home;
   delete env.NODE_OPTIONS;
   const cli = path.join(repoRoot, 'bin', 'cli.js');
-  return spawn(process.execPath, [cli, 'studio', '--no-open', '--port', '0'], {
+  return spawn(process.execPath, [cli, 'studio', '--no-open', '--port', String(port)], {
     cwd: project, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
 }
@@ -140,10 +144,10 @@ async function checkServed(base, cookie) {
   ok('owner route is refused with 403');
 }
 
-async function run(tmp) {
-  const { project, home } = await writeProject(tmp);
+// Starts the launcher on `port`, signs in, and returns its output once the port has closed.
+async function runLauncher(project, home, port) {
   const output = { text: '' };
-  const child = startLauncher(project, home);
+  const child = startLauncher(project, home, port);
   const collect = (chunk) => {
     output.text += chunk.toString();
   };
@@ -159,9 +163,15 @@ async function run(tmp) {
     await killAndWaitForExit(child);
     await waitForPortClosed(Number(new URL(base).port));
     ok('Studio port closed after the launcher was killed');
+    return output.text;
   } finally {
     await killAndWaitForExit(child);
   }
+}
+
+async function run(tmp) {
+  const { project, home } = await writeProject(tmp);
+  await runLauncher(project, home, 0);
 }
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-studio-launch-')));
