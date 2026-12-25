@@ -42,7 +42,9 @@ cd your-project
 nativ init
 ```
 
-`init` creates the project's plan and contracts, kept outside your repository. Want to start small? `nativ init --lite` sets up an empty plan with no contracts. What `init` writes is in [docs/installation.md](docs/installation.md#what-init-does).
+`init` detects the project, runs setup and creates the plan and contracts outside your repository.
+It also scans code style in supported projects. To start with an empty plan and no contracts,
+use `nativ init --lite`. [What init writes](docs/installation.md#what-init-does)
 
 **3. Check that everything is connected.**
 
@@ -57,6 +59,10 @@ Open Claude Code in the project once and accept the prompt to trust the folder.
 - "Map this codebase with the explorer." (for existing code)
 - "Design a booking feature with the architect."
 - "Run the next task." or "Work through the plan."
+
+Run `nativ` at any time to see progress, blockers and suggested next steps. To work through an
+approved plan from the terminal, start the queue with `nativ run`. Use `nativ run --detach` to
+get your prompt back immediately, then `nativ run status` to check on the workers.
 
 ## Usage and configuration
 
@@ -84,20 +90,23 @@ The full day is in [A typical day](docs/how-it-works.md#a-typical-day).
 
 ### Common commands
 
+`nativ --help` groups ten everyday commands by purpose. Use `nativ --help-advanced` for the
+remaining commands or `nativ --help-all` for every command and alias.
+
 | Command | What it does |
 | :--- | :--- |
 | `nativ init` | Set nativ up in a project |
 | `nativ doctor` | Check that everything is connected; `--fix` repairs what it can |
+| `nativ plan --help` | Find plan changes, task commands and milestones |
+| `nativ run` | Start the queue for the current plan |
 | `nativ status` | Progress for each milestone |
-| `nativ task next` | The next task, with only the context it needs |
 | `nativ verify` | Run the checks for a task, a milestone or everything |
-| `nativ contract diff` | Code that drifted from the API and screen contracts |
-| `nativ evidence <id>` | The evidence for a pull request, ready to paste |
-| `nativ studio` | Open the dashboard |
-| `nativ queue start` | Work through the plan in the background |
+| `nativ review` | Have agents review pending proposals |
+| `nativ config` | Inspect settings and find the commands that change them |
+| `nativ studio` | Open the Studio in your browser; `--legacy` opens the previous one |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
 
-The full list is in [docs/configuration.md](docs/configuration.md#common-commands).
+See the [command reference](docs/reference.md#command-map) for the full list.
 
 ### Links
 

@@ -17,9 +17,35 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--help-advanced",
+        "description": "list the commands not shown here",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--help-all",
+        "description": "list every command path and alias",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI\nagents pluggable\n\nOptions:\n  -V, --version                                        output the version number\n  -h, --help                                           display help for command\n\nCommands:\n  init [options] [targetDir]                           Scaffold the workflow (.ai/, AGENTS.md, directives) and the Claude Code configuration in the target directory\n  setup [options] [targetDir]                          Write the Claude Code configuration (.mcp.json, .claude/settings.json, agents, AGENTS.md), merging without overwriting your own settings\n  doctor [options] [targetDir]                         Check the Claude Code integration for drift (MCP server, hooks, permissions, agents, providers) and repair it with --fix\n  checks                                               Suggest verification checks from detected check packs\n  models [options] [targetDir]                         Show provider access, available models and the model for each role\n  settings                                             Owner only: change project settings\n  delegate                                             Owner only: let the PM decide for a limited time\n  update [options] [targetDir]                         Refresh directives, role guides and the Claude Code configuration to the latest templates. Files you edited are kept; contracts and the plan are never touched\n  status [options] [targetDir]                         Inspect current execution progress and telemetry from .ai/master_plan.json\n  job                                                  Background check jobs: run, status, wait and list\n  release                                              Plan the next version and changelog from completed tasks\n  skills                                               Skills found for this project and which files they match\n  parts [options] [action] [part] [targetDir]          List, turn on or turn off the optional parts (db, queue, studio, ...)\n  where [options] [targetDir]                          Show where the project state lives, its size and mode\n  migrate [options] [targetDir]                        Move project state outside the project in safe steps (dry-run, copy, verify, remove-old)\n  forget [targetDir]                                   Remove the state kept outside the project (human only, interactive)\n  unsetup [targetDir]                                  Remove the project files nativ wrote, after a typed yes (human only, interactive)\n  watch [options] [targetDir]                          Watch agent activity live: lanes, status and recent events\n  validate [options] [targetDir]                       Verify integrity of all .ai contracts, schemas, and agent profiles\n  tasks [options] [targetDir]                          List all project tasks with optional filters (--available, --status, --milestone, --json)\n  verify [options] [taskId] [targetDir]                Execute task verification commands to prevent regressions and validate build health\n  bench [options] [targetDir]                          Run synthetic evaluation benchmarks across concurrency, invariants, verifications, and telemetry\n  profile [options] [profile] [targetDir]              Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n  task                                                 Manage task lifecycle and JIT context slicing in .ai/master_plan.json\n  milestone                                            Move finished milestones out of .ai/master_plan.json and back\n  check                                                Checks on project files\n  design                                               Design profile tools\n  contract                                             Compare the code with the API and UI contracts\n  evidence [options] <ids...>                          Print the PR evidence pack for tasks or milestones: criteria, gate runs, scope, drift, verifier findings and cost (read-only; nativ never pushes)\n  risk [options] <ids...>                              Rank the files of tasks or milestones by risk, riskiest first, with the reasons (contract drift, findings, hooks, scope, sensitive paths, skipped checks)\n  finding                                              File and list findings about completed work (no free text is stored)\n  verdict [options] <taskId> [targetDir]               Record the verifier's verdict on a task; a fail needs a finding filed since the task completed\n  scorecard [options] [targetDir]                      First try, scope, cost and quality per role and model\n  eval                                                 Human ratings that check how far the judge can be trusted\n  decide [options] <kind> <id> <decision> [targetDir]  PM only: approve or reject a lesson, plan-change, style or escalation proposal\n  stop [options] [targetDir]                           Ask chat-run agents to stop writing (runner children ignore it)\n  queue                                                Run the plan in the background: parallel workers, merges, milestone checks\n  learn                                                Project lessons the contracts do not capture: agents propose, a human approves\n  lessons                                              Mine recent work into lessons\n  plan                                                 Changes to the plan: agents propose, a human approves\n  escalation                                           Architect escalation verbs\n  style                                                The learned code style of this project\n  card                                                 Decision cards for the owner\n  review [options] [ids...]                            Run agent reviews of pending proposals (the reviewer decides, not the caller)\n  digest                                               What agent reviews decided, with undo\n  runs                                                 Recorded agent runs: list them and replay one step by step\n  hook                                                 Claude Code hook entry points for role enforcement\n  worktree                                             Manage isolated git worktrees for parallel agent execution\n  db                                                   Database telemetry, schema introspection, drift detection, and the local DB Studio (credentials never leave this process)\n  studio [options] [targetDir]                         Launch the local Nativ DB Studio web dashboard (alias for `db ui`)\n  dev                                                  Contributors: link this clone into the nativ command and plugin\n  test                                                 Generate contract and database integrity tests from .ai/ contracts\n  triage [options] [escalationId] [targetDir]          Run the Tier 1 AI Strategist (Claude by default, Gemini optional) on pending escalations: auto-resolve safe contract fixes or present a decision card\n  notify                                               Human notifications (webhook or command) for decisions and circuit-breaker trips\n  mcp [targetDir]                                      Run the native MCP (Model Context Protocol) server over stdio, exposing nativ tools and .ai/ contract resources\n  help [command]                                       display help for command\n"
+    "help": "Usage: nativ [options] [command]\n\nRole-based multi-agent workflow harness: Claude Code by default, other AI agents pluggable\n\nGetting started:\n  init    Set up nativ in this project\n  doctor  Check the setup and suggest repairs\n\nDevelopment:\n  plan    Review and change the plan\n  run     Start the queue or check, pause and stop a run\n  status  Show progress across milestones\n  verify  Run task verification checks\n\nManagement:\n  review  Run agent reviews of pending proposals\n  config  Show settings and how to change them\n  studio  Open the local web dashboard\n  update  Refresh nativ files to the latest templates\n\nOptions:\n  -V, --version    output the version number\n  --help-advanced  list the commands not shown here\n  --help-all       list every command path and alias\n  -h, --help       display help for command\n\nRun nativ with no command for a summary of this project.\nRun nativ help <command> for the details of one command.\n"
   },
   {
     "name": "nativ init",
@@ -1356,6 +1382,23 @@
     "help": "Usage: nativ parts [options] [action] [part] [targetDir]\n\nList, turn on or turn off the optional parts (db, queue, studio, ...)\n\nOptions:\n  --json      Output the parts as JSON\n  -h, --help  display help for command\n"
   },
   {
+    "name": "nativ config",
+    "aliases": [],
+    "description": "Show the profile, models, parts and settings (read-only) and how to change them",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [],
+    "help": "Usage: nativ config [options] [targetDir]\n\nShow the profile, models, parts and settings (read-only) and how to change them\n\nOptions:\n  -h, --help  display help for command\n"
+  },
+  {
     "name": "nativ where",
     "aliases": [],
     "description": "Show where the project state lives, its size and mode",
@@ -1813,9 +1856,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--seed <n>",
+        "description": "Reuse this seed for every acceptance check with seed: true",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+    "help": "Usage: nativ verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ bench",
@@ -2249,6 +2305,19 @@
         "choices": null
       },
       {
+        "flags": "--acceptance-map <json or file>",
+        "description": "Which checks prove which --accept lines: JSON text, or a path to a JSON file",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--new-milestone <name>",
         "description": "Create the next milestone with this name and add the task to it",
         "required": true,
@@ -2327,7 +2396,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>      Target milestone ID or name (default: active\n                            milestone, or the fast-path milestone with\n                            --fast-path)\n  -a, --agent <name>        Assigned sub-agent (default backend)\n  -v, --verify <command>    Verification command run by the task complete\n                            gatekeeper\n  -f, --files <paths>       Comma-separated target files\n  -d, --description <text>  Task description\n  --fast-path               Route to the fast-path milestone (created on first\n                            use) and flag the task as fast path\n  --deps <ids>              Comma-separated dependency task IDs\n  --spec-refs <refs>        Comma-separated spec anchors, e.g.\n                            ui_specs.md#appointment-list\n  --skills <names>          Comma-separated skill names the worker should load\n  --complexity <level>      Task complexity: simple, standard or complex\n  --kind <kind>             Verification kind: unit, integration,\n                            static-config, docs, probe or manual\n  --notes <text>            Task notes (required with --kind manual)\n  --accept <text>           Acceptance (\"done when\") line; repeatable, each\n                            value kept whole\n  --fixes <taskId:reason>   Task this one fixes, reason regression, finding or\n                            gap; repeatable\n  --retires-tests <paths>   Comma-separated tests/ files to retire; filed as a\n                            plan change, so deleting them stays blocked until\n                            approved\n  --new-milestone <name>    Create the next milestone with this name and add\n                            the task to it\n  --force                   With --new-milestone, allow it while a planned\n                            milestone is still open\n  --verify-timeout <ms>     Gate time limit in ms, 1000 to 3600000\n  --change <kind>           Change kind: breaking, feature, fix or internal\n  --skip-plan-check         Person only: start or add the task even though the\n                            plan check refuses it\n  --json                    Output the created task as JSON\n  -h, --help                display help for command\n"
+    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>             Target milestone ID or name (default: active\n                                   milestone, or the fast-path milestone with\n                                   --fast-path)\n  -a, --agent <name>               Assigned sub-agent (default backend)\n  -v, --verify <command>           Verification command run by the task\n                                   complete gatekeeper\n  -f, --files <paths>              Comma-separated target files\n  -d, --description <text>         Task description\n  --fast-path                      Route to the fast-path milestone (created on\n                                   first use) and flag the task as fast path\n  --deps <ids>                     Comma-separated dependency task IDs\n  --spec-refs <refs>               Comma-separated spec anchors, e.g.\n                                   ui_specs.md#appointment-list\n  --skills <names>                 Comma-separated skill names the worker\n                                   should load\n  --complexity <level>             Task complexity: simple, standard or complex\n  --kind <kind>                    Verification kind: unit, integration,\n                                   static-config, docs, probe or manual\n  --notes <text>                   Task notes (required with --kind manual)\n  --accept <text>                  Acceptance (\"done when\") line; repeatable,\n                                   each value kept whole\n  --fixes <taskId:reason>          Task this one fixes, reason regression,\n                                   finding or gap; repeatable\n  --retires-tests <paths>          Comma-separated tests/ files to retire;\n                                   filed as a plan change, so deleting them\n                                   stays blocked until approved\n  --acceptance-map <json or file>  Which checks prove which --accept lines:\n                                   JSON text, or a path to a JSON file\n  --new-milestone <name>           Create the next milestone with this name and\n                                   add the task to it\n  --force                          With --new-milestone, allow it while a\n                                   planned milestone is still open\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --change <kind>                  Change kind: breaking, feature, fix or\n                                   internal\n  --skip-plan-check                Person only: start or add the task even\n                                   though the plan check refuses it\n  --json                           Output the created task as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ task quick",
@@ -2759,9 +2828,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--seed <n>",
+        "description": "Reuse this seed for every acceptance check with seed: true",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  -h, --help            display help for command\n"
+    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ task ask",
@@ -3336,7 +3418,7 @@
     "description": "Checks on project files",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                          display help for command\n\nCommands:\n  docs [options] <files...>           Check backticked paths, placeholders,\n                                      settings and nativ flags in markdown\n                                      files\n  instructions [options] [targetDir]  Find other tools' rule files (Cursor,\n                                      Copilot, Windsurf, Cline, ...) that\n                                      contradict or copy AGENTS.md\n  quick [options] [targetDir]         Run the per-file pack checks on changed\n                                      files; never completes a task\n  help [command]                      display help for command\n"
+    "help": "Usage: nativ check [options] [command]\n\nChecks on project files\n\nOptions:\n  -h, --help                          display help for command\n\nCommands:\n  docs [options] <files...>           Check backticked paths, placeholders,\n                                      settings and nativ flags in markdown\n                                      files\n  instructions [options] [targetDir]  Find other tools' rule files (Cursor,\n                                      Copilot, Windsurf, Cline, ...) that\n                                      contradict or copy AGENTS.md\n  quick [options] [targetDir]         Run the per-file pack checks on changed\n                                      files; never completes a task\n  rules [options] [targetDir]         Check the code against this project's own\n                                      rules\n  help [command]                      display help for command\n"
   },
   {
     "name": "nativ check docs",
@@ -3456,6 +3538,89 @@
       }
     ],
     "help": "Usage: nativ check quick [options] [targetDir]\n\nRun the per-file pack checks on changed files; never completes a task\n\nOptions:\n  --files <list>  Comma-separated files (default: git changed files)\n  --json          Output findings as JSON\n  -h, --help      display help for command\n"
+  },
+  {
+    "name": "nativ check rules",
+    "aliases": [],
+    "description": "Check the code against this project's own rules",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--files <list>",
+        "description": "Comma-separated files, folders or globs",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--rule <id>",
+        "description": "Check only this rule",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output findings as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--accept",
+        "description": "Accept findings as the baseline (owner only, needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--reason <text>",
+        "description": "Record why the owner accepted the findings",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ check rules [options] [targetDir]\n\nCheck the code against this project's own rules\n\nOptions:\n  --files <list>   Comma-separated files, folders or globs\n  --rule <id>      Check only this rule\n  --json           Output findings as JSON\n  --accept         Accept findings as the baseline (owner only, needs a\n                   terminal)\n  --reason <text>  Record why the owner accepted the findings\n  -h, --help       display help for command\n"
   },
   {
     "name": "nativ design",
@@ -3944,9 +4109,35 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--criterion <id>",
+        "description": "Decide this review criterion of the task instead",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--note <text>",
+        "description": "A short note with the decision, at most 300 characters",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  -h, --help         display help for command\n"
+    "help": "Usage: nativ verdict [options] <taskId> [targetDir]\n\nRecord the verifier's verdict on a task; a fail needs a finding filed since the\ntask completed\n\nOptions:\n  --result <result>  pass or fail\n  --criterion <id>   Decide this review criterion of the task instead\n  --note <text>      A short note with the decision, at most 300 characters\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ scorecard",
@@ -4171,7 +4362,7 @@
     "options": [
       {
         "flags": "--goal <text>",
-        "description": "Goal id from the plan agreement, e.g. G1",
+        "description": "Goal id from the plan agreement, e.g. G1 (not needed for a lesson)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4184,7 +4375,7 @@
       },
       {
         "flags": "--serves <text>",
-        "description": "Task the decision serves, in an agreed milestone, e.g. task-12",
+        "description": "Task the decision serves, in an agreed milestone, e.g. task-12 (not needed for a lesson)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -4235,7 +4426,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ decide [options] <kind> <id> <decision> [targetDir]\n\nPM only: approve or reject a lesson, plan-change, style or escalation proposal\n\nOptions:\n  --goal <text>    Goal id from the plan agreement, e.g. G1\n  --serves <text>  Task the decision serves, in an agreed milestone, e.g.\n                   task-12\n  --source <text>  Where the proposal came from: plan:<path>, contract:<name>,\n                   lesson:<id>, answer:<id> or finding:<id>, e.g. finding:f-3\n  --risk <text>    The risk of this decision\n  --reason <text>  Why (at most 300 characters)\n  -h, --help       display help for command\n"
+    "help": "Usage: nativ decide [options] <kind> <id> <decision> [targetDir]\n\nPM only: approve or reject a lesson, plan-change, style or escalation proposal\n\nOptions:\n  --goal <text>    Goal id from the plan agreement, e.g. G1 (not needed for a\n                   lesson)\n  --serves <text>  Task the decision serves, in an agreed milestone, e.g.\n                   task-12 (not needed for a lesson)\n  --source <text>  Where the proposal came from: plan:<path>, contract:<name>,\n                   lesson:<id>, answer:<id> or finding:<id>, e.g. finding:f-3\n  --risk <text>    The risk of this decision\n  --reason <text>  Why (at most 300 characters)\n  -h, --help       display help for command\n"
   },
   {
     "name": "nativ stop",
@@ -4466,6 +4657,182 @@
     "help": "Usage: nativ queue status [options] [targetDir]\n\nShow the running queue\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
   },
   {
+    "name": "nativ run",
+    "aliases": [],
+    "description": "Run the plan in the background: parallel workers, merges, milestone checks (queue start)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--concurrency <n>",
+        "description": "Workers at once, 1 to 8",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--engine <engine>",
+        "description": "cli or native",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--detach",
+        "description": "Run as a background process and return its pid",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run [options] [command] [targetDir]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n(queue start)\n\nOptions:\n  --concurrency <n>             Workers at once, 1 to 8\n  --engine <engine>             cli or native\n  --detach                      Run as a background process and return its pid\n  -h, --help                    display help for command\n\nCommands:\n  status [options] [targetDir]  Show the running queue (queue status)\n  pause [options] [targetDir]   Pause the run after its active tasks, or resume\n                                it (queue pause)\n  stop [options] [targetDir]    Ask the run to stop (queue stop; nativ stop is\n                                for chat agents)\n  help [command]                display help for command\n"
+  },
+  {
+    "name": "nativ run status",
+    "aliases": [],
+    "description": "Show the running queue (queue status)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run status [options] [targetDir]\n\nShow the running queue (queue status)\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ run pause",
+    "aliases": [],
+    "description": "Pause the run after its active tasks, or resume it (queue pause)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--resume",
+        "description": "Clear the pause request",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--after-step",
+        "description": "Also stop live agents after their current step",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run pause [options] [targetDir]\n\nPause the run after its active tasks, or resume it (queue pause)\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
+  },
+  {
+    "name": "nativ run stop",
+    "aliases": [],
+    "description": "Ask the run to stop (queue stop; nativ stop is for chat agents)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--now",
+        "description": "Abort the active runs instead of waiting",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run stop [options] [targetDir]\n\nAsk the run to stop (queue stop; nativ stop is for chat agents)\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
+  },
+  {
     "name": "nativ learn",
     "aliases": [],
     "description": "Project lessons the contracts do not capture: agents propose, a human approves",
@@ -4549,6 +4916,19 @@
         "choices": null
       },
       {
+        "flags": "--rule <json or file>",
+        "description": "Project rule and its passing and failing examples",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--by <who>",
         "description": "Who proposes it (defaults to NATIV_ROLE)",
         "required": true,
@@ -4575,7 +4955,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --rule <json or file>    Project rule and its passing and failing examples\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
   },
   {
     "name": "nativ learn approve",
@@ -4808,7 +5188,7 @@
     "description": "Changes to the plan: agents propose, a human approves",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] <taskId> [targetDir]  Propose a change to one task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  agree [options] [targetDir]             Agree the plan: record the open milestones and their tasks (interactive terminal only)\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
+    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] <taskId> [targetDir]  Propose a change to one task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  agree [options] [targetDir]             Agree the plan: record the open milestones and their tasks (interactive terminal only)\n  features [options] <file> [targetDir]   Write the feature map from a JSON file (owner only, interactive terminal only)\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
   },
   {
     "name": "nativ plan propose",
@@ -4964,6 +5344,19 @@
         "choices": null
       },
       {
+        "flags": "--acceptance-map <json or file>",
+        "description": "Replace the whole acceptance map: JSON text, or a path to a JSON file",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--release",
         "description": "Move a blocked task back to pending",
         "required": false,
@@ -5016,7 +5409,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan propose [options] <taskId> [targetDir]\n\nPropose a change to one task (it waits for a human to approve it)\n\nOptions:\n  --reason <why>           Why the plan should change (at most 500 characters)\n  --task <taskId>          The task where it came up\n  --by <who>               Who proposes it (defaults to NATIV_AGENT_ID or\n                           NATIV_ROLE)\n  --add-deps <ids>         Comma-separated dependencies to add\n  --remove-deps <ids>      Comma-separated dependencies to remove\n  --add-files <paths>      Comma-separated target files to add\n  --retires-tests <paths>  Comma-separated tests/ files the task may delete (\"\"\n                           clears)\n  --notes <text>           Replace the task notes\n  --verify-timeout <ms>    Gate time limit in ms, 1000 to 3600000\n  --verify <command>       Replace the task verification command\n  --release                Move a blocked task back to pending\n  --drop                   Drop the task (excludes every other change option)\n  --replaced-by <taskId>   With --drop: the task that takes over its dependents\n  --json                   Output the stored record as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ plan propose [options] <taskId> [targetDir]\n\nPropose a change to one task (it waits for a human to approve it)\n\nOptions:\n  --reason <why>                   Why the plan should change (at most 500\n                                   characters)\n  --task <taskId>                  The task where it came up\n  --by <who>                       Who proposes it (defaults to NATIV_AGENT_ID\n                                   or NATIV_ROLE)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --drop                           Drop the task (excludes every other change\n                                   option)\n  --replaced-by <taskId>           With --drop: the task that takes over its\n                                   dependents\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ plan edit",
@@ -5185,6 +5578,19 @@
         "choices": null
       },
       {
+        "flags": "--acceptance-map <json or file>",
+        "description": "Replace the whole acceptance map: JSON text, or a path to a JSON file",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--release",
         "description": "Move a blocked task back to pending",
         "required": false,
@@ -5211,7 +5617,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan edit [options] <taskId> [targetDir]\n\nArchitect edit of one task, applied now and recorded in the review digest\n\nOptions:\n  --reason <why>           Why the plan changes (required)\n  --add-deps <ids>         Comma-separated dependencies to add\n  --remove-deps <ids>      Comma-separated dependencies to remove\n  --set-deps <ids>         Replace the dependency list\n  --add-files <paths>      Comma-separated target files to add\n  --retires-tests <paths>  Comma-separated tests/ files the task may delete (\"\"\n                           clears)\n  --skills <names>         Replace the comma-separated skill names (empty\n                           clears)\n  --notes <text>           Replace the task notes\n  --verify-timeout <ms>    Gate time limit in ms, 1000 to 3600000\n  --verify <command>       Replace the task verification command\n  --change <kind>          Change kind: breaking, feature, fix or internal\n  --release                Move a blocked task back to pending\n  --json                   Output the stored record as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ plan edit [options] <taskId> [targetDir]\n\nArchitect edit of one task, applied now and recorded in the review digest\n\nOptions:\n  --reason <why>                   Why the plan changes (required)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --set-deps <ids>                 Replace the dependency list\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --skills <names>                 Replace the comma-separated skill names\n                                   (empty clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --change <kind>                  Change kind: breaking, feature, fix or\n                                   internal\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ plan approve",
@@ -5373,6 +5779,58 @@
       }
     ],
     "help": "Usage: nativ plan agree [options] [targetDir]\n\nAgree the plan: record the open milestones and their tasks (interactive\nterminal only)\n\nOptions:\n  --milestone <ids>       Comma-separated milestone ids (default: every open\n                          one)\n  --goal <G1=text@areas>  Goal with comma-separated file areas, e.g. \"G1=Fix\n                          login@src/auth/\"; repeatable\n  -y, --yes               Skip the confirmation question (still needs a\n                          terminal)\n  -h, --help              display help for command\n"
+  },
+  {
+    "name": "nativ plan features",
+    "aliases": [],
+    "description": "Write the feature map from a JSON file (owner only, interactive terminal only)",
+    "arguments": [
+      {
+        "name": "file",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "-y, --yes",
+        "description": "Skip the confirmation question (still needs a terminal)",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ plan features [options] <file> [targetDir]\n\nWrite the feature map from a JSON file (owner only, interactive terminal only)\n\nOptions:\n  -y, --yes   Skip the confirmation question (still needs a terminal)\n  --json      Output as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ plan list",
@@ -6854,7 +7312,7 @@
   {
     "name": "nativ studio",
     "aliases": [],
-    "description": "Launch the local Nativ DB Studio web dashboard (alias for `db ui`)",
+    "description": "Open nativ Studio in your browser",
     "arguments": [
       {
         "name": "targetDir",
@@ -6868,7 +7326,7 @@
     "options": [
       {
         "flags": "-p, --port <port>",
-        "description": "Port to listen on (default 4983)",
+        "description": "Port for Studio (default 4790; with --legacy 4983)",
         "required": true,
         "optional": false,
         "mandatory": false,
@@ -6891,9 +7349,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--legacy",
+        "description": "Open the previous Studio",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ studio [options] [targetDir]\n\nLaunch the local Nativ DB Studio web dashboard (alias for `db ui`)\n\nOptions:\n  -p, --port <port>  Port to listen on (default 4983)\n  --no-open          Do not open the browser automatically\n  -h, --help         display help for command\n"
+    "help": "Usage: nativ studio [options] [targetDir]\n\nOpen nativ Studio in your browser\n\nOptions:\n  -p, --port <port>  Port for Studio (default 4790; with --legacy 4983)\n  --no-open          Do not open the browser automatically\n  --legacy           Open the previous Studio\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ dev",

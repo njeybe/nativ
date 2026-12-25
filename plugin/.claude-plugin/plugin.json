@@ -1,7 +1,7 @@
 {
   "name": "nativ",
   "displayName": "nativ",
-  "version": "3.8.2",
+  "version": "3.9.0",
   "description": "Role-based multi-agent workflow for Claude Code: architect, worker, verifier, explorer, researcher and documenter agents, task-scope enforcement, and the nativ MCP server.",
   "author": {
     "name": "JB Natividad"

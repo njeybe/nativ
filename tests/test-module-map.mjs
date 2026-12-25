@@ -18,7 +18,7 @@ const map = JSON.parse(fs.readFileSync(path.join(root, mapFile), 'utf8'));
 
 const NAMES = [
   'state', 'settings', 'plan', 'gate', 'guards', 'governance', 'contracts',
-  'execution', 'insights', 'learning', 'setup', 'release', 'db', 'studio', 'app',
+  'execution', 'insights', 'learning', 'setup', 'release', 'db', 'studio', 'studio-api', 'app',
 ];
 const LAYERS = ['L0', 'L1', 'L2', 'L3', 'L4'];
 const modules = map.modules;

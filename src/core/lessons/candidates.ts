@@ -45,7 +45,43 @@ export interface CandidateStore {
 
 export function loadCandidates(file: string): CandidateStore {
   if (!existsSync(file)) return { candidates: [], rejected: {} };
-  return JSON.parse(readFileSync(file, 'utf-8')) as CandidateStore;
+  const store = JSON.parse(readFileSync(file, 'utf-8')) as CandidateStore;
+  return { ...store, candidates: collapseDuplicates(store.candidates) };
+}
+
+function isLive(c: Candidate): boolean {
+  return c.status === 'open' || c.status === 'drafted';
+}
+
+function mergeGroup(group: Candidate[]): Candidate {
+  const keeper = group.find((c) => c.status === 'drafted') ?? group[0];
+  const seen = new Set<string>();
+  const evidence = group.flatMap((c) => c.evidence).filter((e) => {
+    const key = `${e.taskId}/${e.eventId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const lastAt = group.map((c) => c.lastAt).sort().at(-1) ?? keeper.lastAt;
+  return { ...keeper, evidence: evidence.slice(-MAX_EVIDENCE), lastAt };
+}
+
+/** One live candidate per id; a store written by 3.8.2 holds many copies. */
+function collapseDuplicates(candidates: Candidate[]): Candidate[] {
+  const groups = new Map<string, Candidate[]>();
+  for (const c of candidates.filter(isLive)) groups.set(c.id, [...(groups.get(c.id) ?? []), c]);
+  const done = new Set<string>();
+  const result: Candidate[] = [];
+  for (const c of candidates) {
+    if (!isLive(c)) {
+      result.push(c);
+      continue;
+    }
+    if (done.has(c.id)) continue;
+    done.add(c.id);
+    result.push(mergeGroup(groups.get(c.id) ?? [c]));
+  }
+  return result;
 }
 
 export function saveCandidates(file: string, store: CandidateStore): void {
@@ -74,7 +110,7 @@ export function addEvidence(
   if (rejectedAt !== undefined && now - rejectedAt < REJECT_MS) return store;
   const rejected = { ...store.rejected };
   delete rejected[fp];
-  const existing = store.candidates.find((c) => c.fingerprint === fp && isOpen(c));
+  const existing = store.candidates.find((c) => c.fingerprint === fp && isLive(c));
   if (!existing) {
     if (store.candidates.filter(isOpen).length >= MAX_OPEN) return store;
     return { rejected, candidates: [...store.candidates, newCandidate(fp, sig, ev, now)] };

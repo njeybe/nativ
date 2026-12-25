@@ -169,7 +169,9 @@ await test('resolve with the cookie goes through', async () => {
   const human = createStudioSession();
   await withStudio(human, async (studio, cwd) => {
     const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
-    const r = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: resolveBody, cookie });
+    const listed = await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie });
+    const seen = json(listed).escalations[0].seen;
+    const r = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen }, cookie });
     assert.equal(r.status, 200, r.text);
     assert.equal(json(r).ok, true);
     assert.ok(!escFile(cwd).includes(keyOf(human)));
@@ -216,6 +218,100 @@ await test('Host and Origin checks still apply before the key', async () => {
       req.end();
     });
     assert.equal(r, 403);
+  });
+});
+
+await test('escalation stamp is stable, tracks the proposal, and gates resolve', async () => {
+  const human = createStudioSession();
+  await withStudio(human, async (studio, cwd) => {
+    const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
+    const list = async () => json(await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie })).escalations[0];
+    const first = (await list()).seen;
+    assert.match(first, /^[0-9a-f]{64}$/);
+    assert.ok(!first.includes('gap'), 'stamp must not contain the details text');
+    assert.equal((await list()).seen, first);
+
+    const file = path.join(cwd, '.ai', 'escalation.json');
+    const doc = JSON.parse(escFile(cwd));
+    doc.escalations[0].proposedPatch = { target: 'db_schema', operation: 'ADD', path: 'a.b' };
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    const second = (await list()).seen;
+    assert.notEqual(second, first);
+
+    const before = escFile(cwd);
+    const stale = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: first }, cookie });
+    assert.equal(stale.status, 409);
+    assert.equal(json(stale).code, 'ESCALATION_CHANGED');
+    assert.equal(escFile(cwd), before);
+
+    const bad = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: 5 }, cookie });
+    assert.equal(bad.status, 400);
+    assert.equal(escFile(cwd), before);
+
+    for (const body of [resolveBody, { ...resolveBody, seen: '' }]) {
+      const missing = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body, cookie });
+      assert.equal(missing.status, 400);
+      assert.equal(json(missing).code, 'VALIDATION_ERROR');
+      assert.match(json(missing).error, /seen/);
+      assert.equal(escFile(cwd), before);
+    }
+
+    const ok = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve', { body: { ...resolveBody, seen: second }, cookie });
+    assert.equal(ok.status, 200, ok.text);
+    assert.notEqual(escFile(cwd), before);
+  });
+});
+
+const STAMPED_FIELDS = {
+  type: (e) => { e.type = 'contract_drift'; },
+  details: (e) => { e.details = 'a different gap'; },
+  proposedPatch: (e) => { e.proposedPatch = { target: 'db_schema', operation: 'ADD', path: 'a.b' }; },
+  summary: (e) => { e.summary = 'changed summary'; },
+  reason: (e) => { e.reason = 'changed reason'; },
+  recommendedAction: (e) => { e.recommendedAction = 'changed action'; },
+  affectedContracts: (e) => { e.affectedContracts = ['.ai/db_schema.json']; },
+  classification: (e) => { e.classification = 'REQUIRE_HUMAN_DECISION'; },
+  'triage.classification': (e) => { e.triage = { classification: 'AUTO_RESOLVE' }; },
+  'triage.resolution': (e) => { e.triage = { resolution: 'apply the patch' }; },
+  'triage.humanCard': (e) => { e.triage = { humanCard: 'one decision card' }; },
+};
+
+const NEUTRAL_FIELDS = {
+  timestamp: (e) => { e.timestamp = '2026-02-02T00:00:00.000Z'; },
+  resolvedAt: (e) => { e.resolvedAt = '2026-02-03T00:00:00.000Z'; },
+  resolutionNotes: (e) => { e.resolutionNotes = 'owner note'; },
+};
+
+await test('every field the owner reads changes the escalation stamp; bookkeeping does not', async () => {
+  const human = createStudioSession();
+  await withStudio(human, async (studio, cwd) => {
+    const cookie = `${STUDIO_KEY_COOKIE}=${keyOf(human)}`;
+    const list = async () => json(await request(studio.url, 'GET', '/api/pipeline/escalations', { cookie })).escalations[0];
+    const file = path.join(cwd, '.ai', 'escalation.json');
+    const original = escFile(cwd);
+    const edit = (change) => {
+      const doc = JSON.parse(original);
+      change(doc.escalations[0]);
+      fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    };
+    const base = (await list()).seen;
+
+    for (const [field, change] of Object.entries(NEUTRAL_FIELDS)) {
+      edit(change);
+      assert.equal((await list()).seen, base, `${field} must not change the stamp`);
+    }
+
+    for (const [field, change] of Object.entries(STAMPED_FIELDS)) {
+      edit(change);
+      const next = (await list()).seen;
+      assert.notEqual(next, base, `${field} must change the stamp`);
+      const before = escFile(cwd);
+      const stale = await request(studio.url, 'POST', '/api/pipeline/escalations/resolve',
+        { body: { ...resolveBody, seen: base }, cookie });
+      assert.equal(stale.status, 409, `${field}: the previous stamp must get 409`);
+      assert.equal(json(stale).code, 'ESCALATION_CHANGED', field);
+      assert.equal(escFile(cwd), before, `${field}: a refused decision must leave the file untouched`);
+    }
   });
 });
 

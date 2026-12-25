@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="#171417" role="img" aria-label="nativ app icon">
+  <title>nativ app icon</title>
+  <rect width="512" height="512" rx="120" fill="#FFCE20"/>
+  <g fill="#171417" transform="translate(256 256) scale(1.6192307692307693) translate(-133 -93)"><g id="runner">
+    <path d="M8 10C42 25 70 0 109 0C139 0 150 11 143 31C160 12 184 3 205 3C230 3 247 14 253 28C211 21 175 36 145 58C180 62 225 95 255 59C249 80 236 111 224 146C245 140 262 149 263 164C237 178 188 187 148 185L171 115C178 95 172 85 156 85C141 85 132 94 125 112L107 160C93 171 66 164 44 154C34 168 15 178 4 173C0 153 23 106 37 104C43 103 56 115 70 120L97 39C64 42 30 57 8 10Z"/>
+    <ellipse cx="199.5" cy="50" rx="9.8" ry="16" transform="rotate(17 199.5 50)"/>
+    <ellipse cx="231.5" cy="50" rx="9.8" ry="16" transform="rotate(17 231.5 50)"/>
+  </g></g>
+</svg>

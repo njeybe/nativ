@@ -1,0 +1,259 @@
+import { useState, useEffect } from 'react'
+import { StudioShell } from '../components/StudioShell'
+import { Inspector } from '../components/Inspector'
+import { Notice } from '../components/ui/Notice'
+import { DashboardSearch } from '../components/ui/DashboardSearch'
+import { Connect } from './Connect'
+import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
+import { ProjectStamp } from './ProjectStamp'
+import { Overview } from './Overview'
+import { Runs } from './Runs'
+import { LiveActivity } from './LiveActivity'
+import { LiveTasks } from './LiveTasks'
+import { LiveModels } from './LiveModels'
+import { ModelEditor } from './ModelEditor'
+import { PlanControls, PlanStatus } from './PlanControls'
+import { Details } from './Details'
+import { LiveSettings } from './LiveSettings'
+import { useMonitor, type Cause } from './useMonitor'
+import { api, ApiError } from './client'
+import { stamp, label } from './summary'
+import type { Change, Session } from './contract'
+import { readRoute, routeHash, type Filter, type Route, type View } from './view'
+import type { Page } from '../pages'
+import './live.css'
+
+const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }
+
+function failure(cause?: Cause) {
+  return cause === 'core' || cause === 'unknown' ? cause : 'host'
+}
+
+export default function LiveStudio() {
+  const monitor = useMonitor()
+  const { session, status, cause } = monitor
+  if (!session || status === 'signedOut' || isVersionCause(cause)) return <Connect monitor={monitor} />
+  return <Dashboard key={session.device} session={session} monitor={monitor} />
+}
+
+function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
+  const { status, cause, baseline, refresh, cacheFailed } = monitor
+  const [route, setRoute] = useState(readRoute)
+  const { page, tasksTab, filter, milestone, stack } = route
+  const [notice, setNotice] = useState('')
+  // Lives here so the search survives a visit to Settings.
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState(false)
+  const data = session.snapshot
+  const offline = status !== 'live'
+  const panel = stack.at(-1)
+  const parent = stack.at(-2)
+  const role = panel?.kind === 'model' ? data.roles.find((r) => r.role === panel.role) : undefined
+  const locked = offline
+    ? 'Reconnect to change models.'
+    : !session.owner
+      ? 'Read-only. To change models, run nativ studio in a terminal.'
+      : !session.canEdit
+        ? session.providers === undefined && data.roles.length > 0
+          ? 'Checking which models are available.'
+          : 'No available models. Check providers on this computer.'
+        : undefined
+
+  function visit(next: Route, replace = false) {
+    const hash = routeHash(next)
+    if (hash === location.hash) return
+    if (replace) history.replaceState(history.state, '', hash)
+    else {
+      const depth = Math.min(next.stack.length, (history.state?.depth ?? 0) + 1)
+      history.pushState({ depth }, '', hash)
+    }
+    setRoute(next)
+  }
+
+  function navigate(next: Page, filter: Filter = 'All', scope?: string) {
+    const milestone = next === 'Tasks' ? scope ?? data.active ?? '' : undefined
+    visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
+    setNotice('')
+    setQuery('')
+    window.scrollTo(0, 0)
+  }
+
+  function toggleSettings() {
+    if (page !== 'Settings') {
+      const next: Route = { page: 'Settings', tasksTab, filter, milestone, stack: [] }
+      history.pushState({ depth: 0, settings: true }, '', routeHash(next))
+      setRoute(next)
+      window.scrollTo(0, 0)
+      return
+    }
+    // A pasted Settings link has no page behind it, so fall back to Overview.
+    if (history.state?.settings) history.back()
+    else navigate('Overview')
+  }
+
+  function dismiss(count: number) {
+    // A pasted link may have no matching browser history behind it.
+    if (history.state?.depth >= count) history.go(-count)
+    else visit({ ...route, stack: stack.slice(0, -count) }, true)
+  }
+
+  useEffect(() => {
+    // Give a fresh inspector link a page to return to, without adding entries on reload.
+    const initial = readRoute()
+    if (initial.stack.length === 1 && !history.state?.depth) {
+      history.replaceState({ depth: 0 }, '', routeHash({ ...initial, stack: [] }))
+      history.pushState({ depth: 1 }, '', routeHash(initial))
+    }
+    function restore() {
+      setRoute(readRoute())
+    }
+    window.addEventListener('hashchange', restore)
+    return () => window.removeEventListener('hashchange', restore)
+  }, [])
+
+  async function save(change: Change) {
+    if (locked || busy) return
+    setBusy(true)
+    try {
+      try {
+        await api('model', 'PUT', change)
+      } catch (err) {
+        await refresh()
+        if (err instanceof ApiError && err.status < 500) throw err
+        throw Error(
+          'Save outcome unknown. Reopen this role to check the current setting before trying again.',
+        )
+      }
+      await refresh()
+      if (location.hash === routeHash(route)) dismiss(stack.length)
+      setNotice(label(change.next.role) + ' will use ' + change.next.model + ' on future runs.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const view: View = {
+    data,
+    offline,
+    navigate,
+    open: (panel) => visit({ ...route, stack: [...stack, panel] }),
+  }
+  const state = offline
+    ? status === 'checking'
+      ? 'Syncing'
+      : 'Offline'
+    : session.owner
+      ? 'Live'
+      : 'Read-only'
+  return (
+    <StudioShell
+      inspecting={!!panel}
+      page={page}
+      navigate={navigate}
+      state={state}
+      offline={offline}
+      onSettings={toggleSettings}
+      plan={
+        session.owner && !offline ? (
+          <PlanControls plan={data.plan} refresh={refresh} />
+        ) : (
+          <PlanStatus plan={data.plan} offline={offline} />
+        )
+      }
+      searchField={
+        page === 'Activity' ? (
+          <DashboardSearch
+            label="Search activity"
+            placeholder="Search events, tasks, agents"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : page === 'Models' ? (
+          <DashboardSearch
+            label="Search model assignments"
+            placeholder="Search roles, models, providers"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : page === 'Tasks' && tasksTab !== 'worktrees' ? (
+          <DashboardSearch
+            label="Search tasks, agents, models"
+            placeholder="Search tasks, agents, models"
+            query={query}
+            setQuery={setQuery}
+          />
+        ) : undefined
+      }
+      stamp={
+        <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
+      }
+      preferences={() =>
+        session.owner ? null : <p>Read-only. To make changes, run nativ studio in a terminal.</p>
+      }
+    >
+      {status === 'checking' && <Notice>Checking connection…</Notice>}
+      {status === 'offline' && (
+        <ConnectionNotice cause={failure(cause)} at={data.at} retry={() => void refresh()} />
+      )}
+      {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
+      {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
+      <div key={page} className="page">
+        {page === 'Settings' && <LiveSettings session={session} offline={offline} />}
+        {page === 'Overview' && <Overview view={view} baseline={baseline} />}
+        {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
+        {page === 'Tasks' && (
+          <LiveTasks
+            owner={session.owner}
+            view={view}
+            filter={filter}
+            milestone={milestone ?? data.active ?? ''}
+            tab={tasksTab}
+            query={query}
+            setQuery={setQuery}
+            onChange={(filter, milestone, tab) =>
+              visit({ ...route, filter, milestone, tasksTab: tab })
+            }
+          />
+        )}
+        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />}
+        {page === 'Models' && (
+          <LiveModels
+            view={view}
+            session={session}
+            query={query}
+            clear={() => setQuery('')}
+            refresh={refresh}
+          />
+        )}
+      </div>
+      {panel && (
+        <Inspector
+          label={parent ? titles[parent.kind] : page}
+          editing={!!role}
+          close={() => {
+            if (!busy) dismiss(stack.length)
+          }}
+          back={() => {
+            if (!busy) dismiss(1)
+          }}
+        >
+          {offline && <Notice>Last update · {stamp(data.at)}</Notice>}
+          {role ? (
+            <ModelEditor key={role.role} initial={role} data={data} locked={locked} save={save} />
+          ) : (
+            <Details
+              refresh={refresh}
+              panel={panel}
+              view={view}
+              owner={session.owner}
+              onTabChange={(tab) => {
+                if (panel.kind !== 'task' && panel.kind !== 'lane') return
+                visit({ ...route, stack: [...stack.slice(0, -1), { ...panel, tab }] }, true)
+              }}
+            />
+          )}
+        </Inspector>
+      )}
+    </StudioShell>
+  )
+}

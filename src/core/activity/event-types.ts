@@ -143,6 +143,8 @@ export interface FindingAnswerData {
 export interface VerdictData {
   result: 'pass' | 'fail';
   findings: { high: number; medium: number; low: number };
+  /** Set when the verdict decides one review criterion rather than the task. */
+  criterion?: string;
 }
 
 export interface DecisionData {

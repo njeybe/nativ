@@ -1,0 +1,64 @@
+.catalog {
+  min-height: 100dvh;
+  padding: clamp(24px, 6vw, 80px) clamp(12px, 4vw, 40px);
+}
+.catalog main {
+  --panel-fill: var(--surface);
+  --panel-edge: var(--line);
+  container: dashboard / inline-size;
+  max-width: 560px;
+}
+.catalog main > header {
+  display: block;
+  margin-bottom: var(--space-6);
+}
+.catalog main > header small {
+  color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+.catalog h1 {
+  margin-top: var(--space-2);
+  font-size: 1.9rem;
+}
+.examples,
+.example-stack {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.example-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.example-bar {
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-4);
+  justify-content: space-between;
+}
+.example-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+}
+.example-dialog {
+  padding: var(--pad);
+  width: min(370px, 92vw);
+}
+
+.example-navigation {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+.example-navigation aside {
+  height: auto;
+  min-height: 0;
+}

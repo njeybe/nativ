@@ -70,6 +70,20 @@
       ]
     },
     {
+      "name": "check rules",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--accept",
+        "--files <list>",
+        "--json",
+        "--reason <text>",
+        "--rule <id>"
+      ]
+    },
+    {
       "name": "checks",
       "aliases": [],
       "arguments": [],
@@ -96,6 +110,14 @@
       "options": [
         "--files <list>"
       ]
+    },
+    {
+      "name": "config",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
     },
     {
       "name": "contract",
@@ -631,6 +653,7 @@
         "--files <globs>",
         "--json",
         "--role <role>",
+        "--rule <json or file>",
         "--task <taskId>",
         "-d, --details <details>"
       ]
@@ -836,6 +859,7 @@
         "targetDir?"
       ],
       "options": [
+        "--acceptance-map <json or file>",
         "--add-deps <ids>",
         "--add-files <paths>",
         "--change <kind>",
@@ -849,6 +873,18 @@
         "--skills <names>",
         "--verify <command>",
         "--verify-timeout <ms>"
+      ]
+    },
+    {
+      "name": "plan features",
+      "aliases": [],
+      "arguments": [
+        "file",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-y, --yes"
       ]
     },
     {
@@ -871,6 +907,7 @@
         "targetDir?"
       ],
       "options": [
+        "--acceptance-map <json or file>",
         "--add-deps <ids>",
         "--add-files <paths>",
         "--by <who>",
@@ -1033,6 +1070,50 @@
       ]
     },
     {
+      "name": "run",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--concurrency <n>",
+        "--detach",
+        "--engine <engine>"
+      ]
+    },
+    {
+      "name": "run pause",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--after-step",
+        "--json",
+        "--resume"
+      ]
+    },
+    {
+      "name": "run status",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--json"
+      ]
+    },
+    {
+      "name": "run stop",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": [
+        "--now"
+      ]
+    },
+    {
       "name": "runs",
       "aliases": [],
       "arguments": [],
@@ -1180,6 +1261,7 @@
         "targetDir?"
       ],
       "options": [
+        "--legacy",
         "--no-open",
         "-p, --port <port>"
       ]
@@ -1239,6 +1321,7 @@
       ],
       "options": [
         "--accept <text>",
+        "--acceptance-map <json or file>",
         "--change <kind>",
         "--complexity <level>",
         "--deps <ids>",
@@ -1441,6 +1524,7 @@
         "--clean",
         "--isolation <mode>",
         "--json",
+        "--seed <n>",
         "--timeout <ms>",
         "-a, --all",
         "-m, --milestone <id>"
@@ -1544,6 +1628,8 @@
         "targetDir?"
       ],
       "options": [
+        "--criterion <id>",
+        "--note <text>",
         "--result <result>"
       ]
     },
@@ -1558,6 +1644,7 @@
         "--clean",
         "--isolation <mode>",
         "--json",
+        "--seed <n>",
         "--timeout <ms>",
         "-a, --all",
         "-m, --milestone <id>"
@@ -1936,6 +2023,15 @@
             "qa-agent"
           ]
         },
+        "rule": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Project rule with pass and fail examples",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "The task where it came up",
@@ -1979,6 +2075,32 @@
     {
       "name": "nativ_plan_propose",
       "input": {
+        "acceptanceMap": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Replaces the whole acceptance map; one that loosens it waits for the owner",
+          "type": "object",
+          "properties": {
+            "checks": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "criteria": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "checks",
+            "criteria"
+          ],
+          "additionalProperties": false
+        },
         "addDependencies": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Task ids to add as dependencies",
@@ -2167,6 +2289,32 @@
           "items": {
             "type": "string"
           }
+        },
+        "acceptanceMap": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Which checks prove which acceptanceCriteria: { checks, criteria }",
+          "type": "object",
+          "properties": {
+            "checks": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "criteria": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "checks",
+            "criteria"
+          ],
+          "additionalProperties": false
         },
         "assignedSubagent": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2582,6 +2730,16 @@
     {
       "name": "nativ_verdict",
       "input": {
+        "criterion": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Decide this review criterion of the task instead",
+          "type": "string"
+        },
+        "note": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "A short note with a criterion decision, at most 300 characters",
+          "type": "string"
+        },
         "result": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "string",
@@ -2620,6 +2778,13 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Filter by milestone ID or name",
           "type": "string"
+        },
+        "seed": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Reuse this seed for acceptance checks with seed: true",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2717,6 +2882,8 @@
     "planAgreement": "state:plan_agreement.json",
     "planChanges": "state:plan_changes.json",
     "prodAudit": "settings:prod_audit.log",
+    "proofArtifacts": "settings:proof-artifacts",
+    "proofs": "settings:proofs",
     "providerState": "settings:provider-state.json",
     "queue": "settings:queue.json",
     "queueLock": "settings:queue.lock",
@@ -2725,6 +2892,7 @@
     "reviewBulk": "state:review_bulk.json",
     "reviewDigest": "state:review_digest.json",
     "reviewLock": "settings:review.lock",
+    "rulesBaseline": "settings:rules-baseline.json",
     "runsDir": "settings:runs",
     "scorecard": "settings:scorecard.json",
     "scorecardLock": "settings:scorecard.lock",
@@ -2738,5 +2906,106 @@
     "transcriptsDir": "settings:runs/transcripts",
     "uiSpecs": "state:ui_specs.md",
     "unlocks": "settings:unlocks.json"
+  },
+  "studio": {
+    "routes": [
+      "DELETE /api/data",
+      "GET /",
+      "GET /api/data",
+      "GET /api/diff",
+      "GET /api/env-info",
+      "GET /api/events",
+      "GET /api/pipeline/activity",
+      "GET /api/pipeline/agents",
+      "GET /api/pipeline/attention",
+      "GET /api/pipeline/benchmarks",
+      "GET /api/pipeline/benchmarks/summary",
+      "GET /api/pipeline/digest",
+      "GET /api/pipeline/escalations",
+      "GET /api/pipeline/inbox",
+      "GET /api/pipeline/learnings",
+      "GET /api/pipeline/lessons/suggested",
+      "GET /api/pipeline/plan-changes",
+      "GET /api/pipeline/proofs",
+      "GET /api/pipeline/proofs/artifact",
+      "GET /api/pipeline/providers",
+      "GET /api/pipeline/queue",
+      "GET /api/pipeline/risk",
+      "GET /api/pipeline/runs/transcript",
+      "GET /api/pipeline/scorecard",
+      "GET /api/pipeline/scorecard/task",
+      "GET /api/pipeline/session",
+      "GET /api/pipeline/settings",
+      "GET /api/pipeline/status",
+      "GET /api/pipeline/studio/home",
+      "GET /api/pipeline/studio/home/stats",
+      "GET /api/pipeline/tasks",
+      "GET /api/pipeline/tasks/changes",
+      "GET /api/pipeline/tasks/logs",
+      "GET /api/pipeline/tasks/runs",
+      "GET /api/pipeline/telemetry/detailed",
+      "GET /api/pipeline/transcripts/lane",
+      "GET /api/pipeline/triage/status",
+      "GET /api/pipeline/usage",
+      "GET /api/pipeline/version",
+      "GET /api/pipeline/worktrees",
+      "GET /api/pipeline/worktrees/diff",
+      "GET /api/schema",
+      "GET /api/status",
+      "GET /favicon.ico",
+      "GET /fonts/<file>",
+      "GET /index.html",
+      "POST /api/connect",
+      "POST /api/data",
+      "POST /api/export-contract",
+      "POST /api/pipeline/attention/act",
+      "POST /api/pipeline/benchmarks/run",
+      "POST /api/pipeline/digest/seen",
+      "POST /api/pipeline/digest/undo",
+      "POST /api/pipeline/escalations/resolve",
+      "POST /api/pipeline/inbox",
+      "POST /api/pipeline/learnings/decide",
+      "POST /api/pipeline/plan-changes/decide",
+      "POST /api/pipeline/proofs/decide",
+      "POST /api/pipeline/providers/connect",
+      "POST /api/pipeline/providers/disconnect",
+      "POST /api/pipeline/providers/key",
+      "POST /api/pipeline/providers/refresh",
+      "POST /api/pipeline/queue/pause",
+      "POST /api/pipeline/queue/start",
+      "POST /api/pipeline/queue/stop",
+      "POST /api/pipeline/review/bulk",
+      "POST /api/pipeline/review/bulk/undo",
+      "POST /api/pipeline/review/run",
+      "POST /api/pipeline/stop",
+      "POST /api/pipeline/style/decide",
+      "POST /api/pipeline/tasks/abort",
+      "POST /api/pipeline/tasks/action",
+      "POST /api/pipeline/tasks/dispatch",
+      "POST /api/pipeline/tasks/release",
+      "POST /api/pipeline/triage/config",
+      "POST /api/pipeline/triage/evaluate",
+      "POST /api/pipeline/worktrees/action",
+      "POST /api/tests/generate",
+      "PUT /api/data",
+      "PUT /api/pipeline/settings",
+      "PUT /api/pipeline/studio/home"
+    ],
+    "events": [
+      "activity_change",
+      "attention_change",
+      "heartbeat",
+      "inbox_change",
+      "plan_change",
+      "provider_change",
+      "queue_change",
+      "runner_log",
+      "runner_status",
+      "runner_token_usage",
+      "settings_change",
+      "telemetry_change",
+      "transcript_event"
+    ],
+    "cookie": "nativ_studio_key"
   }
 }

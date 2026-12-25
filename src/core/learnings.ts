@@ -1,3 +1,4 @@
+import { settingsWrite } from '../modules/settings/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
@@ -19,7 +20,14 @@ export const LEARNING_STATUSES = ['proposed', 'approved', 'rejected', 'expired',
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];
 export type LearningDecision = Exclude<LearningStatus, 'proposed'>;
 
+export interface LearnedRule {
+  key: string;
+  rule: { id: string; mode: string; files: string[]; except: string[] };
+  examples: { pass: Record<string, string>; fail: Record<string, string> };
+}
+
 export interface Learning {
+  rule?: LearnedRule;
   id: string;
   status: LearningStatus;
   insight: string;
@@ -189,6 +197,23 @@ export interface ProposeInput {
 }
 
 export function proposeLearning(root: string, input: ProposeInput): Learning {
+  return storeLearning(root, input);
+}
+
+export function proposeRuleLearning(root: string, input: ProposeInput & { rule: LearnedRule }): Learning {
+  return storeLearning(root, input, input.rule);
+}
+
+function mergeEvidence(item: Learning, input: ProposeInput): void {
+  const evidence = new Map<string, { taskId: string; eventId: string }>();
+  const added = input.evidence ?? (input.taskId ? [{ taskId: input.taskId, eventId: '' }] : []);
+  for (const entry of [...(item.evidence ?? []), ...added]) {
+    evidence.set(JSON.stringify([entry.taskId, entry.eventId]), entry);
+  }
+  item.evidence = [...evidence.values()].slice(-10);
+}
+
+function storeLearning(root: string, input: ProposeInput, rule?: LearnedRule): Learning {
   const insight = clean(input.insight, MAX_INSIGHT);
   if (!insight) throw new Error('A learning needs a one-line insight.');
   const details = clean(input.details, MAX_DETAILS, true);
@@ -199,6 +224,21 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
   const proposedBy = clean(input.proposedBy, 64);
   const proposer = proposerFromEnv();
   return mutateLearnings(root, (records) => {
+    if (rule) {
+      const items = records.filter(isLearning);
+      const prior = items.reverse().find((item) => item.rule?.key === rule.key);
+      if (prior && (prior.status === 'approved' || prior.status === 'proposed')) {
+        mergeEvidence(prior, input);
+        return prior;
+      }
+      if (prior?.status === 'rejected' && prior.decidedAt &&
+          Date.now() - Date.parse(prior.decidedAt) < 90 * 86400000) {
+        throw new Error('rejected on ' + prior.decidedAt.slice(0, 10) + '; it can be proposed again after 90 days');
+      }
+      if (items.some((item) => item.rule?.rule.id === rule.rule.id)) {
+        throw new Error(rule.rule.id + ' is already proposed. Try again with a free id.');
+      }
+    }
     const pending = records.filter((r) => isLearning(r) && r.status === 'proposed').length;
     if (pending >= MAX_PENDING) {
       throw new Error(`${pending} lessons already wait for approval. Approve or reject some before proposing more.`);
@@ -218,6 +258,10 @@ export function proposeLearning(root: string, input: ProposeInput): Learning {
       ...(input.evidence ? { evidence: input.evidence } : {}),
       createdAt: new Date().toISOString(),
     };
+    if (rule) {
+      item.rule = rule;
+      mergeEvidence(item, input);
+    }
     records.push(item);
     return item;
   });
@@ -233,8 +277,8 @@ function heldForOwner(review: ReviewState | undefined, decider: Decider): boolea
 }
 
 /** What a worker receives from a lesson; a decision applies only if this is what the human saw. */
-export function lessonContent(l: Pick<Learning, 'insight' | 'details' | 'role' | 'files'>): string {
-  return JSON.stringify([l.insight, l.details ?? '', l.role ?? '', l.files ?? []]);
+export function lessonContent(l: Pick<Learning, 'insight' | 'details' | 'role' | 'files' | 'rule'>): string {
+  return JSON.stringify([l.insight, l.details ?? '', l.role ?? '', l.files ?? [], ...(l.rule ? [l.rule] : [])]);
 }
 
 /**
@@ -260,12 +304,19 @@ export function decideLearning(
     }
     if (item.status === decision) return `${id} is already ${decision}.`;
     const who = decider ?? personFromBy(clean(by, 64));
+    if (item.rule && decision === 'approved') {
+      if (who?.kind !== 'person' || who.via !== 'cli') {
+        return id + ' adds a check the gate enforces, so only the owner approves it, in a terminal.';
+      }
+      const refusal = settingsWrite.addProjectRule(root, item.rule.rule);
+      if (refusal) return refusal;
+    }
     const delegated = who?.kind === 'agent' && Boolean(who.delegationId);
     const barred = who && who.kind !== 'person' && !delegated && heldForOwner(item.review, who);
     if (barred) return `${id} is held for the owner.`;
     item.status = decision;
     item.decidedAt = new Date().toISOString();
-    if (decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);
+    if (!item.rule && decision === 'approved') item.effect = newEffect(baseline, item.decidedAt);
     delete item.decider;
     delete item.decidedVia;
     delete item.decidedBy;
@@ -313,7 +364,7 @@ export function learningsForTask(
   const targets = Array.isArray(task.targetFiles) ? task.targetFiles.filter((t) => typeof t === 'string') : [];
   const scored: { item: Learning; score: number; order: number }[] = [];
   loadLearnings(root).learnings.forEach((item, order) => {
-    if (item.status !== 'approved') return;
+    if (item.rule || item.status !== 'approved') return;
     const itemRole = roleOf(item);
     if (itemRole && itemRole !== role) return;
     const fileMatch = item.files?.length ? targets.some((t) => item.files!.some((p) => overlaps(t, p))) : null;

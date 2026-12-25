@@ -41,6 +41,18 @@ assert.ok(v.reason.includes('"Which table holds the users?"'));
 assert.ok(v.reason.includes('nativ task answer t2 "<answer>" --source'));
 assert.equal(stopVerdict({ ...pm, pm: false }, facts(waiting)).block, false, 'another role is not the PM');
 
+// A stale question on a completed or dropped task does not send the project manager back.
+for (const status of ['completed', 'dropped']) {
+  const stale = [milestone('m1', [task('t3', status, { pendingQuestion: question })])];
+  assert.equal(stopVerdict(pm, facts(stale)).block, false, `a ${status} task's question is ignored`);
+}
+const staleThenWaiting = [milestone('m1', [
+  task('t3', 'completed', { pendingQuestion: question }),
+  task('t2', 'in_progress', { pendingQuestion: question }),
+])];
+v = stopVerdict(pm, facts(staleThenWaiting));
+assert.match(v.reason, /^A worker is waiting for your answer on t2/, 'the unfinished task still counts');
+
 // A milestone finished in the last day is closed once: check, docs, archive.
 const finishedAt = new Date(now - 60_000).toISOString();
 const finished = [milestone('m1', [task('t1', 'completed', { completedAt: finishedAt }), task('t2', 'dropped')])];

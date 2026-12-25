@@ -49,6 +49,22 @@ const jobs = listJobs(dir);
 assert.equal(jobs.filter((j) => j.status === 'passed').length, 50);
 assert.ok(jobs.some((j) => j.id === running.id));
 
+// A task's newest verified record survives pruning; its older one does not.
+const vdir = path.join(tmp, 'verified-jobs');
+const vbase = { ...base, taskId: 'task-9', command: 'verified: npm test' };
+const finish = (input, at) => {
+  const j = createJob(vdir, input, at);
+  updateJob(vdir, j.id, { status: 'passed' });
+  return j;
+};
+const oldVerified = finish(vbase, 1_000);
+const newVerified = finish(vbase, 1_001);
+for (let i = 0; i < 60; i++) finish(base, 3_000 + i);
+createJob(vdir, base, 9_000);
+assert.ok(readJob(vdir, newVerified.id), 'newest verified record is kept');
+assert.equal(readJob(vdir, oldVerified.id), null);
+assert.equal(listJobs(vdir).filter((j) => j.command === 'npm test' && j.status === 'passed').length, 50);
+
 // Fingerprint: same change same key, different change different key.
 const repo = path.join(tmp, 'repo');
 fs.mkdirSync(repo);
@@ -71,6 +87,26 @@ assert.equal(jobKey(repo, 'c1', f1, 'x'), jobKey(repo, 'c1', f1, 'x'));
 fs.writeFileSync(path.join(repo, 'new.txt'), 'x');
 assert.notEqual(treeFingerprint(repo), f2);
 assert.equal(treeFingerprint(repo, ['f.txt']), f2);
+
+// An untracked folder link is hashed by its link text and never read as a file.
+fs.mkdirSync(path.join(repo, 'real-dir'));
+fs.writeFileSync(path.join(repo, 'real-dir', 'inner.txt'), 'x');
+fs.mkdirSync(path.join(repo, 'other-dir'));
+fs.writeFileSync(path.join(repo, 'other-dir', 'inner.txt'), 'x');
+const linkPath = path.join(repo, 'linked-dir');
+fs.symlinkSync(path.join(repo, 'real-dir'), linkPath,
+  process.platform === 'win32' ? 'junction' : 'dir');
+const withLink = treeFingerprint(repo);
+assert.equal(withLink, treeFingerprint(repo));
+assert.notEqual(withLink, 'clean');
+
+// Git may treat a Windows junction as a folder, so only Linux and macOS prove the hash.
+if (process.platform !== 'win32') {
+  fs.rmSync(linkPath);
+  assert.notEqual(treeFingerprint(repo), withLink, 'removing the link changes the fingerprint');
+  fs.symlinkSync(path.join(repo, 'other-dir'), linkPath, 'dir');
+  assert.notEqual(treeFingerprint(repo), withLink, 're-pointing the link changes the fingerprint');
+}
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('job store: ok');

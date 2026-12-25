@@ -1,0 +1,131 @@
+.activity-board,
+.dashboard.model-board {
+  max-width: none;
+  grid-template-columns: minmax(0, 1.93fr) minmax(274px, 1fr);
+  grid-template-areas: 'meta meta' 'primary side';
+  align-items: start;
+  reading-flow: grid-rows;
+}
+.dashboard-meta {
+  grid-area: meta;
+  min-height: var(--target);
+  padding-inline: 3px;
+  justify-content: space-between;
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+.dashboard-meta,
+.dashboard-meta > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dashboard-meta > button {
+  min-height: var(--target);
+  font-size: inherit;
+}
+.dashboard-meta > button:hover {
+  color: var(--ink);
+}
+.dashboard-meta .dashboard-filter {
+  display: none;
+  color: var(--ink);
+}
+.dashboard-side {
+  display: grid;
+  gap: var(--gap);
+  grid-area: side;
+  min-width: 0;
+}
+.dashboard-side .card header {
+  min-height: var(--target);
+}
+.dashboard-side h2 {
+  font-size: clamp(1.04rem, 1.6cqi, 1.17rem);
+}
+.dashboard-side header small {
+  font-size: var(--text-caption);
+}
+.activity-board .activity,
+.model-board .assignments {
+  grid-area: primary;
+  padding-block: 0;
+}
+.activity-board .activity header,
+.assignments header {
+  border-bottom: 1px solid var(--divider);
+  min-height: 68px;
+}
+:is(.assignments, .activity-board) .tabs-content:focus-visible {
+  border-radius: var(--radius-control);
+  outline-offset: -2px;
+}
+:is(.activity-board, .model-board) .empty {
+  padding-block: var(--space-6);
+  min-height: clamp(240px, 32cqi, 380px);
+  text-align: center;
+}
+.dashboard-side .card :is(.facet, .provider-choice) {
+  justify-content: flex-start;
+  width: 100%;
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 510;
+  gap: 11px;
+}
+.dashboard-side :is(.facet, .provider-choice):is(:hover, [aria-pressed='true']) {
+  color: var(--accent);
+}
+@container dashboard (max-width: 720px) {
+  .activity-board,
+  .dashboard.model-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'meta' 'side' 'primary';
+  }
+  .dashboard-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-side:has(> :only-child),
+  .model-board:has(.dashboard-side > :only-child) .desktop-meta {
+    display: none;
+  }
+  .model-board:has(.dashboard-side > :only-child) {
+    grid-template-areas: 'meta' 'primary';
+  }
+  .model-board:has(.dashboard-side > :only-child) .dashboard-filter {
+    display: grid;
+  }
+}
+@container dashboard (max-width: 635px) {
+  .activity-board,
+  .dashboard.model-board {
+    grid-template-areas: 'meta' 'primary';
+  }
+  .dashboard-side,
+  .dashboard-meta .desktop-meta {
+    display: none;
+  }
+  .dashboard-meta {
+    margin-top: 6px;
+    padding-inline: 3px 0;
+    font-size: 0.81rem;
+  }
+  .dashboard-meta .dashboard-filter {
+    display: grid;
+  }
+  .activity-board .activity header,
+  .assignments header {
+    min-height: 59px;
+  }
+}
+@container dashboard (max-width: 338px) {
+  :is(.activity-board, .model-board) {
+    --pad: var(--space-3);
+  }
+  .dashboard-meta > span svg {
+    display: none;
+  }
+  .dashboard-meta {
+    font-size: var(--text-caption);
+  }
+}

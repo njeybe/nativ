@@ -40,14 +40,14 @@ for (const term of ['planning level', 'design brief', 'two directions', 'style t
 assert.ok(architect.includes('.ai/design/direction-a.html'), 'architect.md names the direction tile paths');
 
 const briefStep = architect.search(/Design brief \(Standard and Full\)/);
-const directionsStep = architect.search(/Two directions \(Full only\)/);
+const directionsStep = architect.search(/Two directions \(Full only/);
 assert.ok(briefStep >= 0, 'architect.md has a design brief step');
 assert.ok(briefStep < directionsStep, 'architect.md writes the brief before the directions');
 assert.ok(/primary platform/i.test(architect.slice(briefStep, directionsStep)), 'architect.md brief step records the primary platform');
 const gemini = fs.readFileSync(path.join(root, 'templates', 'GEMINI.md'), 'utf8');
 const geminiBrief = gemini.search(/fill the Design Brief section/);
 assert.ok(geminiBrief >= 0, 'GEMINI.md has a design brief step');
-assert.ok(geminiBrief < gemini.search(/Full only: exactly two/), 'GEMINI.md writes the brief before the directions');
+assert.ok(geminiBrief < gemini.search(/Full only, not in a redesign: exactly two/), 'GEMINI.md writes the brief before the directions');
 assert.ok(/primary platform/i.test(gemini.slice(geminiBrief, geminiBrief + 300)), 'GEMINI.md brief step records the primary platform');
 
 const frontendPath = path.join(root, 'templates', 'dot-ai', 'subagents', 'frontend.md');
@@ -118,6 +118,36 @@ for (const [name, text, level, wire] of [
   const at = text.indexOf('Design Profile');
   assert.ok(text.search(level) < at, `${name} places Design Profile after the planning level`);
   assert.ok(at < text.search(wire), `${name} places Design Profile before the wireframes`);
+}
+
+// Redesign mockup: the spec template allows it only for a redesign, and the guides name it.
+const squash = (text) => text.replace(/\s+/g, ' ');
+assert.ok(!ui.includes('No HTML mockups.'), 'ui_specs.md still bans HTML mockups');
+assert.ok(ui.includes('.ai/design/mockup.html'), 'ui_specs.md names the redesign mockup');
+const redesignGuides = [
+  ['architect.md', architect],
+  ['plugin architect.md', pluginArchitect],
+  ['GEMINI.md', gemini],
+  ['dot-ai architect.md', dotArchitect],
+];
+for (const [name, text] of redesignGuides) {
+  for (const term of ['.ai/design/mockup.html', 'Preserve or Overhaul', '--retires-tests']) {
+    assert.ok(text.includes(term), `${name} does not mention "${term}"`);
+  }
+}
+for (const [name, text, wire] of [
+  ['architect.md', architect, /\*\*Wireframes\.\*\*/],
+  ['GEMINI.md', gemini, /Wireframes, as ASCII/],
+]) {
+  assert.ok(text.indexOf('.ai/design/mockup.html') < text.search(wire),
+    `${name} places the mockup before the wireframes`);
+}
+const frontendMockup = squash(frontend);
+const flutterMockup = squash(flutter);
+for (const [name, text] of [['frontend.md', frontendMockup], ['flutter-developer.md', flutterMockup]]) {
+  for (const term of ['.ai/design/mockup.html', 'spacing, alignment or grouping', 'behavior, data, navigation or copy']) {
+    assert.ok(text.includes(term), `${name} does not mention "${term}"`);
+  }
 }
 
 console.log('test-design-templates: ok');

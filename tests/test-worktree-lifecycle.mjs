@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execSync, execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 console.log('--- Starting Worktree Lifecycle & MCP Hardening Verification ---');
@@ -87,6 +87,105 @@ function createGitFixture() {
             targetFiles: [],
             status: 'in_progress',
             verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-5',
+            title: 'Checked Feature 5',
+            description: 'Passed its check, then the worktree may change',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-6',
+            title: 'Checked Feature 6',
+            description: 'Passed its check, then the worktree may change',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-8',
+            title: 'Checked Feature 8',
+            description: 'Passed its check, then a commit outside targetFiles',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-7',
+            title: 'Completed Feature 7',
+            description: 'Completed with no record of a check',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-9',
+            title: 'Bypassed Feature 9',
+            description: 'Completed with --no-verify',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-10',
+            title: 'Checked Feature 10',
+            description: 'Passed its check, then an untracked file outside targetFiles',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: '',
+            notes: '',
+          },
+          {
+            id: 'task-wt-12',
+            title: 'Checked Feature 12',
+            description: 'Merged while the plan file is unreadable',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: 'node -e "process.exit(0)"',
+            notes: '',
+          },
+          {
+            id: 'task-wt-11',
+            title: 'Checked Feature 11',
+            description: 'Its check writes an untracked file of its own',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: 'node -e "require(\'fs\').writeFileSync(\'check-output.log\',\'x\')"',
+            notes: '',
+          },
+          {
+            id: 'task-wt-13',
+            title: 'Checked Feature 13',
+            description: 'Merged while its worktree commit is unreadable',
+            assignedSubagent: 'backend',
+            dependencies: [],
+            targetFiles: ['checked.txt'],
+            status: 'completed',
+            verificationCommand: 'node -e "process.exit(0)"',
             notes: '',
           },
           {
@@ -230,6 +329,18 @@ try {
   assert.ok(agentWt, 'Expected agent worktree in list');
   console.log('✔ Worktree list reports active agent worktrees.');
 
+  // A real gate run on a task's worktree leaves the record merge compares against.
+  const gate = await import(pathToFileURL(path.join(repoRoot, 'src', 'app', 'task-gate.ts')).href);
+  const { treeFingerprint } = await import(
+    pathToFileURL(path.join(repoRoot, 'src', 'modules', 'gate', 'index.ts')).href);
+  const plan = JSON.parse(fs.readFileSync(path.join(dir, '.ai', 'master_plan.json'), 'utf8'));
+  const planTasks = plan.milestones.flatMap((m) => m.tasks);
+  const gateWorktree = async (id, wtDir) => {
+    const task = planTasks.find((t) => t.id === id);
+    const ran = await gate.runGate({ taskId: id, root: wtDir }, task, dir, wtDir);
+    assert.ok(!('stop' in ran), `the gate must pass for ${id}: ${JSON.stringify(ran)}`);
+  };
+
   // Test 4: Safe Merge of Completed Task
   console.log('4. Testing Successful Worktree Merge for Completed Task...');
   // Create worktree for task-wt-2 (which is marked 'completed' in fixture plan)
@@ -239,8 +350,9 @@ try {
   fs.writeFileSync(path.join(wt2Dir, 'feature.txt'), 'done\n', 'utf8');
   execSync('git add . && git commit -m "completed feature"', { cwd: wt2Dir, stdio: 'ignore' });
 
+  await gateWorktree('task-wt-2', wt2Dir);
   const mergeSuccess = await cli(['worktree', 'merge', 'task-wt-2', dir, '--json']);
-  assert.equal(mergeSuccess.code, 0, `Merge failed: ${mergeSuccess.stderr}`);
+  assert.equal(mergeSuccess.code, 0, `Merge failed: ${mergeSuccess.stdout}${mergeSuccess.stderr}`);
   const mergeData = JSON.parse(mergeSuccess.stdout);
   assert.equal(mergeData.success, true);
   assert.equal(mergeData.merged, true);
@@ -267,6 +379,7 @@ try {
   await cli(['worktree', 'create', 'task-wt-3', dir, '--json']);
   const wt3Dir = path.join(dir, '.worktrees', 'task-task-wt-3');
   fs.writeFileSync(path.join(wt3Dir, 'uncommitted.txt'), 'kept\n', 'utf8');
+  await gateWorktree('task-wt-3', wt3Dir);
   const mergeDirty = await cli(['worktree', 'merge', 'task-wt-3', dir, '--json']);
   assert.equal(mergeDirty.code, 0, `Merge failed: ${mergeDirty.stdout}${mergeDirty.stderr}`);
   const dirtyData = JSON.parse(mergeDirty.stdout);
@@ -276,6 +389,132 @@ try {
   assert.equal(fs.readFileSync(path.join(dir, 'uncommitted.txt'), 'utf8').replace(/\r\n/g, '\n'), 'kept\n', 'uncommitted work must reach the base branch');
   assert.ok(!fs.existsSync(wt3Dir), 'worktree is removed only after the merge succeeded');
   console.log('✔ Uncommitted agent work was committed, merged and kept.');
+
+  // Test 4d: A real gate run records the check; later edits and missing records are refused
+  console.log('4d. Testing merge against the record a real gate run leaves...');
+  for (const id of ['task-wt-5', 'task-wt-6']) {
+    await cli(['worktree', 'create', id, dir, '--json']);
+    const wtDir = path.join(dir, '.worktrees', `task-${id}`);
+    fs.writeFileSync(path.join(wtDir, 'checked.txt'), `${id}\n`, 'utf8');
+    await gateWorktree(id, wtDir);
+  }
+  const wt5Dir = path.join(dir, '.worktrees', 'task-task-wt-5');
+  fs.writeFileSync(path.join(wt5Dir, 'checked.txt'), 'edited after the check\n', 'utf8');
+  const mergeChanged = await cli(['worktree', 'merge', 'task-wt-5', dir, '--json']);
+  assert.notEqual(mergeChanged.code, 0, 'a change after the check must be refused');
+  const changedData = JSON.parse(mergeChanged.stdout);
+  assert.ok(changedData.error.includes('changed after the task'), 'reason says it changed after the check');
+  assert.ok(changedData.error.includes('follow-up task'), 'reason asks for a reopened or follow-up task');
+  assert.ok(fs.existsSync(wt5Dir), 'a refused merge keeps the worktree');
+  const mergeSame = await cli(['worktree', 'merge', 'task-wt-6', dir, '--json']);
+  assert.equal(mergeSame.code, 0, `unchanged merge failed: ${mergeSame.stdout}${mergeSame.stderr}`);
+
+  const wt8Dir = await (async () => {
+    await cli(['worktree', 'create', 'task-wt-8', dir, '--json']);
+    return path.join(dir, '.worktrees', 'task-task-wt-8');
+  })();
+  fs.writeFileSync(path.join(wt8Dir, 'checked.txt'), 'task-wt-8\n', 'utf8');
+  await gateWorktree('task-wt-8', wt8Dir);
+  const before8 = treeFingerprint(wt8Dir, ['checked.txt']);
+  fs.writeFileSync(path.join(wt8Dir, 'outside.txt'), 'later\n', 'utf8');
+  execSync('git add outside.txt && git commit -m "outside targetFiles"', { cwd: wt8Dir, stdio: 'ignore' });
+  assert.equal(treeFingerprint(wt8Dir, ['checked.txt']), before8, 'fingerprint ignores the outside commit');
+  const mergeCommitted = await cli(['worktree', 'merge', 'task-wt-8', dir, '--json']);
+  assert.notEqual(mergeCommitted.code, 0, 'a commit after the check must be refused');
+  assert.ok(JSON.parse(mergeCommitted.stdout).error.includes('changed after the task'));
+  assert.ok(fs.existsSync(wt8Dir), 'a refused merge keeps the worktree');
+
+  // The skipVerify path (`task complete --no-verify`) writes the record too, so no --force.
+  await cli(['worktree', 'create', 'task-wt-9', dir, '--json']);
+  const wt9Dir = path.join(dir, '.worktrees', 'task-task-wt-9');
+  fs.writeFileSync(path.join(wt9Dir, 'checked.txt'), 'task-wt-9\n', 'utf8');
+  const bypassTask = planTasks.find((t) => t.id === 'task-wt-9');
+  const bypassed = await gate.runGate({ taskId: 'task-wt-9', root: wt9Dir, skipVerify: true }, bypassTask, dir, wt9Dir);
+  assert.ok(!('stop' in bypassed), `the bypass must pass: ${JSON.stringify(bypassed)}`);
+  assert.equal(bypassed.note.kind, 'bypassed');
+  const mergeBypassed = await cli(['worktree', 'merge', 'task-wt-9', dir, '--json']);
+  assert.equal(mergeBypassed.code, 0, `bypassed merge failed: ${mergeBypassed.stdout}${mergeBypassed.stderr}`);
+
+  // An uncommitted file outside targetFiles, written after the check, is refused too.
+  await cli(['worktree', 'create', 'task-wt-10', dir, '--json']);
+  const wt10Dir = path.join(dir, '.worktrees', 'task-task-wt-10');
+  fs.writeFileSync(path.join(wt10Dir, 'checked.txt'), 'task-wt-10\n', 'utf8');
+  await gateWorktree('task-wt-10', wt10Dir);
+  fs.writeFileSync(path.join(wt10Dir, 'untracked-outside.txt'), 'later\n', 'utf8');
+  const mergeUntracked = await cli(['worktree', 'merge', 'task-wt-10', dir, '--json']);
+  assert.notEqual(mergeUntracked.code, 0, 'an untracked file after the check must be refused');
+  assert.ok(JSON.parse(mergeUntracked.stdout).error.includes('changed after the task'));
+  assert.ok(fs.existsSync(wt10Dir), 'a refused merge keeps the worktree');
+
+  // Files the check writes itself are part of the recorded state, so they never block the merge.
+  await cli(['worktree', 'create', 'task-wt-11', dir, '--json']);
+  const wt11Dir = path.join(dir, '.worktrees', 'task-task-wt-11');
+  fs.writeFileSync(path.join(wt11Dir, 'checked.txt'), 'task-wt-11\n', 'utf8');
+  // Run in place: a clean-copy check would write its file in a temp folder, not here.
+  const selfWriting = planTasks.find((t) => t.id === 'task-wt-11');
+  const ran11 = await gate.runGate(
+    { taskId: 'task-wt-11', root: wt11Dir, isolation: 'none' }, selfWriting, dir, wt11Dir);
+  assert.ok(!('stop' in ran11), `the gate must pass for task-wt-11: ${JSON.stringify(ran11)}`);
+  assert.ok(fs.existsSync(path.join(wt11Dir, 'check-output.log')), 'the check must have written its file');
+  const mergeCheckFile = await cli(['worktree', 'merge', 'task-wt-11', dir, '--json']);
+  assert.equal(
+    mergeCheckFile.code,
+    0,
+    `merge after a self-writing check failed: ${mergeCheckFile.stdout}${mergeCheckFile.stderr}`,
+  );
+
+  await cli(['worktree', 'create', 'task-wt-7', dir, '--json']);
+  const wt7Dir = path.join(dir, '.worktrees', 'task-task-wt-7');
+  fs.writeFileSync(path.join(wt7Dir, 'checked.txt'), 'no record\n', 'utf8');
+  const mergeNoRecord = await cli(['worktree', 'merge', 'task-wt-7', dir, '--json']);
+  assert.notEqual(mergeNoRecord.code, 0, 'a worktree with no record must be refused');
+  const noRecordData = JSON.parse(mergeNoRecord.stdout);
+  assert.ok(noRecordData.error.includes('no record'), 'reason says nativ has no record');
+  assert.ok(noRecordData.error.includes('--force'), 'reason names --force');
+  assert.ok(fs.existsSync(wt7Dir), 'a refused merge keeps the worktree');
+  const mergeForced = await cli(['worktree', 'merge', 'task-wt-7', dir, '--force', '--json']);
+  assert.equal(mergeForced.code, 0, `forced merge failed: ${mergeForced.stdout}${mergeForced.stderr}`);
+  console.log('✔ Gate run recorded; edit refused, unchanged merged, missing record needs --force.');
+
+  // An unreadable plan cannot show the task's status or check record, so the merge is refused.
+  await cli(['worktree', 'create', 'task-wt-12', dir, '--json']);
+  const wt12Dir = path.join(dir, '.worktrees', 'task-task-wt-12');
+  const planFile = path.join(dir, '.ai', 'master_plan.json');
+  const planAside = `${planFile}.aside`;
+  fs.renameSync(planFile, planAside);
+  try {
+    const mergeNoPlan = await cli(['worktree', 'merge', 'task-wt-12', dir, '--json']);
+    assert.notEqual(mergeNoPlan.code, 0, 'a merge with no readable plan must be refused');
+    const noPlanData = JSON.parse(mergeNoPlan.stdout);
+    assert.ok(noPlanData.error.includes('cannot read the plan'), 'reason says the plan cannot be read');
+    assert.ok(noPlanData.error.includes('--force'), 'reason names --force');
+    assert.ok(fs.existsSync(wt12Dir), 'a refused merge keeps the worktree');
+  } finally {
+    fs.renameSync(planAside, planFile);
+  }
+  console.log('✔ Merge without a readable plan is refused and keeps the worktree.');
+
+  // A worktree whose commit cannot be read is refused without --force, before any fingerprint.
+  await cli(['worktree', 'create', 'task-wt-13', dir, '--json']);
+  const wt13Dir = path.join(dir, '.worktrees', 'task-task-wt-13');
+  fs.writeFileSync(path.join(wt13Dir, 'checked.txt'), 'task-wt-13\n', 'utf8');
+  await gateWorktree('task-wt-13', wt13Dir);
+  const gitFile = path.join(wt13Dir, '.git');
+  const gitFileText = fs.readFileSync(gitFile, 'utf8');
+  // Git for Windows hides .git, and a hidden file cannot be opened for writing.
+  fs.rmSync(gitFile);
+  fs.writeFileSync(gitFile, 'not a git file\n', 'utf8');
+  try {
+    const mergeNoHead = await cli(['worktree', 'merge', 'task-wt-13', dir, '--json']);
+    assert.notEqual(mergeNoHead.code, 0, 'a worktree with an unreadable commit must be refused');
+    const noHeadData = JSON.parse(mergeNoHead.stdout);
+    assert.ok(noHeadData.error.includes('cannot read the commit'), 'reason says the commit is unreadable');
+    assert.ok(noHeadData.error.includes('--force'), 'reason names --force');
+  } finally {
+    fs.rmSync(gitFile, { force: true });
+    fs.writeFileSync(gitFile, gitFileText, 'utf8');
+  }
+  console.log('✔ Merge with an unreadable worktree commit is refused.');
 
   // Test 4c: A worktree folder deleted by hand can be recreated, keeping the branch's commits
   console.log('4c. Testing recovery after a worktree folder is deleted manually...');

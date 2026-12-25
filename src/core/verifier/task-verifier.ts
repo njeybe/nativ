@@ -2,17 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MasterPlan, MasterPlanTask, MasterPlanMilestone } from '../../scanner/types.js';
 import { applyEncodingCheck } from './encoding-check.js';
-import { checkCodeShape, formatCodeShapeReport, modeForIssue } from '../code-shape.js';
-import { contractDriftGate, formatDriftGate } from '../../modules/guards/index.js';
+import { applyStaticChecks } from './static-checks.js';
 import { resolveActiveProfileSettings } from '../profiles.js';
 import { resolveMainRoot } from '../root-resolver.js';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import { resolveVerifyTimeout } from '../verify-timeout.js';
+import { loadSettings } from '../../modules/settings/index.js';
+import { runAcceptance } from '../acceptance/run.js';
+import { recordAttempt } from '../acceptance/proof-store.js';
+import { unmappedNote } from '../acceptance/text.js';
 import {
   NO_ISOLATION, needsRun, openIsolation, runPhasesIn, runInPlan, diagnose,
 } from './isolation.js';
 import type { RunOptions } from './isolation.js';
+import type { AcceptanceReport } from '../acceptance/run.js';
 import type {
+  AcceptanceRunOptions,
   BatchVerificationResult,
   TaskVerificationResult,
   VerificationResult,
@@ -33,63 +38,6 @@ export function loadMasterPlan(targetDir: string): { planPath: string; plan: Mas
 }
 
 /**
- * Run the code-shape check on a task's target files and print a short summary to stderr.
- * In 'warn' mode (default) the result is untouched; in 'block' mode issues fail it with a reason.
- */
-export function applyCodeShape(
-  result: VerificationResult,
-  targetDir: string,
-  task: MasterPlanTask
-): VerificationResult {
-  if (result.skipped || !result.success) return result;
-  const report = checkCodeShape(targetDir, task.targetFiles || []);
-  if (report.issues.length === 0) return result;
-  result.codeShape = report;
-  const summary = formatCodeShapeReport(report);
-  if (summary) console.error(summary);
-  const blocking = report.issues.filter((i) => modeForIssue(report, i) === 'block');
-  if (blocking.length > 0) {
-    const names = [...new Set(blocking.filter((i) => i.category === 'config')
-      .map((i) => i.message.split(' ')[0]))];
-    const config = names.length > 0 ? `; unset-variable fallbacks: ${names.join(', ')}` : '';
-    result.success = false;
-    result.exitCode = 1;
-    result.error = `Code shape check failed: ${blocking.length} issue(s) set to block${config}`;
-  }
-  return result;
-}
-
-/**
- * API and UI contract drift in the task's target files. Warn mode prints it; block mode fails
- * the check. Missing contract routes are left to the milestone check and `nativ contract diff`.
- */
-export function applyContractDrift(
-  result: VerificationResult,
-  targetDir: string,
-  task: MasterPlanTask
-): VerificationResult {
-  const scope = task.targetFiles || [];
-  if (result.skipped || !result.success || scope.length === 0) return result;
-  let gate;
-  try {
-    gate = contractDriftGate(targetDir, { scope });
-  } catch (err: any) {
-    console.error(`Contract drift check could not run: ${err?.message ?? err}`);
-    return result;
-  }
-  if (!gate || (!gate.blocking.length && !gate.warnings.length)) return result;
-  result.contractDrift = { blocking: gate.blocking, warnings: gate.warnings };
-  for (const line of formatDriftGate(gate)) console.error(line);
-  if (gate.blocking.length > 0) {
-    result.success = false;
-    result.exitCode = 1;
-    result.error = `Contract drift check failed: ${gate.blocking.length} issue(s) set to block. `
-      + 'Update the code, or propose a contract change with nativ task propose-patch.';
-  }
-  return result;
-}
-
-/**
  * The one verification every path shares: the configured phases in order, stopping at the
  * first failure, then the task's own command (both in a clean copy when isolation is on),
  * then the code-shape check on the real tree.
@@ -106,23 +54,85 @@ function settingsFailure(message: string): VerificationResult {
   return { success: false, exitCode: 1, command, stdout: '', stderr: error, durationMs: 0, error };
 }
 
-/** What follows any run: diagnose a clean failure, then the code-shape and encoding checks. */
+type AcceptanceOptions = RunOptions & AcceptanceRunOptions;
+
+const MAX_PROOF_CASES = 20;
+const MAX_CASE_CHARS = 200;
+
+function recordAcceptance(
+  task: MasterPlanTask, options: AcceptanceOptions, report: AcceptanceReport,
+): void {
+  if (!options.acceptanceSource) return;
+  const results = report.results.map(({ id, outcome, reason, cases }) => ({
+    id, outcome, reason, fingerprint: report.fingerprints[id],
+    cases: cases.slice(0, MAX_PROOF_CASES).map((name) => name.slice(0, MAX_CASE_CHARS)),
+  }));
+  const attempt = {
+    at: report.at || new Date().toISOString(), source: options.acceptanceSource, mode: report.mode,
+    results, checks: report.checks,
+  };
+  try {
+    recordAttempt(options.configDir ?? options.cwd, task.id, attempt);
+  } catch (err: any) {
+    console.error(`Acceptance proof could not be recorded: ${err?.message ?? err}`);
+  }
+}
+
+function acceptanceFailure(report: AcceptanceReport): string {
+  const open = report.results.filter((r) => r.outcome !== 'passed' && r.outcome !== 'review');
+  const names = open.map((r) => `${r.id} ${r.outcome}`).join(', ');
+  const { required, verified } = report.counts;
+  return `Acceptance check failed: ${verified} of ${required} required criteria verified (${names})`;
+}
+
+/**
+ * Acceptance proof after the task's own check passed. Warn mode shows and records it; block mode
+ * fails a task with a map when a required criterion is not passed. No map: only a note.
+ */
+export async function applyAcceptance(
+  result: VerificationResult, options: AcceptanceOptions, task: MasterPlanTask,
+): Promise<VerificationResult> {
+  if (result.skipped || !result.success) return result;
+  const configDir = options.configDir ?? options.cwd;
+  if (loadSettings(configDir).acceptance.mode === 'off') return result;
+  const criteria = task.acceptanceCriteria ?? [];
+  if (!task.acceptanceMap) {
+    if (criteria.length > 0) result.acceptanceNote = unmappedNote(criteria.length);
+    return result;
+  }
+  const report = await runAcceptance(task, {
+    cwd: options.cwd, configDir, timeout: options.timeout, isolation: result.isolation ?? 'none',
+    seed: options.seed,
+  });
+  if (!report) return result;
+  result.acceptance = report;
+  recordAcceptance(task, options, report);
+  if (report.mode === 'block' && report.counts.verified < report.counts.required) {
+    result.success = false;
+    result.exitCode = 1;
+    result.error = acceptanceFailure(report);
+  }
+  return result;
+}
+
+/** What follows any run: diagnose a clean failure, then the code-shape, encoding and acceptance checks. */
 export async function finishVerification(
   task: MasterPlanTask,
-  options: RunOptions,
+  options: AcceptanceOptions,
   ran: VerificationResult,
   failure: 'warn' | 'block',
 ): Promise<VerificationResult> {
   const result = ran.isolation === 'clean' && !ran.success
     ? await diagnose(task, options, ran, failure)
     : ran;
-  const shaped = applyCodeShape(result, options.cwd, task);
-  return applyEncodingCheck(applyContractDrift(shaped, options.cwd, task), options.cwd, task);
+  const checked = await applyStaticChecks(result, options.cwd, task);
+  const encoded = await applyEncodingCheck(checked, options.cwd, task);
+  return applyAcceptance(encoded, options, task);
 }
 
 export async function runTaskVerification(
   task: MasterPlanTask,
-  baseOptions: RunOptions,
+  baseOptions: AcceptanceOptions,
 ): Promise<VerificationResult> {
   let limit: number;
   try {
@@ -155,7 +165,7 @@ export async function runTaskVerification(
 export async function verifyTask(
   taskId: string,
   targetDirArg?: string,
-  options: { timeout?: number } = {}
+  options: { timeout?: number; seed?: number } = {}
 ): Promise<TaskVerificationResult> {
   const targetDir = path.resolve(targetDirArg || process.cwd());
   const { plan, error } = loadMasterPlan(targetDir);
@@ -220,7 +230,10 @@ export async function verifyTask(
     };
   }
 
-  const result = await runTaskVerification(foundTask, { cwd: targetDir, timeout: options.timeout });
+  const runOpts = {
+    cwd: targetDir, timeout: options.timeout, acceptanceSource: 'verify' as const, seed: options.seed,
+  };
+  const result = await runTaskVerification(foundTask, runOpts);
   return {
     taskId: foundTask.id,
     title: foundTask.title,
@@ -247,6 +260,7 @@ export async function verifyBatch(
   targetDirArg?: string,
   options: {
     taskId?: string; milestoneId?: string; all?: boolean; timeout?: number; isolation?: 'none' | 'clean';
+    seed?: number;
   } = {}
 ): Promise<BatchVerificationResult> {
   const targetDir = path.resolve(targetDirArg || process.cwd());
@@ -349,7 +363,10 @@ export async function verifyBatch(
       : { reports: [] };
     totalDuration += phases.reports.reduce((sum, r) => sum + r.durationMs, 0);
     for (const { task, milestone } of candidates) {
-      const runOpts = { cwd: targetDir, timeout: options.timeout, phases, plan: isolation, isolation: wanted };
+      const runOpts = {
+        cwd: targetDir, timeout: options.timeout, phases, plan: isolation, isolation: wanted,
+        acceptanceSource: 'verify' as const, seed: options.seed,
+      };
       const vResult = task.status === 'dropped'
         ? droppedResult(task)
         : await runTaskVerification(task, runOpts);

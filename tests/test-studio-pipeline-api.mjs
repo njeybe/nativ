@@ -302,8 +302,18 @@ async function withTimeout(promise, ms, label) {
   }
 }
 
+// Task claim, run and stop need the owner key; `anonymous` sends the request without it.
+const OWNER_ROUTES = new Set(['/api/pipeline/tasks/action', '/api/pipeline/tasks/dispatch']);
+let ownerCookie;
+const anonymous = { 'x-test-anonymous': '1' };
+
 async function requestJson(baseUrl, method, pathname, payload, extraHeaders = {}) {
-  const init = { method, headers: { ...extraHeaders } };
+  const { 'x-test-anonymous': skipOwner, ...rest } = extraHeaders;
+  const headers = { ...rest };
+  if (!skipOwner && ownerCookie && OWNER_ROUTES.has(pathname) && !headers.Cookie) {
+    headers.Cookie = ownerCookie;
+  }
+  const init = { method, headers };
   if (payload !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(payload);
@@ -554,6 +564,7 @@ try {
   const human = createStudioSession();
   const humanKey = new URL(human.launchUrl('http://127.0.0.1:1/')).searchParams.get('key');
   const sessionForKey = human;
+  ownerCookie = `nativ_studio_key=${humanKey}`;
   const studio = await startStudioServer({
     port: 0,
     cwd: fullDir,
@@ -724,6 +735,28 @@ try {
     console.log(
       '✔ POST /api/pipeline/tasks/action rejects invalid actions and unknown task IDs with HTTP 400',
     );
+  }
+
+  // 6b. Without the owner key claim, run and stop are refused and change nothing
+  {
+    const planFile = path.join(fullDir, '.ai', 'master_plan.json');
+    const before = fs.readFileSync(planFile);
+    const refused = [
+      await requestJson(studio.url, 'POST', '/api/pipeline/tasks/action',
+        { action: 'start', taskId: 'task-d' }, anonymous),
+      await requestJson(studio.url, 'POST', '/api/pipeline/tasks/dispatch',
+        { taskId: 'task-d', useWorktree: false }, anonymous),
+      await requestJson(studio.url, 'POST', '/api/pipeline/stop', { taskId: 'task-d' }),
+    ];
+    for (const r of refused) {
+      assert.equal(r.status, 403);
+      assert.equal(r.body.code, 'HUMAN_KEY_REQUIRED');
+    }
+    assert.deepEqual(fs.readFileSync(planFile), before, 'a refused request leaves the plan byte-identical');
+    assert.ok(!fs.existsSync(path.join(fullDir, '.nativ', 'stop.json')), 'no stop flag is written');
+    const { runs } = await getOk(studio.url, '/api/pipeline/tasks/runs');
+    assert.ok(!runs.some((r) => r.taskId === 'task-d'), 'no run is started');
+    console.log('✔ tasks/action, tasks/dispatch and stop without the owner key answer 403 HUMAN_KEY_REQUIRED');
   }
 
   // 7. Concurrent start + block both persist (plan lock prevents lost updates) and stream plan_change
@@ -1383,6 +1416,12 @@ try {
     const resolveRoute = '/api/pipeline/escalations/resolve';
     const keyCookie = { Cookie: `nativ_studio_key=${humanKey}` };
     const resolve = (payload) => requestJson(studio.url, 'POST', resolveRoute, payload, keyCookie);
+    // A decision carries the version stamp the owner saw in the list.
+    const resolveSeen = async (payload) => {
+      const { escalations: all } = await listEscalations('?status=all');
+      const seen = all.find((e) => e.id === payload.escalationId)?.seen;
+      return resolve({ ...payload, seen });
+    };
     const trip = async (taskId, column) => {
       for (let i = 0; i < 3; i++) {
         ContractGovernor.evaluate(fullDir, {
@@ -1406,11 +1445,41 @@ try {
     await trip('task-h', 'legacy_flag');
     assert.equal(readPlanTask(fullDir, 'task-h').status, 'blocked', 'the third strike blocks the task');
 
+    // Pin the timestamps and put the older record first in the file, so the order proves the sort
+    // and not the wall clock or the file order.
+    const escPinPath = path.join(fullDir, '.ai', 'escalation.json');
+    const escPin = JSON.parse(fs.readFileSync(escPinPath, 'utf8'));
+    const stamps = { 'task-f': '2026-01-01T00:00:00.000Z', 'task-h': '2026-01-01T00:00:01.000Z' };
+    for (const e of escPin.escalations) e.timestamp = stamps[e.taskId];
+    escPin.escalations.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    fs.writeFileSync(escPinPath, JSON.stringify(escPin, null, 2) + '\n', 'utf8');
+
     const { escalations } = await listEscalations();
     assert.equal(escalations.length, 2);
     const escF = escalations.find((e) => e.taskId === 'task-f');
     const escH = escalations.find((e) => e.taskId === 'task-h');
     assert.equal(escalations[0].id, escH.id, 'escalations are listed newest first');
+
+    // Synthetic file: file order is neither the sorted order nor its reverse, plus a same-timestamp tie.
+    const escOriginal = fs.readFileSync(escPinPath);
+    const synthetic = (id, timestamp) => ({ ...escF, id, timestamp });
+    const syntheticFile = {
+      ...escPin,
+      escalations: [
+        synthetic('esc-01', '2026-02-01T00:00:02.000Z'),
+        synthetic('esc-02', '2026-02-01T00:00:03.000Z'),
+        synthetic('esc-03', '2026-02-01T00:00:01.000Z'),
+        synthetic('esc-99', '2026-02-01T00:00:04.000Z'),
+        synthetic('esc-100', '2026-02-01T00:00:04.000Z'),
+      ],
+    };
+    fs.writeFileSync(escPinPath, JSON.stringify(syntheticFile, null, 2) + '\n', 'utf8');
+    assert.deepEqual(
+      (await listEscalations()).escalations.map((e) => e.id),
+      ['esc-100', 'esc-99', 'esc-02', 'esc-01', 'esc-03'],
+      'newest timestamp first, then id descending (numeric-aware) on a tie',
+    );
+    fs.writeFileSync(escPinPath, escOriginal);
     for (const esc of [escF, escH]) {
       assert.equal(esc.status, 'pending_review');
       assert.equal(esc.proposedPatch?.kind, 'contract_patch', `${esc.taskId} carries a self-healing proposal`);
@@ -1452,10 +1521,15 @@ try {
     assert.equal(anon.body.code, 'HUMAN_KEY_REQUIRED', 'the refusal names the missing human key');
     assert.ok(fs.readFileSync(escFile).equals(escBytes), 'a refused resolve leaves escalation.json unchanged');
 
+    const unstamped = await resolve({ escalationId: escF.id, decision: 'approve' });
+    assertContractError('resolve without the version stamp', unstamped);
+    assert.match(unstamped.body.error, /seen/);
+    assert.ok(fs.readFileSync(escFile).equals(escBytes), 'a refused resolve leaves escalation.json unchanged');
+
     // Approve: the proven candidate is applied, the breaker reset and the task unblocked — streamed as plan_change.
     await settle(alpha, 'the next mutation');
     const mark = alpha.events.length;
-    const approved = await resolve({ escalationId: escF.id, decision: 'approve', notes: 'Deprecate, never drop' });
+    const approved = await resolveSeen({ escalationId: escF.id, decision: 'approve', notes: 'Deprecate, never drop' });
     assert.equal(approved.status, 200, `approve → HTTP ${approved.status}: ${JSON.stringify(approved.body)}`);
     assert.equal(approved.body.ok, true);
     assert.equal(approved.body.unblockedTaskId, 'task-f');
@@ -1481,11 +1555,11 @@ try {
     assert.equal(resolvedF.resolution.proposalApplied, true);
     assertContractError(
       'resolving the same escalation twice',
-      await resolve({ escalationId: escF.id, decision: 'approve' }),
+      await resolveSeen({ escalationId: escF.id, decision: 'approve' }),
     );
 
     // escH was proven against the contract before escF changed it: approval must refuse instead of applying blindly.
-    const stale = await resolve({ escalationId: escH.id, decision: 'approve' });
+    const stale = await resolveSeen({ escalationId: escH.id, decision: 'approve' });
     assertContractError('approving a stale proposal', stale);
     assert.match(stale.body.error, /changed after proposal/);
     assert.equal(
@@ -1495,7 +1569,7 @@ try {
     );
     assert.equal(readPlanTask(fullDir, 'task-h').status, 'blocked');
 
-    const rejected = await resolve({ escalationId: escH.id, decision: 'reject' });
+    const rejected = await resolveSeen({ escalationId: escH.id, decision: 'reject' });
     assert.equal(rejected.status, 200, `reject → HTTP ${rejected.status}: ${JSON.stringify(rejected.body)}`);
     assert.equal(rejected.body.unblockedTaskId, null);
     assert.equal(readPlanTask(fullDir, 'task-h').status, 'blocked', 'rejecting a proposal keeps the task blocked');

@@ -13,3 +13,12 @@ const inner = Object.assign(new Error("Cannot find package 'inner-dep' imported 
   code: 'ERR_MODULE_NOT_FOUND',
 });
 await assert.rejects(() => loadDriver('drv', async () => { throw inner; }), (e) => e === inner);
+
+const firestoreMissing = Object.assign(
+  new Error("Cannot find package '@google-cloud/firestore' imported from x"),
+  { code: 'ERR_MODULE_NOT_FOUND' },
+);
+await assert.rejects(
+  () => loadDriver('@google-cloud/firestore', async () => { throw firestoreMissing; }),
+  /npm i -g @google-cloud\/firestore.*npm i @google-cloud\/firestore/,
+);

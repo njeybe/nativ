@@ -21,6 +21,14 @@ import { loadSqlite } from './sqlite.js';
  * or trigger node:sqlite's ExperimentalWarning.
  */
 
+const FIRESTORE_DRIVER = '@google-cloud/firestore';
+
+// Firestore is an optional peer dependency, so a plain install does not bring it.
+function firestoreMissingMessage(): string {
+  return `The database driver "${FIRESTORE_DRIVER}" is not installed. `
+    + `Run: npm i -g ${FIRESTORE_DRIVER} (global nativ) or npm i ${FIRESTORE_DRIVER} (in the project)`;
+}
+
 /** Loads a database driver; a missing package gives a plain message. */
 export async function loadDriver<T>(name: string, loader: () => Promise<T>): Promise<T> {
   try {
@@ -33,6 +41,7 @@ export async function loadDriver<T>(name: string, loader: () => Promise<T>): Pro
     const pkg = name.split('/')[0];
     const named = [`'${pkg}'`, `'${name}'`];
     if (!named.some((quoted) => message.includes(quoted))) throw err;
+    if (name === FIRESTORE_DRIVER) throw new Error(firestoreMissingMessage());
     throw new Error(`The database driver "${name}" is not installed. Run: nativ parts on db`);
   }
 }

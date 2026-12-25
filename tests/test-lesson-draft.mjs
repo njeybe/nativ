@@ -28,4 +28,13 @@ assert.equal(l.insight.length, 300);
 assert.equal(l.source, 'suggested');
 assert.equal(l.candidateId, 'a');
 assert.deepEqual(l.evidence, [{ taskId: 'n', eventId: 'e-n' }]);
+
+// A candidate that already has a proposed lesson is not drafted again.
+calls = 0;
+const again = { rejected: {}, candidates: [cand('a', 0.8, 'violation', 'n')] };
+const out2 = await draftLessons(again, { root, complete, filesOf: (t) => files[t] ?? [] });
+assert.equal(calls, 0);
+assert.equal(out2.candidates[0].status, 'drafted');
+assert.equal(out2.candidates[0].learningId, l.id);
+assert.equal(loadLearnings(root).learnings.length, 1);
 console.log('ok');

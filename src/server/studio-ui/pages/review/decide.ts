@@ -55,7 +55,7 @@ export const reviewDecideScript = String.raw`  // ─── Review: Details and 
     var note = reasons[i.id] || '';
     var s = source(i);
     if (i.kind === 'escalation') {
-      return ['/api/pipeline/escalations/resolve', { escalationId: i.id, decision: decision, notes: note }];
+      return ['/api/pipeline/escalations/resolve', { escalationId: i.id, decision: decision, notes: note, seen: s.seen }];
     }
     var route = i.kind === 'lesson' ? 'learnings' : 'plan-changes';
     return ['/api/pipeline/' + route + '/decide', { id: i.id, decision: decision, seen: s.seen, note: note }];

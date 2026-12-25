@@ -28,7 +28,8 @@ const SKIP_WORDS: Record<string, string> = {
 export function outcomeLine(o: ReviewOutcome): string {
   const reason = o.reason ? SKIP_WORDS[o.reason] ?? o.reason : '';
   const why = reason ? ` - ${reason}` : '';
-  return `  ${o.result.padEnd(9)} ${o.kind} ${o.ref}${why}`;
+  const note = o.note ? ` (${o.note})` : '';
+  return `  ${o.result.padEnd(9)} ${o.kind} ${o.ref}${why}${note}`;
 }
 
 /** The wait gave up: say the run was skipped, and which records still wait. */

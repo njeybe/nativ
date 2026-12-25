@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('sees no seed', () => {
+  assert.equal(process.env.NATIV_TEST_SEED, undefined);
+});

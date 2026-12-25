@@ -41,10 +41,23 @@ const good = { goal: 'G1', serves: 't1', source: 'plan:plan.md', risk: 'low', re
 const refusal = (over) => runDecideChecks({ root, kind: 'lesson', decision: 'approve', ...good, ...over });
 
 try {
-  for (const flag of ['goal', 'serves', 'source', 'risk', 'reason']) {
+  for (const flag of ['source', 'risk', 'reason']) {
     const msg = refusal({ [flag]: undefined });
     assert.ok(msg && msg.includes(`--${flag}`), `missing field refused: ${flag}`);
   }
+  const bare = { source: good.source, risk: good.risk, reason: good.reason };
+  const lessonOnly = (over) => runDecideChecks({
+    root, kind: 'lesson', decision: 'approve', ...bare, ...over,
+  });
+  assert.equal(lessonOnly({}), null, 'a lesson needs only source, risk and reason');
+  assert.ok(lessonOnly({ goal: 'G9' }), 'a lesson with a goal outside the agreement is refused');
+  assert.ok(lessonOnly({ goal: 'G1', serves: 't9' }), 'a lesson with a task outside the agreement');
+  const planChange = (over) => runDecideChecks({
+    root, kind: 'plan-change', decision: 'approve', ...good, ...over,
+  });
+  const planMsg = planChange({ goal: undefined });
+  assert.equal(planMsg, 'decide needs --goal (all of: --goal --serves --source --risk --reason).');
+  assert.ok(planChange({ serves: undefined })?.includes('--serves'), 'plan-change needs serves');
   assert.equal(refusal({}), null, 'complete fields pass');
   assert.ok(refusal({ goal: 'G9' }), 'unknown goal');
   assert.ok(refusal({ serves: 't2' }), 'files outside areas');

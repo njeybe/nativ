@@ -127,11 +127,11 @@ try {
   assert.equal(r.status, 409);
   assert.equal(r.body.code, 'QUEUE_RUNNING');
 
-  r = await request(base, 'POST', '/api/pipeline/tasks/dispatch', { taskId: 'task-q' });
+  r = await request(base, 'POST', '/api/pipeline/tasks/dispatch', { taskId: 'task-q' }, ownerCookie);
   assert.equal(r.status, 409);
   assert.equal(r.body.code, 'QUEUE_RUNNING');
 
-  r = await request(base, 'POST', '/api/pipeline/tasks/action', { taskId: 'task-q', action: 'start' });
+  r = await request(base, 'POST', '/api/pipeline/tasks/action', { taskId: 'task-q', action: 'start' }, ownerCookie);
   assert.equal(r.status, 409);
   assert.equal(r.body.code, 'QUEUE_RUNNING');
   console.log('ok: start, dispatch and task start answer 409 while the queue runs');
@@ -145,17 +145,34 @@ try {
   console.log('ok: stop writes the stop request');
 
   fs.writeFileSync(stateFile, JSON.stringify(holderState('stopped')));
-  r = await request(base, 'POST', '/api/pipeline/tasks/dispatch', { taskId: 'nope-id' });
+  r = await request(base, 'POST', '/api/pipeline/tasks/dispatch', { taskId: 'nope-id' }, ownerCookie);
   assert.notEqual(r.status, 409);
   console.log('ok: a stopped queue no longer blocks dispatch');
 
+  const planBefore = fs.readFileSync(path.join(dir, '.ai', 'master_plan.json'));
+  for (const [route, body] of [
+    ['/api/pipeline/tasks/dispatch', { taskId: 'task-q' }],
+    ['/api/pipeline/tasks/action', { taskId: 'task-q', action: 'start' }],
+  ]) {
+    r = await request(base, 'POST', route, body);
+    assert.equal(r.status, 403, route);
+    assert.equal(r.body.code, 'HUMAN_KEY_REQUIRED', route);
+  }
+  assert.deepEqual(fs.readFileSync(path.join(dir, '.ai', 'master_plan.json')), planBefore);
+  console.log('ok: dispatch and task action without the owner key are HUMAN_KEY_REQUIRED');
+
+  const stopFile = path.join(dir, '.nativ', 'stop.json');
   r = await request(base, 'POST', '/api/pipeline/stop', { taskId: 'task-q' });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'HUMAN_KEY_REQUIRED');
+  assert.ok(!fs.existsSync(stopFile), 'a refused stop leaves no stop flag');
+  r = await request(base, 'POST', '/api/pipeline/stop', { taskId: 'task-q' }, ownerCookie);
   assert.equal(r.status, 200);
   assert.deepEqual([r.body.active, r.body.taskId], [true, 'task-q']);
   assert.ok(fs.existsSync(path.join(dir, '.nativ', 'stop.json')));
-  r = await request(base, 'POST', '/api/pipeline/stop', { clear: true });
+  r = await request(base, 'POST', '/api/pipeline/stop', { clear: true }, ownerCookie);
   assert.deepEqual([r.body.active, r.body.taskId], [false, null]);
-  r = await request(base, 'POST', '/api/pipeline/stop', { clear: 'yes' });
+  r = await request(base, 'POST', '/api/pipeline/stop', { clear: 'yes' }, ownerCookie);
   assert.equal(r.status, 400);
   console.log('ok: stop flag set, cleared and validated');
 } finally {

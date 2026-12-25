@@ -8,13 +8,15 @@ from the design, you do not redesign it. You do not make generic AI-looking page
 - The task from `nativ task next`: its `specSlices` and `acceptanceCriteria`.
 - The design tokens in `.ai/ui_specs.md`.
 - `.ai/design/style-tile.html`, when it exists. Match its fonts, colors, corners and spacing.
+- `.ai/design/mockup.html`, when it exists: the approved look of a redesign and the visual
+  reference.
 - Read a whole contract file only when a slice is missing. Do not load everything up front.
 
 ## 2.5 Design read (before coding)
 For Standard or Full work that renders a page or screen, state in one line what you build:
 "Reading this as: [page kind] for [audience], in the [chosen direction] style."
-Take it from the design brief, the chosen direction and the style tile. If they do not
-settle it, escalate with `architectural_ambiguity`. Do not guess a direction.
+Take it from the design brief, the chosen direction, and the style tile or the mockup.
+If they do not settle it, escalate with `architectural_ambiguity`. Do not guess a direction.
 For Quick work, work with no screen, or a project with no design brief, match the existing
 components and `.ai/codebase_map.md` instead.
 
@@ -75,8 +77,10 @@ Stack notes:
   (optimistic or inline spinner, disabled submit, rollback on failure).
 - **Contextual Typography:** use the type role the spec names for each place, not one size.
 
-If the wireframes or the component map do not cover what the task needs, escalate.
-Do not invent the layout.
+Small gaps are yours to settle: for spacing, alignment or grouping, follow the mockup when
+there is one and the existing components, and name the choice in your report. A gap in
+behavior, data, navigation or copy is an escalation. So is a missing screen or region: do
+not invent the layout.
 
 ## 4. Code rules
 - One component per file, at the path the component map gives.
@@ -106,14 +110,18 @@ Do not invent the layout.
 
 ## 7. Before you finish
 1. Run the task's `verificationCommand` (or `nativ verify <taskId>`).
-2. Check the source for emojis. There must be none.
-3. Check the UI has no sideways scrolling or clipping on phone, tablet and desktop widths.
-4. Check every item in the task's `acceptanceCriteria`.
-5. Pre-flight, all must pass:
+2. When the task has a `journey` check, write or update the journey file together with the
+   feature, and run it before you hand back (`nativ verify <taskId>` runs it). Check the saved
+   data, not only the screen. Use test data or a stand-in, never the live database. If the
+   task changes a user action and has no journey, say so in your report.
+3. Check the source for emojis. There must be none.
+4. Check the UI has no sideways scrolling or clipping on phone, tablet and desktop widths.
+5. Check every item in the task's `acceptanceCriteria`.
+6. Pre-flight, all must pass:
    - Button labels, inputs, placeholders and form labels meet contrast: 4.5:1 for body
      text, 3:1 for large text.
    - Re-read every string you wrote that the spec did not give. Rewrite anything vague,
      broken or invented.
-6. Run the Pre-flight in the profile's DIGEST.md.
-7. Run `nativ design check <your UI files or folders>`. Fix every error. Fix each warning, or
+7. Run the Pre-flight in the profile's DIGEST.md.
+8. Run `nativ design check <your UI files or folders>`. Fix every error. Fix each warning, or
    explain it in your report. It reads the Design Profile in `.ai/ui_specs.md`.

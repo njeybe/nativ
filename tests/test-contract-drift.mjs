@@ -10,6 +10,7 @@ import {
 import { verifyBatch } from '../dist/core/verifier.js';
 import { checkMilestone, milestoneDrift } from '../dist/runner/milestone-check.js';
 import { worktreeCreate } from '../dist/runner/worktree-actions.js';
+import { runGate } from '../dist/app/task-gate.js';
 import { worktreeMerge } from '../dist/runner/worktree-merge-action.js';
 
 console.log('--- Starting Contract Drift Tests ---');
@@ -345,8 +346,17 @@ function planFor(targetFiles) {
   write(wt, 'src/admin.ts', "import express from 'express';\nconst r = express.Router();\nr.post('/admin/reset', h);\n");
   git('git add . && git commit -m admin', wt);
 
+  // The gate itself enforces drift in block mode, so it runs in warn mode first.
+  write(dir, '.nativ/config.json', JSON.stringify({ contractDrift: { mode: 'warn' } }));
+  // A real gate run leaves the check record the merge rule needs, so drift is the only refusal.
+  const ran = await runGate({ taskId: 't1', root: wt }, plan.milestones[0].tasks[0], dir, wt);
+  assert.ok(!('stop' in ran), `the gate must pass: ${JSON.stringify(ran)}`);
+
+  write(dir, '.nativ/config.json', JSON.stringify({ contractDrift: { mode: 'block' } }));
   const rejected = await worktreeMerge('t1', dir, { json: true });
   assert.equal(rejected.failed, true, 'block mode rejects the merge');
+  const refusal = rejected.lines.map((l) => l.text).join('\n');
+  assert.ok(refusal.includes('contract drift'), `refused for contract drift: ${refusal}`);
   assert.ok(fs.existsSync(wt), 'the worktree is kept');
 
   write(dir, '.nativ/config.json', JSON.stringify({ contractDrift: { mode: 'warn' } }));

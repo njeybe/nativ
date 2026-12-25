@@ -30,6 +30,8 @@ nativ --version
 
 The package is `@njeybe/nativ`; the command is `nativ`. To remove it: `npm uninstall -g @njeybe/nativ`.
 
+Firestore is not part of the install. Add its driver only when a project uses a Firestore database: `npm i -g @google-cloud/firestore` for a global nativ, or `npm i @google-cloud/firestore` in the project. Without it, a Firestore connection stops with a message that names this command.
+
 ### From a clone (maintainers)
 
 The source repository is public at https://github.com/njeybe/nativ. Clone it and run:

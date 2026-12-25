@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -23,6 +24,8 @@ import {
 } from './http-utils.js';
 import { AI_DIR } from './plan-utils.js';
 import { STATE_NAMES } from '../modules/state/index.js';
+import { STUDIO_API_VERSION } from '../modules/studio-api/index.js';
+import { packageVersion } from '../modules/release/index.js';
 import { DEFAULT_HEARTBEAT_MS, PipelineEventHub, type PipelineEventName } from './event-hub.js';
 import {
   StudioSession,
@@ -48,7 +51,7 @@ import {
   runView,
 } from './routes/task-routes.js';
 import {
-  handleProviders, handleSettingsChecked, handleSettingsSave,
+  handleProviders, handleSettings, handleSettingsChecked, handleSettingsSave,
 } from './routes/settings-routes.js';
 import {
   handleProviderConnect, handleProviderDisconnect, handleProviderKey,
@@ -58,6 +61,7 @@ import { handleReviewBulk, handleReviewBulkUndo } from './routes/review-bulk-rou
 import { handleAttention, handleAttentionAct } from './routes/attention-routes.js';
 import { handleInbox, handleInboxSend } from './routes/inbox-routes.js';
 import { handlePlanChangeDecide, handlePlanChanges } from './routes/plan-change-routes.js';
+import { handleProofArtifact, handleProofDecide, handleProofs } from './routes/proof-routes.js';
 import { handleRisk } from './routes/risk-routes.js';
 import { ActivityFeed } from './activity-feed.js';
 import {
@@ -292,16 +296,22 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/diff':
           return sendJson(res, 200, await handleDiff(session, cwd, url.searchParams.get('target'), fresh));
         case 'POST /api/connect':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleConnect(session, await readJsonBody(req)));
         case 'POST /api/export-contract':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleExportContract(session, cwd, await readJsonBody(req)));
         case 'GET /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataGet(session, url.searchParams));
         case 'POST /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataPost(session, cwd, await readJsonBody(req), req));
         case 'PUT /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataPut(session, cwd, await readJsonBody(req), req));
         case 'DELETE /api/data':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleDataDelete(session, cwd, await readJsonBody(req), req));
         case 'POST /api/tests/generate':
           return sendJson(res, 200, handleTestGenerate(cwd, await readJsonBody(req)));
@@ -313,8 +323,10 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/pipeline/tasks':
           return sendJson(res, 200, handlePipelineTasks(root));
         case 'POST /api/pipeline/tasks/action':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleTaskAction(root, await readJsonBody(req)));
         case 'POST /api/pipeline/tasks/dispatch':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleTaskDispatch(supervisor, await readJsonBody(req), root));
         case 'POST /api/pipeline/tasks/abort':
           requireHuman(req, human);
@@ -348,6 +360,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleTelemetryDetailed(root, supervisor));
         case 'GET /api/pipeline/escalations':
           return sendJson(res, 200, handleEscalations(root, url.searchParams));
+        case 'GET /api/pipeline/version':
+          return sendJson(res, 200, { api: STUDIO_API_VERSION, core: packageVersion() });
         case 'GET /api/pipeline/session':
           return sendJson(res, 200, sessionView(req, human));
         case 'GET /api/pipeline/plan-changes':
@@ -405,6 +419,24 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'POST /api/pipeline/queue/stop':
           requireHuman(req, human);
           return sendJson(res, 200, handleQueueStop(root, await readJsonBody(req)));
+        case 'GET /api/pipeline/proofs':
+          return sendJson(res, 200, handleProofs(root, url.searchParams));
+        case 'GET /api/pipeline/proofs/artifact': {
+          requireHuman(req, human);
+          const artifact = handleProofArtifact(root, url.searchParams);
+          const bytes = fs.readFileSync(artifact.file);
+          res.writeHead(200, {
+            'Content-Type': artifact.contentType,
+            'Content-Length': bytes.length,
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          res.end(bytes);
+          return;
+        }
+        case 'POST /api/pipeline/proofs/decide':
+          requireHuman(req, human);
+          return sendJson(res, 200, handleProofDecide(root, await readJsonBody(req)));
         case 'GET /api/pipeline/agents':
           return sendJson(res, 200, handleAgents(root, feed));
         case 'GET /api/pipeline/attention':
@@ -444,6 +476,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           requireHuman(req, human);
           return sendJson(res, 200, handleHomeSave(root, await readJsonBody(req)));
         case 'GET /api/pipeline/settings':
+          if (url.searchParams.get('check') === '0') return sendJson(res, 200, handleSettings(root));
           return sendJson(res, 200, await handleSettingsChecked(root));
         case 'PUT /api/pipeline/settings': {
           requireHuman(req, human);
@@ -470,6 +503,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, reply.status, reply.body);
         }
         case 'POST /api/pipeline/stop':
+          requireHuman(req, human);
           return sendJson(res, 200, handleStop(root, await readJsonBody(req)));
         case 'GET /favicon.ico':
           res.writeHead(204).end();
@@ -486,7 +520,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/triage/evaluate', '/api/pipeline/triage/status', '/api/pipeline/triage/config',
           '/api/pipeline/activity', '/api/pipeline/tasks/changes', '/api/pipeline/risk', '/api/pipeline/runs/transcript',
           '/api/pipeline/transcripts/lane',
-          '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
+          '/api/pipeline/version', '/api/pipeline/session', '/api/pipeline/plan-changes', '/api/pipeline/plan-changes/decide',
           '/api/pipeline/digest', '/api/pipeline/digest/undo', '/api/pipeline/digest/seen',
           '/api/pipeline/lessons/suggested',
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
@@ -494,6 +528,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
           '/api/pipeline/agents', '/api/pipeline/inbox',
+          '/api/pipeline/proofs', '/api/pipeline/proofs/artifact', '/api/pipeline/proofs/decide',
           '/api/pipeline/review/bulk', '/api/pipeline/review/bulk/undo',
           '/api/pipeline/attention', '/api/pipeline/attention/act', '/api/pipeline/providers',
           '/api/pipeline/providers/refresh', '/api/pipeline/settings',
