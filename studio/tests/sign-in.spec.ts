@@ -41,6 +41,24 @@ for (const width of [1440, 1024]) {
   }
 }
 
+for (const theme of ['dark', 'light'] as const) {
+  test(`the signed-out logo uses the ink wordmark only in light, checked in ${theme}`, async ({ page }) => {
+    const scheme = theme === 'light' ? 'Light' : 'Dark'
+    await page.addInitScript((value) => {
+      localStorage.setItem(
+        'nativ-studio.live.appearance.v1',
+        JSON.stringify({ scheme: value, solid: null, reduceMotion: false }),
+      )
+    }, scheme)
+    await page.goto(host.address)
+    await expect(page.locator('h1')).toHaveText('Open Studio again')
+    const content = await page.locator('main img').evaluate((img) => getComputedStyle(img).content)
+    // Vite inlines the small SVG, so the ink file shows by its ink fill colour.
+    if (theme === 'light') expect(content).toContain('%23171417')
+    else expect(content).not.toContain('%23171417')
+  })
+}
+
 test('a sign-in in another tab is picked up when this tab gets focus', async ({ page }) => {
   await page.goto(host.address)
   await expect(page.locator('h1')).toHaveText('Open Studio again')

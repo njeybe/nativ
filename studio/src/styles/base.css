@@ -32,7 +32,8 @@ dd {
 }
 
 .studio.light aside img,
-.studio.light .top img {
+.studio.light .top img,
+.theme.light.connect img {
   content: url('../wordmark-ink.svg');
 }
 button,
