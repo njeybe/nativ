@@ -59,7 +59,7 @@ export function Changes({ task }: { task?: string | null }) {
             <EmptyState title={files?.length ? 'No diff available' : 'No changes yet'} />
           )}
           {'diffTruncated' in result && result.diffTruncated && (
-            <small>Diff truncated. Review the full changes on the host.</small>
+            <small>Diff truncated. Review the full changes on this computer.</small>
           )}
         </>
       )}

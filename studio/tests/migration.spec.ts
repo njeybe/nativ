@@ -41,7 +41,7 @@ test('Add task gives copyable guidance and returns focus when done', async ({ pa
   await add.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('architect')
-  await expect(dialog).toContainText('host')
+  await expect(dialog).toContainText('terminal')
   await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
   await dialog.getByRole('button', { name: 'Copy command' }).click()
   await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)

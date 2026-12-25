@@ -198,7 +198,7 @@ function OwnerDecision({ item, view }: { item: RequestCard; view: View }) {
       </small>
       {hostOnly(item) && (
         <small className="flex">
-          <Monitor size={16} /> Review on host
+          <Monitor size={16} /> Review on this computer
         </small>
       )}
       {item.change === item.title && (
@@ -275,7 +275,7 @@ function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
         Needs you
       </h2>
       {!owner && <Notice>Viewer access. Only an owner can decide requests.</Notice>}
-      {allowed && status.busy && <Notice>Checking the decision with the host…</Notice>}
+      {allowed && status.busy && <Notice>Checking the decision on this computer…</Notice>}
       {allowed && status.error && <Notice error>{status.error}</Notice>}
       {allowed && status.needsRefresh && (
         <Notice>Waiting for a fresh snapshot before another decision.</Notice>

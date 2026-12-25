@@ -25,11 +25,11 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
     signal: AbortSignal.timeout(method === 'PUT' ? 35000 : 22000),
   })
   if (!result.headers.get('content-type')?.includes('application/json'))
-    throw Error('Studio host unavailable.')
+    throw Error('Studio unavailable.')
   const data = await result.json()
   if (!result.ok) {
     const code = typeof data.code === 'string' ? data.code : undefined
-    throw new ApiError(result.status, data.error || 'The host declined this request.', code)
+    throw new ApiError(result.status, data.error || 'Studio declined this request.', code)
   }
   return data
 }

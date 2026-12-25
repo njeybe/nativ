@@ -863,9 +863,9 @@ test('sensitive, stale and viewer decisions never reach Core', async (t) => {
     assert.equal(response.status, status, JSON.stringify(body))
     if (message) assert.match((await response.json()).error, message)
   }
-  await refuse({ id: 'review/esc-3', decision: 'approve', version: null }, 403, /Review on host/)
-  await refuse({ id: 'plan/pc-4', decision: 'approve', version: null }, 403, /Review on host/)
-  await refuse({ id: 'access/card-1', decision: 'approve', version: null }, 403, /Review on host/)
+  await refuse({ id: 'review/esc-3', decision: 'approve', version: null }, 403, /Review on this computer/)
+  await refuse({ id: 'plan/pc-4', decision: 'approve', version: null }, 403, /Review on this computer/)
+  await refuse({ id: 'access/card-1', decision: 'approve', version: null }, 403, /Review on this computer/)
   await refuse({ id: 'lesson/gone', decision: 'approve', version: null }, 409)
   await refuse({ id: 'lesson/learn-1', decision: 'approve', version: 'old' }, 409)
   await refuse({ id: 'lesson/learn-1', decision: 'approve' }, 400)

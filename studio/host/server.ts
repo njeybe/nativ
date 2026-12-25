@@ -149,7 +149,7 @@ function cookie(name: string, key: string) {
 export function studioHost({ core, sessions, dist }: Options) {
   const port = () => {
     const address = server.address()
-    if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
+    if (!address || typeof address === 'string') throw new HostError(503, 'Studio unavailable.')
     return address.port
   }
 
@@ -186,7 +186,7 @@ export function studioHost({ core, sessions, dist }: Options) {
       req.headers['x-studio'] !== '1' ||
       (req.method !== 'GET' && req.headers.origin !== expected.origin)
     )
-      throw new HostError(403, 'Use Studio on this host.')
+      throw new HostError(403, 'Use Studio in this browser.')
     const route = req.method + ' ' + path
     if (!signedInRoutes.includes(route)) throw new HostError(404, 'Not found.')
     const key = sessionKey(req, name)
