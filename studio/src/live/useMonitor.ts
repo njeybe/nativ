@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ZodError } from 'zod'
+import { z, ZodError } from 'zod'
 import { api, ApiError, previous, remember } from './client'
-import { sessionSchema } from './contract'
+import { accessSchema, sessionSchema } from './contract'
 
 type Connection = 'checking' | 'pair' | 'live' | 'offline'
 export type Cause = 'host' | 'core' | 'unknown' | 'core-incompatible' | 'browser-outdated'
+export type Invite = z.infer<typeof inviteSchema>
+
+const inviteSchema = z.strictObject({ code: z.string().regex(/^\d{8}$/), access: accessSchema })
 
 // Only the host's own codes prove a version problem; a network failure never does.
 function classify(err: unknown): Cause {
@@ -14,6 +17,18 @@ function classify(err: unknown): Cause {
   return err.code === 'core-unavailable' ? 'core' : 'unknown'
 }
 
+// Read a scanned pairing link once, then remove it so the code never stays in the address bar.
+function takeInvite(): Invite | undefined {
+  const params = new URLSearchParams(location.hash.slice(1))
+  if (!params.has('pair')) return undefined
+  history.replaceState(history.state, '', location.pathname + location.search)
+  const parsed = inviteSchema.safeParse({ code: params.get('pair'), access: params.get('access') })
+  return parsed.success ? parsed.data : undefined
+}
+
+// Read at module load: StrictMode runs state initializers twice, and the second read would miss it.
+const launchInvite = takeInvite()
+
 export function useMonitor() {
   const [initial] = useState(previous)
   const [session, setSession] = useState(initial)
@@ -21,6 +36,8 @@ export function useMonitor() {
   const [status, setStatus] = useState<Connection>('checking')
   const [cause, setCause] = useState<Cause>()
   const [cacheFailed, setCacheFailed] = useState(false)
+  // A paired device keeps its session; the link is only removed.
+  const [invite, setInvite] = useState(initial ? undefined : launchInvite)
   const latest = useRef(initial)
   const request = useRef(0)
   const pending = useRef(false)
@@ -114,8 +131,9 @@ export function useMonitor() {
     }
   }, [refresh])
 
-  async function pair(code: string) {
-    await api('pair', 'POST', { code })
+  async function pair(code: string, access?: Invite['access']) {
+    await api('pair', 'POST', { code, access })
+    setInvite(undefined)
     setStatus('checking')
     await refresh()
   }
@@ -125,5 +143,21 @@ export function useMonitor() {
     clear()
   }
 
-  return { session, baseline: baseline?.snapshot, status, cause, cacheFailed, refresh, pair, forget, reconnect }
+  function dismissInvite() {
+    setInvite(undefined)
+  }
+
+  return {
+    session,
+    baseline: baseline?.snapshot,
+    status,
+    cause,
+    cacheFailed,
+    invite,
+    refresh,
+    pair,
+    dismissInvite,
+    forget,
+    reconnect,
+  }
 }

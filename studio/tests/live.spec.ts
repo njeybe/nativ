@@ -1324,7 +1324,7 @@ for (const owner of [true, false]) {
       await tools.scrollIntoViewIfNeeded()
       await expect(tools.getByText('nativ studio --legacy')).toBeVisible()
       await expect(tools.getByText('Go to Database', { exact: true })).toBeVisible()
-      await expect(tools.getByText('studio>')).toBeVisible()
+      await expect(tools.getByText('studio>')).toHaveCount(0)
       const step = tools.getByRole('listitem').filter({ hasText: 'previous Studio, press' })
       await expect(step.locator('kbd')).toHaveText(['Ctrl', 'K', 'Cmd', 'K'])
       for (const key of await step.locator('kbd').all()) await expect(key).toBeVisible()
