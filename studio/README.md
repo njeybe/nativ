@@ -1,12 +1,14 @@
 # nativ Studio
 
-A responsive React, Vite and TypeScript PWA for following one nativ project from a phone,
-tablet or desktop. Studio runs separately from Core.
+A website that follows one nativ project on the computer that runs it. A phone can also connect
+to it as a PWA, with the same screens. Studio is a React, Vite and TypeScript app and runs
+separately from Core.
 
 ## Run live monitoring
 
 From the project you want to follow, run `nativ studio` in a terminal. The browser opens and
-signs you in as owner. Type `pair` at the `studio>` prompt to get a code for another device.
+signs you in as owner. To connect a phone, open **Settings**, then **Devices**, and choose
+**Connect a phone**.
 
 Studio developers run the host from this repository instead. Start Core with
 `nativ studio --legacy --no-open` in a second terminal, then run `npm ci`, `npm run build` and

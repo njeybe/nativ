@@ -157,7 +157,7 @@ Use these commands when you want an additional step.
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
 | [`scorecard`](#nativ-scorecard) | First try, scope, cost and quality per role and model | You, Agent |
 | [`eval rate` / `eval judge`](#nativ-eval) | Rate finished tasks yourself, and run the LLM judge on a sample | `rate`: You only; `judge`: You, Agent |
-| [`studio`](#nativ-studio) / `db ui` | Local dashboard at <http://localhost:4983> | You |
+| [`studio`](#nativ-studio) / `db ui` | Studio at <http://127.0.0.1:4790>, where phones connect from Settings, Devices; `db ui` opens the previous page at <http://localhost:4983> | You |
 | [`runs list` / `show`](#nativ-runs) | List recorded agent runs and replay one turn by turn | You, Agent |
 | [`test gen`](#nativ-test-gen) | Generate contract and database tests | You, Agent |
 | [`bench`](#nativ-bench) | Synthetic benchmarks | You, Agent |
@@ -1387,7 +1387,7 @@ The Studio exposes the usage-limit window at `GET /api/pipeline/usage`. Its `sha
 
 #### `nativ studio`
 
-A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. Core runs in the terminal and the Studio host runs as its own process. The browser on this computer signs in as owner through a single-use link that `nativ studio` opens. Other devices sign in with the 8-digit code from `pair` at the `studio>` prompt, or `owner` for an owner. `open` at that prompt prints a new link for this computer. Ctrl+C ends it. It loads nothing from the internet.
+A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. Core runs in the terminal and the Studio host runs as its own process. The browser on this computer signs in as owner through a single-use link that `nativ studio` opens. Phones connect from **Settings**, **Devices** in that browser, which is the only place that manages devices. The `studio>` prompt has the same codes: `pair` for a viewer and `owner` for an owner. `open` prints a new link for this computer. Ctrl+C ends it. It loads nothing from the internet.
 
 ```bash
 nativ studio [targetDir] [-p, --port <port>] [--no-open] [--origin <url>] [--contact <mailto>]
@@ -1395,7 +1395,7 @@ nativ studio --legacy [targetDir] [-p, --port <port>] [--no-open]
 ```
 
 - `--legacy` opens the previous Studio page at <http://localhost:4983>. It cannot be combined with `--origin` or `--contact`.
-- `--origin` is a private HTTPS address for your other devices. Sign-in from this computer's link is only for the same computer, so with `--origin` the link is not offered; use `pair` or `owner` instead.
+- `--origin` is the private HTTPS address your phones use. It sets the address for this run and does not change the address saved for the project. The computer's sign-in link is still offered with `--origin`.
 - `--contact` sets the address for decision alerts. It needs the optional `web-push` package: `npm install -g web-push`.
 - If the new Studio files are missing from the install (a source clone, for example), nativ says so and opens the previous Studio. With `--origin` or `--contact` it stops instead.
 
