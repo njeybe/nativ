@@ -15,7 +15,7 @@ import { ModelEditor } from './ModelEditor'
 import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
 import { LiveSettings } from './LiveSettings'
-import { DeviceSettings } from './DeviceSettings'
+import { SignInSettings } from './SignInSettings'
 import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, label } from './summary'
@@ -33,7 +33,7 @@ function failure(cause?: Cause) {
 export default function LiveStudio() {
   const monitor = useMonitor()
   const { session, status, cause } = monitor
-  if (!session || status === 'pair' || isVersionCause(cause)) return <Connect monitor={monitor} />
+  if (!session || status === 'signedOut' || isVersionCause(cause)) return <Connect monitor={monitor} />
   return <Dashboard key={session.device} session={session} monitor={monitor} />
 }
 
@@ -58,7 +58,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       : !session.canEdit
         ? session.providers === undefined && data.roles.length > 0
           ? 'Checking which models are available.'
-          : 'No available models. Check providers on the host.'
+          : 'No available models. Check providers on this computer.'
         : undefined
 
   function visit(next: Route, replace = false) {
@@ -189,7 +189,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       stamp={
         <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
       }
-      preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
+      preferences={(close) => <SignInSettings {...device} closePreferences={close} />}
     >
       {status === 'checking' && <Notice>Checking connection…</Notice>}
       {status === 'offline' && (

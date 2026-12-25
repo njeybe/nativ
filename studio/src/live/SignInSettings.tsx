@@ -11,14 +11,15 @@ interface Props {
   refresh: () => Promise<unknown>
   closePreferences?: () => void
 }
-export function DeviceSettings({ session, offline, forget, refresh, closePreferences }: Props) {
+
+export function SignInSettings({ session, offline, forget, refresh, closePreferences }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  async function change(action: () => Promise<unknown>) {
+  async function signOut() {
     setBusy(true)
     setError('')
     try {
-      await action()
+      await forget()
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Check your connection and try again.')
@@ -26,21 +27,19 @@ export function DeviceSettings({ session, offline, forget, refresh, closePrefere
       setBusy(false)
     }
   }
-  const { owner, device, expires } = session
+  const { owner, expires } = session
   return (
-    <div className="device">
+    <div className="sign-in-card">
       {closePreferences && (
         <a className="button link" href="#page=Settings" onClick={closePreferences}>
           Open Settings
         </a>
       )}
-      <p>
-        <b>{owner ? 'Owner' : 'Viewer'}</b> · {device}
-      </p>
-      <small>Paired until {stamp(expires)}. Revoke this device on the host at any time.</small>
+      <p>Signed in as {owner ? 'Owner' : 'Viewer'}</p>
+      <small>Signed in until {stamp(expires)}.</small>
       {error && <Notice error>{error}</Notice>}
-      <Button variant="secondary" disabled={offline || busy} onClick={() => void change(forget)}>
-        Unpair device
+      <Button variant="secondary" disabled={offline || busy} onClick={() => void signOut()}>
+        Sign out
       </Button>
     </div>
   )

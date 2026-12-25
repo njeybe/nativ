@@ -104,7 +104,7 @@ export function PlanControls({ plan, refresh }: { plan: PlanState; refresh: Refr
   const [confirm, setConfirm] = useState<'plan' | 'agents'>()
   const [menu, setMenu] = useState(false)
   const wide = useMedia('(min-width: 1161px)')
-  const phone = useMedia('(max-width: 680px)')
+  const narrow = useMedia('(max-width: 680px)')
   const root = useRef<HTMLElement>(null)
   const anchor = useRef<HTMLButtonElement>(null)
   const pausing = plan.state === 'running' && plan.afterStep
@@ -113,13 +113,13 @@ export function PlanControls({ plan, refresh }: { plan: PlanState; refresh: Refr
   const agents = confirm === 'agents'
 
   useEffect(() => {
-    if (!menu || phone) return
+    if (!menu || narrow) return
     function outside(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setMenu(false)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
-  }, [menu, phone])
+  }, [menu, narrow])
 
   function refocus() {
     requestAnimationFrame(() => anchor.current?.focus({ preventScroll: true }))
@@ -213,19 +213,19 @@ export function PlanControls({ plan, refresh }: { plan: PlanState; refresh: Refr
       className="plan-controls"
       aria-label="Plan controls"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !menu || phone) return
+        if (event.key !== 'Escape' || !menu || narrow) return
         event.stopPropagation()
         setMenu(false)
         refocus()
       }}
     >
       {trigger}
-      {menu && !phone && (
+      {menu && !narrow && (
         <div className="plan-menu card">
           <MenuItems items={items} />
         </div>
       )}
-      {menu && phone && (
+      {menu && narrow && (
         <Dialog
           label="Plan actions"
           className="plan-sheet"

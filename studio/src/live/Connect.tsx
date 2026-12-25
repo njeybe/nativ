@@ -1,30 +1,14 @@
-import { useState, type FormEvent } from 'react'
-import { MonitorSmartphone, RefreshCw, ServerCrash, WifiOff } from 'lucide-react'
+import { useState } from 'react'
+import { LogIn, RefreshCw, ServerCrash, WifiOff } from 'lucide-react'
 import logo from '../wordmark.svg'
 import { Card } from '../components/ui/Card'
-import { Input } from '../components/ui/Input'
 import { Button } from '../components/ui/Button'
 import { Skeleton } from '../components/ui/Skeleton'
-import { ApiError } from './client'
+import { useAppearance } from '../components/settings/useAppearance'
 import { headlines } from './ConnectionNotice'
-import type { Invite, useMonitor } from './useMonitor'
+import type { useMonitor } from './useMonitor'
 
 type Monitor = ReturnType<typeof useMonitor>
-
-const inviteCopy = {
-  viewer: {
-    title: 'Connect this phone as a viewer?',
-    detail: 'Can follow the project. Cannot change anything.',
-  },
-  owner: {
-    title: 'Connect this phone as an owner?',
-    detail: 'Can also approve requests, control the plan and change models.',
-  },
-}
-
-function pairError(err: unknown) {
-  return err instanceof ApiError ? err.message : 'Could not reach your host. Try again.'
-}
 
 // Clears the caches so the reload fetches the current shell.
 async function reloadShell() {
@@ -50,7 +34,7 @@ function ReloadCard() {
     <>
       <RefreshCw size={30} />
       <h1>Studio has been updated.</h1>
-      <p>This browser is using an older version. Reload to use the version on the host.</p>
+      <p>This browser is using an older version. Reload to use the version on this computer.</p>
       {error && <p role="alert">{error}</p>}
       <Button variant="primary" loading={busy} onClick={() => void reload()}>
         Reload Studio
@@ -65,7 +49,7 @@ function IncompatibleCard() {
       <ServerCrash size={30} />
       <h1>Core changed while Studio was open.</h1>
       <p>This version of Studio can’t work with the new Core. Changes are paused.</p>
-      <p>On the host, restart nativ studio with the version of nativ that runs Core.</p>
+      <p>On this computer, restart nativ studio with the version of nativ that runs Core.</p>
     </>
   )
 }
@@ -77,12 +61,26 @@ function OfflineCard({ monitor }: { monitor: Monitor }) {
       <WifiOff size={30} />
       <h1>{headlines[cause]}</h1>
       <p>
-        No saved project on this device. Changes are paused.
-        {cause === 'host' && ' Check your connection to the host.'}
+        No saved project in this browser. Changes are paused.
+        {cause === 'host' && ' Check your connection to Studio.'}
       </p>
       <Button variant="secondary" onClick={() => void monitor.refresh()}>
         Try again
       </Button>
+    </>
+  )
+}
+
+function SignInCard() {
+  return (
+    <>
+      <LogIn size={32} />
+      <h1>Sign in on this computer</h1>
+      <p>You need to sign in after Studio restarts, or after 12 hours.</p>
+      <p>
+        In the terminal where nativ studio runs, type <code>open</code> and press Enter. Your
+        browser opens, signed in.
+      </p>
     </>
   )
 }
@@ -93,104 +91,18 @@ function Body({ monitor }: { monitor: Monitor }) {
   if (cause === 'core-incompatible') return <IncompatibleCard />
   if (status === 'checking') return <Skeleton label="Checking connection" />
   if (status === 'offline') return <OfflineCard monitor={monitor} />
-  if (monitor.invite) return <InviteForm monitor={monitor} invite={monitor.invite} />
-  return <PairForm monitor={monitor} />
-}
-
-function InviteForm({ monitor, invite }: { monitor: Monitor; invite: Invite }) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const copy = inviteCopy[invite.access]
-  async function connect() {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await monitor.pair(invite.code, invite.access)
-    } catch (err) {
-      setError(pairError(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <>
-      <MonitorSmartphone size={32} />
-      <h1>{copy.title}</h1>
-      <p>{copy.detail}</p>
-      {error && <p role="alert">{error}</p>}
-      <Button variant="primary" loading={busy} onClick={() => void connect()}>
-        Connect
-      </Button>
-      <Button variant="secondary" disabled={busy} onClick={monitor.dismissInvite}>
-        Cancel
-      </Button>
-    </>
-  )
-}
-
-function PairForm({ monitor }: { monitor: Monitor }) {
-  const { pair } = monitor
-  const [code, setCode] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (busy) return
-    if (!/^\d{8}$/.test(code)) {
-      setError('Enter the eight digits shown on the host.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      await pair(code)
-    } catch (err) {
-      setError(pairError(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <form onSubmit={(e) => void submit(e)}>
-      <MonitorSmartphone size={32} />
-      <h1>Pair this device</h1>
-      <p>
-        On your computer, open Studio, then Settings, Devices, Connect a phone. Enter the 8
-        digits here.
-      </p>
-      <p>
-        On the computer itself: type <b>open</b> in the terminal where nativ studio runs, for a
-        new sign-in link.
-      </p>
-      <Input
-        label="One-time code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        autoCapitalize="none"
-        placeholder="8 digits"
-        value={code}
-        onChange={(e) => {
-          setCode(e.target.value.replace(/\s/g, ''))
-          setError('')
-        }}
-        error={error}
-        help="The code expires in two minutes."
-      />
-      <Button variant="primary" loading={busy} type="submit">
-        Connect to host
-      </Button>
-      <small>
-        Pair only on a trusted device. Studio saves a limited offline copy until this session
-        expires.
-      </small>
-    </form>
-  )
+  return <SignInCard />
 }
 
 export function Connect({ monitor }: { monitor: Monitor }) {
+  const { dark, solid } = useAppearance(false)
+  const scheme = [
+    'theme connect',
+    dark ? 'dark' : 'light',
+    solid ? 'solid' : '',
+  ].join(' ')
   return (
-    <main className="theme connect">
+    <main className={scheme}>
       <div>
         <img src={logo} alt="nativ" />
         <Card>

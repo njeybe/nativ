@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
-import { printCommands, promptAnswer } from '../host/run.ts'
+import { COMMANDS, UNKNOWN_LINE, printCommands } from '../host/run.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
-import { Pairing } from '../host/pairing.ts'
+import { Sessions } from '../host/sessions.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
 import { changes } from '../src/live/summary.ts'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
@@ -16,7 +16,7 @@ const client = String(STUDIO_CLIENT)
 const fingerprint = (stamp) => createHash('sha256').update(stamp).digest('hex')
 
 async function host(t, options) {
-  const f = await fixture(undefined, options)
+  const f = await fixture(options)
   t.after(f.close)
   let cookie = ''
   const request = (path, payload, headers = {}) =>
@@ -32,43 +32,37 @@ async function host(t, options) {
       },
       body: payload ? JSON.stringify(payload) : undefined,
     })
-  async function pair(owner) {
-    const response = await request('pair', { code: f.issue(owner) })
+  async function signIn(owner) {
+    const response = await fetch(f.issueLink(owner), { redirect: 'manual' })
+    assert.equal(response.status, 303)
     const setCookie = response.headers.get('set-cookie')
     assert.match(setCookie, /HttpOnly; SameSite=Strict/)
     cookie = setCookie.split(';')[0]
   }
-  return { ...f, request, pair }
+  return { ...f, request, signIn }
 }
 
-test('pairing codes are short-lived, single use, attempt-limited and revocable', (t) => {
+test('sign-in links are short-lived, single use and revocable', (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
-  const pairing = new Pairing()
-  const code = pairing.issue()
-  t.mock.timers.tick(121000)
-  assert.throws(() => pairing.accept(code))
-  const other = pairing.issue()
-  for (let i = 0; i < 5; i++) assert.throws(() => pairing.accept('invalid'))
-  assert.throws(() => pairing.accept(other))
-  const active = pairing.issue()
-  const session = pairing.accept(active)
-  assert.throws(() => pairing.accept(active))
-  assert.equal(pairing.active().length, 1)
-  pairing.revoke(pairing.lookup(session).id)
-  assert.equal(pairing.lookup(session), undefined)
-  const expiring = pairing.accept(pairing.issue())
+  const sessions = new Sessions()
+  const link = sessions.issueLink()
+  const session = sessions.acceptLink(link)
+  assert.throws(() => sessions.acceptLink(link))
+  assert.ok(sessions.lookup(session))
+  sessions.revoke(sessions.lookup(session).id)
+  assert.equal(sessions.lookup(session), undefined)
+  const stale = sessions.issueLink()
+  t.mock.timers.tick(5 * 60 * 1000 + 1)
+  assert.throws(() => sessions.acceptLink(stale))
+  const expiring = sessions.acceptLink(sessions.issueLink())
   t.mock.timers.tick(12 * 60 * 60 * 1000)
-  assert.equal(pairing.lookup(expiring), undefined)
+  assert.equal(sessions.lookup(expiring), undefined)
 })
 
-test('the host restricts origins, endpoints and credentials, including after revocation', async (t) => {
-  const { pairing, request, pair } = await host(t)
+test('the host restricts endpoints and credentials, including after sign-out', async (t) => {
+  const { sessions, request, signIn } = await host(t)
   assert.equal((await request('snapshot')).status, 401)
-  assert.equal(
-    (await request('pair', { code: '00000000' }, { origin: 'https://wrong.example' })).status,
-    403,
-  )
-  await pair(false)
+  await signIn(false)
   assert.equal((await request('snapshot', undefined, { 'X-Studio': '' })).status, 403)
   assert.equal((await request('model', {})).status, 403)
   assert.equal((await request('pipeline/tasks')).status, 404)
@@ -84,13 +78,13 @@ test('the host restricts origins, endpoints and credentials, including after rev
     JSON.stringify(payload),
     /internal-only|private\/path|raw tool|sensitive-session|nativ_studio_key/,
   )
-  pairing.revoke(payload.device)
+  sessions.revoke(payload.device)
   assert.equal((await request('snapshot')).status, 401)
 })
 
 test('stopped runs and criterion decisions stay history and never count as active', async (t) => {
-  const { state, request, pair } = await host(t)
-  await pair(false)
+  const { state, request, signIn } = await host(t)
+  await signIn(false)
   const before = await (await request('snapshot')).json()
   Object.assign(state, finishedActivity())
   const response = await request('snapshot')
@@ -120,8 +114,8 @@ test('stopped runs and criterion decisions stay history and never count as activ
 })
 
 test('a stopped subagent run with no recorded role keeps its role null', async (t) => {
-  const { state, request, pair } = await host(t)
-  await pair(false)
+  const { state, request, signIn } = await host(t)
+  await signIn(false)
   const activity = finishedActivity()
   activity.lanes = activity.lanes.map((l) => ({ ...l, kind: 'subagent', role: null }))
   Object.assign(state, activity)
@@ -131,8 +125,8 @@ test('a stopped subagent run with no recorded role keeps its role null', async (
 })
 
 test('only an authenticated owner can make narrow, fresh, supported model changes', async (t) => {
-  const { state, request, pair } = await host(t)
-  await pair(true)
+  const { state, request, signIn } = await host(t)
+  await signIn(true)
   const before = await (await request('snapshot')).json()
   const expected = { role: 'worker', ...state.current }
   const next = { role: 'worker', provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
@@ -223,54 +217,28 @@ test('provider access prompts carry only the task reference and generic advice',
   assert.doesNotMatch(JSON.stringify(requests), /internal-only|task-2/)
 })
 
-test('the private proxy must present the configured HTTPS host and origin', async (t) => {
-  const origin = 'https://studio.example.internal'
-  const f = await fixture(origin)
+test('only the loopback names answer; any other Host gets 403', async (t) => {
+  const f = await fixture()
   t.after(f.close)
-  const code = f.issue()
-  function pair(host, source) {
-    return new Promise((resolve, reject) => {
-      const req = httpRequest(
-        f.address + '/api/pair',
-        {
-          method: 'POST',
-          headers: {
-            host,
-            origin: source,
-            'X-Studio': '1',
-            'Content-Type': 'application/json',
-          },
-        },
-        (res) => {
-          res.resume()
-          resolve(res)
-        },
-      )
-      req.on('error', reject)
-      req.end(JSON.stringify({ code }))
-    })
+  const port = new URL(f.address).port
+  const headers = { 'x-studio': '1', 'x-studio-client': client }
+  for (const host of ['studio.example.internal', '192.168.1.20:' + port, '127.0.0.1:1']) {
+    const response = await send(f.address, { ...headers, host, origin: 'http://' + host }, '/api/snapshot')
+    assert.equal(response.status, 403, host)
   }
-  assert.equal((await pair('127.0.0.1', origin)).statusCode, 403)
-  assert.equal((await pair('studio.example.internal', 'https://wrong.example')).statusCode, 403)
-  const allowed = await pair('studio.example.internal', origin)
-  assert.equal(allowed.statusCode, 200)
-  const [cookie] = allowed.headers['set-cookie']
-  assert.match(
-    cookie,
-    /^__Host-studio=[a-f0-9]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure$/,
-  )
-  assert.equal(allowed.headers['access-control-allow-origin'], undefined)
+  const loopback = await send(f.address, { ...headers, host: 'localhost:' + port }, '/api/snapshot')
+  assert.equal(loopback.status, 401)
 })
 
 test('an expired grant or revocation during owner authorization stops a write', async (t) => {
-  const { state, core, pairing, pair, request } = await host(t)
-  await pair(true)
+  const { state, core, sessions, signIn, request } = await host(t)
+  await signIn(true)
   const expected = { role: 'worker', ...state.current }
   const next = { role: 'worker', provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
   const human = core.human.bind(core)
   core.human = async (cookie) => {
     const authorized = await human(cookie)
-    pairing.revoke('all')
+    sessions.clear()
     return authorized
   }
   assert.equal((await request('model', { expected, next })).status, 403)
@@ -279,10 +247,10 @@ test('an expired grant or revocation during owner authorization stops a write', 
 
 test('the host proceeds with a compatible Core and refuses another major', async (t) => {
   const [major] = STUDIO_API_VERSION.split('.').map(Number)
-  const ok = await fixture(undefined, { version: major + '.99.0' })
+  const ok = await fixture({ version: major + '.99.0' })
   t.after(ok.close)
   assert.equal(await checkCoreVersion(ok.core.origin), major + '.99.0')
-  const other = await fixture(undefined, { version: major + 1 + '.0.0' })
+  const other = await fixture({ version: major + 1 + '.0.0' })
   t.after(other.close)
   await assert.rejects(
     checkCoreVersion(other.core.origin),
@@ -294,7 +262,7 @@ test('the host proceeds with a compatible Core and refuses another major', async
 })
 
 test('the host refuses a Core without a version route', async (t) => {
-  const f = await fixture(undefined, { omitVersion: true })
+  const f = await fixture({ omitVersion: true })
   t.after(f.close)
   await assert.rejects(
     checkCoreVersion(f.core.origin),
@@ -303,8 +271,8 @@ test('the host refuses a Core without a version route', async (t) => {
 })
 
 test('an invalid Core response names the route instead of crashing the host', async (t) => {
-  const { state, request, pair } = await host(t)
-  await pair(false)
+  const { state, request, signIn } = await host(t)
+  await signIn(false)
   assert.equal((await request('snapshot')).status, 200)
   for (const route of ['tasks', 'attention', 'activity', 'escalations', 'plan-changes', 'learnings']) {
     state.broken = route
@@ -332,8 +300,8 @@ test('startup names the tasks route when Core sends a bad shape', async (t) => {
 
 test('a bad settings or providers shape names the route', async (t) => {
   for (const route of ['settings', 'providers']) {
-    const { state, request, pair } = await host(t)
-    await pair(route === 'providers')
+    const { state, request, signIn } = await host(t)
+    await signIn(route === 'providers')
     state.broken = route
     const response = await request('snapshot')
     assert.equal(response.status, 502, route)
@@ -346,8 +314,8 @@ test('a settings or providers outage keeps the dashboard and logs the route once
   t.mock.method(process.stderr, 'write', (line) => lines.push(String(line)))
   for (const route of ['settings', 'providers']) {
     lines.length = 0
-    const { state, core, request, pair } = await host(t)
-    await pair(true)
+    const { state, core, request, signIn } = await host(t)
+    await signIn(true)
     const read = async () => {
       core.info = undefined
       core.providerRead = undefined
@@ -372,8 +340,8 @@ test('a settings or providers outage keeps the dashboard and logs the route once
 })
 
 test('a viewer snapshot answers with its roles while the providers route never answers', async (t) => {
-  const { state, request, pair } = await host(t, { hang: ['providers'] })
-  await pair(false)
+  const { state, request, signIn } = await host(t, { hang: ['providers'] })
+  await signIn(false)
   const response = await request('snapshot')
   assert.equal(response.status, 200)
   const { snapshot } = await response.json()
@@ -383,8 +351,8 @@ test('a viewer snapshot answers with its roles while the providers route never a
 })
 
 test('an owner snapshot answers while the providers route is still pending', async (t) => {
-  const { request, pair } = await host(t, { hang: ['providers'] })
-  await pair(true)
+  const { request, signIn } = await host(t, { hang: ['providers'] })
+  await signIn(true)
   const response = await request('snapshot')
   assert.equal(response.status, 200)
   const payload = await response.json()
@@ -395,8 +363,8 @@ test('an owner snapshot answers while the providers route is still pending', asy
 })
 
 test('a later provider refresh keeps the last known models until the new list arrives', async (t) => {
-  const { core, request, pair } = await host(t)
-  await pair(true)
+  const { core, request, signIn } = await host(t)
+  await signIn(true)
   const before = await (await request('snapshot')).json()
   assert.equal(before.canEdit, true)
   const realFetch = globalThis.fetch
@@ -476,8 +444,8 @@ async function proofHost(t, options = {}) {
   await new Promise((resolve) => source.listen(0, '127.0.0.1', resolve))
   const core = new Core(source.address().port, 'nativ')
   const grant = await core.authorize('http://127.0.0.1:' + source.address().port + '/?key=' + key)
-  const pairing = new Pairing()
-  const server = studioHost({ core, pairing, dist: '.' })
+  const sessions = new Sessions()
+  const server = studioHost({ core, sessions, dist: '.' })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     for (const s of [server, source]) {
@@ -499,23 +467,24 @@ async function proofHost(t, options = {}) {
       },
       body: payload ? JSON.stringify(payload) : undefined,
     })
-  async function pair(owner) {
-    const response = await request('pair', { code: pairing.issue(owner ? grant : undefined) })
+  async function signIn(owner, ownerCookie = grant) {
+    const link = address + '/api/open?token=' + sessions.issueLink(owner ? ownerCookie : undefined)
+    const response = await fetch(link, { redirect: 'manual' })
     cookie = response.headers.get('set-cookie').split(';')[0]
   }
-  return { request, pair, calls, pairing }
+  return { request, signIn, calls, sessions }
 }
 
 const file = 'proof-file?task=task-7&attempt=2026-12-21T10_00_00.000Z&check=login&file=shot.png'
 
 test('a paired owner reads a proof and its file; others are refused', async (t) => {
-  const { request, pair, calls } = await proofHost(t)
+  const { request, signIn, calls } = await proofHost(t)
   assert.equal((await request('proofs?task=task-7')).status, 401)
-  await pair(false)
+  await signIn(false)
   assert.equal((await request('proofs?task=task-7')).status, 403)
   assert.equal((await request(file)).status, 403)
   assert.equal((await request('proofs/decide', {})).status, 403)
-  await pair(true)
+  await signIn(true)
   const proof = await (await request('proofs?task=task-7')).json()
   assert.equal(proof.criteria[0].review, true)
   assert.deepEqual(proof.criteria[0].artifacts[0], {
@@ -535,8 +504,8 @@ test('a paired owner reads a proof and its file; others are refused', async (t) 
 })
 
 test('odd identifiers and file names are refused before Core is called', async (t) => {
-  const { request, pair, calls } = await proofHost(t)
-  await pair(true)
+  const { request, signIn, calls } = await proofHost(t)
+  await signIn(true)
   const proofCalls = () => calls.filter((call) => !call.includes('/session')).length
   const before = proofCalls()
   for (const bad of [
@@ -555,8 +524,8 @@ test('odd identifiers and file names are refused before Core is called', async (
 })
 
 test('a proof that breaks the shared schema names the route', async (t) => {
-  const { request, pair } = await proofHost(t, { broken: true })
-  await pair(true)
+  const { request, signIn } = await proofHost(t, { broken: true })
+  await signIn(true)
   const response = await request('proofs?task=task-7')
   assert.equal(response.status, 502)
   assert.match((await response.json()).error, /GET \/api\/pipeline\/proofs/)
@@ -571,8 +540,8 @@ test('manual criteria open for a decision only while pending or stale', async (t
     row('decided', 'passed', false, { manualReview: true }),
     row('failed-decided', 'failed', false, { manualReview: true }),
   ]
-  const { request, pair } = await proofHost(t, { criteria })
-  await pair(true)
+  const { request, signIn } = await proofHost(t, { criteria })
+  await signIn(true)
   const proof = await (await request('proofs?task=task-7')).json()
   const flags = Object.fromEntries(proof.criteria.map((c) => [c.id, c.review]))
   assert.deepEqual(flags, {
@@ -591,8 +560,8 @@ test('an older Core without manualReview keeps pending reviews and never guesses
     row('stale-decision', 'stale', true, 'The code or the check changed since the decision; decide again.'),
     row('stale-check', 'stale', true, 'The code or the check changed since it ran; verify again.'),
   ]
-  const { request, pair } = await proofHost(t, { criteria })
-  await pair(true)
+  const { request, signIn } = await proofHost(t, { criteria })
+  await signIn(true)
   const proof = await (await request('proofs?task=task-7')).json()
   assert.deepEqual(
     proof.criteria.map((c) => c.review),
@@ -601,11 +570,11 @@ test('an older Core without manualReview keeps pending reviews and never guesses
 })
 
 test('proof metadata is refused once owner authorization expires', async (t) => {
-  const { request, pair, calls, pairing } = await proofHost(t)
-  await pair(true)
+  const { request, signIn, calls } = await proofHost(t)
+  await signIn(true)
   assert.equal((await request('proofs?task=task-7')).status, 200)
+  await signIn(true, 'nativ_studio_key=' + 'f'.repeat(64))
   const before = calls.filter((call) => call.includes('/proofs')).length
-  pairing.active()[0].ownerCookie = 'nativ_studio_key=' + 'f'.repeat(64)
   const response = await request('proofs?task=task-7')
   assert.equal(response.status, 403)
   assert.match((await response.json()).error, /expired/)
@@ -784,8 +753,8 @@ async function reviewHost(t) {
 }
 
 test('an owner approves or rejects one non-sensitive request and sees the task state', async (t) => {
-  const { request, pair, state, reads } = await reviewHost(t)
-  await pair(true)
+  const { request, signIn, state, reads } = await reviewHost(t)
+  await signIn(true)
   const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: fingerprint('seen-esc-2') })).json()
   assert.deepEqual(approved.tasks, [{ id: 'task-89', state: 'waiting' }])
   assert.equal(reads('escalations/resolve'), 1)
@@ -799,8 +768,8 @@ test('an owner approves or rejects one non-sensitive request and sees the task s
 })
 
 test('a changed escalation gives 409 with no write, and a Core 409 race stays 409', async (t) => {
-  const { request, pair, state } = await reviewHost(t)
-  await pair(true)
+  const { request, signIn, state } = await reviewHost(t)
+  await signIn(true)
   const decide = (version) => request('decide', { id: 'review/esc-2', decision: 'approve', version })
   const missing = await decide(null)
   assert.equal(missing.status, 409)
@@ -823,8 +792,8 @@ test('a changed escalation gives 409 with no write, and a Core 409 race stays 40
 })
 
 test('long pending lessons and plan changes load, and approving each sends the full stamp', async (t) => {
-  const { request, pair, state } = await host(t)
-  await pair(true)
+  const { request, signIn, state } = await host(t)
+  await signIn(true)
   const at = new Date().toISOString()
   const lessonStamp = 'lesson stamp ' + 'x'.repeat(5000)
   const changeStamp = 'change stamp ' + 'y'.repeat(5000)
@@ -865,8 +834,8 @@ test('long pending lessons and plan changes load, and approving each sends the f
 test('a failed snapshot names its reason once, without project values, and again after a change', async (t) => {
   const lines = []
   t.mock.method(process.stderr, 'write', (line) => lines.push(String(line)))
-  const { request, pair, state } = await host(t)
-  await pair(true)
+  const { request, signIn, state } = await host(t)
+  await signIn(true)
   const logged = () => lines.filter((l) => l.includes('GET /api/snapshot'))
   state.escalations[0].id = 'esc 42 secret-token'
   assert.equal((await request('snapshot')).status, 503)
@@ -883,12 +852,12 @@ test('a failed snapshot names its reason once, without project values, and again
 })
 
 test('sensitive, stale and viewer decisions never reach Core', async (t) => {
-  const { request, pair, state } = await reviewHost(t)
-  await pair(false)
+  const { request, signIn, state } = await reviewHost(t)
+  await signIn(false)
   assert.equal((await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: null })).status, 403)
   const bulk = [{ id: 'lesson/learn-1', version: fingerprint('seen-learn-1') }]
   assert.equal((await request('review/bulk', { items: bulk })).status, 403)
-  await pair(true)
+  await signIn(true)
   const refuse = async (body, status, message) => {
     const response = await request('decide', body)
     assert.equal(response.status, status, JSON.stringify(body))
@@ -908,8 +877,8 @@ test('sensitive, stale and viewer decisions never reach Core', async (t) => {
 })
 
 test('bulk approval takes only low-risk items and undo reverses the batch', async (t) => {
-  const { request, pair, state } = await reviewHost(t)
-  await pair(true)
+  const { request, signIn, state } = await reviewHost(t)
+  await signIn(true)
   const cards = (await (await request('snapshot')).json()).snapshot.requests
   const flags = Object.fromEntries(cards.map((r) => [r.id, r.bulk]))
   assert.deepEqual(
@@ -946,8 +915,8 @@ test('bulk approval takes only low-risk items and undo reverses the batch', asyn
 })
 
 test('plan, agent and task controls are separate owner-only actions on their own Core routes', async (t) => {
-  const { request, pair, state } = await host(t)
-  await pair(false)
+  const { request, signIn, state } = await host(t)
+  await signIn(false)
   for (const [path, body] of [
     ['plan', { action: 'run' }],
     ['agents/stop', {}],
@@ -955,7 +924,7 @@ test('plan, agent and task controls are separate owner-only actions on their own
   ])
     assert.equal((await request(path, body)).status, 403, path)
   assert.deepEqual(state.controls, [])
-  await pair(true)
+  await signIn(true)
   const plan = async (action) => (await request('plan', { action })).json()
   assert.equal((await (await request('snapshot')).json()).snapshot.plan.state, 'idle')
   assert.equal((await plan('run')).plan.state, 'running')
@@ -999,8 +968,8 @@ test('plan, agent and task controls are separate owner-only actions on their own
 })
 
 test('Core refusals reach the owner with their message', async (t) => {
-  const { request, pair, state } = await host(t)
-  await pair(true)
+  const { request, signIn, state } = await host(t)
+  await signIn(true)
   state.refuse['queue/start'] = { status: 409, message: 'The queue runner is already running.' }
   const run = await request('plan', { action: 'run' })
   assert.equal(run.status, 409)
@@ -1016,8 +985,8 @@ test('Core refusals reach the owner with their message', async (t) => {
 })
 
 test('An unreadable Core error body is refused with its status', async (t) => {
-  const { request, pair, state } = await host(t)
-  await pair(true)
+  const { request, signIn, state } = await host(t)
+  await signIn(true)
   state.unreadable.push('queue/start')
   const run = await request('plan', { action: 'run' })
   assert.equal(run.status, 502)
@@ -1081,8 +1050,8 @@ async function detailHost(t) {
   await new Promise((resolve) => source.listen(0, '127.0.0.1', resolve))
   const core = new Core(source.address().port, 'nativ')
   const grant = await core.authorize('http://127.0.0.1:' + source.address().port + '/?key=' + key)
-  const pairing = new Pairing()
-  const server = studioHost({ core, pairing, dist: '.' })
+  const sessions = new Sessions()
+  const server = studioHost({ core, sessions, dist: '.' })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     for (const s of [server, source]) {
@@ -1104,15 +1073,12 @@ async function detailHost(t) {
       },
       body: payload ? JSON.stringify(payload) : undefined,
     })
-  async function pair(owner) {
-    const response = await fetch(address + '/api/pair', {
-      method: 'POST',
-      headers: { origin: address, 'Content-Type': 'application/json', 'X-Studio': '1' },
-      body: JSON.stringify({ code: pairing.issue(owner ? grant : undefined) }),
-    })
+  async function signIn(owner) {
+    const link = address + '/api/open?token=' + sessions.issueLink(owner ? grant : undefined)
+    const response = await fetch(link, { redirect: 'manual' })
     cookie = response.headers.get('set-cookie').split(';')[0]
   }
-  return { request, pair, calls }
+  return { request, signIn, calls }
 }
 
 const detailRoutes = [
@@ -1128,12 +1094,12 @@ const detailRoutes = [
 ]
 
 test('an owner reads every detail route and a viewer is refused', async (t) => {
-  const { request, pair, calls } = await detailHost(t)
-  await pair(false)
+  const { request, signIn, calls } = await detailHost(t)
+  await signIn(false)
   for (const [path] of detailRoutes) assert.equal((await request(path)).status, 403, path)
   assert.equal((await request('home', 'PUT', { tiles: [], density: 'compact' })).status, 403)
   assert.equal(calls.filter((call) => !/session|pipeline\/tasks$/.test(call)).length, 0)
-  await pair(true)
+  await signIn(true)
   for (const [path, field] of detailRoutes) {
     const response = await request(path)
     assert.equal(response.status, 200, path)
@@ -1145,8 +1111,8 @@ test('an owner reads every detail route and a viewer is refused', async (t) => {
 })
 
 test('an owner saves the home layout and bad layouts never reach Core', async (t) => {
-  const { request, pair, calls } = await detailHost(t)
-  await pair(true)
+  const { request, signIn, calls } = await detailHost(t)
+  await signIn(true)
   const saved = await request('home', 'PUT', { tiles: ['agents', 'feed'], density: 'compact' })
   assert.equal(saved.status, 200)
   assert.deepEqual((await saved.json()).tiles, ['agents', 'feed'])
@@ -1157,8 +1123,8 @@ test('an owner saves the home layout and bad layouts never reach Core', async (t
 })
 
 test('an unknown task is 404 and bad queries are 400 before Core is called', async (t) => {
-  const { request, pair, calls } = await detailHost(t)
-  await pair(true)
+  const { request, signIn, calls } = await detailHost(t)
+  await signIn(true)
   for (const path of ['logs?task=task-404', 'changes?task=task-404', 'scorecard?task=task-404'])
     assert.equal((await request(path)).status, 404, path)
   const before = calls.length
@@ -1190,21 +1156,21 @@ test('proof artifact kinds are kept, not turned into screenshots', async (t) => 
       artifacts: kinds.map((kind, i) => ({ check: 'login', kind, file: files[i], bytes: 1 })),
     },
   ]
-  const { request, pair } = await proofHost(t, { criteria })
-  await pair(true)
+  const { request, signIn } = await proofHost(t, { criteria })
+  await signIn(true)
   const proof = await (await request('proofs?task=task-7')).json()
   assert.deepEqual(proof.criteria[0].artifacts.map((a) => a.kind), kinds)
 })
 
 test('project settings are read by owner and viewer and saved by the owner only', async (t) => {
-  const { request, pair, calls } = await detailHost(t)
-  await pair(false)
+  const { request, signIn, calls } = await detailHost(t)
+  await signIn(false)
   const viewer = await request('settings')
   assert.equal(viewer.status, 200)
   assert.equal((await viewer.json()).values['queue.concurrency'], 2)
   assert.equal((await request('settings', 'PUT', { values: { 'queue.concurrency': 3 } })).status, 403)
   assert.equal(calls.filter((call) => call.startsWith('PUT')).length, 0)
-  await pair(true)
+  await signIn(true)
   assert.equal((await (await request('settings')).json()).values['activity.retainDays'], 14)
   const saved = await request('settings', 'PUT', { values: { 'queue.concurrency': 4 } })
   assert.equal(saved.status, 200)
@@ -1213,8 +1179,8 @@ test('project settings are read by owner and viewer and saved by the owner only'
 })
 
 test('project settings outside the definition never reach Core', async (t) => {
-  const { request, pair, calls } = await detailHost(t)
-  await pair(true)
+  const { request, signIn, calls } = await detailHost(t)
+  await signIn(true)
   const before = calls.length
   for (const values of [
     { 'queue.concurrency': 99 },
@@ -1234,14 +1200,13 @@ const linkMessage =
 
 test('a single-use sign-in link opens an owner session once', async (t) => {
   const f = await host(t)
-  const token = f.pairing.issueLink('owner-grant')
+  const token = f.sessions.issueLink('owner-grant')
   const open = (value) => fetch(f.address + '/api/open?token=' + value, { redirect: 'manual' })
   const response = await open(token)
   assert.equal(response.status, 303)
   assert.equal(response.headers.get('location'), '/?opened=1')
   const setCookie = response.headers.get('set-cookie')
   assert.match(setCookie, /^studio_session_\d+=[0-9a-f]{64}; .*HttpOnly; SameSite=Strict/)
-  assert.equal(f.pairing.active()[0].ownerCookie, 'owner-grant')
   const reused = await open(token)
   assert.equal(reused.status, 401)
   assert.equal(reused.headers.get('set-cookie'), null)
@@ -1253,30 +1218,30 @@ test('a single-use sign-in link opens an owner session once', async (t) => {
 
 test('a link without an owner cookie opens a viewer session', async (t) => {
   const f = await host(t)
-  const session = f.pairing.acceptLink(f.pairing.issueLink())
-  assert.equal(f.pairing.lookup(session).ownerCookie, undefined)
+  const session = f.sessions.acceptLink(f.sessions.issueLink())
+  assert.equal(f.sessions.lookup(session).ownerCookie, undefined)
 })
 
 test('bad, expired and replaced link tokens give 401 and keep the valid link', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
-  const pairing = new Pairing()
-  const token = pairing.issueLink()
+  const sessions = new Sessions()
+  const token = sessions.issueLink()
   for (const bad of ['', 'abc', 'g'.repeat(64), '0'.repeat(64), token + '0'])
-    assert.throws(() => pairing.acceptLink(bad), { status: 401, message: linkMessage })
-  const kept = pairing.issueLink()
-  assert.throws(() => pairing.acceptLink(token), { status: 401 })
-  assert.ok(pairing.acceptLink(kept))
-  const stale = pairing.issueLink()
+    assert.throws(() => sessions.acceptLink(bad), { status: 401, message: linkMessage })
+  const kept = sessions.issueLink()
+  assert.throws(() => sessions.acceptLink(token), { status: 401 })
+  assert.ok(sessions.acceptLink(kept))
+  const stale = sessions.issueLink()
   t.mock.timers.tick(5 * 60 * 1000 + 1)
-  assert.throws(() => pairing.acceptLink(stale), { status: 401, message: linkMessage })
-  const cleared = pairing.issueLink()
-  pairing.revoke('all')
-  assert.throws(() => pairing.acceptLink(cleared), { status: 401 })
+  assert.throws(() => sessions.acceptLink(stale), { status: 401, message: linkMessage })
+  const cleared = sessions.issueLink()
+  sessions.clear()
+  assert.throws(() => sessions.acceptLink(cleared), { status: 401 })
 })
 
-test('the link route refuses a wrong host and never answers on a private address', async (t) => {
+test('the link route refuses a wrong host', async (t) => {
   const f = await host(t)
-  const token = f.pairing.issueLink()
+  const token = f.sessions.issueLink()
   const raw = (address, hostHeader, path) =>
     new Promise((resolve, reject) => {
       const url = new URL(address)
@@ -1291,19 +1256,13 @@ test('the link route refuses a wrong host and never answers on a private address
         .end()
     })
   assert.equal(await raw(f.address, 'evil.example', '/api/open?token=' + token), 403)
-  assert.ok(f.pairing.acceptLink(token))
-  const external = await fixture('https://studio.example')
-  t.after(external.close)
-  const port = new URL(external.address).port
-  const hidden = external.pairing.issueLink()
-  assert.equal(await raw(external.address, 'studio.example', '/api/open?token=' + hidden), 404)
-  assert.equal(await raw(external.address, 'localhost:' + port, '/api/open?token=' + hidden), 303)
+  assert.ok(f.sessions.acceptLink(token))
 })
 
 test('hosts on different ports use different cookie names', async (t) => {
   const [a, b] = [await host(t), await host(t)]
   const name = async (f) => {
-    const response = await fetch(f.address + '/api/open?token=' + f.pairing.issueLink(), {
+    const response = await fetch(f.address + '/api/open?token=' + f.sessions.issueLink(), {
       redirect: 'manual',
     })
     return response.headers.get('set-cookie').split('=')[0]
@@ -1331,7 +1290,7 @@ test('the host works through localhost, with Host and Origin matching each other
   const opened = await rawRequest(
     f.address,
     { host: local },
-    '/api/open?token=' + f.pairing.issueLink(),
+    '/api/open?token=' + f.sessions.issueLink(),
   )
   assert.equal(opened.status, 303)
   const cookie = opened.headers['set-cookie'][0].split(';')[0]
@@ -1381,10 +1340,10 @@ function send(address, headers, path, method = 'GET', payload) {
 const cookieOf = (response) => response.headers['set-cookie'][0].split(';')[0]
 
 // The computer signs itself in through its own loopback address, as the owner.
-async function signIn(f) {
+async function openOnComputer(f) {
   const port = new URL(f.address).port
-  const token = f.issueLink(true)
-  const opened = await send(f.address, { host: '127.0.0.1:' + port }, '/api/open?token=' + token)
+  const link = new URL(f.issueLink(true))
+  const opened = await send(f.address, { host: '127.0.0.1:' + port }, link.pathname + link.search)
   assert.equal(opened.status, 303)
   return cookieOf(opened)
 }
@@ -1396,20 +1355,8 @@ const computerAt = (f, cookie) => {
 
 const phoneAt = (cookie) => ({ host: 'studio.example', origin: 'https://studio.example', cookie })
 
-test('a private address leaves the computer signed in on loopback as owner', async (t) => {
-  const f = await fixture('https://studio.example')
-  t.after(f.close)
-  const cookie = await signIn(f)
-  assert.match(cookie, /^studio_session_\d+=[0-9a-f]{64}$/)
-  const snapshot = await send(f.address, computerAt(f, cookie), '/api/snapshot')
-  assert.equal(snapshot.status, 200)
-  const body = JSON.parse(snapshot.text)
-  assert.equal(body.owner, true)
-  assert.equal(body.local, true)
-})
-
 test('a loopback Host that came through a proxy is refused', async (t) => {
-  const f = await fixture('https://studio.example')
+  const f = await fixture()
   t.after(f.close)
   const port = new URL(f.address).port
   const proxied = [
@@ -1425,285 +1372,27 @@ test('a loopback Host that came through a proxy is refused', async (t) => {
   }
 })
 
-test('a phone session is refused by every device route on both addresses', async (t) => {
-  const f = await fixture('https://studio.example')
+test('the removed code and device routes answer 404, signed in or not', async (t) => {
+  const f = await fixture()
   t.after(f.close)
-  const port = new URL(f.address).port
+  const computer = computerAt(f, await openOnComputer(f))
   const routes = [
-    ['GET', '/api/devices'],
+    ['POST', '/api/pair', { code: '12345678' }],
     ['POST', '/api/devices/code', { access: 'viewer' }],
-    ['POST', '/api/devices/cancel', {}],
-    ['POST', '/api/devices/remove', { id: 'abcdef1234' }],
+    ['GET', '/api/devices'],
     ['PUT', '/api/devices/address', { origin: null }],
   ]
-  const addresses = {
-    loopback: { host: '127.0.0.1:' + port, origin: 'http://127.0.0.1:' + port },
-    private: { host: 'studio.example', origin: 'https://studio.example' },
-  }
-  for (const [name, { host, origin }] of Object.entries(addresses)) {
-    const paired = await send(f.address, { host, origin }, '/api/pair', 'POST', {
-      code: f.issue(true),
-    })
-    assert.equal(paired.status, 200, name)
-    const cookie = cookieOf(paired)
-    for (const [method, path, payload] of routes) {
-      const response = await send(f.address, { host, origin, cookie }, path, method, payload)
-      assert.equal(response.status, 403, name + ' ' + path)
-      assert.equal(JSON.parse(response.text).code, 'local-only', name + ' ' + path)
-    }
+  for (const [method, path, payload] of routes) {
+    const signedIn = await send(f.address, computer, path, method, payload)
+    assert.equal(signedIn.status, 404, path)
+    const signedOut = await send(f.address, computerAt(f), path, method, payload)
+    assert.equal(signedOut.status, 404, path)
   }
 })
 
-test('a code issued for viewer is refused when the phone asks for owner', async (t) => {
-  const f = await fixture()
-  t.after(f.close)
-  const computer = computerAt(f, await signIn(f))
-  const issued = await send(f.address, computer, '/api/devices/code', 'POST', { access: 'viewer' })
-  assert.equal(issued.status, 200)
-  const { code, link } = JSON.parse(issued.text)
-  assert.equal(link, null)
-  const owner = { code, access: 'owner' }
-  const refused = await send(f.address, computer, '/api/pair', 'POST', owner)
-  assert.equal(refused.status, 401)
-  const viewer = await send(f.address, computer, '/api/pair', 'POST', { code, access: 'viewer' })
-  assert.equal(viewer.status, 200)
-  const snapshot = await send(f.address, computerAt(f, cookieOf(viewer)), '/api/snapshot')
-  assert.equal(JSON.parse(snapshot.text).owner, false)
-})
-
-test('a pending code can be cancelled and then no phone can use it', async (t) => {
-  const f = await fixture('https://studio.example')
-  t.after(f.close)
-  const computer = computerAt(f, await signIn(f))
-  const issued = await send(f.address, computer, '/api/devices/code', 'POST', { access: 'viewer' })
-  const { code, link } = JSON.parse(issued.text)
-  assert.equal(link, 'https://studio.example/#pair=' + code + '&access=viewer')
-  const listed = JSON.parse((await send(f.address, computer, '/api/devices')).text)
-  assert.deepEqual(listed.pending, { access: 'viewer', expires: JSON.parse(issued.text).expires })
-  assert.equal(listed.pending.code, undefined)
-  const cancelled = await send(f.address, computer, '/api/devices/cancel', 'POST', {})
-  assert.equal(cancelled.status, 200)
-  const late = await send(f.address, phoneAt(undefined), '/api/pair', 'POST', { code })
-  assert.equal(late.status, 401)
-})
-
-test('the address route refuses a command address and bad origins, and devices show no token', async (t) => {
-  const command = await fixture('https://studio.example')
-  t.after(command.close)
-  const onCommand = computerAt(command, await signIn(command))
-  const refusedCommand = await send(command.address, onCommand, '/api/devices/address', 'PUT', {
-    origin: 'https://other.example',
-  })
-  assert.equal(refusedCommand.status, 409)
-  const f = await fixture()
-  t.after(f.close)
-  const computer = computerAt(f, await signIn(f))
-  const bad = [
-    'http://studio.example',
-    'https://studio.example/x',
-    'https://me@studio.example',
-    'https://localhost',
-    'https://127.0.0.1',
-    'nonsense',
-  ]
-  for (const origin of bad) {
-    const response = await send(f.address, computer, '/api/devices/address', 'PUT', { origin })
-    assert.equal(response.status, 400, origin)
-  }
-  const listed = await send(f.address, computer, '/api/devices')
-  assert.equal(listed.status, 200)
-  assert.equal(JSON.parse(listed.text).address.active, false)
-  assert.doesNotMatch(listed.text, new RegExp(computer.cookie.split('=')[1]))
-  const issued = await send(f.address, computer, '/api/devices/code', 'POST', { access: 'owner' })
-  assert.equal(issued.status, 200)
-  const pending = JSON.parse((await send(f.address, computer, '/api/devices')).text)
-  assert.equal(pending.pending.access, 'owner')
-  assert.equal(pending.pending.code, undefined)
-  const missing = await send(f.address, computer, '/api/devices/remove', 'POST', { id: 'nope' })
-  assert.equal(missing.status, 404)
-  const own = JSON.parse(listed.text).devices.find((device) => device.current).id
-  const self = await send(f.address, computer, '/api/devices/remove', 'POST', { id: own })
-  assert.equal(self.status, 400)
-})
-
-test('changing or clearing the private address ends phone sessions and keeps the computer', async (t) => {
-  const f = await fixture()
-  t.after(f.close)
-  const computer = computerAt(f, await signIn(f))
-  const set = await send(f.address, computer, '/api/devices/address', 'PUT', {
-    origin: 'https://studio.example',
-  })
-  assert.equal(set.status, 200)
-  const pairPhone = async (host) =>
-    cookieOf(
-      await send(f.address, { host, origin: 'https://' + host }, '/api/pair', 'POST', {
-        code: f.issue(),
-      }),
-    )
-  const phoneOn = (host, cookie) =>
-    send(f.address, { host, origin: 'https://' + host, cookie }, '/api/snapshot')
-  const phone = await pairPhone('studio.example')
-  assert.equal((await phoneOn('studio.example', phone)).status, 200)
-  const changed = await send(f.address, computer, '/api/devices/address', 'PUT', {
-    origin: 'https://other.example',
-  })
-  assert.equal(changed.status, 200)
-  assert.equal((await phoneOn('other.example', phone)).status, 401)
-  await pairPhone('other.example')
-  const cleared = await send(f.address, computer, '/api/devices/address', 'PUT', { origin: null })
-  assert.equal(cleared.status, 200)
-  const listed = JSON.parse((await send(f.address, computer, '/api/devices')).text)
-  assert.deepEqual(
-    listed.devices.map((device) => device.local),
-    [true],
-  )
-  const snapshot = await send(f.address, computer, '/api/snapshot')
-  assert.equal(snapshot.status, 200)
-})
-
-// Calls studioHost directly, since the fixture cannot start with a saved address that is off.
-async function savedHost(t, { fail = false, ...options }) {
-  const key = 'a'.repeat(64)
-  const source = createServer((req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1')
-    const human = req.headers.cookie === 'nativ_studio_key=' + key
-    res.setHeader('Content-Type', 'application/json')
-    if (url.pathname === '/api/pipeline/session') return res.end(JSON.stringify({ ok: true, human }))
-    if (url.pathname === '/api/pipeline/tasks')
-      return res.end(
-        JSON.stringify({
-          ok: true,
-          projectName: 'nativ',
-          overallStatus: 'in_progress',
-          activeMilestoneId: null,
-          milestones: [],
-        }),
-      )
-    res.writeHead(404).end('{}')
-  })
-  await new Promise((resolve) => source.listen(0, '127.0.0.1', resolve))
-  t.after(() => closeServer(source))
-  const core = new Core(source.address().port, 'nativ')
-  const grant = await core.authorize('http://127.0.0.1:' + source.address().port + '/?key=' + key)
-  const pairing = new Pairing()
-  const saves = []
-  const onAddress = async (origin) => {
-    saves.push(origin)
-    if (fail) throw Error('disk full')
-  }
-  const server = studioHost({ core, pairing, dist: '.', onAddress, ...options })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => closeServer(server))
-  const address = 'http://127.0.0.1:' + server.address().port
-  const opened = await send(
-    address,
-    { host: '127.0.0.1:' + server.address().port },
-    '/api/open?token=' + pairing.issueLink(grant),
-  )
-  assert.equal(opened.status, 303)
-  return { address, pairing, saves, computer: computerAt({ address }, cookieOf(opened)) }
-}
-
-function closeServer(server) {
-  server.close()
-  server.closeAllConnections()
-}
-
-test('a failed address save answers 500 and leaves the address, phones and code as they were', async (t) => {
-  const f = await savedHost(t, {
-    origin: 'https://studio.example',
-    source: 'saved',
-    saved: { origin: 'https://studio.example', port: 1 },
-    fail: true,
-  })
-  const phone = { host: 'studio.example', origin: 'https://studio.example' }
-  const paired = await send(f.address, phone, '/api/pair', 'POST', { code: f.pairing.issue() })
-  assert.equal(paired.status, 200)
-  const issued = await send(f.address, f.computer, '/api/devices/code', 'POST', { access: 'viewer' })
-  assert.equal(issued.status, 200)
-  const before = JSON.parse((await send(f.address, f.computer, '/api/devices')).text)
-  const failed = await send(f.address, f.computer, '/api/devices/address', 'PUT', {
-    origin: 'https://other.example',
-  })
-  assert.equal(failed.status, 500)
-  assert.match(JSON.parse(failed.text).error, /Nothing changed/)
-  assert.deepEqual(f.saves, ['https://other.example'])
-  const after = JSON.parse((await send(f.address, f.computer, '/api/devices')).text)
-  assert.deepEqual(after.address, before.address)
-  assert.equal(after.address.origin, 'https://studio.example')
-  assert.equal(after.devices.filter((device) => !device.local).length, 1)
-  assert.deepEqual(after.devices, before.devices)
-  assert.ok(after.pending)
-  assert.deepEqual(after.pending, before.pending)
-})
-
-test('an address that is off can be cleared, and turned on for the current port', async (t) => {
-  const f = await savedHost(t, { saved: { origin: 'https://studio.example', port: 1 } })
-  const port = Number(new URL(f.address).port)
-  const off = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
-  assert.deepEqual(off, {
-    origin: 'https://studio.example',
-    source: 'saved',
-    active: false,
-    port,
-    savedPort: 1,
-  })
-  const phone = { host: 'studio.example', origin: 'https://studio.example' }
-  const refused = await send(f.address, phone, '/api/pair', 'POST', { code: f.pairing.issue() })
-  assert.equal(refused.status, 403)
-  const on = await send(f.address, f.computer, '/api/devices/address', 'PUT', {
-    origin: 'https://studio.example',
-  })
-  assert.equal(on.status, 200)
-  const active = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
-  assert.deepEqual(active, {
-    origin: 'https://studio.example',
-    source: 'saved',
-    active: true,
-    port,
-    savedPort: port,
-  })
-  const cleared = await send(f.address, f.computer, '/api/devices/address', 'PUT', { origin: null })
-  assert.equal(cleared.status, 200)
-  const none = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
-  assert.deepEqual(none, { origin: null, source: null, active: false, port, savedPort: null })
-  assert.deepEqual(f.saves, ['https://studio.example', null])
-})
-
-test('an active address saved on another port is saved again, then left alone', async (t) => {
-  const f = await savedHost(t, {
-    origin: 'https://studio.example',
-    source: 'saved',
-    saved: { origin: 'https://studio.example', port: 1 },
-  })
-  const same = { origin: 'https://studio.example' }
-  assert.equal((await send(f.address, f.computer, '/api/devices/address', 'PUT', same)).status, 200)
-  assert.deepEqual(f.saves, ['https://studio.example'])
-  const listed = JSON.parse((await send(f.address, f.computer, '/api/devices')).text).address
-  assert.equal(listed.savedPort, listed.port)
-  assert.equal((await send(f.address, f.computer, '/api/devices/address', 'PUT', same)).status, 200)
-  assert.deepEqual(f.saves, ['https://studio.example'])
-})
-
-test('the prompt explains where a code goes and never repeats the digits', () => {
-  const answer = promptAnswer('12345678')
-  assert.match(answer, /browser of the device you want to pair/)
-  assert.match(answer, /type open instead/)
-  assert.doesNotMatch(answer, /12345678/)
-  assert.match(promptAnswer('nonsense'), /^Use pair, owner/)
-  assert.match(promptAnswer('1234567'), /^Use pair, owner/)
-})
-
-test('the commands hint sends phones to Settings, Devices', () => {
-  const lines = []
-  const log = console.log
-  console.log = (...args) => lines.push(args.join(' '))
-  try {
-    printCommands()
-  } finally {
-    console.log = log
-  }
-  assert.equal(lines.at(-1), 'Phones connect in Settings, Devices.')
+test('the prompt answers only open and quit', () => {
+  assert.equal(UNKNOWN_LINE, 'Use open to sign in on this computer, or quit.')
+  assert.equal(COMMANDS, 'Commands: open (sign in on this computer), quit.')
 })
 
 test('the command list says open signs in on this computer', () => {
@@ -1734,8 +1423,8 @@ function interceptCore(t, core, answer) {
 }
 
 test('an unreachable Core answers core-unavailable, never core-incompatible', async (t) => {
-  const { core, request, pair } = await host(t)
-  await pair(false)
+  const { core, request, signIn } = await host(t)
+  await signIn(false)
   assert.equal((await request('snapshot')).status, 200)
   interceptCore(t, core, () => Promise.reject(new TypeError('fetch failed')))
   const response = await request('snapshot')
@@ -1744,8 +1433,8 @@ test('an unreachable Core answers core-unavailable, never core-incompatible', as
 })
 
 test('a Core that answers a read with a 5xx is named core-unavailable, other refusals are not', async (t) => {
-  const { core, request, pair } = await host(t)
-  await pair(false)
+  const { core, request, signIn } = await host(t)
+  await signIn(false)
   interceptCore(t, core, (url) =>
     url.includes('/tasks') ? Promise.resolve(new Response('{}', { status: 500 })) : undefined,
   )
@@ -1756,8 +1445,8 @@ test('a Core that answers a read with a 5xx is named core-unavailable, other ref
 
 test('a Core with another API major is refused after the check interval and when a read fails', async (t) => {
   const [major] = STUDIO_API_VERSION.split('.').map(Number)
-  const { state, request, pair } = await host(t)
-  await pair(false)
+  const { state, request, signIn } = await host(t)
+  await signIn(false)
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   state.version = major + 1 + '.0.0'
   assert.equal((await request('snapshot')).status, 200)
@@ -1776,8 +1465,8 @@ test('a Core with another API major is refused after the check interval and when
 })
 
 test('a failed read with an unreadable or missing version never proves incompatibility', async (t) => {
-  const { core, state, request, pair } = await host(t)
-  await pair(false)
+  const { core, state, request, signIn } = await host(t)
+  await signIn(false)
   state.broken = 'tasks'
   state.omitVersion = true
   const missing = await request('snapshot')
@@ -1791,9 +1480,9 @@ test('a failed read with an unreadable or missing version never proves incompati
 })
 
 test('an older browser gets 426 with browser-outdated and stays paired', async (t) => {
-  const { request, pair } = await host(t)
+  const { request, signIn } = await host(t)
   assert.equal((await request('snapshot', undefined, { 'X-Studio-Client': '0' })).status, 401)
-  await pair(false)
+  await signIn(false)
   for (const value of ['', '0', String(STUDIO_CLIENT - 1), 'x']) {
     const response = await request('snapshot', undefined, { 'X-Studio-Client': value })
     assert.equal(response.status, 426, value)
@@ -1804,17 +1493,17 @@ test('an older browser gets 426 with browser-outdated and stays paired', async (
 })
 
 test('the session says whether providers worked, found none or failed, for owners only', async (t) => {
-  const { request, pair } = await host(t)
-  await pair(true)
+  const { request, signIn } = await host(t)
+  await signIn(true)
   assert.equal((await (await request('snapshot')).json()).providers, 'ok')
   const failing = await host(t)
-  await failing.pair(true)
+  await failing.signIn(true)
   failing.state.failing.add('providers')
   const failed = await (await failing.request('snapshot')).json()
   assert.equal(failed.providers, 'failed')
   assert.equal(failed.canEdit, false)
   const empty = await host(t)
-  await empty.pair(true)
+  await empty.signIn(true)
   interceptCore(t, empty.core, (url) =>
     url.endsWith('/providers')
       ? Promise.resolve(Response.json(providerList('disconnected')))
@@ -1824,7 +1513,7 @@ test('the session says whether providers worked, found none or failed, for owner
   assert.equal(none.providers, 'none')
   assert.deepEqual(none.snapshot.models, [])
   const viewer = await host(t)
-  await viewer.pair(false)
+  await viewer.signIn(false)
   const reply = await (await viewer.request('snapshot')).json()
   assert.equal('providers' in reply, false)
 })

@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { z, ZodError } from 'zod'
+import { ZodError } from 'zod'
 import { api, ApiError, previous, remember } from './client'
-import { accessSchema, sessionSchema } from './contract'
+import { sessionSchema } from './contract'
 
-type Connection = 'checking' | 'pair' | 'live' | 'offline'
+type Connection = 'checking' | 'signedOut' | 'live' | 'offline'
 export type Cause = 'host' | 'core' | 'unknown' | 'core-incompatible' | 'browser-outdated'
-export type Invite = z.infer<typeof inviteSchema>
-
-const inviteSchema = z.strictObject({ code: z.string().regex(/^\d{8}$/), access: accessSchema })
 
 // Only the host's own codes prove a version problem; a network failure never does.
 function classify(err: unknown): Cause {
@@ -17,18 +14,6 @@ function classify(err: unknown): Cause {
   return err.code === 'core-unavailable' ? 'core' : 'unknown'
 }
 
-// Read a scanned pairing link once, then remove it so the code never stays in the address bar.
-function takeInvite(): Invite | undefined {
-  const params = new URLSearchParams(location.hash.slice(1))
-  if (!params.has('pair')) return undefined
-  history.replaceState(history.state, '', location.pathname + location.search)
-  const parsed = inviteSchema.safeParse({ code: params.get('pair'), access: params.get('access') })
-  return parsed.success ? parsed.data : undefined
-}
-
-// Read at module load: StrictMode runs state initializers twice, and the second read would miss it.
-const launchInvite = takeInvite()
-
 export function useMonitor() {
   const [initial] = useState(previous)
   const [session, setSession] = useState(initial)
@@ -36,8 +21,6 @@ export function useMonitor() {
   const [status, setStatus] = useState<Connection>('checking')
   const [cause, setCause] = useState<Cause>()
   const [cacheFailed, setCacheFailed] = useState(false)
-  // The link waits for the host's answer; a session that still works drops it.
-  const [invite, setInvite] = useState(launchInvite)
   const latest = useRef(initial)
   const request = useRef(0)
   const pending = useRef(false)
@@ -50,7 +33,7 @@ export function useMonitor() {
     setBaseline(undefined)
     setCacheFailed(!remember())
     setCause(undefined)
-    setStatus('pair')
+    setStatus('signedOut')
   }, [])
 
   const refresh = useCallback(
@@ -72,7 +55,6 @@ export function useMonitor() {
         setCacheFailed(!remember(response))
         setCause(undefined)
         setStatus('live')
-        setInvite(undefined)
         return response
       } catch (err) {
         if (sequence !== request.current) return
@@ -112,15 +94,21 @@ export function useMonitor() {
     }
     const timer = window.setInterval(() => {
       if (latest.current && latest.current.expires <= Date.now()) clear()
-      else if (!document.hidden && navigator.onLine && status !== 'pair') void refresh(false)
+      else if (!document.hidden && navigator.onLine && status !== 'signedOut') void refresh(false)
     }, 5000)
+    // A signed-out tab checks again when it gets focus, so a sign-in in another tab is picked up.
+    const focus = () => {
+      if (status === 'signedOut') reconnect()
+    }
     addEventListener('offline', offline)
     addEventListener('online', reconnect)
+    addEventListener('focus', focus)
     document.addEventListener('visibilitychange', visibility)
     return () => {
       clearInterval(timer)
       removeEventListener('offline', offline)
       removeEventListener('online', reconnect)
+      removeEventListener('focus', focus)
       document.removeEventListener('visibilitychange', visibility)
     }
   }, [refresh, reconnect, clear, status])
@@ -132,20 +120,9 @@ export function useMonitor() {
     }
   }, [refresh])
 
-  async function pair(code: string, access?: Invite['access']) {
-    await api('pair', 'POST', { code, access })
-    setInvite(undefined)
-    setStatus('checking')
-    await refresh()
-  }
-
   async function forget() {
     await api('forget', 'POST')
     clear()
-  }
-
-  function dismissInvite() {
-    setInvite(undefined)
   }
 
   return {
@@ -154,10 +131,7 @@ export function useMonitor() {
     status,
     cause,
     cacheFailed,
-    invite,
     refresh,
-    pair,
-    dismissInvite,
     forget,
     reconnect,
   }

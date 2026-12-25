@@ -12,8 +12,7 @@
     "test:e2e": "npm run build && playwright test",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1",
     "build-storybook": "storybook build",
-    "test:storybook": "npm run build-storybook && playwright test --config .storybook/playwright.config.ts",
-    "host": "node host/start.ts"
+    "test:storybook": "npm run build-storybook && playwright test --config .storybook/playwright.config.ts"
   },
   "engines": {
     "node": ">=22.18"
@@ -27,7 +26,6 @@
     "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "uqr": "0.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

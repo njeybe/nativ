@@ -2,15 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
-import {
-  STUDIO_CLIENT,
-  addressSchema,
-  codeSchema,
-  pairSchema,
-  removeSchema,
-} from '../src/live/contract.ts'
+import { STUDIO_CLIENT } from '../src/live/contract.ts'
 import { Core, HostError } from './core.ts'
-import { Pairing, linkMessage, type Device } from './pairing.ts'
+import { Sessions, linkMessage, type Session } from './sessions.ts'
 
 // Detail reads are fetched on demand for the owner and never join the offline snapshot.
 const READS = {
@@ -23,13 +17,30 @@ const READS = {
   'GET /api/scorecard': (core: Core) => core.scorecard.bind(core),
 } as const
 
-// Only this computer's own owner session reaches these; a phone gets 403 local-only.
-const deviceRoutes = [
-  'GET /api/devices',
-  'POST /api/devices/code',
-  'POST /api/devices/cancel',
-  'POST /api/devices/remove',
-  'PUT /api/devices/address',
+const ownerRoutes = [
+  'PUT /api/model',
+  'GET /api/proofs',
+  'GET /api/proof-file',
+  'POST /api/proofs/decide',
+  'POST /api/decide',
+  'POST /api/review/bulk',
+  'POST /api/review/bulk/undo',
+  'POST /api/plan',
+  'POST /api/agents/stop',
+  'POST /api/task',
+  'GET /api/worktrees',
+  'GET /api/home',
+  ...Object.keys(READS),
+  'PUT /api/home',
+  'PUT /api/settings',
+]
+
+// Every route the host answers; any other path is 404, signed in or not.
+const signedInRoutes = [
+  'GET /api/snapshot',
+  'GET /api/settings',
+  'POST /api/forget',
+  ...ownerRoutes,
 ]
 
 // A proxy adds these to the request; a loopback Host carrying them did not come direct.
@@ -40,23 +51,14 @@ const proxyHeaders = [
   'forwarded',
   'tailscale-user-login',
 ]
-const loopbackNames = ['localhost', '127.0.0.1', '[::1]']
-const addressMessage = 'Enter a private https address, like https://studio.example.com.'
+
+const signInAgain = 'Sign in again on this computer.'
 
 type Options = {
   core: Core
-  pairing: Pairing
+  sessions: Sessions
   dist: string
-  origin?: string
-  // Where the starting address came from; a command address cannot be changed in Studio.
-  source?: 'command' | 'saved'
-  // The saved address and the port it was saved on; without origin, the saved address is off.
-  saved?: { origin: string; port: number }
-  // Saves a changed private address first; when it throws, the address stays as it was.
-  onAddress?: (origin: string | null) => Promise<void>
 }
-
-type Scope = { name: string; secure: boolean }
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -126,7 +128,7 @@ function clientNumber(req: IncomingMessage) {
   return typeof value === 'string' && /^\d{1,9}$/.test(value) ? Number(value) : 0
 }
 
-function sessionId(req: IncomingMessage, name: string) {
+function sessionKey(req: IncomingMessage, name: string) {
   const part = req.headers.cookie
     ?.split(';')
     .map((s) => s.trim())
@@ -134,57 +136,27 @@ function sessionId(req: IncomingMessage, name: string) {
   return part?.slice(name.length + 1) ?? ''
 }
 
-function cookie({ name, secure }: Scope, id: string) {
+function cookie(name: string, key: string) {
   return (
     name +
     '=' +
-    id +
+    key +
     '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
-    (id ? 43200 : 0) +
-    (secure ? '; Secure' : '')
+    (key ? 43200 : 0)
   )
 }
 
-// Only an exact https origin: no path, no user info, and not a loopback name.
-function privateOrigin(value: string) {
-  let url: URL
-  try {
-    url = new URL(value)
-  } catch {
-    throw new HostError(400, addressMessage)
-  }
-  const loopback = loopbackNames.includes(url.hostname) || url.hostname.endsWith('.localhost')
-  if (url.protocol !== 'https:' || url.origin !== value || loopback)
-    throw new HostError(400, addressMessage)
-  return url.origin
-}
-
-export function studioHost({
-  core,
-  pairing,
-  origin,
-  source,
-  saved,
-  onAddress,
-  dist,
-}: Options) {
-  let external = origin ? new URL(origin) : null
-  if (external && (external.protocol !== 'https:' || external.origin !== origin))
-    throw Error('Set the exact private HTTPS origin without a path.')
-  let addressSource = origin ? (source ?? 'command') : saved ? 'saved' : null
-  // The address last saved, with its port; it is active only while external is set.
-  let remembered = saved ?? null
-
+export function studioHost({ core, sessions, dist }: Options) {
   const port = () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
     return address.port
   }
 
-  function openLink(req: IncomingMessage, res: ServerResponse, scope: Scope) {
+  function openLink(req: IncomingMessage, res: ServerResponse, name: string) {
     const token = new URL(req.url ?? '', 'http://127.0.0.1').searchParams.get('token') ?? ''
     try {
-      res.setHeader('Set-Cookie', cookie(scope, pairing.acceptLink(token)))
+      res.setHeader('Set-Cookie', cookie(name, sessions.acceptLink(token)))
     } catch (err) {
       if (!(err instanceof HostError) || err.status !== 401) throw err
       res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -196,101 +168,19 @@ export function studioHost({
     res.end()
   }
 
-  // Never carries a code, cookie or session token; only the code route returns a code.
-  function overview(self: string) {
-    const pending = pairing.pending()
-    return {
-      address: {
-        origin: external?.origin ?? remembered?.origin ?? null,
-        source: addressSource,
-        active: external !== null,
-        port: port(),
-        savedPort: remembered?.port ?? null,
-      },
-      devices: pairing.active().map((device) => ({
-        id: device.id,
-        owner: !!device.ownerCookie,
-        local: device.local,
-        current: device.id === self,
-        expires: device.expires,
-      })),
-      pending: pending && { access: pending.access, expires: pending.expires },
-    }
-  }
-
-  async function deviceRoute(
-    req: IncomingMessage,
-    res: ServerResponse,
-    route: string,
-    device: Device,
-    owner: string,
-  ) {
-    if (route === 'GET /api/devices') return json(res, overview(device.id))
-    if (route === 'POST /api/devices/code') {
-      const input = codeSchema.safeParse(await body(req))
-      if (!input.success) throw new HostError(400, 'Choose viewer or owner access.')
-      const { access } = input.data
-      const issued = pairing.issueCode(access === 'owner' ? owner : undefined)
-      const link = external ? external.origin + '/#pair=' + issued.code + '&access=' + access : null
-      return json(res, { code: issued.code, expires: issued.expires, link })
-    }
-    if (route === 'POST /api/devices/cancel') {
-      pairing.cancel()
-      return json(res, { ok: true })
-    }
-    const input = removeSchema.safeParse(await body(req))
-    if (!input.success) throw new HostError(400, 'Choose a device to remove.')
-    const { id } = input.data
-    if (id === 'all' || id === device.id)
-      throw new HostError(400, 'This device cannot be removed from here.')
-    if (!pairing.active().some((other) => other.id === id))
-      throw new HostError(404, 'Device not found.')
-    pairing.revoke(id)
-    return json(res, { ok: true })
-  }
-
-  async function changeAddress(req: IncomingMessage, res: ServerResponse) {
-    if (addressSource === 'command')
-      throw new HostError(409, 'The address comes from the start command. Change it there.')
-    const input = addressSchema.safeParse(await body(req))
-    if (!input.success) throw new HostError(400, addressMessage)
-    const next = input.data.origin === null ? null : privateOrigin(input.data.origin)
-    // An active address saved on another port is saved again for this one.
-    if (external && remembered?.port === port() && next === external.origin)
-      return json(res, { ok: true })
-    try {
-      await onAddress?.(next)
-    } catch {
-      throw new HostError(500, 'Could not save the address. Nothing changed.')
-    }
-    external = next ? new URL(next) : null
-    addressSource = next ? 'saved' : null
-    remembered = next ? { origin: next, port: port() } : null
-    pairing.endRemote()
-    return json(res, { ok: true })
-  }
-
   async function handle(req: IncomingMessage, res: ServerResponse) {
-    const current = external
     const bound = port()
     const host = req.headers.host ?? ''
-    const onPrivate = current !== null && host === current.host
-    const onLoopback = ['127.0.0.1:' + bound, 'localhost:' + bound].includes(host)
-    if (!onPrivate && !onLoopback) throw new HostError(403, 'Request origin refused.')
-    if (onLoopback && proxyHeaders.some((name) => req.headers[name] !== undefined))
+    if (host !== '127.0.0.1:' + bound && host !== 'localhost:' + bound)
       throw new HostError(403, 'Request origin refused.')
-    // Without an external origin, expected follows the request's own Host, so Origin must match it.
-    const expected = onPrivate ? current : new URL('http://' + host)
+    if (proxyHeaders.some((name) => req.headers[name] !== undefined))
+      throw new HostError(403, 'Request origin refused.')
+    const expected = new URL('http://' + host)
     if (req.headers.origin && req.headers.origin !== expected.origin)
       throw new HostError(403, 'Request origin refused.')
-    const scope: Scope = onPrivate
-      ? { name: '__Host-studio', secure: true }
-      : { name: 'studio_session_' + bound, secure: false }
+    const name = 'studio_session_' + bound
     const path = req.url?.split('?')[0] ?? ''
-    if (req.method === 'GET' && path === '/api/open') {
-      if (onPrivate) throw new HostError(404, 'Not found.')
-      return openLink(req, res, scope)
-    }
+    if (req.method === 'GET' && path === '/api/open') return openLink(req, res, name)
     if (req.method === 'GET' && !path.startsWith('/api/')) return asset(res, dist, path)
     if (
       req.headers['x-studio'] !== '1' ||
@@ -298,23 +188,28 @@ export function studioHost({
     )
       throw new HostError(403, 'Use Studio on this host.')
     const route = req.method + ' ' + path
-    if (route === 'POST /api/pair') {
-      const input = pairSchema.safeParse(await body(req))
-      if (!input.success) throw new HostError(400, 'Enter the host code.')
-      const session = pairing.accept(input.data.code, input.data.access)
-      res.setHeader('Set-Cookie', cookie(scope, session))
-      return json(res, { ok: true })
-    }
-    const id = sessionId(req, scope.name)
-    const device = pairing.lookup(id)
-    if (!device) throw new HostError(401, 'Pair with your computer to continue.')
-    const paired = () => pairing.lookup(id) === device
+    if (!signedInRoutes.includes(route)) throw new HostError(404, 'Not found.')
+    const key = sessionKey(req, name)
+    const session = sessions.lookup(key)
+    if (!session) throw new HostError(401, 'Sign in on this computer to continue.')
+    return signedRoute(req, res, route, session, key, name)
+  }
+
+  async function signedRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    route: string,
+    session: Session,
+    key: string,
+    name: string,
+  ) {
+    const signed = () => sessions.lookup(key) === session
     if (route === 'POST /api/forget') {
-      pairing.revoke(device.id)
-      res.setHeader('Set-Cookie', cookie(scope, ''))
+      sessions.revoke(session.id)
+      res.setHeader('Set-Cookie', cookie(name, ''))
       return json(res, { ok: true })
     }
-    const auth = device.ownerCookie
+    const auth = session.ownerCookie
     if (route === 'GET /api/snapshot') {
       if (clientNumber(req) < STUDIO_CLIENT)
         throw new HostError(426, 'This browser is out of date. Reload Studio.', 'browser-outdated')
@@ -322,11 +217,10 @@ export function studioHost({
       const authorized = !!auth && (await core.human(auth))
       const read = authorized && snapshot.roles.length ? await core.providers() : undefined
       const models = read?.models ?? []
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, {
-        device: device.id,
-        expires: device.expires,
-        local: device.local,
+        device: session.id,
+        expires: session.expires,
         owner: authorized,
         canEdit: authorized && models.length > 0,
         snapshot: { ...snapshot, models },
@@ -334,54 +228,30 @@ export function studioHost({
       })
     }
     if (route === 'GET /api/settings') return json(res, await core.projectSettings())
-    if (deviceRoutes.includes(route)) {
-      if (!auth || onPrivate || !device.local || !(await core.human(auth)))
-        throw new HostError(403, 'Devices can only be managed from this computer.', 'local-only')
-      if (route === 'PUT /api/devices/address') return changeAddress(req, res)
-      return deviceRoute(req, res, route, device, auth)
-    }
-    const owned = [
-      'PUT /api/model',
-      'GET /api/proofs',
-      'GET /api/proof-file',
-      'POST /api/proofs/decide',
-      'POST /api/decide',
-      'POST /api/review/bulk',
-      'POST /api/review/bulk/undo',
-      'POST /api/plan',
-      'POST /api/agents/stop',
-      'POST /api/task',
-      'GET /api/worktrees',
-      'GET /api/home',
-      ...Object.keys(READS),
-      'PUT /api/home',
-      'PUT /api/settings',
-    ]
-    if (!owned.includes(route)) throw new HostError(404, 'Not found.')
     if (!auth) throw new HostError(403, 'Owner access is required.')
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
     if (route in READS) {
       const read = READS[route as keyof typeof READS](core)
-      return json(res, await read(auth, query, paired))
+      return json(res, await read(auth, query, signed))
     }
     if (route === 'PUT /api/settings') {
-      const saved = await core.saveProjectSettings(auth, await body(req), paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const saved = await core.saveProjectSettings(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, saved)
     }
-    if (route === 'GET /api/worktrees') return json(res, await core.worktrees(auth, paired))
-    if (route === 'GET /api/home') return json(res, await core.home(auth, paired))
+    if (route === 'GET /api/worktrees') return json(res, await core.worktrees(auth, signed))
+    if (route === 'GET /api/home') return json(res, await core.home(auth, signed))
     if (route === 'PUT /api/home')
-      return json(res, await core.saveHome(auth, await body(req), paired))
+      return json(res, await core.saveHome(auth, await body(req), signed))
     if (route === 'GET /api/proofs') {
-      if (!(await core.human(auth)) || !paired()) throw new HostError(403, 'Owner access expired.')
+      if (!(await core.human(auth)) || !signed()) throw new HostError(403, 'Owner access expired.')
       const proof = await core.proofs(query.get('task'))
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, proof)
     }
     if (route === 'GET /api/proof-file') {
       const file = await core.proofFile(auth, query)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      if (!signed()) throw new HostError(401, signInAgain)
       res.writeHead(200, {
         'Content-Type': file.type,
         ...(file.length ? { 'Content-Length': file.length } : {}),
@@ -390,41 +260,41 @@ export function studioHost({
       return void file.body.pipe(res)
     }
     if (route === 'POST /api/proofs/decide') {
-      await core.decide(auth, await body(req), paired)
+      await core.decide(auth, await body(req), signed)
       return json(res, { ok: true })
     }
     if (route === 'POST /api/decide') {
-      const outcome = await core.decideRequest(auth, await body(req), paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const outcome = await core.decideRequest(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
     if (route === 'POST /api/review/bulk') {
-      const outcome = await core.bulkReview(auth, await body(req), paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const outcome = await core.bulkReview(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
     if (route === 'POST /api/review/bulk/undo') {
-      const outcome = await core.undoBulk(auth, await body(req), paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const outcome = await core.undoBulk(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
     if (route === 'POST /api/plan') {
-      const outcome = await core.controlPlan(auth, await body(req), paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const outcome = await core.controlPlan(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
     if (route === 'POST /api/agents/stop') {
-      const outcome = await core.stopAgents(auth, paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const outcome = await core.stopAgents(auth, signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
     if (route === 'POST /api/task') {
-      const outcome = await core.controlTask(auth, await body(req), paired)
-      if (!paired()) throw new HostError(401, 'Pair again.')
+      const outcome = await core.controlTask(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
     if (route === 'PUT /api/model') {
-      await core.change(auth, await body(req), paired)
+      await core.change(auth, await body(req), signed)
       return json(res, { ok: true })
     }
     throw new HostError(404, 'Not found.')

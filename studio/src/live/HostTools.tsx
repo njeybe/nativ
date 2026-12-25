@@ -5,11 +5,11 @@ const list = { display: 'grid', gap: 'var(--space-2)', paddingInlineStart: '1.25
 export function HostTools() {
   return (
     <section aria-labelledby="host-tools-heading">
-      <h2 id="host-tools-heading">Host tools</h2>
+      <h2 id="host-tools-heading">Computer tools</h2>
       <p>These tools open only on the computer running nativ.</p>
       <div className="monitor-grid">
         <Card>
-          <h3>Available on the host</h3>
+          <h3>Available on this computer</h3>
           <ul style={list}>
             <li>Browse database tables, check for schema drift and preview migrations.</li>
             <li>Edit database records.</li>
@@ -24,7 +24,7 @@ export function HostTools() {
               In another terminal in the project folder, run <code>nativ studio --legacy</code> to
               open the previous Studio.
             </li>
-            <li>If the browser doesn’t open, open the private launch link from that terminal.</li>
+            <li>If the browser doesn’t open, open the launch link printed in that terminal.</li>
             <li>
               In the previous Studio, press <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>Cmd</kbd> +{' '}
               <kbd>K</kbd> on a Mac), type <strong>Database</strong>, then choose{' '}

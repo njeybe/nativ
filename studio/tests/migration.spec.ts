@@ -11,9 +11,7 @@ test.afterEach(() => host.close())
 const destinations = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models']
 
 async function connect(page: Page, owner = false) {
-  await page.goto(host.address)
-  await page.getByLabel('One-time code').fill(host.issue(owner))
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
   await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
 }
@@ -219,11 +217,8 @@ for (const owner of [false, true]) {
 
 test('the host refuses every write route for a viewer cookie with 403', async ({ request }) => {
   const headers = { 'x-studio': '1', origin: host.address }
-  const paired = await request.post(host.address + '/api/pair', {
-    headers,
-    data: { code: host.issue(false) },
-  })
-  expect(paired.status()).toBe(200)
+  const opened = await request.get(host.issueLink(false), { maxRedirects: 0 })
+  expect(opened.status()).toBe(303)
   for (const [method, route] of writeRoutes) {
     const reply = await request.fetch(host.address + '/api/' + route, { method, headers, data: {} })
     expect(reply.status(), method + ' ' + route).toBe(403)
@@ -285,7 +280,7 @@ test('closing the Studio host leaves Core unchanged and a restart replays nothin
   await host.restartHost()
   expect(await readCore()).toEqual(before)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in on this computer' })).toBeVisible()
   expect(host.state.controls).toEqual(writes)
   expect(host.state.writes).toBe(0)
   expect(host.state.forwarded).toEqual([])

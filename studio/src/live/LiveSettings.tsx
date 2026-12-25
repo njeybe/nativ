@@ -10,9 +10,8 @@ import { Select } from '../components/ui/Select'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Switch } from '../components/ui/Switch'
 import { api, ApiError } from './client'
-import { Devices } from './Devices'
-import { DeviceSettings } from './DeviceSettings'
 import { HostTools } from './HostTools'
+import { SignInSettings } from './SignInSettings'
 import { NumberSetting } from './NumberSetting'
 import { PROJECT_SETTINGS, settingError } from './project-settings'
 
@@ -98,7 +97,7 @@ function useProjectSection<T>(path: string, schema: z.ZodType<T>, enabled: boole
   return { saved, save, busy, feedback, clear: () => setResult(''), failed: !!error }
 }
 
-export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
+export function LiveSettings(device: ComponentProps<typeof SignInSettings>) {
   const { session, offline } = device
   const appearance = useShellAppearance()
   const owner = session.owner
@@ -140,10 +139,9 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
       className="live-settings"
       style={{ ...stack, maxWidth: '76rem', gridTemplateColumns: 'minmax(0, 1fr)' }}
     >
-      <Devices session={session} offline={offline} />
       <section aria-labelledby="browser-heading">
         <h2 id="browser-heading">This browser</h2>
-        <p>Appearance stays in this browser.</p>
+        <p>Appearance and sign-in stay in this browser.</p>
         {appearance.warning && <Notice error>{appearance.warning}</Notice>}
         <div
           className="monitor-grid"
@@ -151,8 +149,8 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
         >
           <AppearanceCard appearance={appearance} />
           <Card>
-            <h3>Device</h3>
-            <DeviceSettings {...device} />
+            <h3>Sign in</h3>
+            <SignInSettings {...device} />
           </Card>
         </div>
       </section>

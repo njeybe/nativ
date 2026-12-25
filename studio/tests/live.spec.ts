@@ -11,10 +11,7 @@ test.beforeEach(async () => {
 test.afterEach(() => host.close())
 
 async function connect(page: Page, owner = false) {
-  await page.goto(host.address)
-  await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible()
-  await page.getByLabel('One-time code').fill(host.issue(owner))
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
   await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
 }
@@ -133,7 +130,7 @@ test('the progress ring has 80 ticks and the phone header keeps its counts on on
   expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
 })
 
-test('when Core is asleep snapshots stay readable,writes stop and revocation clears the device', async ({
+test('when Core is asleep snapshots stay readable,writes stop and revocation clears the sign-in', async ({
   page,
 }) => {
   await connect(page, true)
@@ -148,9 +145,9 @@ test('when Core is asleep snapshots stay readable,writes stop and revocation cle
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   host.state.offline = false
-  host.pairing.revoke('all')
+  host.sessions.clear()
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.locator('h1')).toHaveText('Pair this device')
+  await expect(page.locator('h1')).toHaveText('Sign in on this computer')
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
 })
 
@@ -210,9 +207,12 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.locator('.source-menu:visible').click()
   await expect(page.getByLabel('Demo state')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Unpair device' }).click()
-  await expect(page.locator('h1')).toHaveText('Pair this device')
-  expect(host.pairing.active()).toHaveLength(0)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.locator('h1')).toHaveText('Sign in on this computer')
+  const after = await page.request.get(host.address + '/api/snapshot', {
+    headers: { 'X-Studio': '1', 'X-Studio-Client': '1' },
+  })
+  expect(after.status()).toBe(401)
 })
 
 async function openReview(page: Page) {
@@ -1097,7 +1097,7 @@ test('live Settings shares browser preferences, keeps five destinations and rest
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openSettings(page)
   const browser = page.getByRole('region', { name: 'This browser' })
-  await expect(browser).toContainText('Appearance stays in this browser')
+  await expect(browser).toContainText('Appearance and sign-in stay in this browser')
   await expect(page.getByRole('region', { name: 'Project', exact: true })).toContainText(
     'Changes apply to everyone',
   )
@@ -1240,7 +1240,7 @@ for (const owner of [true, false]) {
     })
     await openSettings(page, owner)
     await expect(page.getByLabel('Parallel tasks')).toBeVisible()
-    const tools = page.getByRole('region', { name: 'Host tools' })
+    const tools = page.getByRole('region', { name: 'Computer tools' })
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await tools.scrollIntoViewIfNeeded()

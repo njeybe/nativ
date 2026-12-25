@@ -120,8 +120,6 @@ export const sessionSchema = z.object({
   device: text,
   expires: timestamp,
   owner: z.boolean(),
-  // True when the session was opened in this computer's own browser.
-  local: z.boolean().default(false),
   canEdit: z.boolean(),
   // Owners only: failed is a failed provider read, none is a read with nothing connected.
   providers: z.enum(['ok', 'failed', 'none']).optional(),
@@ -167,37 +165,6 @@ export const decisionSchema = z.strictObject({
   criterion: text,
   result: z.enum(['pass', 'fail']),
   note: z.string().max(500).optional(),
-})
-
-// Device routes: only this computer's owner calls them, so every body and reply is strict.
-export const accessSchema = z.enum(['viewer', 'owner'])
-export const pairSchema = z.strictObject({ code: z.string(), access: accessSchema.optional() })
-export const codeSchema = z.strictObject({ access: accessSchema })
-export const removeSchema = z.strictObject({ id: text })
-export const addressSchema = z.strictObject({ origin: text.nullable() })
-export const codeReplySchema = z.strictObject({
-  code: text,
-  expires: timestamp,
-  link: text.nullable(),
-})
-export const devicesSchema = z.strictObject({
-  address: z.strictObject({
-    origin: text.nullable(),
-    source: z.enum(['command', 'saved']).nullable(),
-    active: z.boolean(),
-    port: z.number().int().nonnegative(),
-    savedPort: z.number().int().nonnegative().nullable(),
-  }),
-  devices: z.array(
-    z.strictObject({
-      id: text,
-      owner: z.boolean(),
-      local: z.boolean(),
-      current: z.boolean(),
-      expires: timestamp,
-    }),
-  ),
-  pending: z.strictObject({ access: accessSchema, expires: timestamp }).nullable(),
 })
 
 export type Proof = z.infer<typeof proofSchema>
