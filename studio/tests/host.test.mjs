@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
-import { promptAnswer } from '../host/run.ts'
+import { printCommands, promptAnswer } from '../host/run.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
@@ -1701,6 +1701,18 @@ test('the prompt explains where a code goes and never repeats the digits', () =>
   assert.doesNotMatch(answer, /12345678/)
   assert.match(promptAnswer('nonsense'), /^Use pair, owner/)
   assert.match(promptAnswer('1234567'), /^Use pair, owner/)
+})
+
+test('the commands hint sends phones to Settings, Devices', () => {
+  const lines = []
+  const log = console.log
+  console.log = (...args) => lines.push(args.join(' '))
+  try {
+    printCommands()
+  } finally {
+    console.log = log
+  }
+  assert.equal(lines.at(-1), 'Phones connect in Settings, Devices.')
 })
 
 const providerList = (state) => ({

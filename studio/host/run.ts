@@ -1,4 +1,5 @@
 import { createInterface } from 'node:readline/promises'
+import { createServer } from 'node:net'
 import { Writable } from 'node:stream'
 import { Core, checkCoreVersion, readProjectName } from './core.ts'
 import { Pairing } from './pairing.ts'
@@ -12,6 +13,10 @@ export type HostOptions = {
   // Absolute path of the folder with the built web files.
   web: string
   origin?: string
+  // The saved private address and the port it was saved on.
+  savedAddress?: { origin: string; port: number }
+  // Saves a changed private address; the origin is null when it is cleared.
+  saveAddress?: (origin: string | null, port: number) => Promise<void>
   contact?: string
   interactive: boolean
   signIn: boolean
@@ -19,7 +24,16 @@ export type HostOptions = {
   banner?: (info: HostInfo) => void
 }
 
-export type HostInfo = { project: string; url: string; openUrl: string | null }
+export type HostInfo = {
+  project: string
+  url: string
+  openUrl: string | null
+  port: number
+  // The private address when it is on.
+  privateOrigin: string | null
+  // The port of a saved address that is off on this run.
+  savedPort: number | null
+}
 
 export type Host = HostInfo & {
   close: () => void
@@ -27,6 +41,8 @@ export type Host = HostInfo & {
 }
 
 const COMMANDS = 'Commands: pair (viewer), owner (model changes), list, open, revoke <device|all>, quit.'
+
+const PHONE_HINT = 'Phones connect in Settings, Devices.'
 
 const CODE_HINT = 'Enter it in the browser of the other device, not here.'
 
@@ -37,29 +53,43 @@ export function promptAnswer(line: string) {
   return 'Use pair, owner, list, open, revoke <device|all>, or quit.'
 }
 
+function isFree(port: number) {
+  return new Promise<boolean>((resolve, reject) => {
+    const probe = createServer()
+    probe.once('error', (err) => {
+      if ((err as { code?: string }).code !== 'EADDRINUSE') return reject(err)
+      resolve(false)
+    })
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
+  })
+}
+
+// Without a private origin the first free port from the requested one is used.
+async function pickPort(port: number, origin?: string) {
+  if (port === 0 || origin) return port
+  for (let next = port; next <= port + 9; next++) {
+    if (await isFree(next)) return next
+  }
+  throw Error(`Ports ${port} to ${port + 9} are all in use.`)
+}
+
 // With a private origin the port is fixed: the proxy keeps forwarding to this one port.
 async function listen(server: ReturnType<typeof studioHost>, port: number, origin?: string) {
-  const last = port === 0 || origin ? port : port + 9
-  for (let next = port; ; next++) {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject)
-        server.listen(next, '127.0.0.1', () => {
-          server.removeListener('error', reject)
-          resolve()
-        })
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, '127.0.0.1', () => {
+        server.removeListener('error', reject)
+        resolve()
       })
-      return
-    } catch (err) {
-      if ((err as { code?: string }).code !== 'EADDRINUSE') throw err
-      if (origin)
-        throw Error(
-          `Port ${port} is already in use, and your private address points to it. ` +
-            'Close the other Studio, or choose another port with -p and point your private ' +
-            'address to that port.',
-        )
-      if (next >= last) throw err
-    }
+    })
+  } catch (err) {
+    if ((err as { code?: string }).code !== 'EADDRINUSE' || !origin) throw err
+    throw Error(
+      `Port ${port} is already in use, and your private address points to it. ` +
+        'Close the other Studio, or choose another port with -p and point your private ' +
+        'address to that port.',
+    )
   }
 }
 
@@ -77,12 +107,27 @@ export async function runHost(options: HostOptions): Promise<Host> {
   const grant = options.launchLink ? await core.authorize(options.launchLink) : undefined
   const pairing = new Pairing()
   const push = options.contact ? await pushService(options.contact) : undefined
-  const server = studioHost({ core, pairing, dist: options.web, origin: options.origin, push })
-  await listen(server, options.port, options.origin)
+  // The saved address is active only when the host listens on the port it was saved on.
+  const chosen = await pickPort(options.port, options.origin)
+  const saved = options.savedAddress
+  const origin = options.origin ?? (saved?.port === chosen ? saved.origin : undefined)
+  const save = options.saveAddress
+  const server = studioHost({
+    core,
+    pairing,
+    dist: options.web,
+    origin,
+    source: options.origin ? 'command' : 'saved',
+    saved,
+    onAddress: save && ((next) => save(next, boundPort(server))),
+    push,
+  })
+  await listen(server, chosen, options.origin)
 
-  const url = options.origin ?? 'http://127.0.0.1:' + boundPort(server)
+  const bound = boundPort(server)
+  const url = 'http://127.0.0.1:' + bound
   const link = () => url + '/api/open?token=' + pairing.issueLink(grant)
-  const openUrl = options.signIn && !options.origin ? link() : null
+  const openUrl = options.signIn ? link() : null
 
   let finish = () => {}
   const closed = new Promise<void>((resolve) => {
@@ -97,9 +142,16 @@ export async function runHost(options: HostOptions): Promise<Host> {
     server.closeAllConnections()
     finish()
   }
-  const info = { project, url, openUrl }
+  const info = {
+    project,
+    url,
+    openUrl,
+    port: bound,
+    privateOrigin: origin ?? null,
+    savedPort: origin ? null : (saved?.port ?? null),
+  }
   options.banner?.(info)
-  if (options.interactive) void terminal({ core, pairing, grant, origin: options.origin, link, close })
+  if (options.interactive) void terminal({ core, pairing, grant, link, close })
   return { ...info, close, closed }
 }
 
@@ -107,7 +159,6 @@ type Session = {
   core: Core
   pairing: Pairing
   grant?: string
-  origin?: string
   link: () => string
   close: () => void
 }
@@ -165,8 +216,7 @@ async function terminal(session: Session) {
     } else if (line.startsWith('revoke ')) {
       pairing.revoke(line.slice(7).trim())
     } else if (line === 'open') {
-      if (session.origin) console.log('Sign-in links are for this computer. Use pair or owner instead.')
-      else console.log('Sign-in link (single use, five minutes):', session.link())
+      console.log('Sign-in link (single use, five minutes):', session.link())
     } else if (line === 'pair' || line === 'owner') {
       await code(line === 'owner')
     } else console.log(promptAnswer(line))
@@ -176,4 +226,5 @@ async function terminal(session: Session) {
 
 export function printCommands() {
   console.log(COMMANDS)
+  console.log(PHONE_HINT)
 }
