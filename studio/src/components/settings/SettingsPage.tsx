@@ -26,7 +26,7 @@ export function SettingsPage({ appearance, demo, navigate }: Props) {
     <div className="page dashboard settings-page">
       <div className="dashboard-meta">
         <span>
-          <MonitorSmartphone size={16} /> On this device
+          <MonitorSmartphone size={16} /> In this browser
         </span>
         <Button onClick={() => navigate('Overview')}>
           Release {demo.release} <ArrowUpRight size={15} />

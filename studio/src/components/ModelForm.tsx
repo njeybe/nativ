@@ -94,7 +94,7 @@ export function ModelForm({ role, studio, save }: Props) {
           <Button variant="primary" type="submit" disabled={!changed}>
             Save for future runs <Check size={18} />
           </Button>
-          <small className="local">Demo settings stay on this device.</small>
+          <small className="local">Demo settings stay in this browser.</small>
         </>
       )}
     </form>

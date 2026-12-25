@@ -425,7 +425,7 @@ test.describe('Models states', () => {
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('No provider connected.')
-    await expect(models).toContainText('Connect a provider on the host to change models.')
+    await expect(models).toContainText('Connect a provider in the terminal to change models.')
     await expect(models).not.toContainText('Couldn’t load providers.')
     await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
   })
@@ -440,7 +440,7 @@ test.describe('Models states', () => {
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('No models available.')
-    await expect(models).toContainText('Check providers on the host to change models.')
+    await expect(models).toContainText('Check providers in the terminal to change models.')
     await expect(models.getByRole('button', { name: /View default/ }).first()).toBeVisible()
   })
 

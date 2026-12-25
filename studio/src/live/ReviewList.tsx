@@ -12,7 +12,7 @@ export function hostOnly(item: RequestCard) {
     item.source === 'access' ||
     !item.change ||
     item.change.length >= 400 ||
-    /^Open (this request|the change|the lesson) on the host/.test(item.change) ||
+    /^Open (this request|the change|the lesson) on this computer/.test(item.change) ||
     (item.source === 'plan-change' &&
       /Change the verification command|Replace the acceptance map/.test(item.change))
   )

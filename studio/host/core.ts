@@ -86,7 +86,7 @@ export async function checkCoreVersion(origin: string) {
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
   }).catch(() => {
-    throw Error('Start nativ studio on the host and check --core-port.')
+    throw Error('Start nativ studio on this computer and check --core-port.')
   })
   if (!response.ok) {
     await response.body?.cancel()
@@ -153,7 +153,7 @@ export async function readProjectName(origin: string) {
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
   }).catch(() => {
-    throw Error('Start nativ studio on the host and check --core-port.')
+    throw Error('Start nativ studio on this computer and check --core-port.')
   })
   if (!response.ok) {
     await response.body?.cancel()
@@ -364,7 +364,7 @@ function splitId(value: string) {
   const [prefix, ...rest] = value.split('/')
   const known = ['access', 'review', 'plan', 'lesson'].includes(prefix)
   if (!known || rest.length !== 1) throw new HostError(400, 'Invalid request id.')
-  if (prefix === 'access') throw new HostError(403, 'Review on host')
+  if (prefix === 'access') throw new HostError(403, 'Review on this computer')
   return { prefix, raw: segment(rest[0], 'request id') }
 }
 
@@ -491,7 +491,7 @@ export class Core {
   private async plan() {
     const plan = validated('GET /api/pipeline/tasks', await this.api('tasks'))
     if (projectName(plan) !== this.project)
-      throw new HostError(409, 'The connected project changed. Check the host.')
+      throw new HostError(409, 'The connected project changed. Check the terminal.')
     return plan
   }
 
@@ -865,7 +865,7 @@ export class Core {
   private pendingItem(requests: RequestCard[], id: string) {
     const item = requests.find((r) => r.id === id)
     if (!item) throw new HostError(409, 'This request was already decided or changed.')
-    if (item.sensitive) throw new HostError(403, 'Review on host')
+    if (item.sensitive) throw new HostError(403, 'Review on this computer')
     return item
   }
 

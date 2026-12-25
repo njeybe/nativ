@@ -3,7 +3,7 @@ import type { Snapshot, Assignment, Work } from './contract.ts'
 
 export function changes(previous: Snapshot | undefined, current: Snapshot) {
   if (!previous || previous === current || previous.project !== current.project)
-    return 'First check-in on this device'
+    return 'First check-in in this browser'
   const states = new Map(previous.tasks.map((task) => [task.id, task.status]))
   const changed = current.tasks.filter((task) => states.get(task.id) !== task.status)
   const count = (status: Work['status']) => changed.filter((task) => task.status === status).length
