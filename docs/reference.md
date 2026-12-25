@@ -1387,7 +1387,7 @@ The Studio exposes the usage-limit window at `GET /api/pipeline/usage`. Its `sha
 
 #### `nativ studio`
 
-A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. It runs only on this computer. Core runs in the terminal and the Studio host runs as its own process. The browser signs in as owner through a single-use link that `nativ studio` opens. At the `studio>` prompt, `open` prints a new link and `quit` stops it. Ctrl+C ends it. It loads nothing from the internet.
+A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. It runs only on this computer. Core runs in the terminal and the Studio host runs as its own process. The browser signs in as owner through a single-use link that `nativ studio` opens. At the `studio>` prompt, `open` opens the browser signed in with a new link and also prints the link, and `quit` stops it. Ctrl+C ends it. It loads nothing from the internet.
 
 ```bash
 nativ studio [targetDir] [-p, --port <port>] [--no-open]

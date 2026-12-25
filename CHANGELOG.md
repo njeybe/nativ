@@ -5,7 +5,7 @@
 ### Added
 
 - UI tasks ask for a journey (#108). The architect guides say when a task needs a browser journey, what it covers and that it runs on test data, never the live database. The frontend and verifier guides write, run and review the journey and its screenshots. `nativ task add` warns, and does not block, when a task targets screen files and its acceptance map has no journey check, in a project with Playwright. See [journeys](docs/journeys.md)
-- `nativ studio` opens the new Studio on this computer. Core runs in this terminal, and the Studio host runs as its own process at `127.0.0.1`. The browser signs in as owner through a single-use link that `nativ studio` opens, and `open` at the `studio>` prompt prints a fresh one. Each project's browser cookie is named by its port, so two projects open at once do not sign each other out. Ctrl+C ends it
+- `nativ studio` opens the new Studio on this computer. Core runs in this terminal, and the Studio host runs as its own process at `127.0.0.1`. The browser signs in as owner through a single-use link that `nativ studio` opens, and `open` at the `studio>` prompt opens the browser signed in with a fresh link and also prints the link. Each project's browser cookie is named by its port, so two projects open at once do not sign each other out. Ctrl+C ends it
 - `nativ studio` options: `-p, --port` (default 4790) and `--no-open`. The studio> prompt has `open` and `quit`
 - If the Studio files are not in the install, `nativ studio` says so and opens the previous Studio. If the Studio stops after it starts, nativ keeps running and prints a link to the previous Studio. It does not open it
 - Acceptance criteria can be mapped to the checks that prove them. A task's `acceptanceMap` names test reports (JUnit or TAP) and the test cases that prove each criterion. `verify` and `task complete` show each criterion as passed, failed, missing, skipped, stale or review, and `acceptance.mode` (`warn`, `block` or `off`) sets whether a task with a map fails on an unproven criterion. Covers seeds, regression proofs, the risk policy, review verdicts per criterion and the evidence pack. See [evidence](docs/evidence.md) (#69)
@@ -35,7 +35,7 @@
 
 ### Fixes
 
-- Studio showed "Couldn't load the project" on every device when one lesson or plan change waiting for review had a long stamp. Studio now loads it, and an approval still reaches Core with the full stamp; the host terminal names a failed snapshot once, without project text
+- Studio showed "Couldn't load the project" in every browser when one lesson or plan change waiting for review had a long stamp. Studio now loads it, and an approval still reaches Core with the full stamp; the host terminal names a failed snapshot once, without project text
 - Studio host keeps the proof artifact kind (screenshot, recording, requests or console) instead of labelling every artifact as a screenshot
 - Studio live: an escalation decision is checked against the record the owner saw. If the escalation changed, the decision is refused with 409 and the owner is asked to review it again. Before, a decision could apply to a proposal the owner had not read
 - Studio live: owners can again decide stale manual criteria. Core's proofs route adds an optional `manualReview` flag (Studio API 1.2.0), so a manual criterion stays reviewable after its target changes. Automated stale checks ask for a rerun, and decided criteria stay read-only. An older Core without the flag keeps pending reviews and never guesses a stale manual one

@@ -18,7 +18,7 @@ in the same terminal for a new link.
 
 The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
 `--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
-the next free port. If the port is busy, Studio says so and names it. Press Ctrl+C in the
+the next free port. Studio tries each of the next nine ports in turn and stops with a message only when all ten are in use. Press Ctrl+C in the
 terminal to stop. Studio stops with it.
 
 Without an interactive terminal, `nativ studio` cannot sign you in as owner. Run it from a
@@ -32,7 +32,7 @@ Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
 - **Overview** has a check-in line, **Needs you**, **Active agents**, the milestone ring,
   **Recent activity** and **Up next**, and a blocked card.
   - The check-in line counts changes since your last visit on this browser. On a first visit it
-    says **First check-in on this device**. Select it to open **Activity**.
+    says **First check-in in this browser**. Select it to open **Activity**.
   - **Needs you** shows how many requests wait for you. Select it to open them.
   - **Active agents** lists running agents with their model, task and elapsed time. A running
     task with no matching run shows **No run reported**.

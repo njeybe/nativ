@@ -34,7 +34,7 @@ differs, this list wins:
 | Running or paused | “Stop plan” opens Dialog “Stop plan?” with “Stop the plan queue. Chat agents and independent background runners keep running.” | “Cancel” and “Stop plan” on both. Recheck state before sending. |
 | Any connected owner with plan controls | “Stop chat agents” opens “Stop chat agents?” with “All chat agents will be asked to stop. The plan and background runners keep running.” | “Cancel” and “Stop chat agents”. Never infer availability from lanes. |
 | Busy or uncertain outcome | Disable duplicate submits until refresh. “Reply lost. Check the latest activity before trying again.” | Inline Notice on both. Never replay a write. |
-| Overview | Reuse checkin. “{changes(baseline, snapshot)} since {time(baseline.at)}” opens Activity. Missing, first or different project/device baseline gives “First check-in on this device”. | Left in meta row. First full tap row below ProjectStamp on phone. Freeze baseline for this visit. |
+| Overview | Reuse checkin. “{changes(baseline, snapshot)} since {time(baseline.at)}” opens Activity. Missing, first or different project/device baseline gives “First check-in in this browser”. | Left in meta row. First full tap row below ProjectStamp on phone. Freeze baseline for this visit. |
 | Overview inbox | “Needs you {N}” opens requests Inspector even at zero for history. N = inbox(snapshot).count including unmatched and sensitive items. “No decisions waiting” inside if empty. | Opposite check-in or next phone row. Neutral zero, gold nonzero. Blocked counts stay separate. Sensitive requests use “Review on host”. |
 | Settings | SettingsButton gear “Settings” opens live Settings. “Done”, Esc, Ctrl/⌘ comma or phone swipe right return to previous page. | Sidebar footer beside source menu. Phone header after Search. In Settings use Done in the header, no plan actions and no selected dock destination. |
 
@@ -60,9 +60,9 @@ differs, this list wins:
 
 | Trigger | Exact message and action |
 | --- | --- |
-| Offline event, unreachable host or timeout with snapshot | “Can’t reach the Studio host.” + age line + “Try again”. Preserve browsing, filters and saved request summaries. |
-| Same without a snapshot | “Can’t reach the Studio host.” “No saved project on this device. Changes are paused. Check your connection to the host.” “Try again”. No shell or fake project. |
-| Host answers snapshot with Core-specific 503 | “Studio can’t reach nativ Core.” + age line + “Try again”. Without saved data use “No saved project on this device. Changes are paused.” in Connect. Preserve the ApiError cause in useMonitor. |
+| Offline event, unreachable host or timeout with snapshot | “Can’t reach Studio.” + age line + “Try again”. Preserve browsing, filters and saved request summaries. |
+| Same without a snapshot | “Can’t reach Studio.” “No saved project in this browser. Changes are paused. Check your connection to Studio.” “Try again”. No shell or fake project. |
+| Host answers snapshot with Core-specific 503 | “Studio can’t reach nativ Core.” + age line + “Try again”. Without saved data use “No saved project in this browser. Changes are paused.” in Connect. Preserve the ApiError cause in useMonitor. |
 | Unclassified read or validation failure | “Couldn’t load the project.” Same retry and saved-data rules. A 502 alone does not prove incompatibility. |
 | Confirmed incompatible replacement Core | Connect Card “Core changed while Studio was open.” “This version of Studio can’t work with the new Core. Changes are paused.” One instruction, “On the host, restart nativ studio with the version of nativ that runs Core.” |
 | Confirmed older browser client | Connect Card “Studio has been updated.” “This browser is using an older version. Reload to use the version on the host.” One button “Reload Studio” loads the current app shell. Avoid automatic reload loops. |
