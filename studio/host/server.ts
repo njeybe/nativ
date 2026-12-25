@@ -11,7 +11,6 @@ import {
 } from '../src/live/contract.ts'
 import { Core, HostError } from './core.ts'
 import { Pairing, linkMessage, type Device } from './pairing.ts'
-import { notify, subscribe, type pushService } from './alerts.ts'
 
 // Detail reads are fetched on demand for the owner and never join the offline snapshot.
 const READS = {
@@ -55,7 +54,6 @@ type Options = {
   saved?: { origin: string; port: number }
   // Saves a changed private address first; when it throws, the address stays as it was.
   onAddress?: (origin: string | null) => Promise<void>
-  push?: Awaited<ReturnType<typeof pushService>>
 }
 
 type Scope = { name: string; secure: boolean }
@@ -67,7 +65,6 @@ const types: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
-  '.webmanifest': 'application/manifest+json',
 }
 
 async function asset(res: ServerResponse, dist: string, path: string) {
@@ -170,7 +167,6 @@ export function studioHost({
   saved,
   onAddress,
   dist,
-  push,
 }: Options) {
   let external = origin ? new URL(origin) : null
   if (external && (external.protocol !== 'https:' || external.origin !== origin))
@@ -334,8 +330,6 @@ export function studioHost({
         owner: authorized,
         canEdit: authorized && models.length > 0,
         snapshot: { ...snapshot, models },
-        pushKey: authorized && push ? push.publicKey : null,
-        subscribed: authorized && !!device.subscription,
         providers: read?.state,
       })
     }
@@ -348,8 +342,6 @@ export function studioHost({
     }
     const owned = [
       'PUT /api/model',
-      'POST /api/subscribe',
-      'POST /api/unsubscribe',
       'GET /api/proofs',
       'GET /api/proof-file',
       'POST /api/proofs/decide',
@@ -435,17 +427,6 @@ export function studioHost({
       await core.change(auth, await body(req), paired)
       return json(res, { ok: true })
     }
-    if (route === 'POST /api/subscribe' && push) {
-      const input = await body(req)
-      const current = await core.snapshot()
-      if (!(await core.human(auth)) || !paired()) throw new HostError(403, 'Owner access expired.')
-      subscribe(device, input, current.requests)
-      return json(res, { ok: true })
-    }
-    if (route === 'POST /api/unsubscribe') {
-      device.subscription = undefined
-      return json(res, { ok: true })
-    }
     throw new HostError(404, 'Not found.')
   }
 
@@ -468,26 +449,5 @@ export function studioHost({
       })
   })
 
-  let checking = false
-  const timer = setInterval(async () => {
-    const devices = pairing.active()
-    if (!push || checking) return
-    const subscribers = devices.filter((device) => device.subscription && device.ownerCookie)
-    if (!subscribers.length) return
-    checking = true
-    try {
-      const { requests } = await core.snapshot()
-      for (const device of subscribers) {
-        if (device.ownerCookie && (await core.human(device.ownerCookie)))
-          await notify(device, requests, push.send)
-      }
-    } catch {
-      console.warn('Core is unavailable. Checking for requests again shortly.')
-    } finally {
-      checking = false
-    }
-  }, 15000)
-  timer.unref()
-  server.once('close', () => clearInterval(timer))
   return server
 }

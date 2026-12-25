@@ -180,27 +180,6 @@ test('a reload without opened=1 still shows the saved snapshot offline', async (
   await expect(page.locator('.project-stamp:visible')).toContainText('nativ')
 })
 
-test('an installed offline reload stays in the paired project and never shows demo data', async ({
-  page,
-  context,
-}) => {
-  await connect(page)
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-  })
-  await page.reload()
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
-  await context.setOffline(true)
-  await page.reload()
-  await expect(page.locator('.source-menu:visible')).toHaveText('Offline')
-  await expect(page.locator('.progress')).toContainText('Private project access')
-  await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
-  await nav(page, 'Models').click()
-  await expect(page.locator('.models')).toContainText('View only')
-  await context.setOffline(false)
-  await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 10000 })
-})
-
 test('live layouts stay in bounds and expose labeled controls', async ({ page }) => {
   await connect(page)
   for (const width of [1440, 820, 390, 320]) {
@@ -234,63 +213,6 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
   await page.getByRole('button', { name: 'Unpair device' }).click()
   await expect(page.locator('h1')).toHaveText('Pair this device')
   expect(host.pairing.active()).toHaveLength(0)
-})
-
-test('an owner can opt in, open an alert with fresh data, and opt out on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.addInitScript(() => {
-    let subscribed = false
-    const device = {
-      toJSON: () => ({
-        endpoint: 'https://web.push.apple.com/test',
-        keys: { auth: 'a'.repeat(22), p256dh: 'a'.repeat(87) },
-      }),
-      unsubscribe: async () => {
-        subscribed = false
-        return true
-      },
-    }
-    Object.defineProperty(window, 'Notification', {
-      value: { requestPermission: async () => 'granted' },
-    })
-    Object.defineProperty(window, 'PushManager', { value: class {} })
-    Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
-      value: async () => ({
-        active: true,
-        pushManager: {
-          getSubscription: async () => (subscribed ? device : null),
-          subscribe: async () => {
-            subscribed = true
-            return device
-          },
-        },
-      }),
-    })
-  })
-  await connect(page, true)
-  await page.locator('.source-menu:visible').click()
-  const alerts = page.getByRole('switch', { name: 'Decision alerts' })
-  await expect(alerts).not.toBeChecked()
-  await alerts.click()
-  await expect(alerts).toBeChecked()
-  expect(host.pairing.active()[0].subscription?.endpoint).toBe('https://web.push.apple.com/test')
-  host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
-  await page.evaluate(() => {
-    navigator.serviceWorker.dispatchEvent(
-      new MessageEvent('message', { data: { type: 'review-requests' } }),
-    )
-  })
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
-  await expect(page.getByRole('dialog')).toContainText('The proposed change needs owner review.')
-  await page.getByRole('button', { name: 'Close details' }).click()
-  await page.locator('.source-menu:visible').click()
-  await alerts.click()
-  await expect(alerts).not.toBeChecked()
-  expect(host.pairing.active()[0].subscription).toBeUndefined()
-  host.state.escalations[0].status = 'resolved'
-  await page.goto(host.address + '/?review=requests')
-  await expect(page.getByRole('dialog')).toContainText('No decisions waiting')
-  expect(host.state.writes).toBe(0)
 })
 
 async function openReview(page: Page) {

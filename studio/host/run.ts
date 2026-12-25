@@ -4,7 +4,6 @@ import { Writable } from 'node:stream'
 import { Core, checkCoreVersion, readProjectName } from './core.ts'
 import { Pairing } from './pairing.ts'
 import { studioHost } from './server.ts'
-import { pushService } from './alerts.ts'
 
 export type HostOptions = {
   corePort: number
@@ -17,7 +16,6 @@ export type HostOptions = {
   savedAddress?: { origin: string; port: number }
   // Saves a changed private address; the origin is null when it is cleared.
   saveAddress?: (origin: string | null, port: number) => Promise<void>
-  contact?: string
   interactive: boolean
   signIn: boolean
   // Runs once the host listens and before the prompt appears.
@@ -109,7 +107,6 @@ export async function runHost(options: HostOptions): Promise<Host> {
   const core = new Core(options.corePort, project)
   const grant = options.launchLink ? await core.authorize(options.launchLink) : undefined
   const pairing = new Pairing()
-  const push = options.contact ? await pushService(options.contact) : undefined
   // The saved address is active only when the host listens on the port it was saved on.
   const chosen = await pickPort(options.port, options.origin)
   const saved = options.savedAddress
@@ -123,7 +120,6 @@ export async function runHost(options: HostOptions): Promise<Host> {
     source: options.origin ? 'command' : 'saved',
     saved,
     onAddress: save && ((next) => save(next, boundPort(server))),
-    push,
   })
   await listen(server, chosen, options.origin)
 

@@ -123,8 +123,6 @@ export const sessionSchema = z.object({
   // True when the session was opened in this computer's own browser.
   local: z.boolean().default(false),
   canEdit: z.boolean(),
-  pushKey: text.nullable(),
-  subscribed: z.boolean(),
   // Owners only: failed is a failed provider read, none is a read with nothing connected.
   providers: z.enum(['ok', 'failed', 'none']).optional(),
 })

@@ -115,22 +115,6 @@ test('four states, model locks and zero results', async ({ page }) => {
     }
   }
 })
-test('install metadata and service worker load Studio offline', async ({ page, context }) => {
-  const manifest = await (await page.request.get(new URL('manifest.webmanifest', origin).href)).json()
-  expect(manifest.display).toBe('standalone')
-  expect(manifest.icons).toHaveLength(3)
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-  })
-  await page.reload()
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
-  await context.setOffline(true)
-  await page.reload()
-  await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.message')).toContainText('Offline')
-  await page.locator('nav button').last().click()
-  await expect(page.locator('.models')).toContainText('View only')
-})
 test('responsive layout, mobile drag and settings', async ({ page }) => {
   for (const [width, height] of [
     [1440, 900],
@@ -451,24 +435,16 @@ test.describe('phone touch input', () => {
   })
 })
 
-test('production bundle and offline cache exclude the component catalog', async ({ page }) => {
+test('production bundle excludes the component catalog', async () => {
   const files = await readdir('dist', { recursive: true })
   const catalog = /storybook|\.stories\.|iframe\.html|controls-form-fields--|foundations-surfaces--/i
   for (const file of files) {
     expect(file).not.toMatch(catalog)
-    if (!/\.(js|css|html|webmanifest)$/.test(file)) continue
+    if (!/\.(js|css|html)$/.test(file)) continue
     const contents = await readFile('dist/' + file, 'utf8')
     expect(catalog.test(contents), file).toBe(false)
     if (file.endsWith('.css')) expect(contents.includes('gradient(')).toBe(false)
   }
-  const urls = await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-    const keys = await caches.keys()
-    const requests = await Promise.all(keys.map(async (key) => (await caches.open(key)).keys()))
-    return requests.flat().map((request) => request.url)
-  })
-  expect(urls.length).toBeGreaterThan(0)
-  expect(urls.join(' ')).not.toMatch(catalog)
 })
 
 test('contrast and motion settings apply while Studio is open', async ({ page }) => {

@@ -164,8 +164,6 @@ for (const [label, size] of [
 
 const writeRoutes = [
   ['PUT', 'model'],
-  ['POST', 'subscribe'],
-  ['POST', 'unsubscribe'],
   ['POST', 'proofs/decide'],
   ['POST', 'decide'],
   ['POST', 'review/bulk'],
