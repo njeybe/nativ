@@ -66,11 +66,6 @@ type StudioOptions = Parameters<StudioModule['runNewStudio']>[1] & { legacy?: bo
 export async function runStudio(targetDir?: string, options: StudioOptions = {}) {
   await gate('studio', targetDir);
   if (!options.legacy) return (await import('./studio.js')).runNewStudio(targetDir, options);
-  if (options.origin || options.contact) {
-    console.error('--legacy cannot be used with --origin or --contact.');
-    process.exitCode = 1;
-    return;
-  }
   const port = options.port === undefined ? undefined : String(options.port);
   return (await import('./db.js')).runDbUi(targetDir, { port, open: options.open });
 }

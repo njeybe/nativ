@@ -258,22 +258,22 @@ await test('the Core key is in neither argv nor environment', async () => {
 await test('a headless start sends launchLink null', async () => {
   const studio = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
     setTimeout(() => process.exit(0), 100);`);
-  await launch(studio, { port: '4791', origin: 'https://a.example', contact: 'me@example.com' });
+  await launch(studio, { port: '4791' });
   const { msg } = studio.read();
   assert.equal(msg.launchLink, null);
   assert.equal(msg.interactive, false);
   assert.equal(msg.port, 4791);
-  assert.equal(msg.origin, 'https://a.example');
-  assert.equal(msg.contact, 'me@example.com');
   assert.equal(msg.web, path.join(studio.dir, 'web'));
 });
 
-await test('a missing build refuses when origin or contact was given', async () => {
-  const empty = { dir: path.join(tmp, 'no-build') };
-  fs.mkdirSync(empty.dir, { recursive: true });
-  const { lines } = await launch(empty, { origin: 'https://a.example' });
-  assert.equal(process.exitCode, 1);
-  assert.ok(lines.some((l) => l.includes('not part of this install')));
+await test('the start message sends no address fields', async () => {
+  const studio = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
+    setTimeout(() => process.exit(0), 100);`);
+  await launch(studio);
+  const { msg } = studio.read();
+  assert.equal(Object.hasOwn(msg, 'origin'), false);
+  assert.equal(Object.hasOwn(msg, 'contact'), false);
+  assert.equal(Object.hasOwn(msg, 'savedAddress'), false);
 });
 
 await test('a missing build falls back to the previous Studio with the reason', async () => {
@@ -349,99 +349,14 @@ await test('SIGHUP during the wait after a crash stops Core and frees the termin
   assert.equal(await portOpen(studio.read().msg.corePort), false);
 });
 
-// The private address file sits in the project's settings folder, as the launcher resolves it.
-const { resolveState, statePath } = await import('../src/modules/state/index.ts');
-const addressFileOf = (folder) => statePath(resolveState(folder), 'studioAddress');
-const readAddressFile = (folder) => JSON.parse(fs.readFileSync(addressFileOf(folder), 'utf8'));
-const savedAddressBody = `process.send({ type: 'ready', url: 'http://x/', openUrl: null });
-    setTimeout(() => process.exit(0), 100);`;
-// The host's start schema is strict, so a start without a saved address must not carry the key.
-const hasSavedAddressKey = (msg) => Object.hasOwn(msg, 'savedAddress');
+// The CLI builds its options from the command record, so a removed flag must be absent there.
+const { STUDIO_RECORDS } = await import('../src/commands/registry/core.ts');
 
-function clearAddress(folder) {
-  fs.rmSync(addressFileOf(folder), { recursive: true, force: true });
-}
-
-console.log('saved address');
-
-await test('an address saved in one start is sent to the next start of the same project', async () => {
-  clearAddress(project);
-  const saver = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
-    process.on('message', (m) => { if (m.type === 'address-saved') process.exit(0); });
-    process.send({ type: 'address', id: 1, origin: 'https://studio.example', port: 4801 });`);
-  await launch(saver, { origin: 'https://cli.example' });
-  assert.deepEqual(readAddressFile(project), { origin: 'https://studio.example', port: 4801 });
-  const next = fakeStudio(savedAddressBody);
-  await launch(next);
-  assert.deepEqual(next.read().msg.savedAddress, { origin: 'https://studio.example', port: 4801 });
-  clearAddress(project);
-});
-
-await test('--origin is not saved and another project gets no saved address', async () => {
-  clearAddress(project);
-  const other = path.join(tmp, 'other-project');
-  fs.mkdirSync(other, { recursive: true });
-  const studio = fakeStudio(savedAddressBody);
-  await launch(studio, { origin: 'https://cli.example' });
-  assert.equal(hasSavedAddressKey(studio.read().msg), false);
-  assert.equal(fs.existsSync(addressFileOf(project)), false);
-  await launch(studio, { folder: other });
-  assert.equal(hasSavedAddressKey(studio.read().msg), false);
-});
-
-await test('a null origin removes the saved address and answers ok true', async () => {
-  clearAddress(project);
-  fs.mkdirSync(path.dirname(addressFileOf(project)), { recursive: true });
-  fs.writeFileSync(addressFileOf(project), JSON.stringify({ origin: 'https://a.example', port: 1 }));
-  const replyFile = path.join(tmp, 'reply.json');
-  const remover = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
-    process.on('message', (m) => {
-      if (m.type !== 'address-saved') return;
-      fs.writeFileSync(${JSON.stringify(replyFile)}, JSON.stringify(m));
-      process.exit(0);
-    });
-    process.send({ type: 'address', id: 2, origin: null, port: 0 });`);
-  await launch(remover);
-  assert.equal(fs.existsSync(addressFileOf(project)), false);
-  assert.deepEqual(JSON.parse(fs.readFileSync(replyFile, 'utf8')), {
-    type: 'address-saved',
-    id: 2,
-    ok: true,
-  });
-});
-
-await test('a failed write answers ok false and prints the reason', async () => {
-  clearAddress(project);
-  // A folder where the file should go makes the final rename fail.
-  fs.mkdirSync(addressFileOf(project), { recursive: true });
-  const saver = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
-    process.on('message', (m) => {
-      if (m.type !== 'address-saved') return;
-      fs.writeFileSync(${JSON.stringify(path.join(tmp, 'failed.json'))}, JSON.stringify(m));
-      process.exit(0);
-    });
-    process.send({ type: 'address', id: 3, origin: 'https://fail.example', port: 4802 });`);
-  const { lines } = await launch(saver);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp, 'failed.json'), 'utf8')), {
-    type: 'address-saved',
-    id: 3,
-    ok: false,
-  });
-  assert.ok(lines.some((l) => l.includes('Could not save the Studio address')));
-  clearAddress(project);
-});
-
-await test('a broken saved address is ignored with one warning that names the file', async () => {
-  clearAddress(project);
-  fs.mkdirSync(path.dirname(addressFileOf(project)), { recursive: true });
-  fs.writeFileSync(addressFileOf(project), '{"origin": "http://insecure.example", "port": 4800}');
-  const studio = fakeStudio(savedAddressBody);
-  const { lines, opened } = await launch(studio);
-  assert.equal(hasSavedAddressKey(studio.read().msg), false);
-  assert.deepEqual(opened, ['http://x/']);
-  const warnings = lines.filter((l) => l.includes(addressFileOf(project)));
-  assert.equal(warnings.length, 1);
-  clearAddress(project);
+await test('nativ studio no longer declares --origin or --contact', async () => {
+  const flags = STUDIO_RECORDS[0].cli.options.map((option) => option.flags);
+  assert.equal(flags.includes('--origin <url>'), false);
+  assert.equal(flags.includes('--contact <mailto>'), false);
+  assert.ok(flags.includes('--no-open'));
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

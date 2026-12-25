@@ -54,24 +54,6 @@ async function writeProject(tmp) {
   return { home, project };
 }
 
-// The launcher keeps the private address in the project's state folder, so write it the same way.
-async function writeSavedAddress(project, address) {
-  const state = await loadState();
-  state.writeJsonAtomicSync(state.statePath(state.resolveState(project), 'studioAddress'), address);
-}
-
-// Asks the system for a port that is free right now; the launcher binds it a moment later.
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
 function startLauncher(project, home, port) {
   const env = { ...process.env, NATIV_AGENT_ID: 'launch-check', HOME: home, USERPROFILE: home };
   env[STATE_HOME] = home;
@@ -190,19 +172,6 @@ async function runLauncher(project, home, port) {
 async function run(tmp) {
   const { project, home } = await writeProject(tmp);
   await runLauncher(project, home, 0);
-
-  const savedPort = await freePort();
-  await writeSavedAddress(project, { origin: 'https://studio.example.com', port: savedPort });
-  const text = await runLauncher(project, home, savedPort);
-  assertThat(
-    text.includes('Phone access: https://studio.example.com'),
-    'launcher did not show the saved phone address',
-  );
-  assertThat(
-    text.includes(`Sign in: http://127.0.0.1:${savedPort}/api/open?token=`),
-    'sign-in link is not on 127.0.0.1 at the started port',
-  );
-  ok('saved phone address is shown and the sign-in link stays on 127.0.0.1');
 }
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-studio-launch-')));

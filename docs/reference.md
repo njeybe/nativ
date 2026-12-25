@@ -1390,14 +1390,12 @@ The Studio exposes the usage-limit window at `GET /api/pipeline/usage`. Its `sha
 A local dashboard in your browser, at <http://127.0.0.1:4790> by default, with live updates. Core runs in the terminal and the Studio host runs as its own process. The browser on this computer signs in as owner through a single-use link that `nativ studio` opens. Phones connect from **Settings**, **Devices** in that browser, which is the only place that manages devices. The `studio>` prompt has the same codes: `pair` for a viewer and `owner` for an owner. `open` prints a new link for this computer. Ctrl+C ends it. It loads nothing from the internet.
 
 ```bash
-nativ studio [targetDir] [-p, --port <port>] [--no-open] [--origin <url>] [--contact <mailto>]
+nativ studio [targetDir] [-p, --port <port>] [--no-open]
 nativ studio --legacy [targetDir] [-p, --port <port>] [--no-open]
 ```
 
-- `--legacy` opens the previous Studio page at <http://localhost:4983>. It cannot be combined with `--origin` or `--contact`.
-- `--origin` is the private HTTPS address your phones use. It sets the address for this run and does not change the address saved for the project. The computer's sign-in link is still offered with `--origin`.
-- `--contact` sets the address for decision alerts. It needs the optional `web-push` package: `npm install -g web-push`.
-- If the new Studio files are missing from the install (a source clone, for example), nativ says so and opens the previous Studio. With `--origin` or `--contact` it stops instead.
+- `--legacy` opens the previous Studio page at <http://localhost:4983>.
+- If the new Studio files are missing from the install (a source clone, for example), nativ says so and opens the previous Studio.
 
 `nativ db ui` still opens the previous Studio page.
 
