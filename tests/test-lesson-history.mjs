@@ -197,19 +197,31 @@ assert.deepEqual(approvalBaseline({ id: 'L2', role: 'backend', files: [] }, coun
 assert.equal(calls, 1);
 
 // An unreadable event log keeps baselineReader throwing, so recalculating older lessons stops;
-// an approval over the same log is stored as unknown.
+// an approval over the same log is stored as unknown. Opening the segment fails on every OS,
+// so the test does not depend on how a folder's size is reported.
 const unreadable = mainProject();
 const evDir = eventsDir(unreadable);
 fs.mkdirSync(evDir, { recursive: true });
 const segment = path.join(evDir, segmentName(new Date(JAN), 0));
-fs.writeFileSync(segment, '');
-fs.rmSync(segment);
-fs.mkdirSync(segment);
-assert.throws(() => baselineReader(unreadable)({ role: 'backend', files: [] }, BEFORE));
-const unreadableLines = captureStderr(() => {
-  const read = baselineReader(unreadable);
-  assert.deepEqual(approvalBaseline({ id: 'L3', role: 'backend', files: [] }, read), UNKNOWN_BASELINE);
-});
-assert.equal(unreadableLines.length, 1, 'one stderr line for the unreadable log');
+fs.writeFileSync(segment, 'unreadable\n');
+const originalOpenSync = fs.openSync;
+fs.openSync = (file, ...rest) => {
+  if (path.resolve(String(file)) === path.resolve(segment)) {
+    const error = new Error(`EACCES: permission denied, open '${segment}'`);
+    error.code = 'EACCES';
+    throw error;
+  }
+  return originalOpenSync(file, ...rest);
+};
+try {
+  assert.throws(() => baselineReader(unreadable)({ role: 'backend', files: [] }, BEFORE));
+  const unreadableLines = captureStderr(() => {
+    const read = baselineReader(unreadable);
+    assert.deepEqual(approvalBaseline({ id: 'L3', role: 'backend', files: [] }, read), UNKNOWN_BASELINE);
+  });
+  assert.equal(unreadableLines.length, 1, 'one stderr line for the unreadable log');
+} finally {
+  fs.openSync = originalOpenSync;
+}
 
 console.log('lesson history ok');
