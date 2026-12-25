@@ -4,6 +4,7 @@
 
 ### Added
 
+- Model list has the current Claude models: Claude Fable 5.2 (`claude-fable-5-2`), Opus 5.6 (`claude-opus-5-6`) and Sonnet 5.6 (`claude-sonnet-5-6`), with their official prices and the low to max effort levels. `nativ models` lists them; no default model or role setting changes
 - UI tasks ask for a journey (#108). The architect guides say when a task needs a browser journey, what it covers and that it runs on test data, never the live database. The frontend and verifier guides write, run and review the journey and its screenshots. `nativ task add` warns, and does not block, when a task targets screen files and its acceptance map has no journey check, in a project with Playwright. See [journeys](docs/journeys.md)
 - `nativ studio` opens the new Studio on this computer and keeps it signed in until Studio stops. Core runs in this terminal, and the Studio host runs as its own process at `127.0.0.1`. The browser signs in through a sign-in link that `nativ studio` opens. The link works until Studio stops, so do not share it. Press Enter in that terminal to print the same link again, and the link is printed when the browser does not open. Each project's browser cookie is named by its port, so two projects open at once do not sign each other out. Ctrl+C ends it
 - `nativ studio` options: `-p, --port` (default 4790) and `--no-open`. Studio has no prompt and no commands: Ctrl+C stops it, and a signed-out tab asks for Enter in that terminal

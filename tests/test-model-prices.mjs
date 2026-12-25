@@ -30,4 +30,23 @@ try {
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
+// Current Claude rows carry the official prices and sit before the older model of their line.
+const shipped = JSON.parse(fs.readFileSync(new URL('../data/model-prices.json', import.meta.url), 'utf-8'));
+const current = {
+  'claude-fable-5-2': [8, 40, 10, 0.2, 'claude-fable-5-1'],
+  'claude-opus-5-6': [4, 20, 5, 0.2, 'claude-opus-5-5'],
+  'claude-sonnet-5-6': [2, 10, 2.5, 0.1, 'claude-sonnet-5-5'],
+};
+const order = Object.keys(shipped.models);
+for (const [id, [input, output, cacheWrite, cacheRead, older]] of Object.entries(current)) {
+  const row = findModelPricing(id);
+  assert.deepEqual(
+    [row.inputPerM, row.outputPerM, row.cacheWritePerM, row.cacheReadPerM],
+    [input, output, cacheWrite, cacheRead],
+    id,
+  );
+  assert.equal(row.family, 'claude', id);
+  assert.ok(order.indexOf(id) < order.indexOf(older), `${id} is listed before ${older}`);
+}
+
 console.log('test-model-prices passed');
