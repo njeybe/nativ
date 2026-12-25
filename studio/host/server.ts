@@ -50,7 +50,8 @@ type Options = {
   origin?: string
   // Where the starting address came from; a command address cannot be changed in Studio.
   source?: 'command' | 'saved'
-  savedPort?: number
+  // The saved address and the port it was saved on; without origin, the saved address is off.
+  saved?: { origin: string; port: number }
   // Saves a changed private address first; when it throws, the address stays as it was.
   onAddress?: (origin: string | null) => Promise<void>
   push?: Awaited<ReturnType<typeof pushService>>
@@ -144,7 +145,7 @@ export function studioHost({
   pairing,
   origin,
   source,
-  savedPort,
+  saved,
   onAddress,
   dist,
   push,
@@ -152,7 +153,9 @@ export function studioHost({
   let external = origin ? new URL(origin) : null
   if (external && (external.protocol !== 'https:' || external.origin !== origin))
     throw Error('Set the exact private HTTPS origin without a path.')
-  let addressSource = origin ? (source ?? 'command') : null
+  let addressSource = origin ? (source ?? 'command') : saved ? 'saved' : null
+  // The address last saved, with its port; it is active only while external is set.
+  let remembered = saved ?? null
 
   const port = () => {
     const address = server.address()
@@ -180,11 +183,11 @@ export function studioHost({
     const pending = pairing.pending()
     return {
       address: {
-        origin: external?.origin ?? null,
+        origin: external?.origin ?? remembered?.origin ?? null,
         source: addressSource,
         active: external !== null,
         port: port(),
-        savedPort: savedPort ?? null,
+        savedPort: remembered?.port ?? null,
       },
       devices: pairing.active().map((device) => ({
         id: device.id,
@@ -234,7 +237,9 @@ export function studioHost({
     const input = addressSchema.safeParse(await body(req))
     if (!input.success) throw new HostError(400, addressMessage)
     const next = input.data.origin === null ? null : privateOrigin(input.data.origin)
-    if (next === (external?.origin ?? null)) return json(res, { ok: true })
+    // An active address saved on another port is saved again for this one.
+    if (external && remembered?.port === port() && next === external.origin)
+      return json(res, { ok: true })
     try {
       await onAddress?.(next)
     } catch {
@@ -242,6 +247,7 @@ export function studioHost({
     }
     external = next ? new URL(next) : null
     addressSource = next ? 'saved' : null
+    remembered = next ? { origin: next, port: port() } : null
     pairing.endRemote()
     return json(res, { ok: true })
   }
