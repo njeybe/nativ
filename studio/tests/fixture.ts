@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { STUDIO_API_VERSION } from '../../src/modules/studio-api/index.ts'
 import { Core } from '../host/core.ts'
-import { Pairing } from '../host/pairing.ts'
+import { Sessions } from '../host/sessions.ts'
 import { studioHost } from '../host/server.ts'
 
 async function listen(server: Server, port = 0) {
@@ -219,7 +219,7 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
 }
 
-export async function fixture(origin?: string, options: Options = {}) {
+export async function fixture(options: Options = {}) {
   const key = randomBytes(32).toString('hex')
   const expectedCookie = 'nativ_studio_key=' + key
   const at = new Date().toISOString()
@@ -578,15 +578,9 @@ export async function fixture(origin?: string, options: Options = {}) {
   const port = await listen(source)
   const core = new Core(port, state.project)
   const grant = await core.authorize('http://127.0.0.1:' + port + '/?key=' + key)
-  const push = {
-    publicKey: 'test-key',
-    send: async () => {
-      /* All notifications stay local to the test. */
-    },
-  }
   const dist = fileURLToPath(new URL('../dist/', import.meta.url))
-  const start = () => studioHost({ core, pairing, push, origin, dist })
-  let pairing = new Pairing()
+  const start = () => studioHost({ core, sessions, dist })
+  let sessions = new Sessions()
   let server = start()
   const hostPort = await listen(server)
   const address = 'http://127.0.0.1:' + hostPort
@@ -598,19 +592,20 @@ export async function fixture(origin?: string, options: Options = {}) {
   return {
     state,
     address,
-    get pairing() {
-      return pairing
+    get sessions() {
+      return sessions
     },
     core,
     // Where Core answers on its own, and the cookie that proves the owner to it.
     coreAddress: 'http://127.0.0.1:' + port + '/api/pipeline/',
     coreCookie: expectedCookie,
-    issue: (owner = false) => pairing.issue(owner ? grant : undefined),
+    issueLink: (owner = false) =>
+      address + '/api/open?token=' + sessions.issueLink(owner ? grant : undefined),
     stopHost,
-    // A restarted host keeps Core but forgets every paired device.
+    // A restarted host keeps Core but forgets every signed-in session.
     restartHost: async () => {
       await stopHost()
-      pairing = new Pairing()
+      sessions = new Sessions()
       server = start()
       await listen(server, hostPort)
     },

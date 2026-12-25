@@ -18,11 +18,9 @@ test.beforeEach(async () => {
 test.afterEach(() => host.close())
 
 async function connect(page: Page) {
-  await page.goto(host.address)
-  await page.getByLabel('One-time code').fill(host.issue())
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await page.goto(host.issueLink())
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText('Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText('Read-only')
 }
 
 async function refresh(page: Page) {
@@ -67,13 +65,13 @@ for (const size of sizes) {
       await page.route(snapshot, (route) => route.abort())
       await refresh(page)
       const notice = page.locator('.connection-notice')
-      await expect(notice).toContainText('Can’t reach the Studio host.')
+      await expect(notice).toContainText('Can’t reach Studio.')
       await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
       await expect(page.locator('.progress')).toContainText('Private project access')
       await expectNoDemo(page)
       await page.unroute(snapshot)
       await notice.getByRole('button', { name: 'Try again' }).click()
-      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer')
+      await expect(page.locator('.source-menu:visible')).toHaveText('Read-only')
       await expect(notice).toHaveCount(0)
     })
 
@@ -82,9 +80,9 @@ for (const size of sizes) {
       await forgetSnapshot(page)
       await page.route(snapshot, (route) => route.abort())
       await page.reload()
-      await expect(page.locator('.connect h1')).toHaveText('Can’t reach the Studio host.')
+      await expect(page.locator('.connect h1')).toHaveText('Can’t reach Studio.')
       await expect(page.locator('.connect')).toContainText(
-        'No saved project on this device. Changes are paused. Check your connection to the host.',
+        'No saved project in this browser. Changes are paused. Check your connection to Studio.',
       )
       await expect(page.getByRole('navigation')).toHaveCount(0)
       await expectNoDemo(page)
@@ -103,7 +101,7 @@ for (const size of sizes) {
       await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
       await expectNoDemo(page)
       host.state.offline = false
-      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 12000 })
+      await expect(page.locator('.source-menu:visible')).toHaveText('Read-only', { timeout: 12000 })
       await expect(notice).toHaveCount(0)
     })
 
@@ -114,7 +112,7 @@ for (const size of sizes) {
       await page.reload()
       await expect(page.locator('.connect h1')).toHaveText('Studio can’t reach nativ Core.')
       await expect(page.locator('.connect')).toContainText(
-        'No saved project on this device. Changes are paused.',
+        'No saved project in this browser. Changes are paused.',
       )
       await expect(page.locator('.connect')).not.toContainText('Check your connection')
       await expect(page.getByRole('navigation')).toHaveCount(0)
@@ -136,7 +134,7 @@ for (const size of sizes) {
       await page.reload()
       await expect(page.locator('.connect h1')).toHaveText('Couldn’t load the project.')
       await expect(page.locator('.connect')).toContainText(
-        'No saved project on this device. Changes are paused.',
+        'No saved project in this browser. Changes are paused.',
       )
       await expectNoDemo(page)
     })
@@ -161,13 +159,13 @@ for (const size of sizes) {
         'This version of Studio can’t work with the new Core. Changes are paused.',
       )
       await expect(page.locator('.connect')).toContainText(
-        'On the host, restart nativ studio with the version of nativ that runs Core.',
+        'On this computer, restart nativ studio with the version of nativ that runs Core.',
       )
       await expect(page.getByRole('navigation')).toHaveCount(0)
       await expect(page.locator('.connect button')).toHaveCount(0)
       await expectNoDemo(page)
       await page.unroute(snapshot)
-      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 12000 })
+      await expect(page.locator('.source-menu:visible')).toHaveText('Read-only', { timeout: 12000 })
     })
 
     test('an older browser reloads the shell once and never loops', async ({ page }) => {
@@ -181,7 +179,7 @@ for (const size of sizes) {
       await refresh(page)
       await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.')
       await expect(page.locator('.connect')).toContainText(
-        'This browser is using an older version. Reload to use the version on the host.',
+        'This browser is using an older version. Reload to use the version on this computer.',
       )
       await expect(page.getByRole('navigation')).toHaveCount(0)
       await expectNoDemo(page)
@@ -196,11 +194,11 @@ for (const size of sizes) {
       expect(loads).toBe(1)
     })
 
-    test('a rejected session clears saved data and returns to pairing', async ({ page }) => {
+    test('a rejected session clears saved data and returns to sign in', async ({ page }) => {
       await connect(page)
       await reply(page, 401)
       await refresh(page)
-      await expect(page.locator('h1')).toHaveText('Pair this device')
+      await expect(page.locator('h1')).toHaveText('Open Studio again')
       expect(await page.evaluate((key) => localStorage.getItem(key), cacheKey)).toBeNull()
     })
   })
@@ -316,31 +314,20 @@ for (const size of sizes) {
   })
 }
 
-test.describe('with the service worker', () => {
-  test.use({ serviceWorkers: 'allow' })
-
-  test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
-    await connect(page)
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready
-      await caches.open('old-shell')
-    })
-    await page.reload()
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
-    await page.route(snapshot, (route) =>
-      route.fulfill({ status: 426, json: { error: 'Old.', code: 'browser-outdated' } }),
-    )
-    // The background poll finds the outdated client on its own.
-    await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.', {
-      timeout: 12000,
-    })
-    await page.unroute(snapshot)
-    await page.getByRole('button', { name: 'Reload Studio' }).click()
-    await expect(page.locator('h1')).toHaveText('Overview')
-    expect(await page.evaluate(async () => (await caches.keys()).includes('old-shell'))).toBe(false)
-    const registered = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()))
-    expect(registered).toBe(true)
+test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
+  await connect(page)
+  await page.evaluate(() => caches.open('old-shell'))
+  await page.route(snapshot, (route) =>
+    route.fulfill({ status: 426, json: { error: 'Old.', code: 'browser-outdated' } }),
+  )
+  // The background poll finds the outdated client on its own.
+  await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.', {
+    timeout: 12000,
   })
+  await page.unroute(snapshot)
+  await page.getByRole('button', { name: 'Reload Studio' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  expect(await page.evaluate(async () => (await caches.keys()).includes('old-shell'))).toBe(false)
 })
 
 test.describe('Tasks board states', () => {
@@ -389,7 +376,7 @@ test('Worktrees is project-wide and explains viewer access without a private rea
   await connect(page)
   await page.goto(host.address + '/#page=Tasks&tasks=worktrees')
   await expect(page.getByText('Project worktrees')).toBeVisible()
-  await expect(page.getByText('Only an owner can view worktrees.')).toBeVisible()
+  await expect(page.getByText('Read-only. To view worktrees, run nativ studio in a terminal.')).toBeVisible()
   await expect(page.getByText('You can still browse Board and Flow.')).toBeVisible()
   await expect(page.getByLabel('Milestone')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
@@ -409,9 +396,7 @@ test('Flow keeps the prerequisite when only the waiting task matches the search'
 })
 
 async function connectOwner(page: Page) {
-  await page.goto(host.address)
-  await page.getByLabel('One-time code').fill(host.issue(true))
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+  await page.goto(host.issueLink(true))
   await expect(page.locator('h1')).toHaveText('Overview')
 }
 
@@ -440,7 +425,7 @@ test.describe('Models states', () => {
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('No provider connected.')
-    await expect(models).toContainText('Connect a provider on the host to change models.')
+    await expect(models).toContainText('Connect a provider in the terminal to change models.')
     await expect(models).not.toContainText('Couldn’t load providers.')
     await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
   })
@@ -455,7 +440,7 @@ test.describe('Models states', () => {
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('No models available.')
-    await expect(models).toContainText('Check providers on the host to change models.')
+    await expect(models).toContainText('Check providers in the terminal to change models.')
     await expect(models.getByRole('button', { name: /View default/ }).first()).toBeVisible()
   })
 
@@ -494,7 +479,7 @@ test.describe('Models states', () => {
     await connect(page)
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
-    await expect(models).toContainText('Viewer access. Only an owner can change models.')
+    await expect(models).toContainText('Read-only. To change models, run nativ studio in a terminal.')
     await expect(models.locator('.default-model')).toContainText('View default')
     const counts = models.locator('.provider-filter')
     await expect(counts).toContainText('By provider')
@@ -517,12 +502,10 @@ const pages = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models', 'Settings']
 const modes = ['owner', 'viewer', 'offline'] as const
 const widths = [1440, 820, 390, 320]
 
-async function pairAs(page: Page, owner: boolean) {
-  await page.goto(host.address)
-  await page.getByLabel('One-time code').fill(host.issue(owner))
-  await page.getByRole('button', { name: 'Connect to host' }).click()
+async function signInAs(page: Page, owner: boolean) {
+  await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
 for (const mode of modes) {
@@ -532,7 +515,7 @@ for (const mode of modes) {
     }) => {
       test.setTimeout(120000)
       await page.setViewportSize({ width, height: 844 })
-      await pairAs(page, mode !== 'viewer')
+      await signInAs(page, mode !== 'viewer')
       if (mode === 'offline') {
         host.state.offline = true
         await page.evaluate(() => window.dispatchEvent(new Event('offline')))

@@ -20,8 +20,6 @@ const STOP_GRACE_MS = 3_000;
 export interface NewStudioOptions {
   port?: string | number;
   open?: boolean;
-  origin?: string;
-  contact?: string;
   /** Folder holding host.mjs and web/. Tests point it at fake hosts. */
   studioDir?: string;
   /** Replaces the browser opener. Tests only. */
@@ -35,6 +33,42 @@ type HostReply =
 interface Studio {
   host: string;
   web: string;
+}
+
+function parseOpenRequest(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const msg = raw as Record<string, unknown>;
+  return msg.type === 'open' && typeof msg.url === 'string' ? msg.url : null;
+}
+
+// Only the host's own sign-in link: loopback, the port it reported ready on, and /api/open.
+function isSignInLink(link: string, readyUrl: string): boolean {
+  if (!URL.canParse(link) || !URL.canParse(readyUrl)) return false;
+  const target = new URL(link);
+  return (
+    target.protocol === 'http:' &&
+    target.hostname === '127.0.0.1' &&
+    target.port === new URL(readyUrl).port &&
+    target.pathname === '/api/open'
+  );
+}
+
+// Each sign-in link the host sends after it is ready is opened, or printed with --no-open.
+// The link is always printed, so a browser that does not open still has a working link.
+function answerOpenRequests(
+  child: ChildProcess,
+  readyUrl: string,
+  opener: (url: string) => void,
+  open: boolean,
+): void {
+  child.on('message', (raw: unknown) => {
+    const link = parseOpenRequest(raw);
+    if (!link || !isSignInLink(link, readyUrl)) return;
+    if (!open) return console.log('Sign in: ' + link);
+    opener(link);
+    console.log('Opening Studio in your browser.');
+    console.log('If it did not open, use this link: ' + link);
+  });
 }
 
 function findStudio(studioDir?: string): Studio | null {
@@ -128,11 +162,6 @@ function waitForInterrupt(): Promise<void> {
 }
 
 async function useOldStudio(targetDir: string, options: NewStudioOptions): Promise<void> {
-  if (options.origin || options.contact) {
-    console.error(pc.red('\n✖ The new Studio is not part of this install, and the previous Studio has no --origin or --contact.\n'));
-    process.exitCode = 1;
-    return;
-  }
   console.log('The new Studio is not part of this install. Opening the previous Studio instead.');
   const port = options.port === undefined ? undefined : String(options.port);
   await runDbUi(targetDir, { port, open: options.open });
@@ -142,16 +171,15 @@ function coreUrl(core: CoreStart): string {
   return `http://127.0.0.1:${core.handle.port}/`;
 }
 
-function startMessage(studio: Studio, core: CoreStart, port: number, options: NewStudioOptions) {
+function startMessage(studio: Studio, core: CoreStart, port: number, open: boolean) {
   return {
     type: 'start',
     corePort: core.handle.port,
     launchLink: core.interactive ? core.human.launchUrl(coreUrl(core)) : null,
     port,
     web: studio.web,
-    origin: options.origin,
-    contact: options.contact,
     interactive: core.interactive,
+    open,
   };
 }
 
@@ -163,6 +191,7 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
 
   const port = parsePortOption(options.port === undefined ? undefined : String(options.port), DEFAULT_NEW_STUDIO_PORT);
   if (port === null) return;
+  const open = options.open !== false;
 
   let core: CoreStart;
   try {
@@ -190,7 +219,7 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
   for (const name of STOP_SIGNALS) process.on(name, onSignal);
 
   try {
-    child.send(startMessage(studio, core, port, options));
+    child.send(startMessage(studio, core, port, open));
     const reply = await waitForReply(child);
     if (reply.type === 'failed') {
       killHost(child);
@@ -202,7 +231,9 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
       }
       return;
     }
-    if (options.open !== false) (options.opener ?? openBrowser)(reply.openUrl ?? reply.url);
+    const opener = options.opener ?? openBrowser;
+    if (open) opener(reply.openUrl ?? reply.url);
+    answerOpenRequests(child, reply.url, opener, open);
     const code = await exited;
     if (stopping || code === 0) return;
     console.log(pc.red('\nThe Studio window stopped working. nativ is still running.'));

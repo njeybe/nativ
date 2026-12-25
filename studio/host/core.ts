@@ -86,7 +86,7 @@ export async function checkCoreVersion(origin: string) {
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
   }).catch(() => {
-    throw Error('Start nativ studio on the host and check --core-port.')
+    throw Error('Start nativ studio on this computer and check --core-port.')
   })
   if (!response.ok) {
     await response.body?.cancel()
@@ -153,7 +153,7 @@ export async function readProjectName(origin: string) {
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
   }).catch(() => {
-    throw Error('Start nativ studio on the host and check --core-port.')
+    throw Error('Start nativ studio on this computer and check --core-port.')
   })
   if (!response.ok) {
     await response.body?.cancel()
@@ -350,12 +350,12 @@ const decideInput = z.strictObject({
   id: z.string().min(1).max(220),
   decision: z.enum(['approve', 'reject']),
   note: z.string().max(500).optional(),
-  // The stamp the owner saw; a different one means the item changed since.
-  version: z.string().max(512).nullable(),
+  // The fingerprint of the stamp the owner saw; a different one means the item changed since.
+  version: z.string().max(64).nullable(),
 })
 const bulkItem = z.strictObject({
   id: z.string().min(1).max(220),
-  version: z.string().max(512).nullable(),
+  version: z.string().max(64).nullable(),
 })
 const bulkInput = z.strictObject({ items: z.array(bulkItem).min(1).max(100) })
 const undoInput = z.strictObject({ batchId: z.string().min(1).max(200) })
@@ -364,7 +364,7 @@ function splitId(value: string) {
   const [prefix, ...rest] = value.split('/')
   const known = ['access', 'review', 'plan', 'lesson'].includes(prefix)
   if (!known || rest.length !== 1) throw new HostError(400, 'Invalid request id.')
-  if (prefix === 'access') throw new HostError(403, 'Review on host')
+  if (prefix === 'access') throw new HostError(403, 'Review on this computer')
   return { prefix, raw: segment(rest[0], 'request id') }
 }
 
@@ -380,6 +380,8 @@ const PLAN_ROUTES = {
   stop: ['queue/stop', {}],
 } as const
 const STALE = 'This request changed. Review it again.'
+export const signInAgain = 'Sign in again on this computer.'
+export const SIGN_IN_AGAIN = 'Sign in again to make changes. Run nativ studio in your project folder.'
 // Reads skip Core's provider check, which can outlast the host's 10 second request limit.
 const READ_SETTINGS = 'settings?check=0'
 // Core's provider check runs up to 20 seconds, so this route gets more time than the 10 second default.
@@ -456,7 +458,9 @@ export class Core {
       if (path === 'escalations/resolve' && response.status === 409) throw new HostError(409, STALE)
       if (reason && [400, 404, 409].includes(response.status))
         throw new HostError(response.status === 409 ? 409 : 422, reason)
-      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (response.status === 403) {
+        throw new HostError(403, SIGN_IN_AGAIN)
+      }
       if (path.startsWith('proofs') && response.status === 404)
         throw new HostError(404, 'Core has no such proof.')
       if (path.startsWith('proofs') && response.status === 400)
@@ -491,7 +495,7 @@ export class Core {
   private async plan() {
     const plan = validated('GET /api/pipeline/tasks', await this.api('tasks'))
     if (projectName(plan) !== this.project)
-      throw new HostError(409, 'The connected project changed. Check the host.')
+      throw new HostError(409, 'The connected project changed. Check the terminal.')
     return plan
   }
 
@@ -619,7 +623,7 @@ export class Core {
     return this.pending
   }
 
-  async change(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async change(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = changeSchema.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid assignment.')
     const { expected, next } = parsed.data
@@ -638,8 +642,8 @@ export class Core {
       if (!selected || (next.effort && !selected.efforts.includes(next.effort)))
         throw new HostError(422, 'Choose an available model and effort.')
       await this.plan()
-      if (!(await this.human(cookie)) || !stillPaired())
-        throw new HostError(403, 'Owner access expired.')
+      if (!(await this.human(cookie)) || !signedIn())
+        throw new HostError(403, SIGN_IN_AGAIN)
       const { role, provider, model, effort } = next
       const result = await this.api('settings', cookie, {
         settings: { roles: { [role]: { provider, model, effort } } },
@@ -676,7 +680,9 @@ export class Core {
     if (!response.ok || !response.body) {
       await response.body?.cancel()
       if (response.status === 404) throw new HostError(404, 'The artifact is gone.')
-      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (response.status === 403) {
+        throw new HostError(403, SIGN_IN_AGAIN)
+      }
       throw coreDown(response.status)
     }
     return { body: Readable.fromWeb(response.body as NodeStream), type, length: response.headers.get('content-length') }
@@ -685,12 +691,12 @@ export class Core {
   /** Owner-only detail read or write; a missing task, run or worktree becomes 404. */
   private async detail(
     cookie: string,
-    stillPaired: () => boolean,
+    signedIn: () => boolean,
     path: string,
     params: URLSearchParams,
     save?: unknown,
   ): Promise<unknown> {
-    await this.owner(cookie, stillPaired)
+    await this.owner(cookie, signedIn)
     const query = params.size ? '?' + params : ''
     const response = await fetch(this.origin + '/api/pipeline/' + path + query, {
       method: save ? 'PUT' : 'GET',
@@ -703,36 +709,38 @@ export class Core {
       const code = await coreCode(response)
       if (MISSING_CODES.includes(code)) throw new HostError(404, 'Core has no such item.')
       if (response.status === 400) throw new HostError(422, 'Core declined this request.')
-      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (response.status === 403) {
+        throw new HostError(403, SIGN_IN_AGAIN)
+      }
       throw coreDown(response.status)
     }
     const raw = await response.json().catch(() => null)
-    if (!stillPaired()) throw new HostError(401, 'Pair again.')
+    if (!signedIn()) throw new HostError(401, signInAgain)
     return raw
   }
 
-  async runs(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async runs(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const params = new URLSearchParams()
     if (query.get('task')) params.set('taskId', segment(query.get('task'), 'task'))
     if (query.get('active')) params.set('activeOnly', flag(query.get('active')))
-    const raw = await this.detail(cookie, stillPaired, 'tasks/runs', params)
+    const raw = await this.detail(cookie, signedIn, 'tasks/runs', params)
     return validated('GET /api/pipeline/tasks/runs', raw)
   }
 
-  async logs(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async logs(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const params = new URLSearchParams({ taskId: segment(query.get('task'), 'task') })
     if (query.get('tail')) params.set('tailLines', count(query.get('tail'), 'tail', 5000))
-    const raw = await this.detail(cookie, stillPaired, 'tasks/logs', params)
+    const raw = await this.detail(cookie, signedIn, 'tasks/logs', params)
     return validated('GET /api/pipeline/tasks/logs', raw)
   }
 
-  async runTranscript(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async runTranscript(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const params = new URLSearchParams({ run: segment(query.get('run'), 'run') })
-    const raw = await this.detail(cookie, stillPaired, 'runs/transcript', params)
+    const raw = await this.detail(cookie, signedIn, 'runs/transcript', params)
     return validated('GET /api/pipeline/runs/transcript', raw)
   }
 
-  async laneTranscript(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async laneTranscript(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const params = new URLSearchParams({ id: segment(query.get('id'), 'lane') })
     if (query.get('after')) params.set('after', count(query.get('after'), 'cursor', 1e9))
     const kinds = query.get('kinds')
@@ -740,48 +748,48 @@ export class Core {
       if (!kinds.split(',').every((kind) => KINDS.includes(kind))) throw new HostError(400, 'Invalid kinds.')
       params.set('kinds', kinds)
     }
-    const raw = await this.detail(cookie, stillPaired, 'transcripts/lane', params)
+    const raw = await this.detail(cookie, signedIn, 'transcripts/lane', params)
     return validated('GET /api/pipeline/transcripts/lane', raw)
   }
 
-  async changes(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async changes(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const params = new URLSearchParams({ taskId: segment(query.get('task'), 'task') })
     if (query.get('full')) params.set('full', flag(query.get('full')))
-    const raw = await this.detail(cookie, stillPaired, 'tasks/changes', params)
+    const raw = await this.detail(cookie, signedIn, 'tasks/changes', params)
     return validated('GET /api/pipeline/tasks/changes', raw)
   }
 
-  async worktrees(cookie: string, stillPaired: () => boolean) {
-    const raw = await this.detail(cookie, stillPaired, 'worktrees', new URLSearchParams())
+  async worktrees(cookie: string, signedIn: () => boolean) {
+    const raw = await this.detail(cookie, signedIn, 'worktrees', new URLSearchParams())
     return validated('GET /api/pipeline/worktrees', raw)
   }
 
-  async worktreeDiff(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async worktreeDiff(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const task = query.get('task')
     const branch = query.get('branch')
     if (!task === !branch) throw new HostError(400, 'Send exactly one of task or branch.')
     const params = task
       ? new URLSearchParams({ taskId: segment(task, 'task') })
       : new URLSearchParams({ branch: branchName(branch) })
-    const raw = await this.detail(cookie, stillPaired, 'worktrees/diff', params)
+    const raw = await this.detail(cookie, signedIn, 'worktrees/diff', params)
     return validated('GET /api/pipeline/worktrees/diff', raw)
   }
 
-  async scorecard(cookie: string, query: URLSearchParams, stillPaired: () => boolean) {
+  async scorecard(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
     const params = new URLSearchParams({ id: segment(query.get('task'), 'task') })
-    const raw = await this.detail(cookie, stillPaired, 'scorecard/task', params)
+    const raw = await this.detail(cookie, signedIn, 'scorecard/task', params)
     return validated('GET /api/pipeline/scorecard/task', raw)
   }
 
-  async home(cookie: string, stillPaired: () => boolean) {
-    const raw = await this.detail(cookie, stillPaired, 'studio/home', new URLSearchParams())
+  async home(cookie: string, signedIn: () => boolean) {
+    const raw = await this.detail(cookie, signedIn, 'studio/home', new URLSearchParams())
     return validated('GET /api/pipeline/studio/home', raw)
   }
 
-  async saveHome(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async saveHome(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = homeInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid home layout.')
-    const raw = await this.detail(cookie, stillPaired, 'studio/home', new URLSearchParams(), parsed.data)
+    const raw = await this.detail(cookie, signedIn, 'studio/home', new URLSearchParams(), parsed.data)
     return validated('PUT /api/pipeline/studio/home', raw)
   }
 
@@ -800,7 +808,7 @@ export class Core {
     return this.numericValues(validated('GET /api/pipeline/settings', raw))
   }
 
-  async saveProjectSettings(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async saveProjectSettings(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = valuesInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid settings.')
     const values: Record<string, number> = {}
@@ -812,18 +820,18 @@ export class Core {
       values[key] = value as number
     }
     if (!Object.keys(values).length) throw new HostError(400, 'Send at least one setting.')
-    await this.owner(cookie, stillPaired)
+    await this.owner(cookie, signedIn)
     const raw = await this.api('settings', cookie, { settings: nest(values) })
     return this.numericValues(validated('PUT /api/pipeline/settings', raw))
   }
 
-  async decide(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async decide(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = decisionSchema.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid decision.')
     const { task, criterion, result, note } = parsed.data
     const body = { task: segment(task, 'task'), criterion: segment(criterion, 'criterion'), result, note }
-    if (!(await this.human(cookie)) || !stillPaired())
-      throw new HostError(403, 'Owner access expired.')
+    if (!(await this.human(cookie)) || !signedIn())
+      throw new HostError(403, SIGN_IN_AGAIN)
     const raw = await this.api('proofs/decide', cookie, body, 'POST')
     validated('POST /api/pipeline/proofs/decide', raw)
   }
@@ -841,12 +849,17 @@ export class Core {
       this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
     ])
     const requests = ownerRequests(cards, escalations, { plan, changes, learnings })
-    return { plan, changes, requests }
+    // Core's own stamp per request id; the browser only ever sees its fingerprint.
+    const stamps = new Map<string, string>()
+    for (const e of escalations.escalations) if (e.seen) stamps.set('review/' + e.id, e.seen)
+    for (const c of changes.changes) if (c.seen) stamps.set('plan/' + c.id, c.seen)
+    for (const l of learnings.learnings) if (l.seen) stamps.set('lesson/' + l.id, l.seen)
+    return { plan, changes, requests, stamps }
   }
 
-  private async owner(cookie: string, stillPaired: () => boolean) {
-    if (!(await this.human(cookie)) || !stillPaired())
-      throw new HostError(403, 'Owner access expired.')
+  private async owner(cookie: string, signedIn: () => boolean) {
+    if (!(await this.human(cookie)) || !signedIn())
+      throw new HostError(403, SIGN_IN_AGAIN)
   }
 
   /** The current state of each task, read after a decision so the owner sees its effect. */
@@ -860,20 +873,22 @@ export class Core {
   private pendingItem(requests: RequestCard[], id: string) {
     const item = requests.find((r) => r.id === id)
     if (!item) throw new HostError(409, 'This request was already decided or changed.')
-    if (item.sensitive) throw new HostError(403, 'Review on host')
+    if (item.sensitive) throw new HostError(403, 'Review on this computer')
     return item
   }
 
-  async decideRequest(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async decideRequest(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = decideInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid decision.')
     const { id, decision, note, version } = parsed.data
     const { prefix, raw } = splitId(id)
-    const item = this.pendingItem((await this.inbox()).requests, id)
+    const inbox = await this.inbox()
+    const item = this.pendingItem(inbox.requests, id)
     if (version !== item.version)
       throw new HostError(409, STALE)
-    await this.owner(cookie, stillPaired)
-    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, version)
+    await this.owner(cookie, signedIn)
+    const seen = inbox.stamps.get(id) ?? null
+    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, seen)
     return { ok: true, message, tasks: await this.taskStates(item.tasks) }
   }
 
@@ -900,7 +915,7 @@ export class Core {
     return validated('POST /api/pipeline/learnings/decide', raw).message
   }
 
-  async bulkReview(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async bulkReview(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = bulkInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid bulk request.')
     const parts = parsed.data.items.map((entry) => splitId(entry.id))
@@ -915,7 +930,7 @@ export class Core {
     if (!lowRisk) throw new HostError(422, 'Only low-risk lessons and plan changes can go together.')
     const changed = items.some((item, index) => item.version !== parsed.data.items[index].version)
     if (changed) throw new HostError(409, 'A request changed. Review the list again.')
-    await this.owner(cookie, stillPaired)
+    await this.owner(cookie, signedIn)
     const body = { ids: parts.map((p) => p.raw) }
     const raw = await this.api('review/bulk', cookie, body, 'POST')
     const outcome = validated('POST /api/pipeline/review/bulk', raw)
@@ -930,11 +945,11 @@ export class Core {
     }
   }
 
-  async undoBulk(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async undoBulk(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = undoInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid batch.')
     const batchId = segment(parsed.data.batchId, 'batch')
-    await this.owner(cookie, stillPaired)
+    await this.owner(cookie, signedIn)
     const raw = await this.api('review/bulk/undo', cookie, { batchId }, 'POST')
     const outcome = validated('POST /api/pipeline/review/bulk/undo', raw)
     return {
@@ -945,10 +960,10 @@ export class Core {
   }
 
   /** Plan-wide actions only: the queue, never one run or transcript. */
-  async controlPlan(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async controlPlan(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = planInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid plan action.')
-    await this.owner(cookie, stillPaired)
+    await this.owner(cookie, signedIn)
     const [path, body] = PLAN_ROUTES[parsed.data.action]
     const raw = await this.api(path, cookie, body, 'POST')
     const route = ('POST /api/pipeline/' + path) as 'POST /api/pipeline/queue/start'
@@ -957,8 +972,8 @@ export class Core {
   }
 
   /** Stop chat agents: Core's stop with no task, so queue runs are not named. */
-  async stopAgents(cookie: string, stillPaired: () => boolean) {
-    await this.owner(cookie, stillPaired)
+  async stopAgents(cookie: string, signedIn: () => boolean) {
+    await this.owner(cookie, signedIn)
     const raw = await this.api('stop', cookie, {}, 'POST')
     const outcome = validated('POST /api/pipeline/stop', raw)
     return { ok: true, active: outcome.active }
@@ -972,12 +987,12 @@ export class Core {
     return parsed.data.runs.some((run) => run.taskId === taskId)
   }
 
-  async controlTask(cookie: string, payload: unknown, stillPaired: () => boolean) {
+  async controlTask(cookie: string, payload: unknown, signedIn: () => boolean) {
     const parsed = taskInput.safeParse(payload)
     if (!parsed.success) throw new HostError(400, 'Invalid task action.')
     const { action } = parsed.data
     const taskId = segment(parsed.data.taskId, 'task')
-    await this.owner(cookie, stillPaired)
+    await this.owner(cookie, signedIn)
     if (action === 'claim') {
       const raw = await this.api('tasks/action', cookie, { action: 'start', taskId }, 'POST')
       validated('POST /api/pipeline/tasks/action', raw)

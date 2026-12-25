@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXPECTED_FILES = ['dist', 'data', 'bin', 'templates', 'packs', 'plugin', 'CHANGELOG.md'];
 const FORBIDDEN_DEPS = [
   /^react$/, /^react-dom$/, /^vite$/, /^storybook$/, /^@storybook\//, /^@playwright\//,
-  /^lucide-react$/, /^@radix-ui\//, /^web-push$/,
+  /^lucide-react$/, /^@radix-ui\//,
 ];
 const UI_CONFIG = /(^|\/)(vite|storybook|playwright)\.config\.[cm]?[jt]s$|(^|\/)\.storybook\//;
 

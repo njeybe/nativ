@@ -84,7 +84,7 @@ export const ReadOnlyAndDisabled: Story = {
         checked
         disabled
         onChange={() => {}}
-        help="Only an owner can change models."
+        help="Read-only. To change models, run nativ studio in a terminal."
       />
     </Card>
   ),

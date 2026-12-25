@@ -79,7 +79,7 @@ export function Models({ studio, query, clear }: Props) {
         )}
         <span className="desktop-meta">
           <MonitorSmartphone size={16} />
-          On this device
+          In this browser
         </span>
         <FilterSelect
           label="Filter roles by provider"

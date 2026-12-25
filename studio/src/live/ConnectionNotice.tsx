@@ -5,7 +5,7 @@ import type { Cause } from './useMonitor'
 import { stamp } from './summary'
 
 export const headlines = {
-  host: 'Can’t reach the Studio host.',
+  host: 'Can’t reach Studio.',
   core: 'Studio can’t reach nativ Core.',
   unknown: 'Couldn’t load the project.',
 }

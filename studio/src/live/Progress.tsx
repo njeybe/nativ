@@ -50,7 +50,7 @@ export function Progress({ view }: { view: View }) {
     return (
       <Card className="release-panel">
         <EmptyState title="No milestones yet">
-          <p>Ask the architect to create a plan on the host.</p>
+          <p>Ask the architect to create a plan in the terminal.</p>
           <Button variant="link" onClick={() => navigate('Tasks')}>
             View tasks <ArrowRight size={16} />
           </Button>

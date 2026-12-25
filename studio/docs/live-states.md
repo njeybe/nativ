@@ -28,13 +28,13 @@ differs, this list wins:
 | Trigger | Exact text and behavior | Desktop and phone |
 | --- | --- | --- |
 | Valid snapshot | ProjectStamp shows “{project}”, “Updated {time(at)}” and IconButton “Refresh project” calling refresh(). Show full local date and project name on focus or tap. | Under wordmark in sidebar. Below title on rail and phone. Truncate long names with ellipsis, keep refresh visible. |
-| Connected owner outside Settings | PlanControls uses “Plan idle” → “Run plan”, “Plan running” → “Pause plan”, “Plan paused” → “Resume plan”. Use plan.state independently of task counts. | Beside title. Wide screens expose “Run”, “Pause” or “Resume” plus disclosure. Rail and phone use the status as a single disclosure. Open a compact desktop menu or bottom-aligned Dialog on phones. |
+| Connected Studio that can change things, outside Settings | PlanControls uses “Plan idle” → “Run plan”, “Plan running” → “Pause plan”, “Plan paused” → “Resume plan”. Use plan.state independently of task counts. | Beside title. Wide screens expose “Run”, “Pause” or “Resume” plus disclosure. Rail and phone use the status as a single disclosure. Open a compact desktop menu or bottom-aligned Dialog on phones. |
 | plan.afterStep === true | “Plan pausing after this step”. Suppress repeated Pause. | Same slot. Wrap long state at small widths. Current host does not emit afterStep. |
 | plan.state === 'stopping' | “Plan stopping”. No run, pause, resume or repeat stop. | Keep disclosure for “Stop chat agents”. |
 | Running or paused | “Stop plan” opens Dialog “Stop plan?” with “Stop the plan queue. Chat agents and independent background runners keep running.” | “Cancel” and “Stop plan” on both. Recheck state before sending. |
-| Any connected owner with plan controls | “Stop chat agents” opens “Stop chat agents?” with “All chat agents will be asked to stop. The plan and background runners keep running.” | “Cancel” and “Stop chat agents”. Never infer availability from lanes. |
+| Any connected Studio that can change things, with plan controls | “Stop chat agents” opens “Stop chat agents?” with “All chat agents will be asked to stop. The plan and background runners keep running.” | “Cancel” and “Stop chat agents”. Never infer availability from lanes. |
 | Busy or uncertain outcome | Disable duplicate submits until refresh. “Reply lost. Check the latest activity before trying again.” | Inline Notice on both. Never replay a write. |
-| Overview | Reuse checkin. “{changes(baseline, snapshot)} since {time(baseline.at)}” opens Activity. Missing, first or different project/device baseline gives “First check-in on this device”. | Left in meta row. First full tap row below ProjectStamp on phone. Freeze baseline for this visit. |
+| Overview | Reuse checkin. “{changes(baseline, snapshot)} since {time(baseline.at)}” opens Activity. Missing, first or different project/device baseline gives “First check-in in this browser”. | Left in meta row. First full tap row below ProjectStamp on phone. Freeze baseline for this visit. |
 | Overview inbox | “Needs you {N}” opens requests Inspector even at zero for history. N = inbox(snapshot).count including unmatched and sensitive items. “No decisions waiting” inside if empty. | Opposite check-in or next phone row. Neutral zero, gold nonzero. Blocked counts stay separate. Sensitive requests use “Review on host”. |
 | Settings | SettingsButton gear “Settings” opens live Settings. “Done”, Esc, Ctrl/⌘ comma or phone swipe right return to previous page. | Sidebar footer beside source menu. Phone header after Search. In Settings use Done in the header, no plan actions and no selected dock destination. |
 
@@ -47,8 +47,8 @@ differs, this list wins:
 - FilterSelect “Filter tasks” sits beside tabs. Options “All statuses”, “Blocked”, “Running”, “Queued”, “Done”, “Dropped”. Use a 44 px filter icon on phones, replacing it with the chosen status when active. Wrap the control below if necessary.
 - Preserve query and filter across Board and Flow. Blocked first, then Running and Queued. “Show {N} completed tasks” expands Done. Expand automatically for searches, Done filter or all complete. Dropped remains discoverable outside progress.
 - In Flow, keep both ends when one matches. “Outside the current snapshot” for missing prerequisite. “No pending dependencies” for independent tasks. Stack linked rows on phones.
-- Connected owner on Board or Flow gets AddTask Dialog “Add task”. “Ask the architect to plan the task, or run this command on the host. Replace the title first.” Show selectable `nativ task add "Task title"`, “Copy command”, “Done”. No remote creation.
-- Worktrees is project-wide. Hide task filters, search and Add task while selected. Connected owner loads the existing worktrees detail read. “No worktrees available” only on successful empty reply. Running task opens Transcript, finished opens Changes. Offline shows “Reconnect to view worktrees.”
+- A connected Studio that can make changes, on Board or Flow, gets AddTask Dialog “Add task”. “Ask the architect to plan the task, or run this command on the host. Replace the title first.” Show selectable `nativ task add "Task title"`, “Copy command”, “Done”. No remote creation.
+- Worktrees is project-wide. Hide task filters, search and Add task while selected. A connected Studio that can change things loads the existing worktrees detail read. “No worktrees available” only on successful empty reply. Running task opens Transcript, finished opens Changes. Offline shows “Reconnect to view worktrees.”
 
 ## Connection and compatibility
 
@@ -60,9 +60,9 @@ differs, this list wins:
 
 | Trigger | Exact message and action |
 | --- | --- |
-| Offline event, unreachable host or timeout with snapshot | “Can’t reach the Studio host.” + age line + “Try again”. Preserve browsing, filters and saved request summaries. |
-| Same without a snapshot | “Can’t reach the Studio host.” “No saved project on this device. Changes are paused. Check your connection to the host.” “Try again”. No shell or fake project. |
-| Host answers snapshot with Core-specific 503 | “Studio can’t reach nativ Core.” + age line + “Try again”. Without saved data use “No saved project on this device. Changes are paused.” in Connect. Preserve the ApiError cause in useMonitor. |
+| Offline event, unreachable host or timeout with snapshot | “Can’t reach Studio.” + age line + “Try again”. Preserve browsing, filters and saved request summaries. |
+| Same without a snapshot | “Can’t reach Studio.” “No saved project in this browser. Changes are paused. Check your connection to Studio.” “Try again”. No shell or fake project. |
+| Host answers snapshot with Core-specific 503 | “Studio can’t reach nativ Core.” + age line + “Try again”. Without saved data use “No saved project in this browser. Changes are paused.” in Connect. Preserve the ApiError cause in useMonitor. |
 | Unclassified read or validation failure | “Couldn’t load the project.” Same retry and saved-data rules. A 502 alone does not prove incompatibility. |
 | Confirmed incompatible replacement Core | Connect Card “Core changed while Studio was open.” “This version of Studio can’t work with the new Core. Changes are paused.” One instruction, “On the host, restart nativ studio with the version of nativ that runs Core.” |
 | Confirmed older browser client | Connect Card “Studio has been updated.” “This browser is using an older version. Reload to use the version on the host.” One button “Reload Studio” loads the current app shell. Avoid automatic reload loops. |
@@ -76,7 +76,7 @@ Use EmptyState in the affected Card or TabsContent. Retain useful neighbors, cur
 | Data condition | Component, copy and behavior |
 | --- | --- |
 | No milestones or tasks | Overview progress area “No milestones yet” and “Ask the architect to create a plan on the host.” “View tasks”. Collapse duplicate empty cards. Retain any actual agents, activity or requests. |
-| Tasks scope has no tasks, unfiltered and unarchived | TaskList “No tasks yet” and “Ask the architect to plan your first task.” Keep Add task for owner. |
+| Tasks scope has no tasks, unfiltered and unarchived | TaskList “No tasks yet” and “Ask the architect to plan your first task.” Keep Add task for a Studio that can change things. |
 | Milestones exist, active missing, unknown, archived or completed without open work | ReleaseProgress “No active milestone” and “Choose a milestone to see its tasks.” “All milestones” opens Tasks without a scope. Keep explicit completed selections available. |
 | Selected milestone archived and no returned tasks | “Milestone archived” and “No tasks from this milestone are in the snapshot.” “Show all tasks” resets scope and filters. If rows exist, keep them with archive label. |
 | Nonempty scope excluding Dropped, every remaining task Done | “All tasks complete”. Expand rows, show 100% on Overview for the applicable milestone. Never infer release completion time or global queue status. |
@@ -88,7 +88,7 @@ Use EmptyState in the affected Card or TabsContent. Retain useful neighbors, cur
 | Live owner, roles present, models empty or canEdit false, no more precise signal | Models Notice “No models available.” “Check providers on the host to change models.” Keep AssignmentGroup and “View default”. |
 | Live owner, roles present, no providers field yet | Models Notice and locked text “Checking which models are available.” No title. Keep AssignmentGroup and “View default”. With no roles, Models stays “Model settings unavailable”. |
 | Explicit successful provider read confirms zero connected | “No provider connected.” “Connect a provider on the host to change models.” Host signal required. Never infer from models.length alone. |
-| Settings first visit | AppearanceCard defaults to Dark. Retain This browser, Project and Host tools. DeviceSettings shows alert switch only to supported owners with pushKey. Skeleton while loading, never populate fields with demo values. |
+| Settings first visit | AppearanceCard defaults to Dark. Retain This browser, Project and Host tools. Skeleton while loading, never populate fields with demo values. |
 
 ## Partial data
 
@@ -98,18 +98,18 @@ Use EmptyState in the affected Card or TabsContent. Retain useful neighbors, cur
 - AgentIdentity and TimelineRow keep null past.role as “Role not reported” with no role icon. Null recorded model uses “Model not reported”, null effort uses “Not reported” in details and no bars. A Running task with no matching lane uses “No run reported”. No invented timeline.
 - Events with null verdict.actor use “Actor unknown”. Otherwise “Decided by {actor}”. Keep result, task and time.
 
-## Viewer access
+## Read-only access
 
-When live and session.owner is false, show “Viewer” in the source menu and a plain eye with “Plan {state}” instead of the disclosure. Keep refresh, search, tabs, filters, navigation and inspection. Same permissions for deep links and phone sheets.
+When live and session.owner is false, show “Read-only” in the source menu and a plain eye with “Plan {state}” instead of the disclosure. Keep refresh, search, tabs, filters, navigation and inspection. Same permissions for deep links and phone sheets.
 
 | Page | Visible behavior |
 | --- | --- |
-| Overview | Needs you opens pending summaries and history. No approve, reject, bulk or undo. “Viewer access. Only an owner can decide requests.” |
-| Agents | Inspect timelines, assignments and summaries. No private logs. “Viewer access. Only an owner can view transcripts.” |
-| Tasks | No Add task, claim, run or stop. Worktrees tab says “Only an owner can view worktrees.” “You can still browse Board and Flow.” No private detail fetch. |
-| Activity | Keep feed, filters and linked summaries. For evidence use “Viewer access. Only an owner can review evidence.” No decisions or proof downloads. |
-| Models | “View only”, “Viewer access. Only an owner can change models.” and “View default”. No edit or save. Viewer catalog is deliberately empty. |
-| Settings | “Viewer access is read-only.” Show fetched project values without editable fields. “Only an owner can view or change the Home layout.” “Decision alerts are available to owners.” Keep local appearance and connected “Unpair device”. |
+| Overview | Needs you opens pending summaries and history. No approve, reject, bulk or undo. “Read-only. To decide requests, run nativ studio in a terminal.” |
+| Agents | Inspect timelines, assignments and summaries. No private logs. “Read-only. To view transcripts, run nativ studio in a terminal.” |
+| Tasks | No Add task, claim, run or stop. Worktrees tab says “Read-only. To view worktrees, run nativ studio in a terminal.” “You can still browse Board and Flow.” No private detail fetch. |
+| Activity | Keep feed, filters and linked summaries. For evidence use “Read-only. To review evidence, run nativ studio in a terminal.” No decisions or proof downloads. |
+| Models | “View only”, “Read-only. To change models, run nativ studio in a terminal.” and “View default”. No edit or save. Read-only catalog is deliberately empty. |
+| Settings | “Read-only. To change project settings, run nativ studio in a terminal.” Show fetched project values without editable fields. “Read-only. To view or change the Home layout, run nativ studio in a terminal.” Keep local appearance. |
 
 ## Approved values and data limits
 
@@ -120,5 +120,5 @@ When live and session.owner is false, show “Viewer” in the source menu and a
 - Activity merges events and verdicts by time. The host reads a 60 minute window, capped at 300 raw events, and returns up to 100 recognized events and 100 verdicts. Charts summarize returned records only. No exact lifetime totals. Use model or run links only for unambiguous matches.
 - Task rows use planned only for Queued, recorded lane or past model otherwise. No failure count, detailed retry history or arbitrary dependency graph in the snapshot. Use reason and waiting IDs. Never substitute future assignments for run records.
 - No fixed 16-role directory or independent specialty overrides. Use roles and observed specialties via inheritedRoles(). Missing assignment model means “Provider default”. Scope future changes to the project. Use catalog efforts only. Provider counts reflect assignments, never connectivity.
-- Session supplies access, expiry, alerts and device info. Settings, Home layout, worktrees, proofs, transcripts, checks and changes need their existing separate reads. No offline detail placeholders posing as data. Saved catalogs are stripped. Older saved sessions can lack plan or past runs. Hide unsupported plan state instead of presenting the schema’s idle default as observed.
+- Session supplies access and expiry. Settings, Home layout, worktrees, proofs, transcripts, checks and changes need their existing separate reads. No offline detail placeholders posing as data. Saved catalogs are stripped. Older saved sessions can lack plan or past runs. Hide unsupported plan state instead of presenting the schema’s idle default as observed.
 

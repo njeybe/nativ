@@ -10,7 +10,7 @@ import type { AppearanceControls } from './useAppearance'
 const descriptions: Record<Mode, string> = {
   'In progress': 'Two agents are working. One task is blocked.',
   'All done': 'Every task in this release is complete.',
-  Viewer: 'You can review work and model assignments in read-only mode.',
+  'Read-only': 'You can review work and model assignments. Changes need nativ studio in a terminal.',
   Offline: 'You can browse the last snapshot. Model changes are paused.',
 }
 
@@ -26,7 +26,7 @@ export function SettingsPage({ appearance, demo, navigate }: Props) {
     <div className="page dashboard settings-page">
       <div className="dashboard-meta">
         <span>
-          <MonitorSmartphone size={16} /> On this device
+          <MonitorSmartphone size={16} /> In this browser
         </span>
         <Button onClick={() => navigate('Overview')}>
           Release {demo.release} <ArrowUpRight size={15} />

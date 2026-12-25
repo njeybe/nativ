@@ -173,7 +173,7 @@ export function projectData(plan: Plan) {
               t.notes ?? '',
               t.tripped
                 ? 'Verification stopped after repeated failures.'
-                : 'Open the task on the host for the reason.',
+                : 'Open the task on this computer for the reason.',
             )
           : null,
     })),
@@ -415,11 +415,11 @@ function accessItem(card: ReturnType<typeof readCard>): Item {
     raised: card.raisedAt,
     title: signin ? 'Provider sign-in required' : 'Model unavailable',
     reason: signin
-      ? 'Restore access on the host to continue.'
-      : 'The configured model is locked. Check provider access on the host.',
+      ? 'Restore access in the terminal to continue.'
+      : 'The configured model is locked. Check provider access in the terminal.',
     sensitive: true,
     bulk: false,
-    change: signin ? 'Sign in to the model provider on the host.' : 'Restore access to the model.',
+    change: signin ? 'Sign in to the model provider in the terminal.' : 'Restore access to the model.',
     impact: 'Work that needs this model waits until access is restored.',
     recommendation: null,
     alternatives: [],
@@ -427,9 +427,15 @@ function accessItem(card: ReturnType<typeof readCard>): Item {
   }
 }
 
+// The browser gets a fingerprint of Core's stamp, never the stamp: it can be long project text.
+export function stampVersion(seen: string | null | undefined): string | null {
+  if (!seen) return null
+  return createHash('sha256').update(seen).digest('hex')
+}
+
 function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<string>): Item {
   const credential = item.type === 'missing_credential'
-  const summary = display(item.summary ?? '', 'Open this request on the host to see the details.')
+  const summary = display(item.summary ?? '', 'Open this request on this computer to see the details.')
   const matched = known.has(item.taskId)
   return {
     id: 'review/' + item.id,
@@ -437,16 +443,16 @@ function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<stri
     tasks: [item.taskId],
     raised: item.timestamp,
     title: matched || credential
-      ? 'Owner decision required'
+      ? 'Your decision is required'
       : display(item.summary ?? '', 'Escalation for ' + item.taskId),
-    reason: credential ? 'Finish setting up access on the host.' : summary,
+    reason: credential ? 'Finish setting up access in the terminal.' : summary,
     sensitive: SENSITIVE_TYPES.includes(item.type),
     bulk: false,
-    change: credential ? 'Add the missing credential on the host.' : summary,
+    change: credential ? 'Add the missing credential in the terminal.' : summary,
     impact: 'Task ' + item.taskId + ' stays blocked until this is decided.',
     recommendation: null,
     alternatives: [],
-    version: item.seen,
+    version: stampVersion(item.seen),
   }
 }
 
@@ -496,13 +502,13 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
     reason: display(raw.reason, 'A plan change needs your decision.'),
     sensitive,
     bulk: bulkEligible('plan-change', sensitive, body),
-    change: display(changeParts(body).join('; '), 'Open the change on the host.'),
+    change: display(changeParts(body).join('; '), 'Open the change on this computer.'),
     impact: refused
       ? display(check.reason ?? '', 'Core refused this change.')
       : rewired + ' other task' + (rewired === 1 ? '' : 's') + ' would be rewired.',
     recommendation: refused ? 'Reject it; Core checked it and it does not apply.' : null,
     alternatives: ['Reject the change and keep the plan as it is'],
-    version: raw.seen ?? null,
+    version: stampVersion(raw.seen),
   }
 }
 
@@ -517,12 +523,12 @@ function lessonItem(raw: Learnings['learnings'][number]): Item {
     reason: display(raw.details ?? '', 'Workers would follow this lesson once approved.'),
     sensitive: false,
     bulk: bulkEligible('lesson', false),
-    change: display(raw.insight, 'Open the lesson on the host.'),
+    change: display(raw.insight, 'Open the lesson on this computer.'),
     impact: 'Later workers' + (raw.role ? ' with the ' + display(raw.role, 'matching') + ' role' : '') +
       ' are told this lesson.',
     recommendation: null,
     alternatives: ['Reject the lesson'],
-    version: raw.seen,
+    version: stampVersion(raw.seen),
   }
 }
 

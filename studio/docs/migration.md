@@ -1,14 +1,14 @@
 # Migrating from the Core Studio screens
 
-nativ Core still serves its own Studio pages. The Studio host and its PWA cover most of the
-same work from a phone or a second screen. This page maps each legacy page and tool to its
-place in the PWA. It describes what the code does today.
+nativ Core still serves its own Studio pages. The Studio host on this computer covers most of the
+same work from a second window. This page maps each legacy page and tool to its place in
+Studio. It describes what the code does today.
 
 Status words:
 
-- **Retained** means the PWA has the same screen under the same job.
-- **Relocated** means the job moved to another PWA screen.
-- **Deferred** means the PWA does not do it yet. Use the Core page.
+- **Retained** means Studio has the same screen under the same job.
+- **Relocated** means the job moved to another Studio screen.
+- **Deferred** means Studio does not do it yet. Use the Core page.
 
 ## Pages
 
@@ -24,7 +24,7 @@ Status words:
 | Database | Deferred | Host only. **Settings → Host tools** tells you how to open it: run `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac), type Database, choose Go to Database. |
 | Customize home | Relocated | **Settings → Home layout**. |
 | Settings dialog | Relocated | **Settings → Project settings** and **This browser**. |
-| Flow and Worktrees as pages | Relocated | Core still registers both pages, so an old `#flow` or `#worktrees` link opens that page. Only if a page is missing does the link go to Home. Use the Tasks tabs in the PWA. |
+| Flow and Worktrees as pages | Relocated | Core still registers both pages, so an old `#flow` or `#worktrees` link opens that page. Only if a page is missing does the link go to Home. Use the Tasks tabs in Studio. |
 
 ## Tools in the Core shell
 
@@ -47,10 +47,9 @@ Status words:
 | Decision digest and its undo | Deferred | Use the Core page. Bulk review in **Needs you** has its own undo. |
 | Provider list refresh | Deferred | Use the Core Models page. |
 | Run a benchmark | Deferred | Use the Core Benchmarks page. |
-| Command palette | Deferred | Not in the PWA. |
+| Command palette | Deferred | Not in Studio. |
 | Provider connection and keys | Deferred | Host only, for safety. |
 | Database browser, drift and migrations | Deferred | Host only, for safety. |
-| Device pairing and revocation | Deferred | Host terminal only. |
 
 ## Deprecated screens
 
@@ -67,8 +66,7 @@ page above.
 
 Go back to the Core pages at any time. Nothing in Core depends on the Studio host.
 
-1. Stop the new Studio. Type `quit` at the `studio>` prompt, press Ctrl+C, or close that terminal.
+1. Stop the new Studio. Press Ctrl+C, or close that terminal.
 2. In the project folder, run `nativ studio --legacy`. It opens the Core pages and signs you in.
 
-Stopping the host changes nothing in Core. A restarted host replays no earlier action. Paired
-devices must pair again after a restart.
+Stopping the host changes nothing in Core. A restarted host replays no earlier action.

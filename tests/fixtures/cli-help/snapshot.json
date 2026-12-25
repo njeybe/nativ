@@ -7362,35 +7362,9 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
-      },
-      {
-        "flags": "--origin <url>",
-        "description": "Private HTTPS address for your other devices",
-        "required": true,
-        "optional": false,
-        "mandatory": false,
-        "negate": false,
-        "variadic": false,
-        "hidden": false,
-        "defaultValue": null,
-        "defaultValueDescription": null,
-        "choices": null
-      },
-      {
-        "flags": "--contact <mailto>",
-        "description": "Contact address for decision alerts",
-        "required": true,
-        "optional": false,
-        "mandatory": false,
-        "negate": false,
-        "variadic": false,
-        "hidden": false,
-        "defaultValue": null,
-        "defaultValueDescription": null,
-        "choices": null
       }
     ],
-    "help": "Usage: nativ studio [options] [targetDir]\n\nOpen nativ Studio in your browser\n\nOptions:\n  -p, --port <port>   Port for Studio (default 4790; with --legacy 4983)\n  --no-open           Do not open the browser automatically\n  --legacy            Open the previous Studio\n  --origin <url>      Private HTTPS address for your other devices\n  --contact <mailto>  Contact address for decision alerts\n  -h, --help          display help for command\n"
+    "help": "Usage: nativ studio [options] [targetDir]\n\nOpen nativ Studio in your browser\n\nOptions:\n  -p, --port <port>  Port for Studio (default 4790; with --legacy 4983)\n  --no-open          Do not open the browser automatically\n  --legacy           Open the previous Studio\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ dev",

@@ -59,7 +59,6 @@ node scripts/studio-baseline.mjs --compare docs/studio/measurements/before.json 
 
 ## Remaining gaps
 
-- `web-push` stays optional. Decision alerts need `npm install -g web-push`.
 - A Core that is already incompatible at start still makes the host exit with a message. A Core that becomes incompatible while Studio runs shows the wrong-version screen (since milestone B).
 - When settings or providers are unreadable, the dashboard keeps showing and logs one line per route. This is the owner's choice. The visible states shipped in milestone B: Models shows "Model settings unavailable" or "Couldn't load providers."
 - The Studio API is guarded by `data/surface.json` and the shared contract. `.ai/api_contracts.json` still lists only the starter routes, and `nativ contract diff` does not read the Studio server's switch routes.

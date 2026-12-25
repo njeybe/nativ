@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { resolveModelTier } from '../dist/core/prices.js';
+import { resolveAgentModelAlias, resolveModelTier } from '../dist/core/prices.js';
 
 const expected = {
+  'claude-fable-5-2': 3, 'claude-opus-5-6': 3, 'claude-sonnet-5-6': 2,
   'claude-fable-5-1': 3, 'claude-opus-5-5': 3, 'claude-opus-4-6-thinking': 3,
   'claude-sonnet-5-5': 2, 'claude-sonnet-4-6': 2, 'claude-haiku-5-5': 1,
   'claude-opus-9-9': 3, 'gpt-6-luna': 3, 'gpt-5.6-terra': 2, 'gpt-5.6-luna': 1,
@@ -15,6 +16,13 @@ for (const [id, tier] of Object.entries(expected)) {
   assert.equal(resolveModelTier(id), tier, id);
 }
 console.log('model tiers ok');
+
+// Current Claude models: rule efforts and the agent alias match their line.
+const current = { 'claude-fable-5-2': 'fable', 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet' };
+for (const [id, alias] of Object.entries(current)) {
+  assert.deepEqual(resolveModelEfforts(id), ['low', 'medium', 'high', 'xhigh', 'max'], id);
+  assert.equal(resolveAgentModelAlias(id), alias, id);
+}
 
 // Effort rules: the data file fills gaps, legacy models stay null.
 import fs from 'node:fs';

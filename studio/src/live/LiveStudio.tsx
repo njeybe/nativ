@@ -15,7 +15,6 @@ import { ModelEditor } from './ModelEditor'
 import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
 import { LiveSettings } from './LiveSettings'
-import { DeviceSettings } from './DeviceSettings'
 import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, label } from './summary'
@@ -33,35 +32,31 @@ function failure(cause?: Cause) {
 export default function LiveStudio() {
   const monitor = useMonitor()
   const { session, status, cause } = monitor
-  if (!session || status === 'pair' || isVersionCause(cause)) return <Connect monitor={monitor} />
+  if (!session || status === 'signedOut' || isVersionCause(cause)) return <Connect monitor={monitor} />
   return <Dashboard key={session.device} session={session} monitor={monitor} />
 }
 
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
-  const { status, cause, baseline, refresh, forget, cacheFailed, reconnect } = monitor
+  const { status, cause, baseline, refresh, cacheFailed } = monitor
   const [route, setRoute] = useState(readRoute)
   const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
   // Lives here so the search survives a visit to Settings.
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
-  const [review, setReview] = useState(
-    () => new URLSearchParams(location.search).get('review') === 'requests',
-  )
   const data = session.snapshot
   const offline = status !== 'live'
-  const device = { session, offline, forget, refresh }
   const panel = stack.at(-1)
   const parent = stack.at(-2)
   const role = panel?.kind === 'model' ? data.roles.find((r) => r.role === panel.role) : undefined
   const locked = offline
     ? 'Reconnect to change models.'
     : !session.owner
-      ? 'Viewer access. Only an owner can change models.'
+      ? 'Read-only. To change models, run nativ studio in a terminal.'
       : !session.canEdit
         ? session.providers === undefined && data.roles.length > 0
           ? 'Checking which models are available.'
-          : 'No available models. Check providers on the host.'
+          : 'No available models. Check providers on this computer.'
         : undefined
 
   function visit(next: Route, replace = false) {
@@ -116,25 +111,6 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     return () => window.removeEventListener('hashchange', restore)
   }, [])
 
-  useEffect(() => {
-    function message(event: MessageEvent) {
-      if (event.data?.type !== 'review-requests') return
-      setReview(true)
-      reconnect()
-    }
-    navigator.serviceWorker?.addEventListener('message', message)
-    return () => navigator.serviceWorker?.removeEventListener('message', message)
-  }, [reconnect])
-
-  useEffect(() => {
-    if (!review || offline || busy) return
-    setReview(false)
-    const url = new URL(location.href)
-    url.searchParams.delete('review')
-    history.replaceState(history.state, '', url)
-    visit({ ...route, stack: [{ kind: 'requests' }] })
-  }, [review, offline, busy, route])
-
   async function save(change: Change) {
     if (locked || busy) return
     setBusy(true)
@@ -168,7 +144,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       : 'Offline'
     : session.owner
       ? 'Live'
-      : 'Viewer'
+      : 'Read-only'
   return (
     <StudioShell
       inspecting={!!panel}
@@ -211,7 +187,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       stamp={
         <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
       }
-      preferences={(close) => <DeviceSettings {...device} closePreferences={close} />}
+      preferences={() =>
+        session.owner ? null : <p>Read-only. To make changes, run nativ studio in a terminal.</p>
+      }
     >
       {status === 'checking' && <Notice>Checking connection…</Notice>}
       {status === 'offline' && (
@@ -220,7 +198,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div key={page} className="page">
-        {page === 'Settings' && <LiveSettings {...device} />}
+        {page === 'Settings' && <LiveSettings session={session} offline={offline} />}
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
         {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
         {page === 'Tasks' && (
