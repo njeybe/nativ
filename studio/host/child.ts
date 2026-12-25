@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { printCommands, runHost, type Host } from './run.ts'
+import { printCommands, runHost, type Host, type HostInfo } from './run.ts'
 
 const port = z.number().int().min(0).max(65535)
 const start = z.strictObject({
@@ -70,6 +70,23 @@ function answerAddress(reply: z.infer<typeof addressSaved>) {
   pending?.(reply.ok)
 }
 
+// The sign-in link replaces the plain address, which does not sign in on its own.
+function printBanner(info: HostInfo, interactive: boolean) {
+  const project = info.project.replace(/[\u0000-\u001f\u007f]/g, '')
+  if (info.openUrl) {
+    console.log('nativ Studio ·', project)
+    console.log('Sign in:', info.openUrl)
+    console.log('The link works once, for five minutes. Type open for a new one.')
+  } else console.log('nativ Studio ·', project, '·', info.url)
+  if (info.privateOrigin) console.log('Phone access:', info.privateOrigin)
+  if (info.savedPort !== null)
+    console.log(
+      `Phone access is off: your private address points to port ${info.savedPort}, ` +
+        `and this Studio uses port ${info.port}.`,
+    )
+  if (interactive) printCommands()
+}
+
 async function launch(input: z.infer<typeof start>) {
   const launchLink = input.launchLink ?? undefined
   try {
@@ -88,17 +105,10 @@ async function launch(input: z.infer<typeof start>) {
       interactive: input.interactive,
       signIn: true,
       banner: (info) => {
-        console.log('nativ Studio ·', info.project.replace(/[\u0000-\u001f\u007f]/g, ''), '·', info.url)
-        if (info.openUrl) console.log('Sign in:', info.openUrl)
-        if (info.privateOrigin) console.log('Phone access:', info.privateOrigin)
-        if (info.savedPort !== null)
-          console.log(
-            `Phone access is off: your private address points to port ${info.savedPort}, ` +
-              `and this Studio uses port ${info.port}.`,
-          )
-        if (input.interactive) printCommands()
+        printBanner(info, input.interactive)
         send?.({ type: 'ready', url: info.url, openUrl: info.openUrl })
       },
+      onOpen: (url) => send?.({ type: 'open', url }),
     })
   } catch (err) {
     const text = err instanceof Error ? err.message : 'Studio could not start.'

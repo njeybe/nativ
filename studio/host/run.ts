@@ -22,6 +22,8 @@ export type HostOptions = {
   signIn: boolean
   // Runs once the host listens and before the prompt appears.
   banner?: (info: HostInfo) => void
+  // Receives a fresh sign-in link when the terminal's open command runs.
+  onOpen?: (url: string) => void
 }
 
 export type HostInfo = {
@@ -40,7 +42,8 @@ export type Host = HostInfo & {
   closed: Promise<void>
 }
 
-const COMMANDS = 'Commands: pair (viewer), owner (model changes), list, open, revoke <device|all>, quit.'
+const COMMANDS =
+  'Commands: pair (viewer), owner (model changes), list, open (sign in on this computer), revoke <device|all>, quit.'
 
 const PHONE_HINT = 'Phones connect in Settings, Devices.'
 
@@ -151,7 +154,7 @@ export async function runHost(options: HostOptions): Promise<Host> {
     savedPort: origin ? null : (saved?.port ?? null),
   }
   options.banner?.(info)
-  if (options.interactive) void terminal({ core, pairing, grant, link, close })
+  if (options.interactive) void terminal({ core, pairing, grant, link, close, onOpen: options.onOpen })
   return { ...info, close, closed }
 }
 
@@ -161,6 +164,7 @@ type Session = {
   grant?: string
   link: () => string
   close: () => void
+  onOpen?: (url: string) => void
 }
 
 async function terminal(session: Session) {
@@ -195,6 +199,12 @@ async function terminal(session: Session) {
     }
   }
 
+  function openLink() {
+    const url = session.link()
+    console.log('Sign-in link (single use, five minutes):', url)
+    session.onOpen?.(url)
+  }
+
   async function code(owner: boolean) {
     const access = owner ? (grant ?? (await pasted())) : undefined
     if (owner && !access) return
@@ -216,7 +226,7 @@ async function terminal(session: Session) {
     } else if (line.startsWith('revoke ')) {
       pairing.revoke(line.slice(7).trim())
     } else if (line === 'open') {
-      console.log('Sign-in link (single use, five minutes):', session.link())
+      openLink()
     } else if (line === 'pair' || line === 'owner') {
       await code(line === 'owner')
     } else console.log(promptAnswer(line))

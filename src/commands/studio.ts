@@ -124,6 +124,32 @@ function answerAddressRequests(child: ChildProcess, file: string): void {
   });
 }
 
+function parseOpenRequest(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const msg = raw as Record<string, unknown>;
+  return msg.type === 'open' && typeof msg.url === 'string' ? msg.url : null;
+}
+
+// Only the host's own sign-in link: loopback, the port it reported ready on, and /api/open.
+function isSignInLink(link: string, readyUrl: string): boolean {
+  if (!URL.canParse(link) || !URL.canParse(readyUrl)) return false;
+  const target = new URL(link);
+  return (
+    target.protocol === 'http:' &&
+    target.hostname === '127.0.0.1' &&
+    target.port === new URL(readyUrl).port &&
+    target.pathname === '/api/open'
+  );
+}
+
+// Opens the browser for each sign-in link the host sends after it is ready; anything else is ignored.
+function answerOpenRequests(child: ChildProcess, readyUrl: string, opener: (url: string) => void): void {
+  child.on('message', (raw: unknown) => {
+    const link = parseOpenRequest(raw);
+    if (link && isSignInLink(link, readyUrl)) opener(link);
+  });
+}
+
 function findStudio(studioDir?: string): Studio | null {
   const dir = studioDir ?? builtStudioDir();
   if (!dir) return null;
@@ -301,7 +327,9 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
       }
       return;
     }
-    if (options.open !== false) (options.opener ?? openBrowser)(reply.openUrl ?? reply.url);
+    const opener = options.opener ?? openBrowser;
+    if (options.open !== false) opener(reply.openUrl ?? reply.url);
+    answerOpenRequests(child, reply.url, opener);
     const code = await exited;
     if (stopping || code === 0) return;
     console.log(pc.red('\nThe Studio window stopped working. nativ is still running.'));

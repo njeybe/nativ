@@ -1778,6 +1778,18 @@ test('the commands hint sends phones to Settings, Devices', () => {
   assert.equal(lines.at(-1), 'Phones connect in Settings, Devices.')
 })
 
+test('the command list says open signs in on this computer', () => {
+  const lines = []
+  const log = console.log
+  console.log = (...args) => lines.push(args.join(' '))
+  try {
+    printCommands()
+  } finally {
+    console.log = log
+  }
+  assert.ok(lines.some((line) => line.includes('open (sign in on this computer)')))
+})
+
 const providerList = (state) => ({
   ok: true,
   providers: [{ id: 'codex-cli', family: 'codex', label: 'Codex', state, models: [] }],

@@ -135,6 +135,26 @@ await test('a null openUrl opens url; open false opens nothing', async () => {
   assert.deepEqual(second.opened, []);
 });
 
+await test('open from the host opens only its own sign-in link, even with open false', async () => {
+  const good = 'http://127.0.0.1:4790/api/open?token=abc';
+  const refused = [
+    'http://127.0.0.1:4791/api/open?token=abc',
+    'http://127.0.0.1:4790/?token=abc',
+    'https://127.0.0.1:4790/api/open?token=abc',
+    'http://example.com:4790/api/open?token=abc',
+    'not a url',
+  ];
+  const sends = [...refused, good]
+    .map((url) => `process.send({ type: 'open', url: ${JSON.stringify(url)} });`)
+    .join('\n    ');
+  const studio = fakeStudio(`
+    process.send({ type: 'ready', url: 'http://127.0.0.1:4790/', openUrl: null });
+    ${sends}
+    setTimeout(() => process.exit(0), 300);`);
+  const { opened } = await launch(studio, { open: false });
+  assert.deepEqual(opened, [good]);
+});
+
 await test('a failed start prints the --legacy hint and sets exit code 1', async () => {
   const studio = fakeStudio(`process.send({ type: 'failed', message: 'Port 4790 is busy.' });
     setTimeout(() => process.exit(1), 50);`);
