@@ -6,7 +6,7 @@ import { Notice } from '../components/ui/Notice'
 import { Skeleton } from '../components/ui/Skeleton'
 import { api } from './client'
 import type { Session } from './contract'
-import { AddressDialog, AddressPanel } from './devices/AddressSetup'
+import { AddressDialog, AddressPanel, DialogHeading } from './devices/AddressSetup'
 import { ConnectDialog } from './devices/ConnectPhone'
 import { DeviceList, failure, loadOverview, type Device, type Overview } from './devices/DeviceList'
 
@@ -153,9 +153,9 @@ function RemoveDialog({
   }
 
   return (
-    <Dialog labelledBy="remove-heading" onClose={onClose}>
+    <Dialog labelledBy="remove-heading" className="device-modal" onClose={onClose}>
       <Card className="device-dialog">
-        <h2 id="remove-heading">Remove this phone?</h2>
+        <DialogHeading id="remove-heading" title="Remove this phone?" onClose={onClose} />
         <p>The phone is signed out and must pair again to reconnect.</p>
         {error && <Notice error>{error}</Notice>}
         <div className="device-actions">

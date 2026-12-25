@@ -882,12 +882,110 @@
   margin: 0;
   padding-inline-start: 1.25rem;
 }
+.live-settings > :first-child {
+  margin-top: var(--gap);
+}
+.dialog.device-modal {
+  width: min(30rem, calc(100vw - 24px));
+}
 .device-dialog {
   display: grid;
   gap: var(--space-3);
-  width: min(100%, 30rem);
+  width: 100%;
   max-height: min(100dvh - 2rem, 44rem);
   overflow: auto;
+}
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.dialog-heading h2 {
+  margin: 0;
+}
+.device-modal .button:not(.icon-button) {
+  padding-inline: var(--space-4);
+}
+.access-choice {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.access-choice legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.access-option {
+  display: grid;
+  justify-content: stretch;
+  gap: var(--space-1);
+  width: 100%;
+  padding-block: var(--space-3);
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+.access-option[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.access-option b {
+  font-weight: 600;
+}
+.access-option small {
+  font-weight: 425;
+}
+.command-box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--subtle);
+}
+.command-box code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  padding: var(--space-2) 0;
+  background: none;
+  white-space: pre;
+}
+.device-modal .command-box .button {
+  flex: none;
+  width: auto;
+  min-height: 36px;
+  padding-inline: var(--space-3);
+}
+.pairing {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+.pairing-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.pairing-hints {
+  display: grid;
+  gap: var(--space-1);
+  justify-self: stretch;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  text-align: left;
+  color: var(--soft);
 }
 .device-qr {
   width: min(100%, 15rem);

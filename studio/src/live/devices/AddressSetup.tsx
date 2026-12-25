@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
+import { IconButton } from '../../components/ui/IconButton'
 import { Input } from '../../components/ui/Input'
 import { Notice } from '../../components/ui/Notice'
 import { Card } from '../../components/ui/Card'
@@ -159,15 +161,37 @@ export function SetupSteps({ port }: { port: number }) {
       <ol className="device-steps">
         <li>Connect both devices to a private network, such as Tailscale.</li>
         <li>
-          Run this command on this computer: <code>{command}</code>
-          <Button variant="secondary" onClick={() => void copy()}>
-            {copied ? 'Copied' : 'Copy command'}
-          </Button>
+          Run this command on this computer:
+          <div className="command-box">
+            <code>{command}</code>
+            <Button variant="secondary" className="command-copy" onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
         </li>
         <li>Paste the https address and save.</li>
       </ol>
       <small>{funnelWarning}</small>
     </>
+  )
+}
+
+export function DialogHeading({
+  id,
+  title,
+  onClose,
+}: {
+  id: string
+  title: string
+  onClose: () => void
+}) {
+  return (
+    <div className="dialog-heading">
+      <h2 id={id}>{title}</h2>
+      <IconButton label="Close" onClick={onClose}>
+        <X size={17} />
+      </IconButton>
+    </div>
   )
 }
 
@@ -181,9 +205,9 @@ export function AddressDialog({
   onSaved: () => void
 }) {
   return (
-    <Dialog labelledBy="address-heading" onClose={onClose}>
+    <Dialog labelledBy="address-heading" className="device-modal" onClose={onClose}>
       <Card className="device-dialog">
-        <h2 id="address-heading">Private address</h2>
+        <DialogHeading id="address-heading" title="Private address" onClose={onClose} />
         <Notice>{signOutWarning}</Notice>
         <small>{funnelWarning}</small>
         <AddressForm current={address.origin} onSaved={onSaved} />

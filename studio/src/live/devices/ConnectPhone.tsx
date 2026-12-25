@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { Button } from '../../components/ui/Button'
-import { ChoiceGroup } from '../../components/ui/ChoiceGroup'
 import { Dialog } from '../../components/ui/Dialog'
 import { Notice } from '../../components/ui/Notice'
 import { Card } from '../../components/ui/Card'
 import { api } from '../client'
 import { codeReplySchema } from '../contract'
-import { AddressForm, SetupSteps } from './AddressSetup'
+import { AddressForm, DialogHeading, SetupSteps } from './AddressSetup'
 import { DeviceQr } from './DeviceQr'
 import { accessLabels, failure, loadOverview, type Access, type Address } from './DeviceList'
 
@@ -25,17 +24,20 @@ function remaining(expires: number, now: number) {
 
 function AccessChoice({ access, onChange }: { access: Access; onChange: (next: Access) => void }) {
   return (
-    <div className="device-stack">
-      <ChoiceGroup
-        label="Access"
-        options={['Viewer', 'Owner'] as const}
-        value={accessLabels[access]}
-        onChange={(label) => onChange(label === 'Owner' ? 'owner' : 'viewer')}
-      />
-      <small>
-        <b>{accessLabels[access]}</b> {accessDetails[access]}
-      </small>
-    </div>
+    <fieldset className="access-choice">
+      <legend>Access</legend>
+      {(['viewer', 'owner'] as const).map((option) => (
+        <Button
+          key={option}
+          className="access-option"
+          aria-pressed={access === option}
+          onClick={() => onChange(option)}
+        >
+          <b>{accessLabels[option]}</b>
+          <small>{accessDetails[option]}</small>
+        </Button>
+      ))}
+    </fieldset>
   )
 }
 
@@ -71,7 +73,7 @@ function PairingCode({
     )
   }
   return (
-    <div className="device-stack">
+    <div className="pairing">
       {code.link && (
         <DeviceQr
           link={code.link}
@@ -81,13 +83,17 @@ function PairingCode({
       <p className="device-digits" aria-label={`Code ${digits}`}>
         {digits}
       </p>
-      <small>Code ends in {left}.</small>
-      <small>Scan with the phone camera.</small>
-      <small>Using the installed Studio app? Open it and enter the code.</small>
-      {active && <small>On the phone, turn on the private network first.</small>}
-      <Button variant="link" onClick={onNew}>
-        New code
-      </Button>
+      <div className="pairing-timer">
+        <small>Code ends in {left}.</small>
+        <Button variant="link" onClick={onNew}>
+          New code
+        </Button>
+      </div>
+      <ul className="pairing-hints">
+        <li>Scan with the phone camera.</li>
+        <li>Using the installed Studio app? Open it and enter the code.</li>
+        {active && <li>On the phone, turn on the private network first.</li>}
+      </ul>
     </div>
   )
 }
@@ -146,9 +152,9 @@ export function ConnectDialog({
   }
 
   return (
-    <Dialog labelledBy="connect-heading" onClose={onClose}>
+    <Dialog labelledBy="connect-heading" className="device-modal" onClose={onClose}>
       <Card className="device-dialog">
-        <h2 id="connect-heading">Connect a phone</h2>
+        <DialogHeading id="connect-heading" title="Connect a phone" onClose={onClose} />
         {step === 'setup' && (
           <>
             <SetupSteps port={address.port} />
