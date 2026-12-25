@@ -7,9 +7,24 @@ import { Button } from '../components/ui/Button'
 import { Skeleton } from '../components/ui/Skeleton'
 import { ApiError } from './client'
 import { headlines } from './ConnectionNotice'
-import type { useMonitor } from './useMonitor'
+import type { Invite, useMonitor } from './useMonitor'
 
 type Monitor = ReturnType<typeof useMonitor>
+
+const inviteCopy = {
+  viewer: {
+    title: 'Connect this phone as a viewer?',
+    detail: 'Can follow the project. Cannot change anything.',
+  },
+  owner: {
+    title: 'Connect this phone as an owner?',
+    detail: 'Can also approve requests, control the plan and change models.',
+  },
+}
+
+function pairError(err: unknown) {
+  return err instanceof ApiError ? err.message : 'Could not reach your host. Try again.'
+}
 
 // Keep the worker registered so push alerts survive; clear the caches and fetch the current shell.
 async function reloadShell() {
@@ -80,7 +95,40 @@ function Body({ monitor }: { monitor: Monitor }) {
   if (cause === 'core-incompatible') return <IncompatibleCard />
   if (status === 'checking') return <Skeleton label="Checking connection" />
   if (status === 'offline') return <OfflineCard monitor={monitor} />
+  if (monitor.invite) return <InviteForm monitor={monitor} invite={monitor.invite} />
   return <PairForm monitor={monitor} />
+}
+
+function InviteForm({ monitor, invite }: { monitor: Monitor; invite: Invite }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const copy = inviteCopy[invite.access]
+  async function connect() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await monitor.pair(invite.code, invite.access)
+    } catch (err) {
+      setError(pairError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <MonitorSmartphone size={32} />
+      <h1>{copy.title}</h1>
+      <p>{copy.detail}</p>
+      {error && <p role="alert">{error}</p>}
+      <Button variant="primary" loading={busy} onClick={() => void connect()}>
+        Connect
+      </Button>
+      <Button variant="secondary" disabled={busy} onClick={monitor.dismissInvite}>
+        Cancel
+      </Button>
+    </>
+  )
 }
 
 function PairForm({ monitor }: { monitor: Monitor }) {
@@ -100,7 +148,7 @@ function PairForm({ monitor }: { monitor: Monitor }) {
     try {
       await pair(code)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not reach your host. Try again.')
+      setError(pairError(err))
     } finally {
       setBusy(false)
     }
@@ -110,10 +158,13 @@ function PairForm({ monitor }: { monitor: Monitor }) {
       <MonitorSmartphone size={32} />
       <h1>Pair this device</h1>
       <p>
-        On your computer, type <b>pair</b> in the Studio terminal for a viewer code. Use{' '}
-        <b>owner</b> to change future models.
+        On your computer, open Studio, then Settings, Devices, Connect a phone. Enter the 8
+        digits here.
       </p>
-      <p>On the computer itself, type <b>open</b> in the Studio terminal for a new sign-in link.</p>
+      <p>
+        On the computer itself: type <b>open</b> in the terminal where nativ studio runs, for a
+        new sign-in link.
+      </p>
       <Input
         label="One-time code"
         inputMode="numeric"

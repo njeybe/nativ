@@ -15,7 +15,6 @@ export function HostTools() {
             <li>Edit database records.</li>
             <li>Manage provider credentials.</li>
             <li>Review sensitive decisions.</li>
-            <li>Pair devices or revoke their access.</li>
           </ul>
         </Card>
         <Card>
@@ -32,12 +31,6 @@ export function HostTools() {
               <strong>Go to Database</strong>.
             </li>
           </ol>
-          <p>
-            For devices, use the terminal where Studio is running. At the <code>studio&gt;</code>{' '}
-            prompt, enter <code>pair</code> for a viewer, <code>owner</code> for an owner, or{' '}
-            <code>open</code> for a new sign-in link on this computer. Use{' '}
-            <code>list</code> to find a device ID, then <code>revoke &lt;id&gt;</code> to remove access.
-          </p>
         </Card>
       </div>
     </section>

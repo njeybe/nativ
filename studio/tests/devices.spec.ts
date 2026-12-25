@@ -261,3 +261,22 @@ test('keyboard only: open, choose Owner, show the code, close, and focus returns
   await expect(page.getByRole('dialog', { name: 'Connect a phone' })).toHaveCount(0)
   await expect(trigger).toBeFocused()
 })
+
+test('a scanned link asks for confirmation and clears the code from the address bar', async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    colorScheme: 'dark',
+    viewport: { width: 390, height: 844 },
+  })
+  const phone = await context.newPage()
+  const digits = host.issue(false)
+  await phone.goto(host.address + '/#pair=' + digits + '&access=viewer')
+  await expect(phone.locator('h1')).toHaveText('Connect this phone as a viewer?')
+  expect(phone.url()).not.toContain(digits)
+  expect(new URL(phone.url()).hash).toBe('')
+  await settle(phone.locator('main'))
+  await phone.screenshot({ path: testInfo.outputPath('phone-confirm-390-dark.png') })
+  await phone.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(phone.locator('h1')).toHaveText('Overview')
+})
