@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { baselineReader } from '../src/modules/governance/index.ts';
+import { approvalBaseline, baselineReader } from '../src/modules/governance/index.ts';
+import { UNKNOWN_BASELINE } from '../src/modules/learning/index.ts';
 import { ROLLUP_VERSION, rollupPath } from '../src/modules/insights/index.ts';
 import { resolveState, statePath } from '../src/modules/state/index.ts';
+import { eventsDir, segmentName } from '../src/core/activity/event-log.ts';
 
 const BEFORE = '2026-02-01T00:00:00Z';
 const JAN = '2026-01-10T00:00:00Z';
@@ -155,5 +157,59 @@ try {
   process.stderr.write = originalWrite;
 }
 assert.equal(writes.filter((line) => line.includes('m4')).length, 1, 'the broken archive is reported once');
+
+// Collects what one callback writes to stderr.
+function captureStderr(fn) {
+  const lines = [];
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk) => {
+    lines.push(String(chunk));
+    return true;
+  };
+  try {
+    fn();
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+  return lines;
+}
+
+// An approval whose reader throws is stored as unknown, with one stderr line naming the lesson.
+const throwing = () => {
+  throw new Error('event log cannot be read');
+};
+const thrown = captureStderr(() => {
+  assert.deepEqual(approvalBaseline({ id: 'L1', role: 'backend', files: [] }, throwing), UNKNOWN_BASELINE);
+});
+assert.equal(thrown.length, 1, 'one stderr line');
+assert.ok(thrown[0].includes('L1') && thrown[0].includes('event log cannot be read'));
+
+// A learned rule has no baseline, so the reader is never called.
+let calls = 0;
+const counting = () => {
+  calls += 1;
+  return { rate: 1, tasks: 5 };
+};
+const rule = { id: 'R1', role: 'backend', files: [], rule: { id: 'r' } };
+assert.deepEqual(approvalBaseline(rule, counting), UNKNOWN_BASELINE);
+assert.equal(calls, 0, 'a rule lesson reads nothing');
+assert.deepEqual(approvalBaseline({ id: 'L2', role: 'backend', files: [] }, counting), { rate: 1, tasks: 5 });
+assert.equal(calls, 1);
+
+// An unreadable event log keeps baselineReader throwing, so recalculating older lessons stops;
+// an approval over the same log is stored as unknown.
+const unreadable = mainProject();
+const evDir = eventsDir(unreadable);
+fs.mkdirSync(evDir, { recursive: true });
+const segment = path.join(evDir, segmentName(new Date(JAN), 0));
+fs.writeFileSync(segment, '');
+fs.rmSync(segment);
+fs.mkdirSync(segment);
+assert.throws(() => baselineReader(unreadable)({ role: 'backend', files: [] }, BEFORE));
+const unreadableLines = captureStderr(() => {
+  const read = baselineReader(unreadable);
+  assert.deepEqual(approvalBaseline({ id: 'L3', role: 'backend', files: [] }, read), UNKNOWN_BASELINE);
+});
+assert.equal(unreadableLines.length, 1, 'one stderr line for the unreadable log');
 
 console.log('lesson history ok');

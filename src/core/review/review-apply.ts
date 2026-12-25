@@ -1,4 +1,4 @@
-import { baselineReader } from '../../modules/governance/index.js';
+import { approvalBaseline, baselineReader } from '../../modules/governance/index.js';
 import { decideLearning, UNKNOWN_BASELINE } from '../learnings.js';
 import { decidePlanChange, isRefusal } from '../plan-changes.js';
 import { decideStyleRule, loadCodeStyle } from '../style/style-store.js';
@@ -82,8 +82,8 @@ function applyDecision(
 ): string | null {
   const note = v?.note;
   if (r.kind === 'lesson') {
-    const baseline = approve && !r.record.rule
-      ? baselineReader(ctx.root)(r.record, new Date().toISOString())
+    const baseline = approve
+      ? approvalBaseline(r.record, baselineReader(ctx.root))
       : UNKNOWN_BASELINE;
     const decision = approve ? 'approved' : 'rejected';
     const res = decideLearning(ctx.root, r.record.id, decision, note, seen, undefined, d, baseline);

@@ -1,7 +1,9 @@
 // Judges a lesson against earlier first-try results, using the role and files each task had.
 import fs from 'node:fs';
 import path from 'node:path';
-import { canonicalRole, type Learning, type LessonBaseline } from '../modules/learning/index.js';
+import {
+  canonicalRole, type Learning, type LessonBaseline, UNKNOWN_BASELINE,
+} from '../modules/learning/index.js';
 import {
   lessonBaseline, readEvents, scoreTasksOf, scoresWithRollup, type BaselineTask,
 } from '../modules/insights/index.js';
@@ -83,4 +85,20 @@ export function baselineReader(root: string): BaselineReader {
     const role = roleKey(lesson.role) ?? undefined;
     return lessonBaseline(history, { role, files: lesson.files ?? [], before });
   };
+}
+
+/** Baseline stored with an approval. A rule has none, and an unreadable log must not block the approval. */
+export function approvalBaseline(
+  lesson: Pick<Learning, 'id' | 'role' | 'files' | 'rule'>,
+  read: BaselineReader,
+): LessonBaseline {
+  if (lesson.rule) return UNKNOWN_BASELINE;
+  try {
+    return read(lesson, new Date().toISOString());
+  } catch (err: any) {
+    process.stderr.write(
+      `nativ: the baseline of lesson ${lesson.id} cannot be read (${err?.message}); it is stored as unknown.\n`,
+    );
+    return UNKNOWN_BASELINE;
+  }
 }

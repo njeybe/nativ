@@ -4,8 +4,8 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
-import { decideLearning, listLearnings, UNKNOWN_BASELINE, type Learning } from '../learnings.js';
-import { baselineReader, type BaselineReader } from '../lesson-history.js';
+import { decideLearning, listLearnings, type Learning } from '../learnings.js';
+import { approvalBaseline, baselineReader, type BaselineReader } from '../lesson-history.js';
 import { decidePlanChange, isRefusal, listPlanChanges, type PlanChange } from '../plan-changes.js';
 import { appendDigest, listDigest, markSeen, type DigestResult } from '../review-digest.js';
 import { undoDigestEntry } from './undo.js';
@@ -95,7 +95,7 @@ const NO_DIGEST = 'The digest entry could not be written.';
 function approveLesson(
   root: string, l: Learning, d: Decider, readBaseline: BaselineReader,
 ): BulkItem | string {
-  const baseline = l.rule ? UNKNOWN_BASELINE : readBaseline(l, new Date().toISOString());
+  const baseline = approvalBaseline(l, readBaseline);
   const res = decideLearning(root, l.id, 'approved', undefined, undefined, undefined, d, baseline);
   if (typeof res === 'string') return res;
   const item = { kind: 'lesson' as const, ref: l.id };

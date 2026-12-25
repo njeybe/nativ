@@ -7,7 +7,7 @@ import pc from 'picocolors';
 import { proposeLesson, proposeRule } from '../modules/app/index.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { confirm, isInteractive, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
-import { activeDelegation, baselineReader } from '../modules/governance/index.js';
+import { activeDelegation, approvalBaseline, baselineReader } from '../modules/governance/index.js';
 import { resolvePerson } from '../core/identity.js';
 import { patternExists, retireCandidates, UNKNOWN_BASELINE } from '../modules/learning/index.js';
 import {
@@ -162,8 +162,8 @@ export async function runLearnDecide(
   try {
     if (delegated && current.review?.held) stampLearningReview(root, id, { ...current.review, held: undefined });
     const name = delegated ? undefined : resolvePerson(root);
-    const baseline = decision === 'approved' && !current.rule
-      ? baselineReader(root)(current, new Date().toISOString())
+    const baseline = decision === 'approved'
+      ? approvalBaseline(current, baselineReader(root))
       : UNKNOWN_BASELINE;
     result = delegated
       ? decideLearning(root, id, decision, options.note, lessonContent(current), undefined, delegated, baseline)

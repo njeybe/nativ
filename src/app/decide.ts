@@ -3,7 +3,7 @@ import {
 } from '../modules/state/index.js';
 import { readEvents } from '../modules/insights/index.js';
 import {
-  activeDelegation, appendDigest, baselineReader, decidePlanChange, isCanary, isRefusal,
+  activeDelegation, appendDigest, approvalBaseline, baselineReader, decidePlanChange, isCanary, isRefusal,
   placeCanaryAfterDecision, recordCanaryDecision, resolveEscalation, runDecideChecks,
 } from '../modules/governance/index.js';
 import type { DigestKind } from '../modules/governance/index.js';
@@ -53,7 +53,7 @@ export function settleCandidate(root: string, learningId: string, decision: stri
 function baselineOf(root: string, id: string, approve: boolean): LessonBaseline {
   const lesson = loadLearnings(root).learnings.find((l) => l.id === id);
   if (!approve || !lesson) return UNKNOWN_BASELINE;
-  return baselineReader(root)(lesson, new Date().toISOString());
+  return approvalBaseline(lesson, baselineReader(root));
 }
 
 type Outcome = { error: string } | { summary: string; digestKind?: DigestKind };
