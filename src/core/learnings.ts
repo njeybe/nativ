@@ -4,7 +4,9 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { matchesTarget } from './path-match.js';
 import { parseJsonLoose } from './json-loose.js';
-import { newEffect, type LessonEffect } from './lessons/effect.js';
+import {
+  newEffect, UNKNOWN_BASELINE, type LessonBaseline, type LessonEffect,
+} from './lessons/effect.js';
 import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 export { HIDDEN_AND_NEWLINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';
@@ -294,7 +296,7 @@ export function decideLearning(
   seen?: string,
   by?: string,
   decider?: Decider,
-  baseline = 0, // nativ-allow-fallback
+  baseline: LessonBaseline = UNKNOWN_BASELINE,
 ): Learning | string {
   return mutateLearnings(root, (records) => {
     const item = records.find((r): r is Learning => isLearning(r) && r.id === id);

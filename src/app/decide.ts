@@ -13,6 +13,7 @@ import { consumeGrant, credentialStoreKey, REFUSAL } from '../modules/guards/ind
 import type { KeyProvider } from '../modules/guards/index.js';
 import {
   candidatesFile, decideLearning, loadCandidates, loadLearnings, rejectCandidate, saveCandidates,
+  UNKNOWN_BASELINE, type LessonBaseline,
 } from '../modules/learning/index.js';
 import { emitWaitEvent } from './task-shared.js';
 import type { Rendered } from './task-text.js';
@@ -66,9 +67,9 @@ function baselineTasks(root: string): BaselineTask[] {
   }));
 }
 
-function baselineOf(root: string, id: string, approve: boolean): number {
+function baselineOf(root: string, id: string, approve: boolean): LessonBaseline {
   const lesson = loadLearnings(root).learnings.find((l) => l.id === id);
-  if (!approve || !lesson?.role) return 0; // nativ-allow-fallback
+  if (!approve || !lesson) return UNKNOWN_BASELINE;
   const query = { role: lesson.role, files: lesson.files ?? [], before: new Date().toISOString() };
   return lessonBaseline(baselineTasks(root), query);
 }
