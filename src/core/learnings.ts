@@ -121,7 +121,11 @@ export function loadLearnings(root: string): LearningsFile & { unreadable: boole
   };
 }
 
-function mutateLearnings<T>(root: string, mutate: (records: unknown[]) => T): T {
+function mutateLearnings<T>(
+  root: string,
+  mutate: (records: unknown[]) => T,
+  shouldWrite: (result: T) => boolean = () => true,
+): T {
   const file = learningsPath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   return withFileLockSync(file, () => {
@@ -131,7 +135,9 @@ function mutateLearnings<T>(root: string, mutate: (records: unknown[]) => T): T 
       throw new Error(`${rel} cannot be read, so nothing was changed. Fix or move it, then retry.`);
     }
     const result = mutate(records);
-    writeJsonAtomicSync(file, { ...doc, version: '1.0.0', updatedAt: new Date().toISOString(), learnings: records });
+    if (shouldWrite(result)) {
+      writeJsonAtomicSync(file, { ...doc, version: '1.0.0', updatedAt: new Date().toISOString(), learnings: records });
+    }
     return result;
   });
 }
@@ -358,6 +364,34 @@ export function listLearnings(root: string, filter: { status?: LearningStatus; r
   const role = filter.role ? canonicalRole(filter.role) ?? filter.role.toLowerCase() : undefined;
   return loadLearnings(root).learnings.filter(
     (l) => (!filter.status || l.status === filter.status) && (!role || roleOf(l) === role),
+  );
+}
+
+/** An approved lesson stored before its baseline size was recorded, so its baseline is unjudged. */
+export function lacksBaselineTasks(l: Learning): boolean {
+  return l.status === 'approved' && l.effect !== undefined && l.effect.baselineTasks === undefined;
+}
+
+/**
+ * Fills in the baseline of approved lessons that lack one, once. Returns how many changed; a run
+ * that changes none leaves the file untouched.
+ */
+export function recalculateBaselines(root: string, measure: (lesson: Learning) => LessonBaseline): number {
+  return mutateLearnings(
+    root,
+    (records) => {
+      let count = 0;
+      for (const item of records.filter(isLearning)) {
+        if (!item.effect || !lacksBaselineTasks(item)) continue;
+        const baseline = measure(item);
+        item.effect.firstTryBaseline = baseline.rate;
+        item.effect.baselineTasks = baseline.tasks;
+        item.effect.recalculated = true;
+        count += 1;
+      }
+      return count;
+    },
+    (count) => count > 0,
   );
 }
 
