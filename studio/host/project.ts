@@ -427,6 +427,12 @@ function accessItem(card: ReturnType<typeof readCard>): Item {
   }
 }
 
+// The browser gets a fingerprint of Core's stamp, never the stamp: it can be long project text.
+export function stampVersion(seen: string | null | undefined): string | null {
+  if (!seen) return null
+  return createHash('sha256').update(seen).digest('hex')
+}
+
 function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<string>): Item {
   const credential = item.type === 'missing_credential'
   const summary = display(item.summary ?? '', 'Open this request on the host to see the details.')
@@ -446,7 +452,7 @@ function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<stri
     impact: 'Task ' + item.taskId + ' stays blocked until this is decided.',
     recommendation: null,
     alternatives: [],
-    version: item.seen,
+    version: stampVersion(item.seen),
   }
 }
 
@@ -502,7 +508,7 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
       : rewired + ' other task' + (rewired === 1 ? '' : 's') + ' would be rewired.',
     recommendation: refused ? 'Reject it; Core checked it and it does not apply.' : null,
     alternatives: ['Reject the change and keep the plan as it is'],
-    version: raw.seen ?? null,
+    version: stampVersion(raw.seen),
   }
 }
 
@@ -522,7 +528,7 @@ function lessonItem(raw: Learnings['learnings'][number]): Item {
       ' are told this lesson.',
     recommendation: null,
     alternatives: ['Reject the lesson'],
-    version: raw.seen,
+    version: stampVersion(raw.seen),
   }
 }
 

@@ -350,12 +350,12 @@ const decideInput = z.strictObject({
   id: z.string().min(1).max(220),
   decision: z.enum(['approve', 'reject']),
   note: z.string().max(500).optional(),
-  // The stamp the owner saw; a different one means the item changed since.
-  version: z.string().max(512).nullable(),
+  // The fingerprint of the stamp the owner saw; a different one means the item changed since.
+  version: z.string().max(64).nullable(),
 })
 const bulkItem = z.strictObject({
   id: z.string().min(1).max(220),
-  version: z.string().max(512).nullable(),
+  version: z.string().max(64).nullable(),
 })
 const bulkInput = z.strictObject({ items: z.array(bulkItem).min(1).max(100) })
 const undoInput = z.strictObject({ batchId: z.string().min(1).max(200) })
@@ -841,7 +841,12 @@ export class Core {
       this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
     ])
     const requests = ownerRequests(cards, escalations, { plan, changes, learnings })
-    return { plan, changes, requests }
+    // Core's own stamp per request id; the browser only ever sees its fingerprint.
+    const stamps = new Map<string, string>()
+    for (const e of escalations.escalations) if (e.seen) stamps.set('review/' + e.id, e.seen)
+    for (const c of changes.changes) if (c.seen) stamps.set('plan/' + c.id, c.seen)
+    for (const l of learnings.learnings) if (l.seen) stamps.set('lesson/' + l.id, l.seen)
+    return { plan, changes, requests, stamps }
   }
 
   private async owner(cookie: string, stillPaired: () => boolean) {
@@ -869,11 +874,13 @@ export class Core {
     if (!parsed.success) throw new HostError(400, 'Invalid decision.')
     const { id, decision, note, version } = parsed.data
     const { prefix, raw } = splitId(id)
-    const item = this.pendingItem((await this.inbox()).requests, id)
+    const inbox = await this.inbox()
+    const item = this.pendingItem(inbox.requests, id)
     if (version !== item.version)
       throw new HostError(409, STALE)
     await this.owner(cookie, stillPaired)
-    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, version)
+    const seen = inbox.stamps.get(id) ?? null
+    const message = await this.forwardDecision(cookie, prefix, raw, decision, note, seen)
     return { ok: true, message, tasks: await this.taskStates(item.tasks) }
   }
 

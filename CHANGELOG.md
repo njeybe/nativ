@@ -39,6 +39,7 @@
 
 ### Fixes
 
+- Studio showed "Couldn't load the project" on every device when one lesson or plan change waiting for review had a long stamp. Studio now loads it, and an approval still reaches Core with the full stamp; the host terminal names a failed snapshot once, without project text
 - Studio host keeps the proof artifact kind (screenshot, recording, requests or console) instead of labelling every artifact as a screenshot
 - Studio live: an escalation decision is checked against the record the owner saw. If the escalation changed, the decision is refused with 409 and the owner is asked to review it again. Before, a decision could apply to a proposal the owner had not read
 - Studio live: owners can again decide stale manual criteria. Core's proofs route adds an optional `manualReview` flag (Studio API 1.2.0), so a manual criterion stays reviewable after its target changes. Automated stale checks ask for a rerun, and decided criteria stay read-only. An older Core without the flag keeps pending reviews and never guesses a stale manual one

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
@@ -15,6 +16,7 @@ import { changes } from '../src/live/summary.ts'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
 const client = String(STUDIO_CLIENT)
+const fingerprint = (stamp) => createHash('sha256').update(stamp).digest('hex')
 
 async function host(t, options) {
   const f = await fixture(undefined, options)
@@ -746,7 +748,7 @@ test('the inbox holds every source with sensitivity, match, change, impact and h
   assert.equal(byId['plan/chg-1'].sensitive, true)
   assert.match(byId['plan/chg-1'].change, /Add dependencies: task-86/)
   assert.match(byId['plan/chg-1'].impact, /2 other tasks/)
-  assert.equal(byId['plan/chg-1'].version, 'stamp-1')
+  assert.equal(byId['plan/chg-1'].version, fingerprint('stamp-1'))
   assert.equal(byId['lesson/les-1'].source, 'lesson')
   assert.equal(byId['lesson/les-1'].sensitive, false)
   assert.deepEqual(snapshot.history.map((h) => [h.id, h.decision, h.actor]).sort(), [
@@ -856,14 +858,14 @@ async function reviewHost(t) {
 test('an owner approves or rejects one non-sensitive request and sees the task state', async (t) => {
   const { request, pair, state, reads } = await reviewHost(t)
   await pair(true)
-  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: 'seen-esc-2' })).json()
+  const approved = await (await request('decide', { id: 'review/esc-2', decision: 'approve', version: fingerprint('seen-esc-2') })).json()
   assert.deepEqual(approved.tasks, [{ id: 'task-89', state: 'waiting' }])
   assert.equal(reads('escalations/resolve'), 1)
-  const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No', version: 'seen-pc-3' })
+  const rejected = await request('decide', { id: 'plan/pc-3', decision: 'reject', note: 'No', version: fingerprint('seen-pc-3') })
   assert.equal(rejected.status, 200)
   assert.deepEqual((await rejected.json()).tasks, [{ id: 'task-90', state: 'waiting' }])
   assert.equal(state.changes.find((c) => c.id === 'pc-3').status, 'rejected')
-  const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: 'seen-learn-1' })
+  const lesson = await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: fingerprint('seen-learn-1') })
   assert.equal(lesson.status, 200)
   assert.equal(state.learnings.find((l) => l.id === 'learn-1').status, 'approved')
 })
@@ -880,23 +882,84 @@ test('a changed escalation gives 409 with no write, and a Core 409 race stays 40
   assert.deepEqual(state.forwarded, [])
   const card = (await (await request('snapshot')).json()).snapshot.requests
     .find((r) => r.id === 'review/esc-2')
-  assert.equal(card.version, 'seen-esc-2')
+  assert.equal(card.version, fingerprint('seen-esc-2'))
   const row = state.escalations.find((e) => e.id === 'esc-2')
   // Core changes the record after the host read it, before the decision lands.
   Object.defineProperty(row, 'seen', {
     get: () => (state.forwarded.includes('escalations/resolve') ? 'seen-changed' : 'seen-esc-2'),
   })
-  const race = await decide('seen-esc-2')
+  const race = await decide(fingerprint('seen-esc-2'))
   assert.equal(race.status, 409)
   assert.match((await race.json()).error, /This request changed. Review it again./)
   assert.equal(state.escalations.find((e) => e.id === 'esc-2').status, 'pending_review')
+})
+
+test('long pending lessons and plan changes load, and approving each sends the full stamp', async (t) => {
+  const { request, pair, state } = await host(t)
+  await pair(true)
+  const at = new Date().toISOString()
+  const lessonStamp = 'lesson stamp ' + 'x'.repeat(5000)
+  const changeStamp = 'change stamp ' + 'y'.repeat(5000)
+  state.learnings.push({
+    id: 'les-long',
+    status: 'proposed',
+    insight: 'Keep the check.',
+    createdAt: at,
+    seen: lessonStamp,
+  })
+  state.changes.push({
+    id: 'chg-long',
+    status: 'proposed',
+    taskId: 'task-90',
+    change: { notes: 'Longer note' },
+    reason: 'Needed',
+    createdAt: at,
+    seen: changeStamp,
+  })
+  const loaded = await request('snapshot')
+  assert.equal(loaded.status, 200)
+  const raw = await loaded.text()
+  assert.equal(raw.includes(lessonStamp) || raw.includes(changeStamp), false)
+  const byId = Object.fromEntries(JSON.parse(raw).snapshot.requests.map((r) => [r.id, r]))
+  assert.equal(byId['lesson/les-long'].version, fingerprint(lessonStamp))
+  assert.equal(byId['plan/chg-long'].version, fingerprint(changeStamp))
+  const wrong = await request('decide', { id: 'lesson/les-long', decision: 'approve', version: fingerprint('old') })
+  assert.equal(wrong.status, 409)
+  assert.equal(state.learnings.find((l) => l.id === 'les-long').status, 'proposed')
+  const lesson = await request('decide', { id: 'lesson/les-long', decision: 'approve', version: fingerprint(lessonStamp) })
+  assert.equal(lesson.status, 200)
+  assert.equal(state.learnings.find((l) => l.id === 'les-long').status, 'approved')
+  const change = await request('decide', { id: 'plan/chg-long', decision: 'approve', version: fingerprint(changeStamp) })
+  assert.equal(change.status, 200)
+  assert.equal(state.changes.find((c) => c.id === 'chg-long').status, 'approved')
+})
+
+test('a failed snapshot names its reason once, without project values, and again after a change', async (t) => {
+  const lines = []
+  t.mock.method(process.stderr, 'write', (line) => lines.push(String(line)))
+  const { request, pair, state } = await host(t)
+  await pair(true)
+  const logged = () => lines.filter((l) => l.includes('GET /api/snapshot'))
+  state.escalations[0].id = 'esc 42 secret-token'
+  assert.equal((await request('snapshot')).status, 503)
+  assert.equal((await request('snapshot')).status, 503)
+  assert.equal(logged().length, 1)
+  assert.equal(logged()[0], 'Studio host: GET /api/snapshot failed: Core sent an unexpected escalation id\n')
+  assert.doesNotMatch(logged()[0], /secret-token|esc 42/)
+  state.escalations[0].id = 'esc-1'
+  assert.equal((await request('snapshot')).status, 200)
+  state.escalations[0].id = 'esc 43 other'
+  assert.equal((await request('snapshot')).status, 503)
+  assert.equal(logged().length, 2)
+  assert.doesNotMatch(logged()[1], /other/)
 })
 
 test('sensitive, stale and viewer decisions never reach Core', async (t) => {
   const { request, pair, state } = await reviewHost(t)
   await pair(false)
   assert.equal((await request('decide', { id: 'lesson/learn-1', decision: 'approve', version: null })).status, 403)
-  assert.equal((await request('review/bulk', { items: [{ id: 'lesson/learn-1', version: 'seen-learn-1' }] })).status, 403)
+  const bulk = [{ id: 'lesson/learn-1', version: fingerprint('seen-learn-1') }]
+  assert.equal((await request('review/bulk', { items: bulk })).status, 403)
   await pair(true)
   const refuse = async (body, status, message) => {
     const response = await request('decide', body)

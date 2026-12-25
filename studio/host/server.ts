@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { z } from 'zod'
 import {
   STUDIO_CLIENT,
   addressSchema,
@@ -83,6 +84,27 @@ async function asset(res: ServerResponse, dist: string, path: string) {
 function json(res: ServerResponse, data: unknown, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify(data))
+}
+
+// Names the reason of a failed request without any value from the data; a schema gives paths only.
+function failureReason(err: unknown) {
+  if (err instanceof z.ZodError) {
+    return err.issues
+      .slice(0, 3)
+      .map((issue) => issue.path.map(String).join('.') + ': ' + issue.message)
+      .join('; ')
+  }
+  return err instanceof Error ? err.message : 'unknown error'
+}
+
+// The browser asks every few seconds, so a route that keeps failing is named once until it changes.
+const failures = new Map<string, string>()
+
+function logFailure(route: string, err: unknown) {
+  const reason = failureReason(err)
+  if (failures.get(route) === reason) return
+  failures.set(route, reason)
+  process.stderr.write('Studio host: ' + route + ' failed: ' + reason + '\n')
 }
 
 async function body(req: IncomingMessage) {
@@ -436,10 +458,14 @@ export function studioHost({
       'Content-Security-Policy',
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
     )
-    handle(req, res).catch((err) => {
-      if (err instanceof HostError) json(res, { error: err.message, code: err.code }, err.status)
-      else json(res, { error: 'Cannot read the current project from Core.' }, 503)
-    })
+    const route = req.method + ' ' + (req.url?.split('?')[0] ?? '')
+    handle(req, res)
+      .then(() => failures.delete(route))
+      .catch((err) => {
+        if (err instanceof HostError) return json(res, { error: err.message, code: err.code }, err.status)
+        logFailure(route, err)
+        json(res, { error: 'Cannot read the current project from Core.' }, 503)
+      })
   })
 
   let checking = false
