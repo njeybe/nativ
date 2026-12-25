@@ -89,7 +89,11 @@ try {
   process.env.NATIV_ROLE = 'pm';
   await runLearnDecide(terminal, 'approved', root, { yes: true });
 } finally {
-  process.env.NATIV_ROLE = savedRole;
+  if (savedRole === undefined) {
+    delete process.env.NATIV_ROLE;
+  } else {
+    process.env.NATIV_ROLE = savedRole;
+  }
 }
 assert.equal(process.exitCode, undefined, 'the terminal approval did not fail');
 assertBaseline(terminal, 0.6, 5);
@@ -135,9 +139,9 @@ assert.equal(planReads, 1, `the history is read once per batch, read ${planReads
 // Compile check: approving without a baseline is a type error, rejecting is not.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lesson-approval-types-'));
 const useFile = path.join(tmp, 'use-learnings.ts');
-const learningsModule = path.join(repo, 'src', 'core', 'learnings');
+const learningsModule = path.join(repo, 'src', 'core', 'learnings').replace(/\\/g, '/');
 fs.writeFileSync(useFile, [
-  `import { decideLearning } from '${learningsModule}';`,
+  `import { decideLearning } from ${JSON.stringify(learningsModule)};`,
   'declare const root: string;',
   "decideLearning(root, 'learn-01', 'approved');",
   "decideLearning(root, 'learn-01', 'rejected');",
