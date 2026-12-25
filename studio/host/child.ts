@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { printCommands, runHost, type Host, type HostInfo } from './run.ts'
+import { runHost, type Host, type HostInfo } from './run.ts'
 
 const port = z.number().int().min(0).max(65535)
 const start = z.strictObject({
@@ -11,6 +11,7 @@ const start = z.strictObject({
   port,
   web: z.string().min(1),
   interactive: z.boolean(),
+  open: z.boolean(),
 })
 const stop = z.strictObject({ type: z.literal('stop') })
 const message = z.discriminatedUnion('type', [start, stop])
@@ -34,12 +35,16 @@ function stopHost() {
 }
 
 // The sign-in link replaces the plain address, which does not sign in on its own.
-function printBanner(info: HostInfo, interactive: boolean) {
+function printBanner(info: HostInfo, input: z.infer<typeof start>) {
   const project = info.project.replace(/[\u0000-\u001f\u007f]/g, '')
   console.log('nativ Studio ·', project)
+  if (input.interactive && input.open) {
+    console.log('Studio is open in your browser. Press Enter to open it again, or Ctrl+C to stop.')
+    console.log('If it did not open, use this link:')
+  } else if (input.interactive) {
+    console.log('Press Enter for a new sign-in link, or Ctrl+C to stop.')
+  }
   console.log('Sign in:', info.openUrl)
-  console.log('The link works once, for five minutes. Type open for a new one.')
-  if (interactive) printCommands()
 }
 
 async function launch(input: z.infer<typeof start>) {
@@ -55,7 +60,7 @@ async function launch(input: z.infer<typeof start>) {
       web: input.web,
       interactive: input.interactive,
       banner: (info) => {
-        printBanner(info, input.interactive)
+        printBanner(info, input)
         send?.({ type: 'ready', url: info.url, openUrl: info.openUrl })
       },
       onOpen: (url) => send?.({ type: 'open', url }),

@@ -45,10 +45,6 @@ export function useMonitor() {
         if (!navigator.onLine) throw Error('Offline')
         const response = sessionSchema.parse(await api('snapshot'))
         if (sequence !== request.current || document.hidden) return
-        if (response.expires <= Date.now()) {
-          clear()
-          return
-        }
         if (latest.current?.device !== response.device) setBaseline(response)
         latest.current = response
         setSession(response)
@@ -92,11 +88,11 @@ export function useMonitor() {
       setBaseline(latest.current)
       reconnect()
     }
+    // A signed-out tab keeps checking, so a sign-in in another tab is picked up by itself.
     const timer = window.setInterval(() => {
-      if (latest.current && latest.current.expires <= Date.now()) clear()
-      else if (!document.hidden && navigator.onLine && status !== 'signedOut') void refresh(false)
+      if (!document.hidden && navigator.onLine) void refresh(false)
     }, 5000)
-    // A signed-out tab checks again when it gets focus, so a sign-in in another tab is picked up.
+    // A signed-out tab also checks when it gets focus.
     const focus = () => {
       if (status === 'signedOut') reconnect()
     }
@@ -120,11 +116,6 @@ export function useMonitor() {
     }
   }, [refresh])
 
-  async function forget() {
-    await api('forget', 'POST')
-    clear()
-  }
-
   return {
     session,
     baseline: baseline?.snapshot,
@@ -132,7 +123,6 @@ export function useMonitor() {
     cause,
     cacheFailed,
     refresh,
-    forget,
     reconnect,
   }
 }

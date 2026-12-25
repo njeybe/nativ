@@ -26,9 +26,11 @@ for (const width of [1440, 1024]) {
         )
       }, scheme)
       await page.goto(host.address)
-      await expect(page.locator('h1')).toHaveText('Sign in on this computer')
-      await expect(page.getByText('You need to sign in after Studio restarts, or after 12 hours.')).toBeVisible()
-      await expect(page.getByText('In the terminal where nativ studio runs, type open and press Enter.')).toBeVisible()
+      await expect(page.locator('h1')).toHaveText('Studio was restarted.')
+      await expect(
+        page.getByText('Press Enter in the terminal where nativ studio runs. Studio opens here again.'),
+      ).toBeVisible()
+      await expect(page.getByText('If no terminal is running, run nativ studio.')).toBeVisible()
       await expect(page.locator('input')).toHaveCount(0)
       const text = await page.locator('main').innerText()
       expect(text).not.toMatch(/phone|device|pair|host/i)
@@ -43,11 +45,20 @@ for (const width of [1440, 1024]) {
 
 test('a sign-in in another tab is picked up when this tab gets focus', async ({ page }) => {
   await page.goto(host.address)
-  await expect(page.locator('h1')).toHaveText('Sign in on this computer')
+  await expect(page.locator('h1')).toHaveText('Studio was restarted.')
   const other = await page.context().newPage()
   await other.goto(host.issueLink(true))
   await expect(other.locator('h1')).toHaveText('Overview')
   await page.bringToFront()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.locator('h1')).toHaveText('Overview', { timeout: 10000 })
+})
+
+test('an old signed-out tab signs in by itself once a new tab is signed in', async ({ page }) => {
+  await page.goto(host.address)
+  await expect(page.locator('h1')).toHaveText('Studio was restarted.')
+  const other = await page.context().newPage()
+  await other.goto(host.issueLink(true))
+  await expect(other.locator('h1')).toHaveText('Overview')
+  await expect(page.locator('h1')).toHaveText('Overview', { timeout: 12000 })
 })

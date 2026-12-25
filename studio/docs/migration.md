@@ -66,7 +66,7 @@ page above.
 
 Go back to the Core pages at any time. Nothing in Core depends on the Studio host.
 
-1. Stop the new Studio. Type `quit` at the `studio>` prompt, press Ctrl+C, or close that terminal.
+1. Stop the new Studio. Press Ctrl+C, or close that terminal.
 2. In the project folder, run `nativ studio --legacy`. It opens the Core pages and signs you in.
 
 Stopping the host changes nothing in Core. A restarted host replays no earlier action.

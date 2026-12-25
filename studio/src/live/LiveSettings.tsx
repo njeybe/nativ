@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { AppearanceCard } from '../components/settings/AppearanceCard'
 import { useShellAppearance } from '../components/settings/useAppearance'
@@ -11,9 +11,9 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { Switch } from '../components/ui/Switch'
 import { api, ApiError } from './client'
 import { HostTools } from './HostTools'
-import { SignInSettings } from './SignInSettings'
 import { NumberSetting } from './NumberSetting'
 import { PROJECT_SETTINGS, settingError } from './project-settings'
+import type { Session } from './contract'
 
 const settings = z.object({
   values: z
@@ -97,8 +97,12 @@ function useProjectSection<T>(path: string, schema: z.ZodType<T>, enabled: boole
   return { saved, save, busy, feedback, clear: () => setResult(''), failed: !!error }
 }
 
-export function LiveSettings(device: ComponentProps<typeof SignInSettings>) {
-  const { session, offline } = device
+interface Props {
+  session: Session
+  offline: boolean
+}
+
+export function LiveSettings({ session, offline }: Props) {
   const appearance = useShellAppearance()
   const owner = session.owner
   const locked = !owner || offline
@@ -141,18 +145,9 @@ export function LiveSettings(device: ComponentProps<typeof SignInSettings>) {
     >
       <section aria-labelledby="browser-heading">
         <h2 id="browser-heading">This browser</h2>
-        <p>Appearance and sign-in stay in this browser.</p>
+        <p>Appearance stays in this browser.</p>
         {appearance.warning && <Notice error>{appearance.warning}</Notice>}
-        <div
-          className="monitor-grid"
-          style={{ '--preview-gap': 'var(--space-3)' } as React.CSSProperties}
-        >
-          <AppearanceCard appearance={appearance} />
-          <Card>
-            <h3>Sign in</h3>
-            <SignInSettings {...device} />
-          </Card>
-        </div>
+        <AppearanceCard appearance={appearance} />
       </section>
       <section aria-labelledby="project-heading">
         <h2 id="project-heading">Project</h2>

@@ -135,7 +135,7 @@ await test('a null openUrl opens url; open false opens nothing', async () => {
   assert.deepEqual(second.opened, []);
 });
 
-await test('open from the host opens only its own sign-in link, even with open false', async () => {
+await test('open from the host opens only its own sign-in link, or prints it with open false', async () => {
   const good = 'http://127.0.0.1:4790/api/open?token=abc';
   const refused = [
     'http://127.0.0.1:4791/api/open?token=abc',
@@ -151,8 +151,26 @@ await test('open from the host opens only its own sign-in link, even with open f
     process.send({ type: 'ready', url: 'http://127.0.0.1:4790/', openUrl: null });
     ${sends}
     setTimeout(() => process.exit(0), 300);`);
-  const { opened } = await launch(studio, { open: false });
-  assert.deepEqual(opened, [good]);
+  const { opened } = await launch(studio);
+  assert.deepEqual(opened, ['http://127.0.0.1:4790/', good]);
+  const quiet = await launch(studio, { open: false });
+  assert.deepEqual(quiet.opened, []);
+  assert.ok(quiet.lines.includes('Sign in: ' + good));
+  assert.ok(!quiet.lines.some((line) => refused.some((url) => line.includes(url))));
+});
+
+await test('an Enter link prints the open line and the link, or only the link with --no-open', async () => {
+  const link = 'http://127.0.0.1:4790/api/open?token=' + 'a'.repeat(64);
+  const studio = fakeStudio(`
+    process.send({ type: 'ready', url: 'http://127.0.0.1:4790/', openUrl: null });
+    process.send({ type: 'open', url: ${JSON.stringify(link)} });
+    setTimeout(() => process.exit(0), 300);`);
+  const opened = await launch(studio);
+  assert.ok(opened.lines.includes('Opened Studio in your browser.'));
+  assert.ok(opened.lines.includes('If it did not open, use this link: ' + link));
+  const quiet = await launch(studio, { open: false });
+  assert.ok(quiet.lines.includes('Sign in: ' + link));
+  assert.ok(!quiet.lines.includes('Opened Studio in your browser.'));
 });
 
 await test('a failed start prints the --legacy hint and sets exit code 1', async () => {

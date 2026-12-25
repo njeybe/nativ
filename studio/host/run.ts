@@ -1,4 +1,4 @@
-import { createInterface } from 'node:readline/promises'
+import { createInterface } from 'node:readline'
 import { createServer } from 'node:net'
 import { Core, checkCoreVersion, readProjectName } from './core.ts'
 import { Sessions } from './sessions.ts'
@@ -11,9 +11,9 @@ export type HostOptions = {
   // Absolute path of the folder with the built web files.
   web: string
   interactive: boolean
-  // Runs once the host listens and before the prompt appears.
+  // Runs once the host listens.
   banner?: (info: HostInfo) => void
-  // Receives a fresh sign-in link when the terminal's open command runs.
+  // Receives a fresh sign-in link each time Enter is pressed in the terminal.
   onOpen?: (url: string) => void
 }
 
@@ -28,10 +28,6 @@ export type Host = HostInfo & {
   close: () => void
   closed: Promise<void>
 }
-
-export const COMMANDS = 'Commands: open (sign in on this computer), quit.'
-
-export const UNKNOWN_LINE = 'Use open to sign in on this computer, or quit.'
 
 function isFree(port: number) {
   return new Promise<boolean>((resolve, reject) => {
@@ -98,7 +94,7 @@ export async function runHost(options: HostOptions): Promise<Host> {
   }
   const info = { project, url, openUrl: link(), port: bound }
   options.banner?.(info)
-  if (options.interactive) void terminal({ close, link, onOpen: options.onOpen })
+  if (options.interactive) terminal({ close, link, onOpen: options.onOpen })
   return { ...info, close, closed }
 }
 
@@ -108,40 +104,16 @@ type Shell = {
   onOpen?: (url: string) => void
 }
 
-async function terminal(session: Shell) {
-  const prompt = createInterface({
+// Enter sends a new sign-in link, and any other typed text does nothing.
+// Ctrl+C, a closed terminal and the end of input stop Studio.
+function terminal(session: Shell) {
+  const input = createInterface({
     input: process.stdin,
     output: process.stdout,
     terminal: true,
     historySize: 0,
   })
-  prompt.on('SIGINT', () => prompt.close())
-  let ended = false
-  prompt.once('close', () => {
-    ended = true
-    session.close()
-  })
-
-  function openLink() {
-    const url = session.link()
-    console.log('Sign-in link (single use, five minutes):', url)
-    session.onOpen?.(url)
-  }
-
-  while (!ended) {
-    let line: string
-    try {
-      line = (await prompt.question('studio> ')).trim()
-    } catch {
-      break
-    }
-    if (line === 'quit') break
-    if (line === 'open') openLink()
-    else console.log(UNKNOWN_LINE)
-  }
-  prompt.close()
-}
-
-export function printCommands() {
-  console.log(COMMANDS)
+  input.on('SIGINT', () => input.close())
+  input.once('close', () => session.close())
+  input.on('line', () => session.onOpen?.(session.link()))
 }

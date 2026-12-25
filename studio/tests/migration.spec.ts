@@ -25,8 +25,7 @@ function signal(page: Page, name: 'online' | 'offline') {
 }
 
 async function openSettings(page: Page) {
-  await page.locator('.source-menu:visible').click()
-  await page.getByRole('link', { name: 'Open Settings' }).click()
+  await page.keyboard.press('Control+,')
   await expect(page.locator('h1')).toHaveText('Settings')
 }
 
@@ -280,7 +279,7 @@ test('closing the Studio host leaves Core unchanged and a restart replays nothin
   await host.restartHost()
   expect(await readCore()).toEqual(before)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Sign in on this computer' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Studio was restarted.' })).toBeVisible()
   expect(host.state.controls).toEqual(writes)
   expect(host.state.writes).toBe(0)
   expect(host.state.forwarded).toEqual([])

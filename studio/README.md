@@ -11,7 +11,7 @@ signs you in.
 
 Studio developers run the host from this repository instead. Start Core with
 `nativ studio --legacy --no-open` in a second terminal, then run `npm ci`, `npm run build` and
-`npm run host`. Type `open` at the Studio prompt and use the link it prints. See "For Studio
+`npm run host`. Press Enter in that terminal to get a sign-in link. See "For Studio
 developers" in the guide below.
 
 The [live monitoring guide](docs/live-monitoring.md) covers sign-in, the pages, decisions and

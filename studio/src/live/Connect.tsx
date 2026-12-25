@@ -75,12 +75,9 @@ function SignInCard() {
   return (
     <>
       <LogIn size={32} />
-      <h1>Sign in on this computer</h1>
-      <p>You need to sign in after Studio restarts, or after 12 hours.</p>
-      <p>
-        In the terminal where nativ studio runs, type <code>open</code> and press Enter. Your
-        browser opens, signed in.
-      </p>
+      <h1>Studio was restarted.</h1>
+      <p>Press Enter in the terminal where nativ studio runs. Studio opens here again.</p>
+      <p>If no terminal is running, run nativ studio.</p>
     </>
   )
 }

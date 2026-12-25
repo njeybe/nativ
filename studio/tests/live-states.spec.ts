@@ -198,7 +198,7 @@ for (const size of sizes) {
       await connect(page)
       await reply(page, 401)
       await refresh(page)
-      await expect(page.locator('h1')).toHaveText('Sign in on this computer')
+      await expect(page.locator('h1')).toHaveText('Studio was restarted.')
       expect(await page.evaluate((key) => localStorage.getItem(key), cacheKey)).toBeNull()
     })
   })

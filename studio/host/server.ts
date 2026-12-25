@@ -39,7 +39,6 @@ const ownerRoutes = [
 const signedInRoutes = [
   'GET /api/snapshot',
   'GET /api/settings',
-  'POST /api/forget',
   ...ownerRoutes,
 ]
 
@@ -136,14 +135,14 @@ function sessionKey(req: IncomingMessage, name: string) {
   return part?.slice(name.length + 1) ?? ''
 }
 
+// No Max-Age: the browser keeps it until Studio stops, like the host's sessions.
 function cookie(name: string, key: string) {
-  return (
-    name +
-    '=' +
-    key +
-    '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
-    (key ? 43200 : 0)
-  )
+  return name + '=' + key + '; Path=/; HttpOnly; SameSite=Strict'
+}
+
+function redirect(res: ServerResponse, location: string) {
+  res.writeHead(303, { Location: location })
+  res.end()
 }
 
 export function studioHost({ core, sessions, dist }: Options) {
@@ -159,13 +158,14 @@ export function studioHost({ core, sessions, dist }: Options) {
       res.setHeader('Set-Cookie', cookie(name, sessions.acceptLink(token)))
     } catch (err) {
       if (!(err instanceof HostError) || err.status !== 401) throw err
+      // A browser that is already signed in goes straight to Studio.
+      if (sessions.lookup(sessionKey(req, name))) return redirect(res, '/')
       res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
       return res.end(
         '<!doctype html><meta charset="utf-8"><title>Studio</title><p>' + linkMessage + '</p>',
       )
     }
-    res.writeHead(303, { Location: '/?opened=1' })
-    res.end()
+    redirect(res, '/?opened=1')
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -192,7 +192,7 @@ export function studioHost({ core, sessions, dist }: Options) {
     const key = sessionKey(req, name)
     const session = sessions.lookup(key)
     if (!session) throw new HostError(401, 'Sign in on this computer to continue.')
-    return signedRoute(req, res, route, session, key, name)
+    return signedRoute(req, res, route, session, key)
   }
 
   async function signedRoute(
@@ -201,14 +201,8 @@ export function studioHost({ core, sessions, dist }: Options) {
     route: string,
     session: Session,
     key: string,
-    name: string,
   ) {
     const signed = () => sessions.lookup(key) === session
-    if (route === 'POST /api/forget') {
-      sessions.revoke(session.id)
-      res.setHeader('Set-Cookie', cookie(name, ''))
-      return json(res, { ok: true })
-    }
     const auth = session.ownerCookie
     if (route === 'GET /api/snapshot') {
       if (clientNumber(req) < STUDIO_CLIENT)
@@ -220,7 +214,6 @@ export function studioHost({ core, sessions, dist }: Options) {
       if (!signed()) throw new HostError(401, signInAgain)
       return json(res, {
         device: session.id,
-        expires: session.expires,
         owner: authorized,
         canEdit: authorized && models.length > 0,
         snapshot: { ...snapshot, models },
@@ -247,7 +240,10 @@ export function studioHost({ core, sessions, dist }: Options) {
       return json(res, await core.saveHome(auth, await body(req), signed))
     if (route === 'GET /api/proofs') {
       if (!(await core.human(auth)) || !signed()) {
-        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+        throw new HostError(
+          403,
+          'Sign in again to make changes. Press Enter in the terminal where nativ studio runs.',
+        )
       }
       const proof = await core.proofs(query.get('task'))
       if (!signed()) throw new HostError(401, signInAgain)

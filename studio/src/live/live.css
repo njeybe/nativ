@@ -148,12 +148,6 @@
 .run-state:is(.Paused, .Waiting) {
   color: var(--gold);
 }
-.live .sign-in-card {
-  margin-top: var(--space-4);
-}
-.sign-in-card > * + * {
-  margin-top: var(--space-3);
-}
 .live .settings {
   max-height: min(calc(100dvh - 56px), 680px);
 }

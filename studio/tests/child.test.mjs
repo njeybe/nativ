@@ -49,6 +49,7 @@ function startMessage(f, extra = {}) {
       port: 0,
       web,
       interactive: false,
+      open: true,
       ...extra,
     },
   }
@@ -205,21 +206,59 @@ test('the banner shows one address, and it is the sign-in link', async (t) => {
   const addresses = run.output.match(/http:\/\/127\.0\.0\.1:\d+/g)
   assert.deepEqual(addresses, [ready.openUrl.split('/api/')[0]])
   assert.match(run.output, /Sign in: http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=[0-9a-f]{64}\n/)
-  assert.match(run.output, /The link works once, for five minutes\. Type open for a new one\./)
+  assert.doesNotMatch(run.output, /type open|Commands:|studio>/)
 })
 
-test('open in the terminal sends a new sign-in link that works once', async (t) => {
+async function waitForOpens(run, count) {
+  for (let i = 0; i < 100; i++) {
+    const opens = run.messages.filter((m) => m.type === 'open')
+    if (opens.length >= count) return opens
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.fail('no open message ' + count)
+}
+
+test('Enter in the terminal sends a new sign-in link that works once', async (t) => {
   const f = await fixture()
   t.after(f.close)
   const run = spawn(t)
   run.child.send(startMessage(f, { interactive: true }).message)
   await run.ready()
-  run.child.stdin.write('open\n')
-  const opened = await run.open()
+  run.child.stdin.write('\n')
+  const [opened] = await waitForOpens(run, 1)
   assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=[0-9a-f]{64}$/)
   assert.equal(await signIn(opened.url), true)
   const reused = await fetch(opened.url, { redirect: 'manual' })
   assert.equal(reused.status, 401)
   run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+
+test('two quick Enters send two links and the last one works', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f, { interactive: true }).message)
+  await run.ready()
+  run.child.stdin.write('\n\n')
+  const [first, second] = await waitForOpens(run, 2)
+  assert.notEqual(first.url, second.url)
+  const stale = await fetch(first.url, { redirect: 'manual' })
+  assert.equal(stale.status, 401)
+  assert.equal(await signIn(second.url), true)
+  run.child.send({ type: 'stop' })
+  assert.equal(await run.exit, 0)
+})
+
+test('typed text without Enter sends nothing, and Ctrl+C stops the host', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const run = spawn(t)
+  run.child.send(startMessage(f, { interactive: true }).message)
+  await run.ready()
+  run.child.stdin.write('open')
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.equal(run.messages.filter((m) => m.type === 'open').length, 0)
+  run.child.stdin.write(Buffer.from([0x03]))
   assert.equal(await run.exit, 0)
 })

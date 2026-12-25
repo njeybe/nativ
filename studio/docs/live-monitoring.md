@@ -12,9 +12,9 @@ From the project directory you want to follow, run one command in one terminal.
 nativ studio
 ```
 
-The browser opens and signs you in. The sign-in is a single-use link that lasts five
-minutes. If the browser did not open, or the link was used, type `open` at the `studio>` prompt
-in the same terminal for a new link.
+The browser opens and signs you in. Studio stays signed in until it stops. To open Studio
+again, press Enter in the same terminal. Each Enter makes a new sign-in link. If the browser did
+not open, Studio prints the link to use.
 
 The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for another port, and
 `--no-open` to keep the browser closed. Two projects can be open at once. The second one takes
@@ -144,15 +144,15 @@ paused until the connection is back. Select **Try again** after you fix the caus
 | **Core changed while Studio was open.** | Core was replaced by a version that this Studio cannot use. | Restart `nativ studio` with the version of nativ that runs Core. |
 | **Studio has been updated.** | This browser is using an older copy of Studio. | Select **Reload Studio**. The browser loads the version on the host. |
 | **Couldn't load the project.** | The host sent data Studio cannot read. | Select **Try again**. If it repeats, check the host terminal for errors. |
-| **This link has expired or was already used.** | The sign-in link lasts five minutes and works once. | Type `open` at the `studio>` prompt in the terminal for a new link. |
+| **Studio was restarted.** | The Studio host stopped, so its sign-in ended. Old links last five minutes and work once. | Press Enter in the terminal where `nativ studio` runs. Studio opens here again. If no terminal is running, run `nativ studio`. |
 
 ## Security
 
 Studio runs on this computer only. It listens on `127.0.0.1`, and the sign-in lives in
 this browser. Do not publish its port, and do not put it behind a tunnel or a shared address.
 
-Sessions last up to 12 hours and live in host memory. A host restart needs a new sign-in with
-`open`. Session cookies are HTTP-only. Core's launch key, provider credentials, raw logs,
+A session lasts until Studio stops and lives in host memory. A host restart needs a new sign-in:
+press Enter in its terminal. Session cookies are HTTP-only and have no expiry. Core's launch key, provider credentials, raw logs,
 commands and transcripts stay on the computer.
 
 Use an isolated project for real writes and checks.
@@ -175,7 +175,7 @@ npm run build
 npm run host
 ```
 
-This flow asks for the sign-in link. Enter it only in the terminal on the computer.
+This flow prints the sign-in link. Use it only in the terminal on the computer.
 For other ports, use `npm run host -- --core-port 4983 --port 4790` with the numbers changed to
 match.
 

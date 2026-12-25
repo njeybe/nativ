@@ -53,11 +53,21 @@ function isSignInLink(link: string, readyUrl: string): boolean {
   );
 }
 
-// Opens the browser for each sign-in link the host sends after it is ready; anything else is ignored.
-function answerOpenRequests(child: ChildProcess, readyUrl: string, opener: (url: string) => void): void {
+// Each sign-in link the host sends after it is ready is opened, or printed with --no-open.
+// The link is always printed, so a browser that does not open still has a working link.
+function answerOpenRequests(
+  child: ChildProcess,
+  readyUrl: string,
+  opener: (url: string) => void,
+  open: boolean,
+): void {
   child.on('message', (raw: unknown) => {
     const link = parseOpenRequest(raw);
-    if (link && isSignInLink(link, readyUrl)) opener(link);
+    if (!link || !isSignInLink(link, readyUrl)) return;
+    if (!open) return console.log('Sign in: ' + link);
+    opener(link);
+    console.log('Opened Studio in your browser.');
+    console.log('If it did not open, use this link: ' + link);
   });
 }
 
@@ -161,7 +171,7 @@ function coreUrl(core: CoreStart): string {
   return `http://127.0.0.1:${core.handle.port}/`;
 }
 
-function startMessage(studio: Studio, core: CoreStart, port: number) {
+function startMessage(studio: Studio, core: CoreStart, port: number, open: boolean) {
   return {
     type: 'start',
     corePort: core.handle.port,
@@ -169,6 +179,7 @@ function startMessage(studio: Studio, core: CoreStart, port: number) {
     port,
     web: studio.web,
     interactive: core.interactive,
+    open,
   };
 }
 
@@ -180,6 +191,7 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
 
   const port = parsePortOption(options.port === undefined ? undefined : String(options.port), DEFAULT_NEW_STUDIO_PORT);
   if (port === null) return;
+  const open = options.open !== false;
 
   let core: CoreStart;
   try {
@@ -207,7 +219,7 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
   for (const name of STOP_SIGNALS) process.on(name, onSignal);
 
   try {
-    child.send(startMessage(studio, core, port));
+    child.send(startMessage(studio, core, port, open));
     const reply = await waitForReply(child);
     if (reply.type === 'failed') {
       killHost(child);
@@ -220,8 +232,8 @@ export async function runNewStudio(targetDirArg?: string, options: NewStudioOpti
       return;
     }
     const opener = options.opener ?? openBrowser;
-    if (options.open !== false) opener(reply.openUrl ?? reply.url);
-    answerOpenRequests(child, reply.url, opener);
+    if (open) opener(reply.openUrl ?? reply.url);
+    answerOpenRequests(child, reply.url, opener, open);
     const code = await exited;
     if (stopping || code === 0) return;
     console.log(pc.red('\nThe Studio window stopped working. nativ is still running.'));

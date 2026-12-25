@@ -15,7 +15,6 @@ import { ModelEditor } from './ModelEditor'
 import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
 import { LiveSettings } from './LiveSettings'
-import { SignInSettings } from './SignInSettings'
 import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, label } from './summary'
@@ -38,7 +37,7 @@ export default function LiveStudio() {
 }
 
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
-  const { status, cause, baseline, refresh, forget, cacheFailed } = monitor
+  const { status, cause, baseline, refresh, cacheFailed } = monitor
   const [route, setRoute] = useState(readRoute)
   const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
@@ -47,7 +46,6 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   const [busy, setBusy] = useState(false)
   const data = session.snapshot
   const offline = status !== 'live'
-  const device = { session, offline, forget, refresh }
   const panel = stack.at(-1)
   const parent = stack.at(-2)
   const role = panel?.kind === 'model' ? data.roles.find((r) => r.role === panel.role) : undefined
@@ -189,7 +187,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       stamp={
         <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
       }
-      preferences={(close) => <SignInSettings {...device} closePreferences={close} />}
+      preferences={() =>
+        session.owner ? null : <p>Read-only. To make changes, run nativ studio in a terminal.</p>
+      }
     >
       {status === 'checking' && <Notice>Checking connection…</Notice>}
       {status === 'offline' && (
@@ -198,7 +198,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div key={page} className="page">
-        {page === 'Settings' && <LiveSettings {...device} />}
+        {page === 'Settings' && <LiveSettings session={session} offline={offline} />}
         {page === 'Overview' && <Overview view={view} baseline={baseline} />}
         {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
         {page === 'Tasks' && (

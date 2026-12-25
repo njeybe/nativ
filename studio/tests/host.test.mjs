@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { fixture, finishedActivity } from './fixture.ts'
 import { Core, checkCoreVersion, readProjectName } from '../host/core.ts'
 import { studioHost } from '../host/server.ts'
-import { COMMANDS, UNKNOWN_LINE, printCommands } from '../host/run.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Sessions } from '../host/sessions.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
@@ -42,24 +41,24 @@ async function host(t, options) {
   return { ...f, request, signIn }
 }
 
-test('sign-in links are short-lived, single use and revocable', (t) => {
+test('sign-in links are short-lived and single use, and a session lasts until the host stops', (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   const sessions = new Sessions()
   const link = sessions.issueLink()
   const session = sessions.acceptLink(link)
   assert.throws(() => sessions.acceptLink(link))
   assert.ok(sessions.lookup(session))
-  sessions.revoke(sessions.lookup(session).id)
-  assert.equal(sessions.lookup(session), undefined)
   const stale = sessions.issueLink()
   t.mock.timers.tick(5 * 60 * 1000 + 1)
   assert.throws(() => sessions.acceptLink(stale))
-  const expiring = sessions.acceptLink(sessions.issueLink())
-  t.mock.timers.tick(12 * 60 * 60 * 1000)
-  assert.equal(sessions.lookup(expiring), undefined)
+  const kept = sessions.acceptLink(sessions.issueLink())
+  t.mock.timers.tick(13 * 60 * 60 * 1000)
+  assert.ok(sessions.lookup(kept))
+  sessions.clear()
+  assert.equal(sessions.lookup(kept), undefined)
 })
 
-test('the host restricts endpoints and credentials, including after sign-out', async (t) => {
+test('the host restricts endpoints and credentials, including after it stops sessions', async (t) => {
   const { sessions, request, signIn } = await host(t)
   assert.equal((await request('snapshot')).status, 401)
   await signIn(false)
@@ -78,7 +77,7 @@ test('the host restricts endpoints and credentials, including after sign-out', a
     JSON.stringify(payload),
     /internal-only|private\/path|raw tool|sensitive-session|nativ_studio_key/,
   )
-  sessions.revoke(payload.device)
+  sessions.clear()
   assert.equal((await request('snapshot')).status, 401)
 })
 
@@ -1196,7 +1195,7 @@ test('project settings outside the definition never reach Core', async (t) => {
 })
 
 const linkMessage =
-  'This link has expired or was already used. Type open in the Studio terminal for a new one.'
+  'This link was already used or is too old. In the terminal where nativ studio runs, press Enter.'
 
 test('a single-use sign-in link opens an owner session once', async (t) => {
   const f = await host(t)
@@ -1212,8 +1211,21 @@ test('a single-use sign-in link opens an owner session once', async (t) => {
   assert.equal(reused.headers.get('set-cookie'), null)
   assert.equal(reused.headers.get('content-type'), 'text/html; charset=utf-8')
   const page = await reused.text()
-  assert.match(page, /expired or was already used/)
+  assert.match(page, /already used or is too old/)
   assert.doesNotMatch(page, new RegExp(token + '|<script'))
+})
+
+test('a used sign-in link sends a browser that is already signed in to Studio', async (t) => {
+  const f = await host(t)
+  const token = f.sessions.issueLink('owner-grant')
+  const open = (headers = {}) =>
+    fetch(f.address + '/api/open?token=' + token, { redirect: 'manual', headers })
+  const cookie = (await open()).headers.get('set-cookie').split(';')[0]
+  const signedIn = await open({ cookie })
+  assert.equal(signedIn.status, 303)
+  assert.equal(signedIn.headers.get('location'), '/')
+  const signedOut = await open()
+  assert.equal(signedOut.status, 401)
 })
 
 test('a link without an owner cookie opens a viewer session', async (t) => {
@@ -1303,7 +1315,7 @@ test('the host works through localhost, with Host and Origin matching each other
     )
   assert.equal((await studio('snapshot', 'http://' + local, local)).status, 200)
   assert.equal((await studio('snapshot', undefined, local)).status, 200)
-  assert.equal((await studio('forget', 'http://' + local, local, 'POST')).status, 200)
+  assert.equal((await studio('forget', 'http://' + local, local, 'POST')).status, 404)
   const refused = [
     ['http://127.0.0.1:' + port, local],
     ['http://' + local, '127.0.0.1:' + port],
@@ -1388,23 +1400,6 @@ test('the removed code and device routes answer 404, signed in or not', async (t
     const signedOut = await send(f.address, computerAt(f), path, method, payload)
     assert.equal(signedOut.status, 404, path)
   }
-})
-
-test('the prompt answers only open and quit', () => {
-  assert.equal(UNKNOWN_LINE, 'Use open to sign in on this computer, or quit.')
-  assert.equal(COMMANDS, 'Commands: open (sign in on this computer), quit.')
-})
-
-test('the command list says open signs in on this computer', () => {
-  const lines = []
-  const log = console.log
-  console.log = (...args) => lines.push(args.join(' '))
-  try {
-    printCommands()
-  } finally {
-    console.log = log
-  }
-  assert.ok(lines.some((line) => line.includes('open (sign in on this computer)')))
 })
 
 const providerList = (state) => ({

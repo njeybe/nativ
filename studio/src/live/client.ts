@@ -54,7 +54,7 @@ export function previous(): Session | undefined {
     const cached = localStorage.getItem(cacheKey)
     if (!cached) return
     const parsed = sessionSchema.safeParse(JSON.parse(cached))
-    if (parsed.success && parsed.data.expires > Date.now()) return parsed.data
+    if (parsed.success) return parsed.data
     localStorage.removeItem(cacheKey)
   } catch {
     return undefined

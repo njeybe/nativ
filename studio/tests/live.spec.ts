@@ -1,7 +1,12 @@
+import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { PROJECT_SETTINGS } from '../src/live/project-settings.ts'
 import { fixture, finishedActivity } from './fixture.ts'
+
+const settingsShots = fileURLToPath(new URL('../test-results/settings/', import.meta.url))
+mkdirSync(settingsShots, { recursive: true })
 
 let host: Awaited<ReturnType<typeof fixture>>
 
@@ -147,7 +152,7 @@ test('when Core is asleep snapshots stay readable,writes stop and revocation cle
   host.state.offline = false
   host.sessions.clear()
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.locator('h1')).toHaveText('Sign in on this computer')
+  await expect(page.locator('h1')).toHaveText('Studio was restarted.')
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.live.snapshot.v1'))).toBeNull()
 })
 
@@ -207,12 +212,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.locator('.source-menu:visible').click()
   await expect(page.getByLabel('Demo state')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.locator('h1')).toHaveText('Sign in on this computer')
-  const after = await page.request.get(host.address + '/api/snapshot', {
-    headers: { 'X-Studio': '1', 'X-Studio-Client': '1' },
-  })
-  expect(after.status()).toBe(401)
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
 })
 
 async function openReview(page: Page) {
@@ -1084,11 +1084,26 @@ test('each Tasks deep link restores its tab and focused task on reload', async (
 
 async function openSettings(page: Page, owner = true) {
   await connect(page, owner)
-  await page.locator('.source-menu:visible').click()
-  await page.getByRole('link', { name: 'Open Settings' }).click()
+  await page.keyboard.press('Control+,')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page).toHaveURL(/#page=Settings$/)
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`Settings at 1440 px in ${theme} is saved for review`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const scheme = theme === 'light' ? 'Light' : 'Dark'
+    await page.addInitScript((value) => {
+      localStorage.setItem(
+        'nativ-studio.live.appearance.v1',
+        JSON.stringify({ scheme: value, solid: null, reduceMotion: false }),
+      )
+    }, scheme)
+    await openSettings(page)
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+    await page.screenshot({ path: settingsShots + `settings-${theme}.png`, fullPage: true })
+  })
 }
 
 test('live Settings shares browser preferences, keeps five destinations and restores its link', async ({
@@ -1097,7 +1112,7 @@ test('live Settings shares browser preferences, keeps five destinations and rest
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openSettings(page)
   const browser = page.getByRole('region', { name: 'This browser' })
-  await expect(browser).toContainText('Appearance and sign-in stay in this browser')
+  await expect(browser).toContainText('Appearance stays in this browser')
   await expect(page.getByRole('region', { name: 'Project', exact: true })).toContainText(
     'Changes apply to everyone',
   )
