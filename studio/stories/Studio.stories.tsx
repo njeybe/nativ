@@ -55,7 +55,7 @@ function History({ empty = false, recent = false }) {
 }
 
 export const ActivityAndInspector: Story = {
-  parameters: { guide: 'Open an event to inspect the run and its model with viewer access.' },
+  parameters: { guide: 'Open an event to inspect the run and its model in read-only mode.' },
   render: () => <History />,
 }
 export const RecentActivity: Story = { render: () => <History recent /> }

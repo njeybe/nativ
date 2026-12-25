@@ -443,7 +443,7 @@ function escalationItem(item: ReturnType<typeof readEscalation>, known: Set<stri
     tasks: [item.taskId],
     raised: item.timestamp,
     title: matched || credential
-      ? 'Owner decision required'
+      ? 'Your decision is required'
       : display(item.summary ?? '', 'Escalation for ' + item.taskId),
     reason: credential ? 'Finish setting up access in the terminal.' : summary,
     sensitive: SENSITIVE_TYPES.includes(item.type),

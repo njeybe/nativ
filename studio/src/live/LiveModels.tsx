@@ -46,7 +46,10 @@ interface Reason {
 function accessReason(session: Session, offline: boolean): Reason | undefined {
   if (offline) return undefined
   if (!session.owner)
-    return { icon: <Eye size={21} />, text: 'Viewer access. Only an owner can change models.' }
+    return {
+      icon: <Eye size={21} />,
+      text: 'Read-only. To change models, run nativ studio in a terminal.',
+    }
   if (session.providers === 'failed')
     return {
       icon: <CloudOff size={21} />,

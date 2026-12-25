@@ -13,7 +13,7 @@ const destinations = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models']
 async function connect(page: Page, owner = false) {
   await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
 function nav(page: Page, name: string) {
@@ -95,7 +95,7 @@ for (const owner of [false, true]) {
     await expect(page.locator('.check-in')).toContainText('Review request')
     await expect(page.locator('.check-in')).not.toContainText('No decisions waiting')
     await page.locator('.request-link').click()
-    await expect(dialog).toContainText('Owner decisions · 1 open')
+    await expect(dialog).toContainText('Your decisions · 1 open')
     await expect(dialog).toContainText('The proposed change needs owner review.')
     await expect(dialog).toContainText('No matching task')
     await expect(dialog).not.toContainText('No decisions waiting')

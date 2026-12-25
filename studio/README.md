@@ -7,7 +7,7 @@ Core.
 ## Run live monitoring
 
 From the project you want to follow, run `nativ studio` in a terminal. The browser opens and
-signs you in as owner.
+signs you in.
 
 Studio developers run the host from this repository instead. Start Core with
 `nativ studio --legacy --no-open` in a second terminal, then run `npm ci`, `npm run build` and
@@ -32,7 +32,7 @@ npm run dev
 1. Open **Overview**. Select a release count to filter tasks, or open **Needs attention** to inspect three failed checks.
 2. Open **Backend** and choose **Change Backend model**. Turn off **Use Worker default**, pick a model and save. Task #87 keeps its original model. Search for #90 to see the new assignment on the queued task.
 3. Use **Agents** to change the timeline scale, **Activity** to inspect events, and **Models** to review defaults and overrides.
-4. Open the **Demo** menu for the completed, offline and viewer states, light mode and reduced transparency. Offline and viewer access disable saving.
+4. Open the **Demo** menu for the completed, offline and read-only states, light mode and reduced transparency. Offline and read-only access disable saving.
 5. Use Command-K or Control-K to find a task and Escape to dismiss a panel. The layout adapts to the window width.
 
 ## Build and preview the static demo

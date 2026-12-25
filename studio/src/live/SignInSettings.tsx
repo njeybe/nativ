@@ -35,8 +35,8 @@ export function SignInSettings({ session, offline, forget, refresh, closePrefere
           Open Settings
         </a>
       )}
-      <p>Signed in as {owner ? 'Owner' : 'Viewer'}</p>
       <small>Signed in until {stamp(expires)}.</small>
+      {!owner && <p>Read-only. To make changes, run nativ studio in a terminal.</p>}
       {error && <Notice error>{error}</Notice>}
       <Button variant="secondary" disabled={offline || busy} onClick={() => void signOut()}>
         Sign out

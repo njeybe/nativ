@@ -159,7 +159,7 @@ export function LiveSettings(device: ComponentProps<typeof SignInSettings>) {
         <p>
           Changes apply to everyone.
           {!owner
-            ? ' Viewer access is read-only.'
+            ? ' Read-only. To change project settings, run nativ studio in a terminal.'
             : offline
               ? ' Reconnect to edit project settings.'
               : ''}
@@ -201,7 +201,9 @@ export function LiveSettings(device: ComponentProps<typeof SignInSettings>) {
           <Card>
             <div style={stack}>
               <h3>Home layout</h3>
-              {!owner && <small>Only an owner can view or change the Home layout.</small>}
+              {!owner && (
+                <small>Read-only. To view or change the Home layout, run nativ studio in a terminal.</small>
+              )}
               {owner && offline && !current && <small>Reconnect to load the Home layout.</small>}
               {owner && current && (
                 <>

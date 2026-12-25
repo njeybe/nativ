@@ -79,7 +79,7 @@ export function Details({ panel, view, owner, refresh, onTabChange }: DetailsPro
     ? 'Reconnect to review evidence.'
     : owner
       ? undefined
-      : 'Viewer access. Only an owner can review evidence.'
+      : 'Read-only. To review evidence, run nativ studio in a terminal.'
   if (panel.kind === 'requests') return <InboxPanel view={view} owner={owner} />
   if (panel.kind === 'model') return <h2 id="detail-title">Role unavailable</h2>
   const lane = panel.kind === 'lane' ? data.lanes.find((l) => l.id === panel.id) : undefined
@@ -145,7 +145,7 @@ export function Details({ panel, view, owner, refresh, onTabChange }: DetailsPro
         <TabsContent value="transcript">
           {unavailable ? (
             <p role="status">
-              {owner ? unavailable : 'Viewer access. Only an owner can view transcripts.'}
+              {owner ? unavailable : 'Read-only. To view transcripts, run nativ studio in a terminal.'}
             </p>
           ) : (
             <RunLog task={taskId} started={(lane ?? finished)?.started} />
@@ -274,7 +274,7 @@ function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
       <h2 id="detail-title" tabIndex={-1} ref={heading}>
         Needs you
       </h2>
-      {!owner && <Notice>Viewer access. Only an owner can decide requests.</Notice>}
+      {!owner && <Notice>Read-only. To decide requests, run nativ studio in a terminal.</Notice>}
       {allowed && status.busy && <Notice>Checking the decision on this computer…</Notice>}
       {allowed && status.error && <Notice error>{status.error}</Notice>}
       {allowed && status.needsRefresh && (
@@ -291,7 +291,7 @@ function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
         </>
       ) : (
         <>
-          <h3>Owner decisions · {count} open</h3>
+          <h3>Your decisions · {count} open</h3>
           {ready && eligible.length > 0 && (
             <Button variant="secondary" onClick={() => setReviewing('list')}>
               Review low-risk changes ({eligible.length})

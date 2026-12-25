@@ -13,7 +13,7 @@ test.afterEach(() => host.close())
 async function connect(page: Page, owner = false) {
   await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
 function nav(page: Page, name: string) {
@@ -201,7 +201,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
     }
   }
   await page.getByRole('button', { name: /Backend/ }).click()
-  await expect(page.getByRole('dialog')).toContainText('Viewer access')
+  await expect(page.getByRole('dialog')).toContainText('Read-only')
   await expect(page.locator('dialog select')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -230,7 +230,7 @@ test('viewers and disconnected owners are told why review is unavailable and not
 }) => {
   await connect(page)
   await openReview(page)
-  await expect(page.getByRole('dialog')).toContainText('Only an owner can review evidence')
+  await expect(page.getByRole('dialog')).toContainText('Read-only. To review evidence, run nativ studio in a terminal.')
   await expect(page.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
   expect(host.state.proofReads).toBe(0)
 })
@@ -278,7 +278,7 @@ test('review closes when connectivity or owner access is lost and reloads eviden
 
   host.state.human = false
   await signal(page, 'online')
-  await expect(dialog).toContainText('Only an owner can review evidence')
+  await expect(dialog).toContainText('Read-only. To review evidence, run nativ studio in a terminal.')
   await expect(dialog.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
   const lost = host.state.proofReads
   host.state.human = true
@@ -467,7 +467,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   await expect(page.locator('.since')).toContainText('1 new request')
   const review = page.locator('.request-link')
   await review.press('Enter')
-  await expect(dialog).toContainText('Owner decisions · 1 open')
+  await expect(dialog).toContainText('Your decisions · 1 open')
   await expect(dialog).toContainText('No matching task')
   await expect(dialog).toContainText('The proposed change needs owner review.')
   await expect(dialog).toContainText('Task task-999 stays blocked')
@@ -816,14 +816,14 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   const dialog = await inspectTask(page, false)
   for (const name of ['Transcript', 'Changes', 'Checks', 'Evidence']) {
     await dialog.getByRole('tab', { name }).click()
-    await expect(dialog.getByRole('tabpanel')).toContainText('Viewer access')
+    await expect(dialog.getByRole('tabpanel')).toContainText('Read-only')
     await expect(dialog.getByRole('switch')).toHaveCount(0)
     await expect(dialog.locator('pre')).toHaveCount(0)
   }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Worktrees' }).click()
-  await expect(page.getByRole('tabpanel')).toContainText('Viewer access')
+  await expect(page.getByRole('tabpanel')).toContainText('Read-only')
   expect(reads).toEqual([])
 })
 
@@ -1183,11 +1183,13 @@ test('viewers can read project values without requesting the owner-only layout',
     if (request.url().endsWith('/api/home')) reads.push(request.url())
   })
   await openSettings(page, false)
-  await expect(page.getByText(/Viewer access is read-only/)).toBeVisible()
+  await expect(page.getByText(/Read-only\. To change project settings/)).toBeVisible()
   await expect(page.getByLabel('Parallel tasks')).toHaveValue('2')
   await expect(page.getByLabel('Parallel tasks')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
-  await expect(page.getByText('Only an owner can view or change the Home layout.')).toBeVisible()
+  await expect(
+    page.getByText('Read-only. To view or change the Home layout, run nativ studio in a terminal.'),
+  ).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Reduce transparency' })).toBeEnabled()
   expect(reads).toEqual([])
   expect(host.state.writes).toBe(0)

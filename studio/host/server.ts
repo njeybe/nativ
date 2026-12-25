@@ -228,7 +228,9 @@ export function studioHost({ core, sessions, dist }: Options) {
       })
     }
     if (route === 'GET /api/settings') return json(res, await core.projectSettings())
-    if (!auth) throw new HostError(403, 'Owner access is required.')
+    if (!auth) {
+      throw new HostError(403, 'This Studio is read-only. To make changes, run nativ studio in a terminal.')
+    }
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
     if (route in READS) {
       const read = READS[route as keyof typeof READS](core)
@@ -244,7 +246,9 @@ export function studioHost({ core, sessions, dist }: Options) {
     if (route === 'PUT /api/home')
       return json(res, await core.saveHome(auth, await body(req), signed))
     if (route === 'GET /api/proofs') {
-      if (!(await core.human(auth)) || !signed()) throw new HostError(403, 'Owner access expired.')
+      if (!(await core.human(auth)) || !signed()) {
+        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+      }
       const proof = await core.proofs(query.get('task'))
       if (!signed()) throw new HostError(401, signInAgain)
       return json(res, proof)

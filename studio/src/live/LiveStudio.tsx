@@ -54,7 +54,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   const locked = offline
     ? 'Reconnect to change models.'
     : !session.owner
-      ? 'Viewer access. Only an owner can change models.'
+      ? 'Read-only. To change models, run nativ studio in a terminal.'
       : !session.canEdit
         ? session.providers === undefined && data.roles.length > 0
           ? 'Checking which models are available.'
@@ -146,7 +146,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       : 'Offline'
     : session.owner
       ? 'Live'
-      : 'Viewer'
+      : 'Read-only'
   return (
     <StudioShell
       inspecting={!!panel}

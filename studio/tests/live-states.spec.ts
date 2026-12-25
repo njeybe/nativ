@@ -20,7 +20,7 @@ test.afterEach(() => host.close())
 async function connect(page: Page) {
   await page.goto(host.issueLink())
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText('Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText('Read-only')
 }
 
 async function refresh(page: Page) {
@@ -71,7 +71,7 @@ for (const size of sizes) {
       await expectNoDemo(page)
       await page.unroute(snapshot)
       await notice.getByRole('button', { name: 'Try again' }).click()
-      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer')
+      await expect(page.locator('.source-menu:visible')).toHaveText('Read-only')
       await expect(notice).toHaveCount(0)
     })
 
@@ -101,7 +101,7 @@ for (const size of sizes) {
       await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
       await expectNoDemo(page)
       host.state.offline = false
-      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 12000 })
+      await expect(page.locator('.source-menu:visible')).toHaveText('Read-only', { timeout: 12000 })
       await expect(notice).toHaveCount(0)
     })
 
@@ -165,7 +165,7 @@ for (const size of sizes) {
       await expect(page.locator('.connect button')).toHaveCount(0)
       await expectNoDemo(page)
       await page.unroute(snapshot)
-      await expect(page.locator('.source-menu:visible')).toHaveText('Viewer', { timeout: 12000 })
+      await expect(page.locator('.source-menu:visible')).toHaveText('Read-only', { timeout: 12000 })
     })
 
     test('an older browser reloads the shell once and never loops', async ({ page }) => {
@@ -376,7 +376,7 @@ test('Worktrees is project-wide and explains viewer access without a private rea
   await connect(page)
   await page.goto(host.address + '/#page=Tasks&tasks=worktrees')
   await expect(page.getByText('Project worktrees')).toBeVisible()
-  await expect(page.getByText('Only an owner can view worktrees.')).toBeVisible()
+  await expect(page.getByText('Read-only. To view worktrees, run nativ studio in a terminal.')).toBeVisible()
   await expect(page.getByText('You can still browse Board and Flow.')).toBeVisible()
   await expect(page.getByLabel('Milestone')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
@@ -479,7 +479,7 @@ test.describe('Models states', () => {
     await connect(page)
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
-    await expect(models).toContainText('Viewer access. Only an owner can change models.')
+    await expect(models).toContainText('Read-only. To change models, run nativ studio in a terminal.')
     await expect(models.locator('.default-model')).toContainText('View default')
     const counts = models.locator('.provider-filter')
     await expect(counts).toContainText('By provider')
@@ -505,7 +505,7 @@ const widths = [1440, 820, 390, 320]
 async function signInAs(page: Page, owner: boolean) {
   await page.goto(host.issueLink(owner))
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Viewer')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
 for (const mode of modes) {

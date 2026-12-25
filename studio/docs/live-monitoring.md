@@ -12,7 +12,7 @@ From the project directory you want to follow, run one command in one terminal.
 nativ studio
 ```
 
-The browser opens and signs you in as owner. The sign-in is a single-use link that lasts five
+The browser opens and signs you in. The sign-in is a single-use link that lasts five
 minutes. If the browser did not open, or the link was used, type `open` at the `studio>` prompt
 in the same terminal for a new link.
 
@@ -21,8 +21,9 @@ The default address is [127.0.0.1:4790](http://127.0.0.1:4790). Use `-p` for ano
 the next free port. Studio tries each of the next nine ports in turn and stops with a message only when all ten are in use. Press Ctrl+C in the
 terminal to stop. Studio stops with it.
 
-Without an interactive terminal, `nativ studio` cannot sign you in as owner. Run it from a
-terminal on the computer.
+Without an interactive terminal, `nativ studio` is read-only. A Studio started this way, for
+example by an agent, shows everything and changes nothing. Run `nativ studio` from a terminal on
+the computer to make changes.
 
 If the Studio files are missing from the install, `nativ studio` says so and opens the previous
 Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
@@ -52,7 +53,7 @@ Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
 - **Tasks** has a milestone picker, a status filter and a search for tasks, agents and models.
   Its tabs are **Board**, **Flow** and **Worktrees**. Owners also see **Add task**, which copies
   the `nativ task add` command to run on the computer.
-  - **Worktrees** lists the project's worktrees. Only an owner can open it. A row opens the
+  - **Worktrees** lists the project's worktrees. A read-only Studio does not open it. A row opens the
     task's transcript while it runs, or its changes after it finishes.
 - **Activity** has **All** and **Failures** tabs. A **Last 30 minutes** chart and a **By agent**
   list narrow the feed. Select a chart bar or an agent to filter.
@@ -64,9 +65,9 @@ Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
   Open a task, an agent run, a model or **Needs you**. A task or run has six tabs: **Overview**,
   **Transcript**, **Changes**, **Checks**, **Evidence** and **Decisions**. The link keeps the
   tab, so a reload or a pasted link opens the same view. Escape or Back returns to the page.
-- **Evidence review** in task details needs a connected owner. A viewer, or an owner who is
-  offline, sees why instead of the decision controls ("Viewer access. Only an owner can review
-  evidence." or "Reconnect to review evidence."). On reconnect Studio loads current evidence
+- **Evidence review** in task details needs a connected Studio that can make changes. A read-only
+  Studio, or one that is offline, sees why instead of the decision controls ("Read-only. To review
+  evidence, run nativ studio in a terminal." or "Reconnect to review evidence."). On reconnect Studio loads current evidence
   again before you can decide. A stale manual criterion offers **Pass** and **Fail** with a
   note. A stale automated check asks for a rerun instead.
 - **Models** shows the **Worker default** card and the roles in three groups: **Agents**,
@@ -82,10 +83,10 @@ Studio. To open the previous Studio yourself, run `nativ studio --legacy`.
   - When the provider list fails to load, Models says **Couldn't load providers.** Assignments
     stay visible, model changes are paused, and **Refresh** reloads the snapshot.
 
-## Decide and control as an owner
+## Decide and control
 
-Only a connected owner sees these controls. A viewer or an owner who is offline sees why they
-are off.
+Only a connected Studio that can make changes shows these controls. A read-only or offline
+Studio shows why they are off.
 
 - **Needs you** lists open requests: review escalations, plan changes and lessons. **Approve**
   or **Reject** shows a confirmation first. Leaving keeps the request pending. Low-risk lessons
@@ -114,7 +115,7 @@ are off.
 - **Project** holds **Project settings** and **Home layout**. Project settings are numbers
   such as parallel tasks, check timeouts and activity retention. Each has a range that Core
   also enforces. Saving asks you to confirm, because changes apply to everyone. Home layout
-  chooses the tiles and density of the Core home page. Viewers and offline owners read only.
+  chooses the tiles and density of the Core home page. Read-only and offline Studios only read.
 - **Host tools** lists what opens only on the computer. That is database browsing, record
   edits, provider credentials and sensitive decisions. It shows how to open the database: run
   `nativ studio --legacy` in another terminal, press Ctrl K (Cmd K on a Mac), type Database and
@@ -126,7 +127,7 @@ For the Core pages these screens replace, see [the migration table](migration.md
 
 Studio checks the foreground project every five seconds. The role and provider lists can be
 cached for 30 seconds. A save checks the current assignment, model availability, project and
-owner access again. If the response is lost, Studio requests the latest state and never
+sign-in again. If the response is lost, Studio requests the latest state and never
 automatically repeats the save. Core owns the final settings. Sensitive requests still
 require action on the computer. The page exposes no shell or file operations. Its only task
 controls are claim, run and stop for one task, and the plan controls above.
@@ -147,14 +148,14 @@ paused until the connection is back. Select **Try again** after you fix the caus
 
 ## Security
 
-Studio runs on this computer only. It listens on `127.0.0.1`, and the owner sign-in lives in
+Studio runs on this computer only. It listens on `127.0.0.1`, and the sign-in lives in
 this browser. Do not publish its port, and do not put it behind a tunnel or a shared address.
 
 Sessions last up to 12 hours and live in host memory. A host restart needs a new sign-in with
 `open`. Session cookies are HTTP-only. Core's launch key, provider credentials, raw logs,
 commands and transcripts stay on the computer.
 
-Use an isolated project for real owner writes and checks.
+Use an isolated project for real writes and checks.
 
 ## For Studio developers
 
@@ -174,7 +175,7 @@ npm run build
 npm run host
 ```
 
-This flow asks for the sign-in link for `owner`. Enter it only in the terminal on the computer.
+This flow asks for the sign-in link. Enter it only in the terminal on the computer.
 For other ports, use `npm run host -- --core-port 4983 --port 4790` with the numbers changed to
 match.
 

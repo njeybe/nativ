@@ -53,7 +53,7 @@ export function App({ initialPage = 'Overview' }: { initialPage?: Page | 'Settin
   const [error, setError] = useState('')
   const offline = mode === 'Offline' || !connected
   const complete = mode === 'All done'
-  const locked = offline || mode === 'Viewer'
+  const locked = offline || mode === 'Read-only'
   function changeMode(value: Mode) {
     if (value === 'All done') setFinishedTasks(finish(sampleTasks, choices))
     setMode(value)
@@ -127,7 +127,7 @@ export function App({ initialPage = 'Overview' }: { initialPage?: Page | 'Settin
     tasks: complete ? finishedTasks : sampleTasks,
     events: complete ? completed : activity,
   }
-  const state = offline ? 'Offline' : mode === 'Viewer' ? 'Viewer' : 'Demo'
+  const state = offline ? 'Offline' : mode === 'Read-only' ? 'Read-only' : 'Demo'
   const searchField = searchFields[page]
   const message = notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>
   return (

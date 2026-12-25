@@ -3,7 +3,7 @@
 The Studio demo and Storybook import the same [styles](../src/styles/index.css) and
 [React components](../src/components/ui/). The UI receives values and callbacks.
 Feature components own inheritance, the recorded run model, future assignments and
-the rules for viewer and offline access.
+the rules for read-only and offline access.
 
 ## Find a pattern
 
@@ -19,7 +19,7 @@ phone, tablet and desktop layouts.
 | Controls → Form fields | FormField, Input, Select, Switch | Toggle inheritance by tapping its label. Correct the two validation errors separately. |
 | Feedback | Notice, EmptyState, Skeleton | Dismiss a confirmation. Compare an offline message with an error and a loading placeholder. |
 | Overlays | Dialog, Sheet | Press Escape or swipe right in the sheet. Check where focus returns. |
-| Studio | Navigation, ActivityLog, Inspector | Open an event and inspect its model in viewer mode. Try the phone dock at 390 px. |
+| Studio | Navigation, ActivityLog, Inspector | Open an event and inspect its model in read-only mode. Try the phone dock at 390 px. |
 
 ## Overview prototype
 
@@ -84,7 +84,7 @@ switch back on and save to restore inheritance.
 
 Select a provider to filter the current list. Search covers both agents and subagents.
 The effort bars correspond to Low, Medium, High and Max. Model choices apply to future
-runs on this device. Running and finished tasks retain their recorded models. Viewer and
+runs on this device. Running and finished tasks retain their recorded models. Read-only and
 offline sessions can inspect assignments.
 
 These prototypes use demo data. The live screens use the same layouts with live data. See
@@ -116,7 +116,7 @@ returns to the parent.
 The live [Settings page](../src/live/LiveSettings.tsx) is the sixth destination, not a dock
 item. It uses Cards in three groups: **This browser**, **Project** and **Host tools**. It
 reuses the shared Switch, Select and Dialog, and the same appearance card as the demo.
-Writes ask for confirmation. Viewer and offline states disable the fields.
+Writes ask for confirmation. Read-only and offline states disable the fields.
 
 ## Reuse a control
 
@@ -165,7 +165,7 @@ one action. Use a plain card for groups that contain interactive rows.
 ## Verification
 
 `npm test` checks model and task rules. `npm run test:e2e` builds the production app and
-checks offline reload, viewer restrictions, model changes, storage failure, keyboard and
+checks offline reload, read-only restrictions, model changes, storage failure, keyboard and
 touch flows, contrast, motion, layout and accessibility. It also checks the output and
 offline cache for Storybook assets.
 

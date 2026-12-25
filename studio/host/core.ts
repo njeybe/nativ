@@ -456,7 +456,9 @@ export class Core {
       if (path === 'escalations/resolve' && response.status === 409) throw new HostError(409, STALE)
       if (reason && [400, 404, 409].includes(response.status))
         throw new HostError(response.status === 409 ? 409 : 422, reason)
-      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (response.status === 403) {
+        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+      }
       if (path.startsWith('proofs') && response.status === 404)
         throw new HostError(404, 'Core has no such proof.')
       if (path.startsWith('proofs') && response.status === 400)
@@ -639,7 +641,7 @@ export class Core {
         throw new HostError(422, 'Choose an available model and effort.')
       await this.plan()
       if (!(await this.human(cookie)) || !stillPaired())
-        throw new HostError(403, 'Owner access expired.')
+        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
       const { role, provider, model, effort } = next
       const result = await this.api('settings', cookie, {
         settings: { roles: { [role]: { provider, model, effort } } },
@@ -676,7 +678,9 @@ export class Core {
     if (!response.ok || !response.body) {
       await response.body?.cancel()
       if (response.status === 404) throw new HostError(404, 'The artifact is gone.')
-      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (response.status === 403) {
+        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+      }
       throw coreDown(response.status)
     }
     return { body: Readable.fromWeb(response.body as NodeStream), type, length: response.headers.get('content-length') }
@@ -703,7 +707,9 @@ export class Core {
       const code = await coreCode(response)
       if (MISSING_CODES.includes(code)) throw new HostError(404, 'Core has no such item.')
       if (response.status === 400) throw new HostError(422, 'Core declined this request.')
-      if (response.status === 403) throw new HostError(403, 'Core requires a new owner session.')
+      if (response.status === 403) {
+        throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
+      }
       throw coreDown(response.status)
     }
     const raw = await response.json().catch(() => null)
@@ -823,7 +829,7 @@ export class Core {
     const { task, criterion, result, note } = parsed.data
     const body = { task: segment(task, 'task'), criterion: segment(criterion, 'criterion'), result, note }
     if (!(await this.human(cookie)) || !stillPaired())
-      throw new HostError(403, 'Owner access expired.')
+      throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
     const raw = await this.api('proofs/decide', cookie, body, 'POST')
     validated('POST /api/pipeline/proofs/decide', raw)
   }
@@ -851,7 +857,7 @@ export class Core {
 
   private async owner(cookie: string, stillPaired: () => boolean) {
     if (!(await this.human(cookie)) || !stillPaired())
-      throw new HostError(403, 'Owner access expired.')
+      throw new HostError(403, 'Sign in again to make changes. In the terminal, type open.')
   }
 
   /** The current state of each task, read after a decision so the owner sees its effect. */
