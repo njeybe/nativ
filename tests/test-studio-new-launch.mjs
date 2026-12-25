@@ -335,6 +335,8 @@ const addressFileOf = (folder) => statePath(resolveState(folder), 'studioAddress
 const readAddressFile = (folder) => JSON.parse(fs.readFileSync(addressFileOf(folder), 'utf8'));
 const savedAddressBody = `process.send({ type: 'ready', url: 'http://x/', openUrl: null });
     setTimeout(() => process.exit(0), 100);`;
+// The host's start schema is strict, so a start without a saved address must not carry the key.
+const hasSavedAddressKey = (msg) => Object.hasOwn(msg, 'savedAddress');
 
 function clearAddress(folder) {
   fs.rmSync(addressFileOf(folder), { recursive: true, force: true });
@@ -346,7 +348,7 @@ await test('an address saved in one start is sent to the next start of the same 
   clearAddress(project);
   const saver = fakeStudio(`process.send({ type: 'ready', url: 'http://x/', openUrl: null });
     process.on('message', (m) => { if (m.type === 'address-saved') process.exit(0); });
-    process.send({ type: 'address', id: 'a1', origin: 'https://studio.example', port: 4801 });`);
+    process.send({ type: 'address', id: 1, origin: 'https://studio.example', port: 4801 });`);
   await launch(saver, { origin: 'https://cli.example' });
   assert.deepEqual(readAddressFile(project), { origin: 'https://studio.example', port: 4801 });
   const next = fakeStudio(savedAddressBody);
@@ -361,10 +363,10 @@ await test('--origin is not saved and another project gets no saved address', as
   fs.mkdirSync(other, { recursive: true });
   const studio = fakeStudio(savedAddressBody);
   await launch(studio, { origin: 'https://cli.example' });
-  assert.equal(studio.read().msg.savedAddress, null);
+  assert.equal(hasSavedAddressKey(studio.read().msg), false);
   assert.equal(fs.existsSync(addressFileOf(project)), false);
   await launch(studio, { folder: other });
-  assert.equal(studio.read().msg.savedAddress, null);
+  assert.equal(hasSavedAddressKey(studio.read().msg), false);
 });
 
 await test('a null origin removes the saved address and answers ok true', async () => {
@@ -378,12 +380,12 @@ await test('a null origin removes the saved address and answers ok true', async 
       fs.writeFileSync(${JSON.stringify(replyFile)}, JSON.stringify(m));
       process.exit(0);
     });
-    process.send({ type: 'address', id: 'a2', origin: null, port: 0 });`);
+    process.send({ type: 'address', id: 2, origin: null, port: 0 });`);
   await launch(remover);
   assert.equal(fs.existsSync(addressFileOf(project)), false);
   assert.deepEqual(JSON.parse(fs.readFileSync(replyFile, 'utf8')), {
     type: 'address-saved',
-    id: 'a2',
+    id: 2,
     ok: true,
   });
 });
@@ -398,11 +400,11 @@ await test('a failed write answers ok false and prints the reason', async () => 
       fs.writeFileSync(${JSON.stringify(path.join(tmp, 'failed.json'))}, JSON.stringify(m));
       process.exit(0);
     });
-    process.send({ type: 'address', id: 'a3', origin: 'https://fail.example', port: 4802 });`);
+    process.send({ type: 'address', id: 3, origin: 'https://fail.example', port: 4802 });`);
   const { lines } = await launch(saver);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp, 'failed.json'), 'utf8')), {
     type: 'address-saved',
-    id: 'a3',
+    id: 3,
     ok: false,
   });
   assert.ok(lines.some((l) => l.includes('Could not save the Studio address')));
@@ -415,7 +417,7 @@ await test('a broken saved address is ignored with one warning that names the fi
   fs.writeFileSync(addressFileOf(project), '{"origin": "http://insecure.example", "port": 4800}');
   const studio = fakeStudio(savedAddressBody);
   const { lines, opened } = await launch(studio);
-  assert.equal(studio.read().msg.savedAddress, null);
+  assert.equal(hasSavedAddressKey(studio.read().msg), false);
   assert.deepEqual(opened, ['http://x/']);
   const warnings = lines.filter((l) => l.includes(addressFileOf(project)));
   assert.equal(warnings.length, 1);

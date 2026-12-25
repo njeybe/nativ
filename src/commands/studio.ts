@@ -48,7 +48,7 @@ interface SavedAddress {
 }
 
 interface AddressMessage {
-  id: string;
+  id: number;
   address: SavedAddress | null;
 }
 
@@ -85,10 +85,15 @@ function readSavedAddress(file: string): SavedAddress | null {
   return null;
 }
 
+// The host numbers its requests from 1, so only a non-negative integer is a valid id.
+function isRequestId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isInteger(id) && id >= 0;
+}
+
 function parseAddressMessage(raw: unknown): AddressMessage | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const msg = raw as Record<string, unknown>;
-  if (msg.type !== 'address' || typeof msg.id !== 'string') return null;
+  if (msg.type !== 'address' || !isRequestId(msg.id)) return null;
   if (msg.origin === null) return { id: msg.id, address: null };
   const address = parseSavedAddress(msg);
   return address ? { id: msg.id, address } : null;
@@ -240,7 +245,8 @@ function startMessage(
     origin: options.origin,
     contact: options.contact,
     interactive: core.interactive,
-    savedAddress,
+    // The host's schema is strict: without a saved address the key must be absent.
+    ...(savedAddress ? { savedAddress } : {}),
   };
 }
 
