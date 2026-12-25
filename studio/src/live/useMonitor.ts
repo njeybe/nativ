@@ -36,8 +36,8 @@ export function useMonitor() {
   const [status, setStatus] = useState<Connection>('checking')
   const [cause, setCause] = useState<Cause>()
   const [cacheFailed, setCacheFailed] = useState(false)
-  // A paired device keeps its session; the link is only removed.
-  const [invite, setInvite] = useState(initial ? undefined : launchInvite)
+  // The link waits for the host's answer; a session that still works drops it.
+  const [invite, setInvite] = useState(launchInvite)
   const latest = useRef(initial)
   const request = useRef(0)
   const pending = useRef(false)
@@ -72,6 +72,7 @@ export function useMonitor() {
         setCacheFailed(!remember(response))
         setCause(undefined)
         setStatus('live')
+        setInvite(undefined)
         return response
       } catch (err) {
         if (sequence !== request.current) return

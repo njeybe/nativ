@@ -38,6 +38,9 @@
 .connect form > .button {
   margin: var(--space-5) 0 var(--space-3);
 }
+.connect .card > .button + .button {
+  margin-top: var(--space-3);
+}
 .connect form > small {
   display: block;
   font-size: var(--text-caption);

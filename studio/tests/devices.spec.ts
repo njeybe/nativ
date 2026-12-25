@@ -280,3 +280,45 @@ test('a scanned link asks for confirmation and clears the code from the address 
   await phone.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(phone.locator('h1')).toHaveText('Overview')
 })
+
+test('a phone paired before a host restart asks again for a new link, then connects', async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    colorScheme: 'dark',
+    viewport: { width: 390, height: 844 },
+  })
+  const phone = await context.newPage()
+  await phone.goto(host.address)
+  await phone.getByLabel('One-time code').fill(host.issue(false))
+  await phone.getByRole('button', { name: 'Connect to host' }).click()
+  await expect(phone.locator('h1')).toHaveText('Overview')
+
+  await host.restartHost()
+  const digits = host.issue(false)
+  const scanned = await context.newPage()
+  await scanned.goto(host.address + '/#pair=' + digits + '&access=viewer')
+  await expect(scanned.locator('h1')).toHaveText('Connect this phone as a viewer?')
+  await settle(scanned.locator('main'))
+  await scanned.screenshot({ path: testInfo.outputPath('phone-confirm-after-restart-390-dark.png') })
+  await scanned.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(scanned.locator('h1')).toHaveText('Overview')
+})
+
+test('a phone still connected keeps its session when it scans a new link', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const phone = await context.newPage()
+  await phone.goto(host.address)
+  await phone.getByLabel('One-time code').fill(host.issue(false))
+  await phone.getByRole('button', { name: 'Connect to host' }).click()
+  await expect(phone.locator('h1')).toHaveText('Overview')
+
+  const digits = host.issue(false)
+  const scanned = await context.newPage()
+  await scanned.goto(host.address + '/#pair=' + digits + '&access=viewer')
+  await expect(scanned.locator('h1')).toHaveText('Overview')
+  await expect(scanned.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
+  expect(host.pairing.pending()).not.toBeNull()
+})
