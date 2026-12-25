@@ -70,10 +70,6 @@ export function Devices({ session, offline }: { session: Session; offline: boole
       {overview && (
         <div className="monitor-grid">
           <Card>
-            <h3>Private address</h3>
-            <AddressPanel address={overview.address} onChange={() => setDialog('address')} />
-          </Card>
-          <Card>
             <div className="device-heading">
               <h3>Connected devices</h3>
               <Button variant="primary" onClick={() => setDialog('connect')}>
@@ -81,6 +77,14 @@ export function Devices({ session, offline }: { session: Session; offline: boole
               </Button>
             </div>
             <DeviceList devices={overview.devices} onRemove={setRemoving} />
+          </Card>
+          <Card>
+            <h3>Private address</h3>
+            <AddressPanel
+              address={overview.address}
+              onChange={() => setDialog('address')}
+              onSaved={reload}
+            />
           </Card>
         </div>
       )}

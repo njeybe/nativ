@@ -1,5 +1,5 @@
-import { ListRow } from '../../components/ui/ListRow'
 import { z } from 'zod'
+import { Button } from '../../components/ui/Button'
 import { api, ApiError } from '../client'
 import { devicesSchema } from '../contract'
 import { stamp } from '../summary'
@@ -32,37 +32,37 @@ export function DeviceList({
   devices: Device[]
   onRemove: (device: Device) => void
 }) {
-  if (!devices.length) return <small>No phones connected.</small>
+  const hasPhone = devices.some((device) => !device.local)
   return (
-    <ul className="device-list">
-      {sortDevices(devices).map((device) => {
-        const label = device.local ? 'This computer' : 'Phone'
-        const access = accessLabels[device.owner ? 'owner' : 'viewer']
-        const detail = `${label} · ${device.id.slice(0, 6)} · ${access}`
-        const ends = 'Ends ' + stamp(device.expires)
-        if (device.current) {
+    <>
+      <ul className="device-list">
+        {sortDevices(devices).map((device) => {
+          const label = device.local ? 'This computer' : 'Phone'
+          const access = accessLabels[device.owner ? 'owner' : 'viewer']
+          const short = device.id.slice(0, 6)
+          const detail = `${label} · ${short} · ${access}`
+          const ends = 'Ends ' + stamp(device.expires)
+          const removable = !device.local && !device.current
           return (
             <li key={device.id} className="line">
               <span className="grow">
                 {detail}
                 <small>{ends}</small>
               </span>
+              {removable && (
+                <Button
+                  variant="link"
+                  aria-label={`Remove phone ${short}`}
+                  onClick={() => onRemove(device)}
+                >
+                  Remove
+                </Button>
+              )}
             </li>
           )
-        }
-        return (
-          <li key={device.id}>
-            <ListRow
-              chevron={false}
-              description={ends}
-              trailing={<small>Remove</small>}
-              onClick={() => onRemove(device)}
-            >
-              {detail}
-            </ListRow>
-          </li>
-        )
-      })}
-    </ul>
+        })}
+      </ul>
+      {!hasPhone && <small>No phones connected yet.</small>}
+    </>
   )
 }

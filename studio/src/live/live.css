@@ -849,6 +849,8 @@
 }
 .device-heading .button {
   width: auto;
+  white-space: nowrap;
+  padding-inline: var(--space-4);
 }
 .device-stack {
   display: grid;

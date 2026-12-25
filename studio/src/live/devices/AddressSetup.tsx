@@ -10,32 +10,82 @@ import { failure, type Address } from './DeviceList'
 const signOutWarning = 'Changing or turning off the address signs out connected phones.'
 const funnelWarning = 'Never use tailscale funnel. It makes Studio public on the internet.'
 
-export function AddressPanel({ address, onChange }: { address: Address; onChange: () => void }) {
+export function AddressPanel({
+  address,
+  onChange,
+  onSaved,
+}: {
+  address: Address
+  onChange: () => void
+  onSaved: () => void
+}) {
   if (!address.origin) {
-    return <p>No private address yet. Phones need one to reach this computer from outside your Wi-Fi.</p>
+    return (
+      <p>No private address yet. A phone needs one to reach this computer, also on the same Wi-Fi.</p>
+    )
   }
+  if (!address.active) return <AddressOff address={address} onSaved={onSaved} />
   const fromCommand = address.source === 'command'
-  const otherPort = address.source === 'saved' && address.savedPort !== address.port
   return (
     <div className="device-stack">
       <p>
-        <b>Private address</b>
-        <br />
         <code>{address.origin}</code>
       </p>
       {fromCommand && (
         <small>Comes from the --origin option of the start command. Change it there.</small>
-      )}
-      {otherPort && (
-        <Notice>
-          The saved address points to port {address.savedPort}. This Studio uses port {address.port}.
-        </Notice>
       )}
       {!fromCommand && (
         <Button variant="secondary" onClick={onChange}>
           Change address
         </Button>
       )}
+    </div>
+  )
+}
+
+function AddressOff({ address, onSaved }: { address: Address; onSaved: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const moved = address.savedPort !== address.port
+
+  async function save(origin: string | null) {
+    setBusy(true)
+    setError('')
+    try {
+      await api('devices/address', 'PUT', { origin })
+      onSaved()
+    } catch (err) {
+      setError(failure(err, 'Could not save the address. Nothing changed.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="device-stack">
+      <Notice>Phone access is off.</Notice>
+      {moved && (
+        <>
+          <p>
+            The address points to port {address.savedPort}, but this Studio uses port {address.port}.
+          </p>
+          <small>
+            Run this command on this computer first: <code>sudo tailscale serve --bg {address.port}</code>
+          </small>
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={busy}
+            onClick={() => void save(address.origin)}
+          >
+            Use on this port
+          </Button>
+        </>
+      )}
+      <Button variant="secondary" disabled={busy} onClick={() => void save(null)}>
+        Turn off address
+      </Button>
+      {error && <Notice error>{error}</Notice>}
     </div>
   )
 }
@@ -105,19 +155,19 @@ export function SetupSteps({ port }: { port: number }) {
   }
 
   return (
-    <ol className="device-steps">
-      <li>Connect both devices to a private network, such as Tailscale.</li>
-      <li>
-        Run this command on this computer: <code>{command}</code>
-        <Button variant="secondary" onClick={() => void copy()}>
-          {copied ? 'Copied' : 'Copy command'}
-        </Button>
-      </li>
-      <li>Paste the https address and save.</li>
-      <li>
-        <small>{funnelWarning}</small>
-      </li>
-    </ol>
+    <>
+      <ol className="device-steps">
+        <li>Connect both devices to a private network, such as Tailscale.</li>
+        <li>
+          Run this command on this computer: <code>{command}</code>
+          <Button variant="secondary" onClick={() => void copy()}>
+            {copied ? 'Copied' : 'Copy command'}
+          </Button>
+        </li>
+        <li>Paste the https address and save.</li>
+      </ol>
+      <small>{funnelWarning}</small>
+    </>
   )
 }
 

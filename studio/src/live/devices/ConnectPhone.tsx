@@ -39,7 +39,17 @@ function AccessChoice({ access, onChange }: { access: Access; onChange: (next: A
   )
 }
 
-function PairingCode({ code, access, onNew }: { code: Code; access: Access; onNew: () => void }) {
+function PairingCode({
+  code,
+  access,
+  active,
+  onNew,
+}: {
+  code: Code
+  access: Access
+  active: boolean
+  onNew: () => void
+}) {
   const [now, setNow] = useState(Date.now())
   const left = remaining(code.expires, now)
   const ended = code.expires <= now
@@ -72,10 +82,9 @@ function PairingCode({ code, access, onNew }: { code: Code; access: Access; onNe
         {digits}
       </p>
       <small>Code ends in {left}.</small>
-      <small>
-        Scan with the phone camera. An installed Studio app on an iPhone cannot be opened by the camera.
-      </small>
-      <small>Using the installed app? Open it and enter the code.</small>
+      <small>Scan with the phone camera.</small>
+      <small>Using the installed Studio app? Open it and enter the code.</small>
+      {active && <small>On the phone, turn on the private network first.</small>}
       <Button variant="link" onClick={onNew}>
         New code
       </Button>
@@ -96,7 +105,9 @@ export function ConnectDialog({
   onAddressSaved: () => void
   onConnected: () => void
 }) {
-  const [step, setStep] = useState<'setup' | 'access' | 'code'>(address.origin ? 'access' : 'setup')
+  const [step, setStep] = useState<'setup' | 'access' | 'code'>(
+    address.origin && address.active ? 'access' : 'setup',
+  )
   const [access, setAccess] = useState<Access>('viewer')
   const [code, setCode] = useState<Code>()
   const [error, setError] = useState('')
@@ -112,7 +123,10 @@ export function ConnectDialog({
   async function checkForPhone() {
     try {
       const overview = await loadOverview()
-      if (overview.devices.some((device) => !known.includes(device.id))) onConnected()
+      const phoneJoined = overview.devices.some(
+        (device) => !device.local && !known.includes(device.id),
+      )
+      if (phoneJoined) onConnected()
     } catch {
       // A missed check runs again on the next tick.
     }
@@ -139,7 +153,7 @@ export function ConnectDialog({
           <>
             <SetupSteps port={address.port} />
             <AddressForm
-              current={null}
+              current={address.origin}
               onSaved={() => {
                 setStep('access')
                 onAddressSaved()
@@ -156,7 +170,12 @@ export function ConnectDialog({
           </>
         )}
         {step === 'code' && code && (
-          <PairingCode code={code} access={access} onNew={() => void requestCode()} />
+          <PairingCode
+            code={code}
+            access={access}
+            active={address.active}
+            onNew={() => void requestCode()}
+          />
         )}
         {error && <Notice error>{error}</Notice>}
       </Card>
