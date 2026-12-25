@@ -1,10 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { z } from 'zod'
-import { STUDIO_CLIENT } from '../src/live/contract.ts'
+import {
+  STUDIO_CLIENT,
+  addressSchema,
+  codeSchema,
+  pairSchema,
+  removeSchema,
+} from '../src/live/contract.ts'
 import { Core, HostError } from './core.ts'
-import { Pairing, linkMessage } from './pairing.ts'
+import { Pairing, linkMessage, type Device } from './pairing.ts'
 import { notify, subscribe, type pushService } from './alerts.ts'
 
 // Detail reads are fetched on demand for the owner and never join the offline snapshot.
@@ -18,13 +23,40 @@ const READS = {
   'GET /api/scorecard': (core: Core) => core.scorecard.bind(core),
 } as const
 
+// Only this computer's own owner session reaches these; a phone gets 403 local-only.
+const deviceRoutes = [
+  'GET /api/devices',
+  'POST /api/devices/code',
+  'POST /api/devices/cancel',
+  'POST /api/devices/remove',
+  'PUT /api/devices/address',
+]
+
+// A proxy adds these to the request; a loopback Host carrying them did not come direct.
+const proxyHeaders = [
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'forwarded',
+  'tailscale-user-login',
+]
+const loopbackNames = ['localhost', '127.0.0.1', '[::1]']
+const addressMessage = 'Enter a private https address, like https://studio.example.com.'
+
 type Options = {
   core: Core
   pairing: Pairing
   dist: string
   origin?: string
+  // Where the starting address came from; a command address cannot be changed in Studio.
+  source?: 'command' | 'saved'
+  savedPort?: number
+  // Saves a changed private address first; when it throws, the address stays as it was.
+  onAddress?: (origin: string | null) => Promise<void>
   push?: Awaited<ReturnType<typeof pushService>>
 }
+
+type Scope = { name: string; secure: boolean }
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -82,30 +114,56 @@ function sessionId(req: IncomingMessage, name: string) {
   return part?.slice(name.length + 1) ?? ''
 }
 
-export function studioHost({ core, pairing, origin, dist, push }: Options) {
-  const external = origin ? new URL(origin) : null
-  if (external && (external.protocol !== 'https:' || external.origin !== origin))
-    throw Error('Set the exact private HTTPS origin without a path.')
-  // Browser cookies ignore ports, so the name carries the port when no external origin is set.
-  const cookieName = () => {
-    if (external) return '__Host-studio'
-    const address = server.address()
-    if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
-    return 'studio_session_' + address.port
-  }
-  const cookie = (id: string) =>
-    cookieName() +
+function cookie({ name, secure }: Scope, id: string) {
+  return (
+    name +
     '=' +
     id +
     '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
     (id ? 43200 : 0) +
-    (external ? '; Secure' : '')
+    (secure ? '; Secure' : '')
+  )
+}
 
-  function openLink(req: IncomingMessage, res: ServerResponse) {
-    if (external) throw new HostError(404, 'Not found.')
+// Only an exact https origin: no path, no user info, and not a loopback name.
+function privateOrigin(value: string) {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new HostError(400, addressMessage)
+  }
+  const loopback = loopbackNames.includes(url.hostname) || url.hostname.endsWith('.localhost')
+  if (url.protocol !== 'https:' || url.origin !== value || loopback)
+    throw new HostError(400, addressMessage)
+  return url.origin
+}
+
+export function studioHost({
+  core,
+  pairing,
+  origin,
+  source,
+  savedPort,
+  onAddress,
+  dist,
+  push,
+}: Options) {
+  let external = origin ? new URL(origin) : null
+  if (external && (external.protocol !== 'https:' || external.origin !== origin))
+    throw Error('Set the exact private HTTPS origin without a path.')
+  let addressSource = origin ? (source ?? 'command') : null
+
+  const port = () => {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
+    return address.port
+  }
+
+  function openLink(req: IncomingMessage, res: ServerResponse, scope: Scope) {
     const token = new URL(req.url ?? '', 'http://127.0.0.1').searchParams.get('token') ?? ''
     try {
-      res.setHeader('Set-Cookie', cookie(pairing.acceptLink(token)))
+      res.setHeader('Set-Cookie', cookie(scope, pairing.acceptLink(token)))
     } catch (err) {
       if (!(err instanceof HostError) || err.status !== 401) throw err
       res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -117,19 +175,98 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
     res.end()
   }
 
+  // Never carries a code, cookie or session token; only the code route returns a code.
+  function overview(self: string) {
+    const pending = pairing.pending()
+    return {
+      address: {
+        origin: external?.origin ?? null,
+        source: addressSource,
+        active: external !== null,
+        port: port(),
+        savedPort: savedPort ?? null,
+      },
+      devices: pairing.active().map((device) => ({
+        id: device.id,
+        owner: !!device.ownerCookie,
+        local: device.local,
+        current: device.id === self,
+        expires: device.expires,
+      })),
+      pending: pending && { access: pending.access, expires: pending.expires },
+    }
+  }
+
+  async function deviceRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    route: string,
+    device: Device,
+    owner: string,
+  ) {
+    if (route === 'GET /api/devices') return json(res, overview(device.id))
+    if (route === 'POST /api/devices/code') {
+      const input = codeSchema.safeParse(await body(req))
+      if (!input.success) throw new HostError(400, 'Choose viewer or owner access.')
+      const { access } = input.data
+      const issued = pairing.issueCode(access === 'owner' ? owner : undefined)
+      const link = external ? external.origin + '/#pair=' + issued.code + '&access=' + access : null
+      return json(res, { code: issued.code, expires: issued.expires, link })
+    }
+    if (route === 'POST /api/devices/cancel') {
+      pairing.cancel()
+      return json(res, { ok: true })
+    }
+    const input = removeSchema.safeParse(await body(req))
+    if (!input.success) throw new HostError(400, 'Choose a device to remove.')
+    const { id } = input.data
+    if (id === 'all' || id === device.id)
+      throw new HostError(400, 'This device cannot be removed from here.')
+    if (!pairing.active().some((other) => other.id === id))
+      throw new HostError(404, 'Device not found.')
+    pairing.revoke(id)
+    return json(res, { ok: true })
+  }
+
+  async function changeAddress(req: IncomingMessage, res: ServerResponse) {
+    if (addressSource === 'command')
+      throw new HostError(409, 'The address comes from the start command. Change it there.')
+    const input = addressSchema.safeParse(await body(req))
+    if (!input.success) throw new HostError(400, addressMessage)
+    const next = input.data.origin === null ? null : privateOrigin(input.data.origin)
+    if (next === (external?.origin ?? null)) return json(res, { ok: true })
+    try {
+      await onAddress?.(next)
+    } catch {
+      throw new HostError(500, 'Could not save the address. Nothing changed.')
+    }
+    external = next ? new URL(next) : null
+    addressSource = next ? 'saved' : null
+    pairing.endRemote()
+    return json(res, { ok: true })
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse) {
-    const address = server.address()
-    if (!address || typeof address === 'string') throw new HostError(503, 'Host unavailable.')
-    const loopback = ['127.0.0.1:' + address.port, 'localhost:' + address.port]
+    const current = external
+    const bound = port()
     const host = req.headers.host ?? ''
-    // Without an external origin, expected follows the request's own Host, so Origin must match it.
-    const expected = external ?? (loopback.includes(host) ? new URL('http://' + host) : null)
-    if (!expected || host !== expected.host)
+    const onPrivate = current !== null && host === current.host
+    const onLoopback = ['127.0.0.1:' + bound, 'localhost:' + bound].includes(host)
+    if (!onPrivate && !onLoopback) throw new HostError(403, 'Request origin refused.')
+    if (onLoopback && proxyHeaders.some((name) => req.headers[name] !== undefined))
       throw new HostError(403, 'Request origin refused.')
+    // Without an external origin, expected follows the request's own Host, so Origin must match it.
+    const expected = onPrivate ? current : new URL('http://' + host)
     if (req.headers.origin && req.headers.origin !== expected.origin)
       throw new HostError(403, 'Request origin refused.')
+    const scope: Scope = onPrivate
+      ? { name: '__Host-studio', secure: true }
+      : { name: 'studio_session_' + bound, secure: false }
     const path = req.url?.split('?')[0] ?? ''
-    if (req.method === 'GET' && path === '/api/open') return openLink(req, res)
+    if (req.method === 'GET' && path === '/api/open') {
+      if (onPrivate) throw new HostError(404, 'Not found.')
+      return openLink(req, res, scope)
+    }
     if (req.method === 'GET' && !path.startsWith('/api/')) return asset(res, dist, path)
     if (
       req.headers['x-studio'] !== '1' ||
@@ -138,18 +275,19 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       throw new HostError(403, 'Use Studio on this host.')
     const route = req.method + ' ' + path
     if (route === 'POST /api/pair') {
-      const input = z.strictObject({ code: z.string() }).safeParse(await body(req))
+      const input = pairSchema.safeParse(await body(req))
       if (!input.success) throw new HostError(400, 'Enter the host code.')
-      res.setHeader('Set-Cookie', cookie(pairing.accept(input.data.code)))
+      const session = pairing.accept(input.data.code, input.data.access)
+      res.setHeader('Set-Cookie', cookie(scope, session))
       return json(res, { ok: true })
     }
-    const id = sessionId(req, cookieName())
+    const id = sessionId(req, scope.name)
     const device = pairing.lookup(id)
     if (!device) throw new HostError(401, 'Pair with your computer to continue.')
     const paired = () => pairing.lookup(id) === device
     if (route === 'POST /api/forget') {
       pairing.revoke(device.id)
-      res.setHeader('Set-Cookie', cookie(''))
+      res.setHeader('Set-Cookie', cookie(scope, ''))
       return json(res, { ok: true })
     }
     const auth = device.ownerCookie
@@ -164,6 +302,7 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       return json(res, {
         device: device.id,
         expires: device.expires,
+        local: device.local,
         owner: authorized,
         canEdit: authorized && models.length > 0,
         snapshot: { ...snapshot, models },
@@ -173,6 +312,12 @@ export function studioHost({ core, pairing, origin, dist, push }: Options) {
       })
     }
     if (route === 'GET /api/settings') return json(res, await core.projectSettings())
+    if (deviceRoutes.includes(route)) {
+      if (!auth || onPrivate || !device.local || !(await core.human(auth)))
+        throw new HostError(403, 'Devices can only be managed from this computer.', 'local-only')
+      if (route === 'PUT /api/devices/address') return changeAddress(req, res)
+      return deviceRoute(req, res, route, device, auth)
+    }
     const owned = [
       'PUT /api/model',
       'POST /api/subscribe',

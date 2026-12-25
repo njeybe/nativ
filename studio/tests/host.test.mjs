@@ -1283,7 +1283,7 @@ test('bad, expired and replaced link tokens give 401 and keep the valid link', a
   assert.throws(() => pairing.acceptLink(cleared), { status: 401 })
 })
 
-test('the link route refuses a wrong host, is hidden behind an external origin', async (t) => {
+test('the link route refuses a wrong host and never answers on a private address', async (t) => {
   const f = await host(t)
   const token = f.pairing.issueLink()
   const raw = (address, hostHeader, path) =>
@@ -1303,9 +1303,10 @@ test('the link route refuses a wrong host, is hidden behind an external origin',
   assert.ok(f.pairing.acceptLink(token))
   const external = await fixture('https://studio.example')
   t.after(external.close)
+  const port = new URL(external.address).port
   const hidden = external.pairing.issueLink()
   assert.equal(await raw(external.address, 'studio.example', '/api/open?token=' + hidden), 404)
-  assert.ok(external.pairing.acceptLink(hidden))
+  assert.equal(await raw(external.address, 'localhost:' + port, '/api/open?token=' + hidden), 303)
 })
 
 test('hosts on different ports use different cookie names', async (t) => {
@@ -1365,14 +1366,208 @@ test('the host works through localhost, with Host and Origin matching each other
     assert.equal((await studio('snapshot', origin, hostHeader)).status, 403, origin + hostHeader)
 })
 
-test('an external-origin host refuses to be addressed as localhost', async (t) => {
-  const external = await fixture('https://studio.example')
-  t.after(external.close)
-  const port = new URL(external.address).port
-  for (const hostHeader of ['localhost:' + port, '127.0.0.1:' + port]) {
-    const response = await rawRequest(external.address, { host: hostHeader }, '/')
-    assert.equal(response.status, 403)
+// A request that sends its own Host, Origin and cookie, for the addresses the tests need.
+function send(address, headers, path, method = 'GET', payload) {
+  const url = new URL(address)
+  const sent = Object.fromEntries(
+    Object.entries({ 'x-studio': '1', 'x-studio-client': client, ...headers }).filter(
+      ([, value]) => value !== undefined,
+    ),
+  )
+  if (payload) sent['content-type'] = 'application/json'
+  return new Promise((resolve, reject) => {
+    httpRequest({ host: url.hostname, port: url.port, path, method, headers: sent }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => (text += chunk))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
+    })
+      .on('error', reject)
+      .end(payload ? JSON.stringify(payload) : undefined)
+  })
+}
+
+const cookieOf = (response) => response.headers['set-cookie'][0].split(';')[0]
+
+// The computer signs itself in through its own loopback address, as the owner.
+async function signIn(f) {
+  const port = new URL(f.address).port
+  const token = f.issueLink(true)
+  const opened = await send(f.address, { host: '127.0.0.1:' + port }, '/api/open?token=' + token)
+  assert.equal(opened.status, 303)
+  return cookieOf(opened)
+}
+
+const computerAt = (f, cookie) => {
+  const port = new URL(f.address).port
+  return { host: '127.0.0.1:' + port, origin: 'http://127.0.0.1:' + port, cookie }
+}
+
+const phoneAt = (cookie) => ({ host: 'studio.example', origin: 'https://studio.example', cookie })
+
+test('a private address leaves the computer signed in on loopback as owner', async (t) => {
+  const f = await fixture('https://studio.example')
+  t.after(f.close)
+  const cookie = await signIn(f)
+  assert.match(cookie, /^studio_session_\d+=[0-9a-f]{64}$/)
+  const snapshot = await send(f.address, computerAt(f, cookie), '/api/snapshot')
+  assert.equal(snapshot.status, 200)
+  const body = JSON.parse(snapshot.text)
+  assert.equal(body.owner, true)
+  assert.equal(body.local, true)
+})
+
+test('a loopback Host that came through a proxy is refused', async (t) => {
+  const f = await fixture('https://studio.example')
+  t.after(f.close)
+  const port = new URL(f.address).port
+  const proxied = [
+    'x-forwarded-for',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+    'forwarded',
+    'tailscale-user-login',
+  ]
+  for (const header of proxied) {
+    const response = await send(f.address, { host: '127.0.0.1:' + port, [header]: 'x' }, '/')
+    assert.equal(response.status, 403, header)
   }
+})
+
+test('a phone session is refused by every device route on both addresses', async (t) => {
+  const f = await fixture('https://studio.example')
+  t.after(f.close)
+  const port = new URL(f.address).port
+  const routes = [
+    ['GET', '/api/devices'],
+    ['POST', '/api/devices/code', { access: 'viewer' }],
+    ['POST', '/api/devices/cancel', {}],
+    ['POST', '/api/devices/remove', { id: 'abcdef1234' }],
+    ['PUT', '/api/devices/address', { origin: null }],
+  ]
+  const addresses = {
+    loopback: { host: '127.0.0.1:' + port, origin: 'http://127.0.0.1:' + port },
+    private: { host: 'studio.example', origin: 'https://studio.example' },
+  }
+  for (const [name, { host, origin }] of Object.entries(addresses)) {
+    const paired = await send(f.address, { host, origin }, '/api/pair', 'POST', {
+      code: f.issue(true),
+    })
+    assert.equal(paired.status, 200, name)
+    const cookie = cookieOf(paired)
+    for (const [method, path, payload] of routes) {
+      const response = await send(f.address, { host, origin, cookie }, path, method, payload)
+      assert.equal(response.status, 403, name + ' ' + path)
+      assert.equal(JSON.parse(response.text).code, 'local-only', name + ' ' + path)
+    }
+  }
+})
+
+test('a code issued for viewer is refused when the phone asks for owner', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const computer = computerAt(f, await signIn(f))
+  const issued = await send(f.address, computer, '/api/devices/code', 'POST', { access: 'viewer' })
+  assert.equal(issued.status, 200)
+  const { code, link } = JSON.parse(issued.text)
+  assert.equal(link, null)
+  const owner = { code, access: 'owner' }
+  const refused = await send(f.address, computer, '/api/pair', 'POST', owner)
+  assert.equal(refused.status, 401)
+  const viewer = await send(f.address, computer, '/api/pair', 'POST', { code, access: 'viewer' })
+  assert.equal(viewer.status, 200)
+  const snapshot = await send(f.address, computerAt(f, cookieOf(viewer)), '/api/snapshot')
+  assert.equal(JSON.parse(snapshot.text).owner, false)
+})
+
+test('a pending code can be cancelled and then no phone can use it', async (t) => {
+  const f = await fixture('https://studio.example')
+  t.after(f.close)
+  const computer = computerAt(f, await signIn(f))
+  const issued = await send(f.address, computer, '/api/devices/code', 'POST', { access: 'viewer' })
+  const { code, link } = JSON.parse(issued.text)
+  assert.equal(link, 'https://studio.example/#pair=' + code + '&access=viewer')
+  const listed = JSON.parse((await send(f.address, computer, '/api/devices')).text)
+  assert.deepEqual(listed.pending, { access: 'viewer', expires: JSON.parse(issued.text).expires })
+  assert.equal(listed.pending.code, undefined)
+  const cancelled = await send(f.address, computer, '/api/devices/cancel', 'POST', {})
+  assert.equal(cancelled.status, 200)
+  const late = await send(f.address, phoneAt(undefined), '/api/pair', 'POST', { code })
+  assert.equal(late.status, 401)
+})
+
+test('the address route refuses a command address and bad origins, and devices show no token', async (t) => {
+  const command = await fixture('https://studio.example')
+  t.after(command.close)
+  const onCommand = computerAt(command, await signIn(command))
+  const refusedCommand = await send(command.address, onCommand, '/api/devices/address', 'PUT', {
+    origin: 'https://other.example',
+  })
+  assert.equal(refusedCommand.status, 409)
+  const f = await fixture()
+  t.after(f.close)
+  const computer = computerAt(f, await signIn(f))
+  const bad = [
+    'http://studio.example',
+    'https://studio.example/x',
+    'https://me@studio.example',
+    'https://localhost',
+    'https://127.0.0.1',
+    'nonsense',
+  ]
+  for (const origin of bad) {
+    const response = await send(f.address, computer, '/api/devices/address', 'PUT', { origin })
+    assert.equal(response.status, 400, origin)
+  }
+  const listed = await send(f.address, computer, '/api/devices')
+  assert.equal(listed.status, 200)
+  assert.equal(JSON.parse(listed.text).address.active, false)
+  assert.doesNotMatch(listed.text, new RegExp(computer.cookie.split('=')[1]))
+  const issued = await send(f.address, computer, '/api/devices/code', 'POST', { access: 'owner' })
+  assert.equal(issued.status, 200)
+  const pending = JSON.parse((await send(f.address, computer, '/api/devices')).text)
+  assert.equal(pending.pending.access, 'owner')
+  assert.equal(pending.pending.code, undefined)
+  const missing = await send(f.address, computer, '/api/devices/remove', 'POST', { id: 'nope' })
+  assert.equal(missing.status, 404)
+  const own = JSON.parse(listed.text).devices.find((device) => device.current).id
+  const self = await send(f.address, computer, '/api/devices/remove', 'POST', { id: own })
+  assert.equal(self.status, 400)
+})
+
+test('changing or clearing the private address ends phone sessions and keeps the computer', async (t) => {
+  const f = await fixture()
+  t.after(f.close)
+  const computer = computerAt(f, await signIn(f))
+  const set = await send(f.address, computer, '/api/devices/address', 'PUT', {
+    origin: 'https://studio.example',
+  })
+  assert.equal(set.status, 200)
+  const pairPhone = async (host) =>
+    cookieOf(
+      await send(f.address, { host, origin: 'https://' + host }, '/api/pair', 'POST', {
+        code: f.issue(),
+      }),
+    )
+  const phoneOn = (host, cookie) =>
+    send(f.address, { host, origin: 'https://' + host, cookie }, '/api/snapshot')
+  const phone = await pairPhone('studio.example')
+  assert.equal((await phoneOn('studio.example', phone)).status, 200)
+  const changed = await send(f.address, computer, '/api/devices/address', 'PUT', {
+    origin: 'https://other.example',
+  })
+  assert.equal(changed.status, 200)
+  assert.equal((await phoneOn('other.example', phone)).status, 401)
+  await pairPhone('other.example')
+  const cleared = await send(f.address, computer, '/api/devices/address', 'PUT', { origin: null })
+  assert.equal(cleared.status, 200)
+  const listed = JSON.parse((await send(f.address, computer, '/api/devices')).text)
+  assert.deepEqual(
+    listed.devices.map((device) => device.local),
+    [true],
+  )
+  const snapshot = await send(f.address, computer, '/api/snapshot')
+  assert.equal(snapshot.status, 200)
 })
 
 test('the prompt explains where a code goes and never repeats the digits', () => {

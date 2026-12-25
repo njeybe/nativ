@@ -606,6 +606,7 @@ export async function fixture(origin?: string, options: Options = {}) {
     coreAddress: 'http://127.0.0.1:' + port + '/api/pipeline/',
     coreCookie: expectedCookie,
     issue: (owner = false) => pairing.issue(owner ? grant : undefined),
+    issueLink: (owner = false) => pairing.issueLink(owner ? grant : undefined),
     stopHost,
     // A restarted host keeps Core but forgets every paired device.
     restartHost: async () => {
