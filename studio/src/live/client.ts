@@ -79,7 +79,6 @@ export function remember(session?: Session) {
           ...session,
           snapshot,
           canEdit: false,
-          pushKey: null,
           providers: undefined,
         }),
       )

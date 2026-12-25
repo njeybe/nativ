@@ -578,14 +578,8 @@ export async function fixture(origin?: string, options: Options = {}) {
   const port = await listen(source)
   const core = new Core(port, state.project)
   const grant = await core.authorize('http://127.0.0.1:' + port + '/?key=' + key)
-  const push = {
-    publicKey: 'test-key',
-    send: async () => {
-      /* All notifications stay local to the test. */
-    },
-  }
   const dist = fileURLToPath(new URL('../dist/', import.meta.url))
-  const start = () => studioHost({ core, pairing, push, origin, dist })
+  const start = () => studioHost({ core, pairing, origin, dist })
   let pairing = new Pairing()
   let server = start()
   const hostPort = await listen(server)

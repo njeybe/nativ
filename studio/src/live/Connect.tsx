@@ -26,12 +26,10 @@ function pairError(err: unknown) {
   return err instanceof ApiError ? err.message : 'Could not reach your host. Try again.'
 }
 
-// Keep the worker registered so push alerts survive; clear the caches and fetch the current shell.
+// Clears the caches so the reload fetches the current shell.
 async function reloadShell() {
-  const registration = await navigator.serviceWorker?.getRegistration()
   const names = await caches.keys()
   await Promise.all(names.map((name) => caches.delete(name)))
-  await registration?.update()
   location.reload()
 }
 

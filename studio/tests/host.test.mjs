@@ -1,6 +1,4 @@
 import { test } from 'node:test'
-import { runInNewContext } from 'node:vm'
-import { readFile } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -11,7 +9,6 @@ import { printCommands, promptAnswer } from '../host/run.ts'
 import { STUDIO_API_VERSION, tasksResponse } from '../../src/modules/studio-api/index.ts'
 import { Pairing } from '../host/pairing.ts'
 import { ownerRequests, projectData } from '../host/project.ts'
-import { notify, subscribe } from '../host/alerts.ts'
 import { changes } from '../src/live/summary.ts'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
@@ -162,33 +159,6 @@ test('only an authenticated owner can make narrow, fresh, supported model change
   assert.equal(state.unauthorizedWrites, 0)
 })
 
-test('only open human requests trigger opt-in notifications, once per device', async (t) => {
-  const { state, pairing, pair, core } = await host(t)
-  await pair(true)
-  const [owner] = pairing.active()
-  const push = {
-    endpoint: 'https://web.push.apple.com/test',
-    keys: { auth: 'a'.repeat(22), p256dh: 'a'.repeat(87) },
-  }
-  assert.throws(() => subscribe(owner, { ...push, endpoint: 'http://127.0.0.1/' }, []))
-  assert.throws(() => subscribe(owner, { ...push, endpoint: 'https://other.example/' }, []))
-  const before = await core.snapshot()
-  assert.equal(before.requests.length, 0)
-  subscribe(owner, push, before.requests)
-  state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
-  const after = await core.snapshot()
-  assert.equal(after.requests.length, 1)
-  const sent = []
-  const send = async (sub) => sent.push(sub)
-  await notify(owner, after.requests, send)
-  await notify(owner, after.requests, send)
-  assert.deepEqual(sent, [push])
-  assert.match(changes(before, after), /1 new request/)
-  const answered = { ...state.escalations[0], humanDecision: { optionId: 'ok' } }
-  const none = { plan: tasksResponse.parse({ ok: true, projectName: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1', milestones: [] }), changes: { ok: true, changes: [], human: true }, learnings: { ok: true, learnings: [] } }
-  assert.deepEqual(ownerRequests({ ok: true, cards: [] }, { ok: true, escalations: [answered] }, none), [])
-})
-
 test('malformed projects fail closed and sensitive details stay on the host', () => {
   assert.throws(() => projectData(tasksResponse.parse({ ok: true })))
   const task = {
@@ -212,48 +182,6 @@ test('malformed projects fail closed and sensitive details stay on the host', ()
   const result = projectData(tasksResponse.parse(plan()))
   assert.throws(() => projectData(tasksResponse.parse({ ...plan(), projectName: null })), /project name/)
   assert.doesNotMatch(result.tasks[0].reason, /example.com/)
-})
-
-test('the lock screen remains generic and a tap routes to new or existing Studio windows', async () => {
-  const handlers = {}
-  const windows = []
-  const actions = []
-  const self = {
-    location: { origin: 'https://private.example' },
-    addEventListener: (name, handler) => {
-      handlers[name] = handler
-    },
-    registration: { showNotification: async (title, options) => actions.push([title, options.body]) },
-    clients: { matchAll: async () => windows, openWindow: async (path) => actions.push(path) },
-  }
-  const code = await readFile(new URL('../public/notifications.js', import.meta.url), 'utf8')
-  runInNewContext(code, { self, URL })
-  async function fire(name) {
-    let result
-    handlers[name]({
-      notification: { close: () => actions.push('close') },
-      waitUntil: (promise) => {
-        result = promise
-      },
-    })
-    await result
-  }
-  await fire('push')
-  await fire('notificationclick')
-  windows.push({
-    url: 'https://private.example/',
-    focus: async () => actions.push('focus'),
-    postMessage: (msg) => actions.push(msg.type),
-  })
-  await fire('notificationclick')
-  assert.deepEqual(actions, [
-    ['nativ Studio', 'A decision needs your attention.'],
-    'close',
-    '/?review=requests',
-    'close',
-    'focus',
-    'review-requests',
-  ])
 })
 
 test('provider access prompts carry only the task reference and generic advice', () => {

@@ -8,7 +8,6 @@ const { values } = parseArgs({
     port: { type: 'string', default: '4790' },
     'core-port': { type: 'string', default: '4983' },
     origin: { type: 'string' },
-    contact: { type: 'string' },
     help: { type: 'boolean' },
   },
 })
@@ -16,7 +15,7 @@ const { values } = parseArgs({
 async function start() {
   if (values.help) {
     console.log(
-      'npm run host -- [--core-port 4983] [--port 4790] [--origin https://private-host] [--contact mailto:you@example.com]',
+      'npm run host -- [--core-port 4983] [--port 4790] [--origin https://private-host]',
     )
     return
   }
@@ -36,7 +35,6 @@ async function start() {
     port,
     web: dist,
     origin: values.origin,
-    contact: values.contact,
     interactive: true,
     signIn: false,
     banner: ({ project, url }) => {

@@ -316,31 +316,20 @@ for (const size of sizes) {
   })
 }
 
-test.describe('with the service worker', () => {
-  test.use({ serviceWorkers: 'allow' })
-
-  test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
-    await connect(page)
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready
-      await caches.open('old-shell')
-    })
-    await page.reload()
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
-    await page.route(snapshot, (route) =>
-      route.fulfill({ status: 426, json: { error: 'Old.', code: 'browser-outdated' } }),
-    )
-    // The background poll finds the outdated client on its own.
-    await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.', {
-      timeout: 12000,
-    })
-    await page.unroute(snapshot)
-    await page.getByRole('button', { name: 'Reload Studio' }).click()
-    await expect(page.locator('h1')).toHaveText('Overview')
-    expect(await page.evaluate(async () => (await caches.keys()).includes('old-shell'))).toBe(false)
-    const registered = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()))
-    expect(registered).toBe(true)
+test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
+  await connect(page)
+  await page.evaluate(() => caches.open('old-shell'))
+  await page.route(snapshot, (route) =>
+    route.fulfill({ status: 426, json: { error: 'Old.', code: 'browser-outdated' } }),
+  )
+  // The background poll finds the outdated client on its own.
+  await expect(page.locator('.connect h1')).toHaveText('Studio has been updated.', {
+    timeout: 12000,
   })
+  await page.unroute(snapshot)
+  await page.getByRole('button', { name: 'Reload Studio' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  expect(await page.evaluate(async () => (await caches.keys()).includes('old-shell'))).toBe(false)
 })
 
 test.describe('Tasks board states', () => {

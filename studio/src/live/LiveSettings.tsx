@@ -143,7 +143,7 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
       <Devices session={session} offline={offline} />
       <section aria-labelledby="browser-heading">
         <h2 id="browser-heading">This browser</h2>
-        <p>Appearance stays in this browser. Decision alerts apply only to this device.</p>
+        <p>Appearance stays in this browser.</p>
         {appearance.warning && <Notice error>{appearance.warning}</Notice>}
         <div
           className="monitor-grid"
@@ -151,7 +151,7 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
         >
           <AppearanceCard appearance={appearance} />
           <Card>
-            <h3>Device and alerts</h3>
+            <h3>Device</h3>
             <DeviceSettings {...device} />
           </Card>
         </div>

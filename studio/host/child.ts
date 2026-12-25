@@ -12,7 +12,6 @@ const start = z.strictObject({
   web: z.string().min(1),
   origin: z.string().optional(),
   savedAddress: z.strictObject({ origin: z.string().min(1), port }).optional(),
-  contact: z.string().optional(),
   interactive: z.boolean(),
 })
 const stop = z.strictObject({ type: z.literal('stop') })
@@ -101,7 +100,6 @@ async function launch(input: z.infer<typeof start>) {
       origin: input.origin,
       savedAddress: input.savedAddress,
       saveAddress,
-      contact: input.contact,
       interactive: input.interactive,
       signIn: true,
       banner: (info) => {

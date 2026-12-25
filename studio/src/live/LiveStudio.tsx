@@ -38,16 +38,13 @@ export default function LiveStudio() {
 }
 
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
-  const { status, cause, baseline, refresh, forget, cacheFailed, reconnect } = monitor
+  const { status, cause, baseline, refresh, forget, cacheFailed } = monitor
   const [route, setRoute] = useState(readRoute)
   const { page, tasksTab, filter, milestone, stack } = route
   const [notice, setNotice] = useState('')
   // Lives here so the search survives a visit to Settings.
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
-  const [review, setReview] = useState(
-    () => new URLSearchParams(location.search).get('review') === 'requests',
-  )
   const data = session.snapshot
   const offline = status !== 'live'
   const device = { session, offline, forget, refresh }
@@ -115,25 +112,6 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     window.addEventListener('hashchange', restore)
     return () => window.removeEventListener('hashchange', restore)
   }, [])
-
-  useEffect(() => {
-    function message(event: MessageEvent) {
-      if (event.data?.type !== 'review-requests') return
-      setReview(true)
-      reconnect()
-    }
-    navigator.serviceWorker?.addEventListener('message', message)
-    return () => navigator.serviceWorker?.removeEventListener('message', message)
-  }, [reconnect])
-
-  useEffect(() => {
-    if (!review || offline || busy) return
-    setReview(false)
-    const url = new URL(location.href)
-    url.searchParams.delete('review')
-    history.replaceState(history.state, '', url)
-    visit({ ...route, stack: [{ kind: 'requests' }] })
-  }, [review, offline, busy, route])
 
   async function save(change: Change) {
     if (locked || busy) return

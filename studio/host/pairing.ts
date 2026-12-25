@@ -1,5 +1,4 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import type { PushSubscription } from 'web-push'
 import { HostError } from './core.ts'
 
 export type Access = 'viewer' | 'owner'
@@ -10,8 +9,6 @@ export interface Device {
   // Opened in this computer's own browser; only these sessions manage devices.
   local: boolean
   ownerCookie?: string
-  subscription?: PushSubscription
-  seen?: Set<string>
 }
 
 const lifetime = 12 * 60 * 60 * 1000
@@ -131,7 +128,6 @@ export class Pairing {
     }
     for (const [key, value] of this.devices)
       if (id === 'all' || value.id === id) {
-        value.subscription = undefined
         value.ownerCookie = undefined
         this.devices.delete(key)
       }
