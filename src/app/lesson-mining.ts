@@ -2,7 +2,9 @@ import { appendCard } from '../modules/guards/index.js';
 import { readEvents } from '../modules/insights/index.js';
 import {
   mineLessons, candidatesFile, loadLearnings, decideLearning, expireReason,
+  lacksBaselineTasks, recalculateBaselines, type Learning,
 } from '../modules/learning/index.js';
+import { baselineReader, type BaselineReader } from '../modules/governance/index.js';
 import { pruneWithRollup } from '../modules/gate/index.js';
 import type { MasterPlan } from '../modules/state/index.js';
 import { draftAfterMining, type Complete } from './lesson-draft.js';
@@ -38,8 +40,21 @@ function reportFailure(what: string, err: unknown): void {
   process.stderr.write(`${what}: ${message}; the next prune retries\n`);
 }
 
+function decidedAt(lesson: Learning): string {
+  if (!lesson.effect) throw new Error(`${lesson.id} has no delivery record to judge.`);
+  return lesson.effect.decidedAt;
+}
+
+/** Judges legacy lessons on the tasks finished before each one was approved. */
+function recalculateLegacy(root: string): void {
+  if (!loadLearnings(root).learnings.some(lacksBaselineTasks)) return;
+  const readBaseline: BaselineReader = baselineReader(root);
+  recalculateBaselines(root, (lesson) => readBaseline(lesson, decidedAt(lesson)));
+}
+
 /** Expires approved lessons that show no gain or went stale; returns how many. */
 export function expireLessons(root: string, now: number = Date.now()): number {
+  recalculateLegacy(root);
   let count = 0;
   for (const lesson of loadLearnings(root).learnings) {
     if (lesson.status !== 'approved' || !lesson.effect) continue;

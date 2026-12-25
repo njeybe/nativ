@@ -130,6 +130,7 @@
         "src/core/drift-budget.ts",
         "src/core/canaries.ts",
         "src/core/pm-review.ts",
+        "src/core/lesson-history.ts",
         "src/governor/store.ts",
         "src/governor/types.ts",
         "src/modules/governance/**"

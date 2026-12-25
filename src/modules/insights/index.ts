@@ -16,6 +16,7 @@ export * from '../../core/scorecard/judge-groups.js';
 export * from '../../core/scorecard/lesson-baseline.js';
 export * from '../../core/scorecard/lesson-effect.js';
 export * from '../../core/scorecard/rollup.js';
+export * from '../../core/scorecard/score-tasks.js';
 export * from '../../core/scorecard/time.js';
 export * from '../../core/scorecard/trends.js';
 export * from '../../core/scorecard/types.js';

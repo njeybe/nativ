@@ -11,7 +11,7 @@ export interface RetireLesson {
   insight: string;
   status: string;
   files?: string[];
-  effect?: { deliveries: number; firstTryWith: number; firstTryBaseline: number };
+  effect?: { deliveries: number; firstTryWith: number; firstTryBaseline: number | null };
 }
 
 export type RetireReason = 'no-gain' | 'files-gone';
@@ -31,7 +31,8 @@ function candidateFor(
   fileExists: (pattern: string) => boolean,
 ): RetireCandidate | null {
   const e = l.effect;
-  if (e && e.deliveries >= minDeliveries && e.firstTryWith <= e.firstTryBaseline) {
+  if (e && e.firstTryBaseline !== null && e.deliveries >= minDeliveries
+    && e.firstTryWith <= e.firstTryBaseline) {
     const detail = `first try ${percent(e.firstTryWith)} vs ${percent(e.firstTryBaseline)} before, `
       + `after ${e.deliveries} tasks`;
     return { id: l.id, insight: l.insight, reason: 'no-gain', detail };
