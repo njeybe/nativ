@@ -10,6 +10,7 @@ import { Select } from '../components/ui/Select'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Switch } from '../components/ui/Switch'
 import { api, ApiError } from './client'
+import { Devices } from './Devices'
 import { DeviceSettings } from './DeviceSettings'
 import { HostTools } from './HostTools'
 import { NumberSetting } from './NumberSetting'
@@ -139,6 +140,7 @@ export function LiveSettings(device: ComponentProps<typeof DeviceSettings>) {
       className="live-settings"
       style={{ ...stack, maxWidth: '76rem', gridTemplateColumns: 'minmax(0, 1fr)' }}
     >
+      <Devices session={session} offline={offline} />
       <section aria-labelledby="browser-heading">
         <h2 id="browser-heading">This browser</h2>
         <p>Appearance stays in this browser. Decision alerts apply only to this device.</p>
