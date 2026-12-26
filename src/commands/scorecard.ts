@@ -9,14 +9,14 @@ import {
   readEvents, scoresWithRollup, scorecardTrend, type ScorecardTrend, type Scorecard,
 } from '../modules/insights/index.js';
 import {
-  buildScorecard, routingText, type ScorecardOptions, type ScorecardResult,
+  buildHotspotReport, buildScorecard, routingText, type ScorecardOptions, type ScorecardResult,
 } from '../modules/app/index.js';
 import { readShadow, renderOwnerShadow } from '../modules/insights/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
 import { judgeGroups, judgeGroupsText } from '../modules/insights/index.js';
 import { lessonEffectRows, renderLessonEffect } from '../modules/insights/index.js';
 import {
-  renderScorecard, renderTaskScore, judgeAgreement, agreementLine,
+  renderHotspots, renderScorecard, renderTaskScore, judgeAgreement, agreementLine,
 } from './scorecard-render.js';
 
 function fail(message: string): void {
@@ -60,15 +60,23 @@ export function lessonEffectText(root: string): string {
   return renderLessonEffect(lessonEffectRows(loadLearnings(root).learnings));
 }
 
+/** `nativ scorecard --hotspots`: the files that churn, carry findings, violations or size. */
+function runHotspotsCli(root: string, options: ScorecardOptions): void {
+  const result = buildHotspotReport(root, { since: options.since, now: new Date() });
+  if ('error' in result) return fail(result.error);
+  console.log(options.json ? JSON.stringify(result.report, null, 2) : renderHotspots(result.report));
+}
+
 /** `nativ scorecard`: first try, scope, cost and quality per role and model. */
 export function runScorecard(
-  targetDirArg?: string, options: ScorecardOptions & { pm?: boolean } = {},
+  targetDirArg?: string, options: ScorecardOptions & { pm?: boolean; hotspots?: boolean } = {},
 ): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
   if (options.pm) {
     console.log(pmScorecardText(root));
     return;
   }
+  if (options.hotspots) return runHotspotsCli(root, options);
   const result = buildScorecard(root, options);
   if ('error' in result) return fail(result.error);
   if ('task' in result) {
