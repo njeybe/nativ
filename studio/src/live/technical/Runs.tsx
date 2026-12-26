@@ -109,7 +109,15 @@ export function Runs({ data, offline }: Props) {
   )
 }
 
-function RunDetail({ row, data, offline }: { row: RunRow; data: Snapshot; offline: boolean }) {
+export function RunDetail({
+  row,
+  data,
+  offline,
+}: {
+  row: RunRow
+  data: Snapshot
+  offline: boolean
+}) {
   const [tab, setTab] = useState('transcript')
   return (
     <Tabs value={tab} onValueChange={setTab}>

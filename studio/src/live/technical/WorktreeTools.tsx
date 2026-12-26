@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { FileCode2, GitBranch, GitMerge } from 'lucide-react'
+import { FileCode2, GitBranch, GitMerge, Terminal } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Dialog } from '../../components/ui/Dialog'
@@ -13,6 +13,7 @@ import type { Snapshot, WorktreesReply, WorktreeView, WorktreeDiffReply } from '
 import { codeStyle, useDetail } from '../RunLog'
 import { stamp } from '../summary'
 import { useJob } from '../useJob'
+import { RunDetail, runRows, type RunRow } from './Runs'
 
 interface Props {
   data: Snapshot
@@ -96,12 +97,15 @@ function statusOf(tree: WorktreeView, running: boolean) {
 interface RowProps {
   tree: WorktreeView
   task?: Snapshot['tasks'][number]
+  run?: RunRow
+  data: Snapshot
+  offline: boolean
   busy: boolean
   reload: () => Promise<void>
   onRemove: (tree: WorktreeView, title: string) => void
 }
 
-function WorktreeRow({ tree, task, busy, reload, onRemove }: RowProps) {
+function WorktreeRow({ tree, task, run, data, offline, busy, reload, onRemove }: RowProps) {
   const job = useJob('merge', tree.taskId ?? '')
   const [asking, setAsking] = useState<'merge' | 'remove'>()
   const [typed, setTyped] = useState('')
@@ -150,7 +154,17 @@ function WorktreeRow({ tree, task, busy, reload, onRemove }: RowProps) {
       <p>{reason}</p>
       {mergeNotice(job.status, title)}
       <div className="technical-row-actions">
-        <ChangesButton tree={tree} title={title} />
+        {running ? (
+          <TranscriptButton
+            title={title}
+            taskId={tree.taskId ?? null}
+            run={run}
+            data={data}
+            offline={offline}
+          />
+        ) : (
+          <ChangesButton tree={tree} title={title} />
+        )}
         <Button className="technical-remove" disabled={removeOff} onClick={() => setAsking('remove')}>
           Remove
         </Button>
@@ -235,6 +249,46 @@ function ChangesButton({ tree, title }: { tree: WorktreeView; title: string }) {
   )
 }
 
+// A running task shows its transcript; the raw log stays behind its own switch.
+function TranscriptButton({
+  title,
+  taskId,
+  run,
+  data,
+  offline,
+}: {
+  title: string
+  taskId: string | null
+  run?: RunRow
+  data: Snapshot
+  offline: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        <Terminal size={17} />
+        Transcript
+      </Button>
+      {open && (
+        <Sheet
+          labelledBy={`transcript-${taskId}`}
+          backLabel="Worktrees"
+          onBack={() => setOpen(false)}
+          onClose={() => setOpen(false)}
+        >
+          <h2 id={`transcript-${taskId}`}>{title}</h2>
+          {run ? (
+            <RunDetail row={run} data={data} offline={offline} />
+          ) : (
+            <EmptyState title="No run recorded" />
+          )}
+        </Sheet>
+      )}
+    </>
+  )
+}
+
 function countLabel(count: number) {
   return `${count} ${count === 1 ? 'worktree' : 'worktrees'}`
 }
@@ -245,6 +299,7 @@ export function WorktreeTools({ data, owner, offline }: Props) {
   const [removing, setRemoving] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>()
   const tasks: Tasks = new Map(data.tasks.map((task) => [task.id, task]))
+  const runs = runRows(data)
 
   // A removal is sent once; the list is read again afterwards so it shows what is left.
   async function remove(tree: WorktreeView, title: string) {
@@ -314,6 +369,9 @@ export function WorktreeTools({ data, owner, offline }: Props) {
               key={tree.path}
               tree={tree}
               task={tree.taskId ? tasks.get(tree.taskId) : undefined}
+              run={runs.find((run) => run.taskId === tree.taskId)}
+              data={data}
+              offline={offline}
               busy={removing}
               reload={load}
               onRemove={remove}

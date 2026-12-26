@@ -1,11 +1,13 @@
 import { type ComponentType, useEffect } from 'react'
 import {
+  Activity,
   ArrowLeft,
   Coins,
   FileCode2,
   Gauge,
   GitBranch,
   KeyRound,
+  Plus,
   ShieldCheck,
   Terminal,
   X,
@@ -14,8 +16,11 @@ import {
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ListRow } from '../../components/ui/ListRow'
+import { Notice } from '../../components/ui/Notice'
 import type { Snapshot } from '../contract'
-import { goTo, type Route, type TechnicalScreen, type TechnicalTool } from '../view'
+import { Runs as RunTimeline } from '../Runs'
+import { AddTask } from '../tasks/AddTask'
+import { goTo, viewOf, type Route, type TechnicalScreen, type TechnicalTool } from '../view'
 import { Benchmarks } from './Benchmarks'
 import { Providers } from './Providers'
 import { Risk } from './Risk'
@@ -85,6 +90,13 @@ const tools: Tool[] = [
     component: Runs,
   },
   {
+    id: 'timeline',
+    title: 'Agent run timeline',
+    line: 'See when each agent ran, and the models it used.',
+    icon: Activity,
+    component: Timeline,
+  },
+  {
     id: 'providers',
     title: 'Providers and keys',
     line: 'Connect the AI tools and keys this project uses.',
@@ -98,7 +110,23 @@ const tools: Tool[] = [
     icon: ShieldCheck,
     component: Triage,
   },
+  {
+    id: 'add',
+    title: 'Add task',
+    line: 'Ask the architect to plan a task, or run one command in the terminal.',
+    icon: Plus,
+    component: AddTaskTool,
+  },
 ]
+
+function Timeline({ data, owner, offline }: ToolProps) {
+  return <RunTimeline view={viewOf(data, offline)} canEdit={owner && !offline} />
+}
+
+function AddTaskTool({ owner }: ToolProps) {
+  if (!owner) return <Notice>Read-only. To add tasks, run nativ studio in a terminal.</Notice>
+  return <AddTask />
+}
 
 function settingsRoute(technical?: TechnicalScreen): Route {
   return { page: 'Settings', tasksTab: 'board', filter: 'All', technical, stack: [] }

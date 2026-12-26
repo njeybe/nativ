@@ -13,6 +13,8 @@ const technicalTools = [
   'usage',
   'benchmarks',
   'runs',
+  'timeline',
+  'add',
   'providers',
   'triage',
 ] as const
@@ -51,9 +53,10 @@ export interface Route {
   stack: Panel[]
 }
 
-// Old Tasks → Worktrees links open the worktree tool under Settings → Technical.
+// Old Tasks → Worktrees and Flow links open their tool under Settings → Technical.
 function readTechnical(params: URLSearchParams): TechnicalScreen | undefined {
   if (params.get('tasks') === 'worktrees') return 'worktrees'
+  if (params.get('tasks') === 'flow') return 'runs'
   if (!params.has('technical')) return undefined
   return technicalTools.find((tool) => tool === params.get('technical')) ?? 'list'
 }
