@@ -5,7 +5,7 @@ import { Select } from '../components/ui/Select'
 import { Notice } from '../components/ui/Notice'
 import { RoleMark } from './RoleMark'
 import { describe, inheritedRoles, label, settingFor, taskRole } from './summary'
-import { jobOf } from './models/RoleGroup'
+import { jobOf } from './role-names'
 import type { Assignment, Change, Snapshot } from './contract'
 
 interface Props {
@@ -51,11 +51,15 @@ export function ModelEditor({ initial, data, locked, save }: Props) {
       </h2>
       <p>Current setting · {describe(initial)}</p>
       <p>Running work keeps its model. A change applies to future work.</p>
-      {runs.map((run) => (
-        <div className="unchanged" key={run.id}>
-          {label(run.role)} · {run.task ?? 'Active session'} stays on {run.model ?? 'its current model'}.
-        </div>
-      ))}
+      {runs.map((run) => {
+        const task = data.tasks.find((t) => t.id === run.task)
+        return (
+          <div className="unchanged" key={run.id}>
+            {task?.title ?? 'Active session'} · {jobOf(run.role).name} stays on{' '}
+            {run.model ?? 'its current model'}.
+          </div>
+        )
+      })}
       {inherited.length > 0 && <p>Also affects {inherited.join(', ')}.</p>}
       <p>
         {affected.length

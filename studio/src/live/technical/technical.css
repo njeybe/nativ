@@ -257,15 +257,33 @@
   border-top: 1px solid var(--line);
 }
 
+.usage-panel-head .switcher > div,
+.usage-panel-head .switcher button {
+  border: 0;
+  background: transparent;
+}
+
+.usage-panel-head .switcher button[aria-pressed='true'] {
+  background: var(--line);
+}
+
 .usage-head {
   color: var(--soft);
   font-size: 0.875rem;
+}
+
+.usage-head > span:not(:first-child) {
+  text-align: end;
 }
 
 .usage-name {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.usage-name b {
+  font-size: 17px;
 }
 
 .usage-name small {
@@ -283,7 +301,7 @@
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--ink);
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
 }
 
 .usage-value {
@@ -309,7 +327,7 @@
 .usage-figure {
   margin: 0;
   color: var(--ink);
-  font-size: 1.75rem;
+  font-size: 2.25rem;
   font-weight: 600;
 }
 
