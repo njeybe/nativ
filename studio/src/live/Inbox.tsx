@@ -51,7 +51,7 @@ export function InboxPanel({ view, owner, requests, returnTo, onReturned, open, 
       {allowed && status.busy && <Notice>Checking the decision on this computer…</Notice>}
       {allowed && status.error && <Notice error>{status.error}</Notice>}
       {allowed && status.needsRefresh && (
-        <Notice>Waiting for a fresh snapshot before another decision.</Notice>
+        <Notice>Studio is getting the latest state. You can decide again in a moment.</Notice>
       )}
       {allowed && status.result && <Notice>{status.result}</Notice>}
       {ready && status.batches.map((batch) => <UndoBanner key={batch.batchId} {...batch} />)}

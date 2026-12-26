@@ -121,7 +121,7 @@ export function Details({ panel, view, owner, refresh, onTabChange, reviewDecisi
   const finished = panel.kind === 'lane' ? data.past.find((p) => p.id === panel.id) : undefined
   const taskId = panel.kind === 'task' ? panel.id : (lane ?? finished)?.task
   const task = data.tasks.find((t) => t.id === taskId)
-  if (!task && !lane && !finished) return <h2 id="detail-title">No longer in the current snapshot</h2>
+  if (!task && !lane && !finished) return <h2 id="detail-title">This is no longer in the project</h2>
   // The shared run overview includes verdicts. This inspector shows them in Evidence.
   const overview = { ...view, data: { ...data, verdicts: [] } }
   const verdicts = data.verdicts.filter((v) => v.task === taskId)

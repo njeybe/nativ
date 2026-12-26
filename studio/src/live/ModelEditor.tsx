@@ -115,7 +115,7 @@ export function ModelEditor({ initial, data, locked, save }: Props) {
             ))}
           </Select>
           {stale ? (
-            <Notice error>Core now reports {describe(initial)}. Reopen this role to review it.</Notice>
+            <Notice error>nativ now reports {describe(initial)}. Reopen this role to review it.</Notice>
           ) : (
             error && <Notice error>{error}</Notice>
           )}
