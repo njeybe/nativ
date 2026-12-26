@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { type ComponentType, useEffect } from 'react'
 import { ArrowLeft, FileCode2, GitBranch, Terminal, X, type LucideIcon } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -17,24 +17,42 @@ interface Props {
   offline: boolean
 }
 
-const tools: { id: TechnicalTool; title: string; text: string; icon: LucideIcon }[] = [
+interface ToolProps {
+  data: Snapshot
+  owner: boolean
+  offline: boolean
+}
+
+interface Tool {
+  id: TechnicalTool
+  title: string
+  line: string
+  icon: LucideIcon
+  component: ComponentType<ToolProps>
+}
+
+// One row per built tool, in the design's order. A tool with no component yet has no row.
+const tools: Tool[] = [
   {
     id: 'worktrees',
     title: 'Worktrees',
-    text: 'Review, merge or remove separate copies of work.',
+    line: 'Review, merge or remove separate copies of work.',
     icon: GitBranch,
+    component: WorktreeTools,
   },
   {
     id: 'risk',
     title: 'Code changes and file risk',
-    text: 'See the files that need review first.',
+    line: 'See the files that need review first.',
     icon: FileCode2,
+    component: Risk,
   },
   {
     id: 'runs',
     title: 'Transcripts and raw logs',
-    text: 'Read the steps and output for a run.',
+    line: 'Read the steps and output for a run.',
     icon: Terminal,
+    component: Runs,
   },
 ]
 
@@ -64,10 +82,10 @@ function ToolList() {
           Technical
         </h2>
         <ul className="technical-list">
-          {tools.map(({ id, title, text, icon: Icon }) => (
+          {tools.map(({ id, title, line, icon: Icon }) => (
             <li key={id}>
               <ListRow
-                description={text}
+                description={line}
                 trailing={<Icon size={18} aria-hidden="true" />}
                 onClick={() => goTo(settingsRoute(id))}
               >
@@ -81,8 +99,8 @@ function ToolList() {
   )
 }
 
-function ToolPage({ screen, data, owner, offline }: Props & { screen: TechnicalTool }) {
-  const tool = tools.find((item) => item.id === screen)
+function ToolPage({ tool, data, owner, offline }: ToolProps & { tool: Tool }) {
+  const Component = tool.component
   return (
     <div className="technical-page">
       <div className="technical-bar">
@@ -92,22 +110,21 @@ function ToolPage({ screen, data, owner, offline }: Props & { screen: TechnicalT
         </Button>
       </div>
       <p id="technical-tool-title" tabIndex={-1} className="technical-kicker">
-        {tool?.title}
+        {tool.title}
       </p>
-      {screen === 'worktrees' && <WorktreeTools data={data} owner={owner} offline={offline} />}
-      {screen === 'risk' && <Risk data={data} owner={owner} offline={offline} />}
-      {screen === 'runs' && <Runs data={data} offline={offline} />}
+      <Component data={data} owner={owner} offline={offline} />
     </div>
   )
 }
 
 // Settings → Technical: the list when opened, then one tool at a time.
 export function Technical({ screen, data, owner, offline }: Props) {
+  const tool = tools.find((item) => item.id === screen)
   useEffect(() => {
     // Each screen opens on its heading, as the guide asks.
-    const id = screen === 'list' ? 'technical-title' : 'technical-tool-title'
+    const id = tool ? 'technical-tool-title' : 'technical-title'
     document.getElementById(id)?.focus()
-  }, [screen])
-  if (screen === 'list') return <ToolList />
-  return <ToolPage screen={screen} data={data} owner={owner} offline={offline} />
+  }, [screen, tool])
+  if (!tool) return <ToolList />
+  return <ToolPage tool={tool} data={data} owner={owner} offline={offline} />
 }

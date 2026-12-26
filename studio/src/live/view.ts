@@ -6,7 +6,16 @@ const destinations = [...pages, 'Settings'] as const
 const tabs = ['overview', 'transcript', 'changes', 'checks', 'evidence', 'decisions'] as const
 // Worktrees moved to Settings → Technical; the tab name stays so old links still parse.
 const taskTabs = ['board', 'flow', 'worktrees'] as const
-const technicalTools = ['worktrees', 'risk', 'runs'] as const
+// Tools not built yet still have an address; it opens the Technical list until they get a row.
+const technicalTools = [
+  'worktrees',
+  'risk',
+  'usage',
+  'benchmarks',
+  'runs',
+  'providers',
+  'triage',
+] as const
 const filters = ['All', ...states, 'Dropped'] as const
 
 export type InspectorTab = (typeof tabs)[number]
