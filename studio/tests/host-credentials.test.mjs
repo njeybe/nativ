@@ -108,6 +108,107 @@ test('three wrong tries end the code and wait 30 seconds before a new one', asyn
   assert.deepEqual(f.state.keyWrites, [])
 })
 
+// A new code, then a wrong guess; the clock moves on only between tries, never after the last.
+async function wrongRound(f, request) {
+  const statuses = []
+  for (let i = 0; i < 3; i++) {
+    statuses.push((await requestCode(request)).status)
+    statuses.push((await saveKey(request, wrongCode(codeFromTerminal(f)))).status)
+    if (i < 2) f.state.clock += 5_000
+  }
+  return statuses
+}
+
+const waitOf = (reply) => Number(reply.body.error.match(/Wait (\d+) seconds/)[1])
+
+test('guess, request, guess, request gets at most three tries per waiting period', async (t) => {
+  const { f, request } = await signedHost(t)
+  assert.deepEqual(await wrongRound(f, request), [200, 422, 200, 422, 200, 429])
+  const refused = await requestCode(request)
+  assert.equal(refused.status, 429)
+  assert.equal(waitOf(refused), 30)
+  f.state.clock += 30_000
+  assert.deepEqual(await wrongRound(f, request), [200, 422, 200, 422, 200, 429])
+  assert.equal(waitOf(await requestCode(request)), 120)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('each further round of wrong tries waits longer: 30 s, 2 min, then 10 min', async (t) => {
+  const { f, request } = await signedHost(t)
+  const waits = []
+  for (let round = 0; round < 3; round++) {
+    await wrongRound(f, request)
+    const refused = await requestCode(request)
+    waits.push(waitOf(refused))
+    f.state.clock += waits.at(-1) * 1000
+  }
+  assert.deepEqual(waits, [30, 120, 600])
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('a guess during the wait is refused without a check', async (t) => {
+  const { f, request } = await signedHost(t)
+  await wrongRound(f, request)
+  f.state.clock += 10_000
+  const reply = await saveKey(request, '123456')
+  assert.equal(reply.status, 429)
+  assert.equal(waitOf(reply), 20)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('guesses with no open code count toward the wrong tries', async (t) => {
+  const { request } = await signedHost(t)
+  const statuses = []
+  for (let i = 0; i < 3; i++) statuses.push((await saveKey(request, '123456')).status)
+  assert.deepEqual(statuses, [422, 422, 429])
+})
+
+test('a correct code resets the wrong count', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  await saveKey(request, wrongCode(codeFromTerminal(f)))
+  await saveKey(request, wrongCode(codeFromTerminal(f)))
+  assert.equal((await saveKey(request, codeFromTerminal(f))).status, 200)
+  f.state.clock += 5_000
+  await requestCode(request)
+  const statuses = [
+    (await saveKey(request, wrongCode(codeFromTerminal(f)))).status,
+    (await saveKey(request, wrongCode(codeFromTerminal(f)))).status,
+  ]
+  assert.deepEqual(statuses, [422, 422])
+  assert.deepEqual(f.state.keyWrites, ['providers/key'])
+})
+
+test('new codes come at most one every 5 seconds and ten every 10 minutes', async (t) => {
+  const { f, request } = await signedHost(t)
+  assert.equal((await requestCode(request)).status, 200)
+  const early = await requestCode(request)
+  assert.equal(early.status, 429)
+  assert.equal(waitOf(early), 5)
+  f.state.clock += 5_000
+  for (let i = 0; i < 9; i++) {
+    assert.equal((await requestCode(request)).status, 200)
+    f.state.clock += 5_000
+  }
+  const limited = await requestCode(request)
+  assert.equal(limited.status, 429)
+  assert.equal(waitOf(limited), 550)
+  f.state.clock += 550_000
+  assert.equal((await requestCode(request)).status, 200)
+})
+
+test('three wrong tries print a warning line and never the wrong values', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const wrong = wrongCode(codeFromTerminal(f))
+  for (let i = 0; i < 3; i++) await saveKey(request, wrong)
+  assert.equal(
+    f.state.terminal.at(-1),
+    'Three wrong codes were entered in Studio. If this was not you, press Ctrl+C to stop Studio.',
+  )
+  assert.equal(f.state.terminal.some((line) => line.includes(wrong)), false)
+})
+
 test('a code expires two minutes after it was printed', async (t) => {
   const { f, request } = await signedHost(t)
   await requestCode(request)
@@ -121,6 +222,7 @@ test('a new request replaces the open code', async (t) => {
   const { f, request } = await signedHost(t)
   await requestCode(request)
   const first = codeFromTerminal(f)
+  f.state.clock += 5_000
   await requestCode(request)
   const second = codeFromTerminal(f)
   if (first !== second) assert.equal((await saveKey(request, first)).status, 422)
@@ -145,6 +247,12 @@ test('Core key codes map to fixed texts that never echo the key', async (t) => {
     ['KEY_REJECTED', 200, 422, 'The provider did not accept this key. The saved key is unchanged.'],
     ['KEY_FROM_ENVIRONMENT', 409, 409, 'An environment variable sets this key, so Studio cannot change it.'],
     ['CREDENTIAL_STORE_UNAVAILABLE', 503, 503, 'Core cannot reach the system credential store on this computer.'],
+    [
+      'KEY_RESTORE_FAILED',
+      200,
+      422,
+      'The previous key may no longer work. Check the connection before starting more work.',
+    ],
   ]
   for (const [code, coreStatus, status, text] of cases) {
     const keyRoute = async () => ({ status: coreStatus, body: { ok: false, code, error: marker } })

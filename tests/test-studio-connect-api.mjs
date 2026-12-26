@@ -177,6 +177,28 @@ await test('a store failure is a 503 without the key', async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+await test('a key whose undo fails reports KEY_RESTORE_FAILED without the key', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-restore-'));
+  const d = deps(false, []);
+  d.saveKey = () => ({
+    undo: () => {
+      throw new Error(`undo ${FAKE}`);
+    },
+  });
+  const r = await handleProviderKey(root, { provider: 'openai-api', key: FAKE }, d);
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.code, 'KEY_RESTORE_FAILED');
+  assert.ok(!JSON.stringify(r).includes(FAKE));
+});
+
+await test('a key that is not saved after a clean undo keeps KEY_NOT_SAVED', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-clean-'));
+  const r = await handleProviderKey(root, { provider: 'openai-api', key: FAKE }, deps(false, []));
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(r.body.code, 'KEY_NOT_SAVED');
+});
+
 if (failures) {
   console.error(`${failures} failed`);
   process.exit(1);
