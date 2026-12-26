@@ -2,7 +2,15 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { STUDIO_API_SCHEMAS } from '../../src/modules/studio-api/index.ts'
 import { HostError, SIGN_IN_AGAIN, signInAgain, validated, type Core } from './core.ts'
-import { JOB_KINDS, JOB_LIMITS, jobView, neverReached, startJob } from './jobs.ts'
+import {
+  JOB_KINDS,
+  JOB_LIMITS,
+  jobView,
+  neverReached,
+  reportWriteFault,
+  signedOutAfterWrite,
+  startJob,
+} from './jobs.ts'
 import { isRecord } from './project.ts'
 
 export type ActionInput = {
@@ -67,9 +75,11 @@ function coreCode(raw: unknown) {
 // A write whose answer is lost may already have changed Core: it is unknown, never a failure.
 const unknownWrite = () => new HostError(504, 'Core did not answer in time.', 'core-timeout')
 
+const isWriteRoute = (route: Route) => !route.startsWith('GET ')
+
 async function send(core: Core, route: Route, cookie: string, options: CallOptions): Promise<Reply> {
   const [method, full] = route.split(' ')
-  const isWrite = method !== 'GET'
+  const isWrite = isWriteRoute(route)
   const path = full.replace('/api/pipeline/', '') + (options.query ? '?' + options.query : '')
   const response = await fetch(core.origin + '/api/pipeline/' + path, {
     method,
@@ -78,8 +88,11 @@ async function send(core: Core, route: Route, cookie: string, options: CallOptio
     redirect: 'error',
     signal: AbortSignal.timeout(options.limit ?? 10000),
   }).catch((err: unknown) => {
-    const timedOut = err instanceof Error && err.name === 'TimeoutError'
-    if (timedOut || (isWrite && !neverReached(err))) throw unknownWrite()
+    if (isWrite && !neverReached(err)) {
+      reportWriteFault(route, err)
+      throw unknownWrite()
+    }
+    if (err instanceof Error && err.name === 'TimeoutError') throw unknownWrite()
     throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
   })
   const parsed = await response.json().then((raw: unknown) => ({ raw }), () => null)
@@ -112,12 +125,14 @@ function refusal(reply: Reply, failure: Failure) {
   return new HostError(422, failure.fallback)
 }
 
+// A session that ends during a write answers by what Core did; reads keep their refusal and sign-in answers.
 async function call<R extends Route>(
   input: ActionInput,
   route: R,
   options: CallOptions,
 ): Promise<z.infer<(typeof STUDIO_API_SCHEMAS)[R]>> {
   const reply = await send(input.core, route, input.cookie, options)
+  if (isWriteRoute(route) && !input.signed()) throw signedOutAfterWrite(reply.ok)
   if (!reply.ok) throw refusal(reply, options.failure)
   if (!input.signed()) throw new HostError(401, signInAgain)
   return validated(route, reply.raw)
@@ -385,14 +400,25 @@ async function readBenchmarkSummary(input: ActionInput) {
   return benchmarksSummaryView(reply)
 }
 
+const SUMMARY_UNREAD = 'Core ran the benchmarks, but the summary could not be read. Reopen Benchmarks to read it.'
+
+// Once Core accepts the run the job is done; a summary that cannot be read now is named, and read again later.
+async function runSummary(input: ActionInput) {
+  try {
+    const summary = await call(input, 'GET /api/pipeline/benchmarks/summary', { failure: READ })
+    return benchmarksSummaryView(summary)
+  } catch {
+    return { ok: true, summaryUnread: true, note: SUMMARY_UNREAD }
+  }
+}
+
 async function runBenchmarks(input: ActionInput) {
   parse(emptyInput, input.payload, 'Invalid benchmark request.')
   await ready(input)
   const job = startJob('benchmarks', 'project', async () => {
     const failure = { fallback: 'Core could not run the benchmarks.' }
     await call(input, 'POST /api/pipeline/benchmarks/run', { body: {}, failure, limit: JOB_LIMITS.benchmarks })
-    const summary = await call(input, 'GET /api/pipeline/benchmarks/summary', { failure: READ })
-    return benchmarksSummaryView(summary)
+    return runSummary(input)
   })
   return { ok: true, job }
 }

@@ -1,23 +1,17 @@
 import { useEffect, useState } from 'react'
 import { ApiError, api, readJob, startJobRequest } from './client'
-import type { JobKind, JobView } from './contract'
+import type { JobKind } from './contract'
+import {
+  type Entry,
+  firstPollMs,
+  needsPoll,
+  nextEntry,
+  pollMs,
+  startFailure,
+  statusFor,
+} from './job-status'
 
-// Local states come before the host's answer: starting, and lost when the start reply never came.
-export type JobStatus = JobView | { state: 'idle' | 'starting' | 'lost' }
-type Entry = { subject: string; status: JobStatus }
-
-const pollMs = 1500
-const idle: JobStatus = { state: 'idle' }
-
-function statusFor(entry: Entry | undefined, subject: string): JobStatus {
-  return entry?.subject === subject ? entry.status : idle
-}
-
-// A refusal is a real failure. A lost or unavailable reply may still have started the job.
-function startFailure(error: unknown): JobStatus {
-  if (error instanceof ApiError && error.status < 500) return { state: 'failed', message: error.message }
-  return { state: 'lost' }
-}
+export type { JobStatus } from './job-status'
 
 export function useJob(kind: JobKind, subject: string) {
   const [entry, setEntry] = useState<Entry>()
@@ -25,18 +19,18 @@ export function useJob(kind: JobKind, subject: string) {
 
   useEffect(() => {
     const pending = statusFor(entry, subject)
-    if (pending.state !== 'running' && pending.state !== 'lost') return undefined
+    if (!needsPoll(pending)) return undefined
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
     async function check() {
       try {
         const view = await readJob(kind, subject)
-        if (!stopped) setEntry({ subject, status: view })
+        if (!stopped) setEntry(nextEntry(subject, view))
       } catch {
         if (!stopped) timer = setTimeout(check, pollMs)
       }
     }
-    timer = setTimeout(check, pending.state === 'lost' ? 0 : pollMs)
+    timer = setTimeout(check, firstPollMs(pending))
     return () => {
       stopped = true
       clearTimeout(timer)

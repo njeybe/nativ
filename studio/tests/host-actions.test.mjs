@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { fixture, liveAgent } from './fixture.ts'
 import { agentRef } from '../host/actions.ts'
-import { JOB_LIMITS } from '../host/jobs.ts'
+import { signInAgain } from '../host/core.ts'
+import { APPLIED_SIGNED_OUT, JOB_LIMITS } from '../host/jobs.ts'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
 const client = String(STUDIO_CLIENT)
@@ -330,6 +331,7 @@ async function brokenCore(t, f, route, fault) {
         return res.destroy()
       }
       if (fault === 'text') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Done, maybe.')
+      if (fault === 'redirect') return res.writeHead(302, { Location: '/elsewhere' }).end()
     }
     const upstream = await fetch(real + req.url, {
       method: req.method,
@@ -379,4 +381,132 @@ test('a job with Core refusing the connection is failed', async (t) => {
   await request('POST', 'providers/refresh', {})
   const job = await settle(request, 'refresh', 'all')
   assert.deepEqual(job, { state: 'failed', message: 'Core is unavailable.' })
+})
+
+// Waits until a condition holds, so a test acts only once Core has the write.
+async function until(check) {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return
+    await sleep(5)
+  }
+  assert.fail('the condition never held')
+}
+
+// Captures stderr lines; the host writes its own fault lines there.
+function captureStderr(t) {
+  const lines = []
+  t.mock.method(process.stderr, 'write', (chunk) => {
+    lines.push(String(chunk))
+    return true
+  })
+  return lines
+}
+
+const faultLines = (lines) => lines.filter((line) => line.includes('write to'))
+
+// Signs the owner in again on the same host, after an earlier session ended.
+async function reSignIn(f) {
+  const grant = await fetch(f.issueLink(true), { redirect: 'manual' })
+  assert.equal(grant.status, 303)
+  const cookie = grant.headers.get('set-cookie').split(';')[0]
+  return async (method, path) => {
+    const response = await fetch(f.address + '/api/' + path, {
+      method,
+      headers: {
+        origin: f.address,
+        'Content-Type': 'application/json',
+        'X-Studio': '1',
+        'X-Studio-Client': client,
+        cookie,
+      },
+    })
+    return { status: response.status, body: await response.json() }
+  }
+}
+
+test('a direct write Core applied, with the session ended during it, says the change was made', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.state.slow['tasks/release'] = 100
+  const pending = request('POST', 'tasks/release', { taskId: 'task-89' })
+  await until(() => f.state.moved.length === 1)
+  f.sessions.clear()
+  const reply = await pending
+  assert.equal(reply.status, 401)
+  assert.equal(reply.body.code, 'applied-signed-out')
+  assert.equal(reply.body.error, APPLIED_SIGNED_OUT)
+  assert.doesNotMatch(JSON.stringify(reply.body), /released|internal|contract text/)
+})
+
+test('a direct write Core refused, with the session ended during it, keeps the plain sign-in answer', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.state.slow['tasks/release'] = 100
+  f.state.movedRefuse['tasks/release'] = { status: 400, code: 'VALIDATION_ERROR', message: 'Core says no.' }
+  const pending = request('POST', 'tasks/release', { taskId: 'task-89' })
+  await until(() => f.state.moved.length === 1)
+  f.sessions.clear()
+  const reply = await pending
+  assert.equal(reply.status, 401)
+  assert.equal(reply.body.error, signInAgain)
+})
+
+test('a read after the session ended still answers sign in again, with no Core data', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.sessions.clear()
+  const reply = await request('GET', 'benchmarks/summary')
+  assert.equal(reply.status, 401)
+  assert.doesNotMatch(JSON.stringify(reply.body), /measures|internal-only/)
+})
+
+test('a job Core applied, with the session ended during it, is unknown and never failed', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.state.slow['providers/refresh'] = 100
+  await request('POST', 'providers/refresh', {})
+  await until(() => f.state.moved.length === 1)
+  f.sessions.clear()
+  const job = await settle(await reSignIn(f), 'refresh', 'all')
+  assert.deepEqual(job, { state: 'unknown' })
+})
+
+test('a benchmark run Core accepted is done, and names a summary that cannot be read', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.state.failing.add('benchmarks/summary')
+  await request('POST', 'benchmarks/run', {})
+  const job = await settle(request, 'benchmarks', 'project')
+  assert.equal(job.state, 'done')
+  assert.equal(job.result.summaryUnread, true)
+  assert.equal(job.result.measures, undefined)
+  assert.doesNotMatch(JSON.stringify(job), /internal-only|raw/)
+  f.state.failing.delete('benchmarks/summary')
+  const summary = await request('GET', 'benchmarks/summary')
+  assert.equal(summary.status, 200)
+  assert.equal(summary.body.measures[0].id, 'speed')
+})
+
+test('a benchmark run whose session ends during the run is unknown, never failed', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.state.slow['benchmarks/run'] = 100
+  await request('POST', 'benchmarks/run', {})
+  await until(() => f.state.moved.length === 1)
+  f.sessions.clear()
+  const job = await settle(await reSignIn(f), 'benchmarks', 'project')
+  assert.deepEqual(job, { state: 'unknown' })
+})
+
+test('a write that fails for no known network cause is unknown and logs one line with name only', async (t) => {
+  const { f, request } = await signedHost(t)
+  const lines = captureStderr(t)
+  await brokenCore(t, f, 'tasks/release', 'redirect')
+  const reply = await request('POST', 'tasks/release', { taskId: 'task-89' })
+  assert.equal(reply.status, 504)
+  assert.equal(reply.body.code, 'core-timeout')
+  assert.deepEqual(faultLines(lines), ['Studio host: write to POST /api/pipeline/tasks/release failed: TypeError\n'])
+})
+
+test('a write whose socket breaks is unknown and writes no line', async (t) => {
+  const { f, request } = await signedHost(t)
+  const lines = captureStderr(t)
+  await brokenCore(t, f, 'tasks/release', 'reset')
+  const reply = await request('POST', 'tasks/release', { taskId: 'task-89' })
+  assert.equal(reply.status, 504)
+  assert.deepEqual(faultLines(lines), [])
 })

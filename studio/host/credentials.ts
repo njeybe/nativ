@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { type Confirm, type KeyAction } from './confirm.ts'
 import { Core, HostError, SIGN_IN_AGAIN, signInAgain } from './core.ts'
-import { neverReached } from './jobs.ts'
+import { neverReached, reportWriteFault, signedOutAfterWrite } from './jobs.ts'
 import { isRecord } from './project.ts'
 
 // Core's own check runs up to 20 seconds, so a key call gets 45 and the browser's 60 wait longer.
@@ -128,6 +128,7 @@ async function coreWrite(
     signal: AbortSignal.timeout(limit),
   }).catch((err: unknown) => {
     if (neverReached(err)) throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
+    reportWriteFault('POST /api/pipeline/' + path, err)
     return null
   })
   if (!response) return null
@@ -161,8 +162,8 @@ async function changeKey(input: CredentialInput, path: string, body: object) {
     await input.core.providers()
     return { ok: false, outcome: 'unknown', message: UNKNOWN }
   }
-  if (!input.signed()) throw new HostError(401, signInAgain)
   const succeeded = reply.status === 200 && isRecord(reply.raw) && reply.raw.ok === true
+  if (!input.signed()) throw signedOutAfterWrite(succeeded)
   if (!succeeded) throw keyFailure(reply)
   return { ok: true }
 }
