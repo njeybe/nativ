@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { detectEcosystems, NO_ECOSYSTEM_CHECK } from '../src/scanner/detectors/ecosystem-detector.ts';
+import { detectProject } from '../src/scanner/detector.ts';
+
+const made = [];
+
+function makeProject(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-starter-'));
+  made.push(dir);
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
+  return dir;
+}
+
+function profileOf(files, options = {}) {
+  const dir = makeProject(files);
+  const fileExists = (rel) => fs.existsSync(path.join(dir, rel));
+  const readFileSafe = (abs) => (fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '');
+  return detectEcosystems(dir, path.basename(dir), fileExists, readFileSafe, options);
+}
+
+try {
+  const android = profileOf({
+    'settings.gradle.kts': '',
+    gradlew: '',
+    'app/build.gradle.kts': '',
+  });
+  assert.equal(android.framework, 'Android');
+  assert.equal(android.projectType, 'Android Mobile App');
+  assert.equal(android.verificationCommand, './gradlew test');
+  assert.ok(android.ecosystemManifests.includes('app/build.gradle.kts'));
+
+  const androidWindows = profileOf(
+    { 'settings.gradle.kts': '', gradlew: '', 'app/build.gradle.kts': '' },
+    { platform: 'win32' },
+  );
+  assert.equal(androidWindows.verificationCommand, 'gradlew.bat test');
+
+  const gradleNoWrapper = profileOf({ 'settings.gradle': '', 'app/build.gradle': '' });
+  assert.equal(gradleNoWrapper.verificationCommand, 'gradle test');
+
+  const kmp = profileOf({
+    'settings.gradle.kts': '',
+    gradlew: '',
+    'shared/build.gradle.kts': '',
+    'app/build.gradle.kts': '',
+  });
+  assert.equal(kmp.framework, 'Kotlin Multiplatform');
+  assert.equal(kmp.verificationCommand, './gradlew test');
+
+  const swift = profileOf({ 'Package.swift': '' });
+  assert.equal(swift.projectType, 'Swift Package');
+  assert.equal(swift.verificationCommand, 'swift test');
+
+  const ios = profileOf({
+    'App.xcodeproj/project.pbxproj': '',
+    'App.xcodeproj/xcshareddata/xcschemes/Shop.xcscheme': '',
+  });
+  assert.equal(ios.framework, 'iOS Native');
+  assert.equal(ios.verificationCommand, 'xcodebuild test -scheme Shop');
+  assert.match(ios.verificationNote, /macOS/);
+
+  const iosNoScheme = profileOf({ 'App.xcodeproj/project.pbxproj': '' });
+  assert.equal(iosNoScheme.verificationCommand, NO_ECOSYSTEM_CHECK);
+  assert.notEqual(iosNoScheme.verificationCommand, 'test');
+
+  const aspnet = profileOf({
+    'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+  });
+  assert.equal(aspnet.framework, 'ASP.NET Core');
+  assert.equal(aspnet.verificationCommand, 'dotnet test');
+
+  const maui = profileOf({
+    'App/App.csproj': '<Project><PropertyGroup><UseMaui>true</UseMaui></PropertyGroup></Project>',
+  });
+  assert.equal(maui.projectType, 'MAUI Mobile App');
+  assert.equal(maui.verificationCommand, 'dotnet test');
+
+  const rails = profileOf({
+    Gemfile: "source 'https://rubygems.org'\ngem 'rails', '~> 7.1'\n",
+    'spec/models/user_spec.rb': '',
+  });
+  assert.equal(rails.framework, 'Ruby on Rails');
+  assert.equal(rails.verificationCommand, 'bundle exec rspec');
+
+  const railsNoSpec = profileOf({ Gemfile: "gem 'rails'\n" });
+  assert.equal(railsNoSpec.verificationCommand, 'bin/rails test');
+
+  const capacitor = profileOf({
+    'package.json': JSON.stringify({
+      name: 'shop',
+      dependencies: { '@capacitor/core': '7.0.0', react: '19.0.0' },
+      devDependencies: { '@ionic/react': '8.0.0' },
+      scripts: { build: 'vite build' },
+    }),
+  });
+  assert.equal(capacitor.framework, 'Ionic + Capacitor');
+  assert.equal(capacitor.verificationCommand, 'npm run build');
+
+  const empty = profileOf({});
+  assert.equal(empty.verificationCommand, NO_ECOSYSTEM_CHECK);
+
+  const androidRoot = makeProject({
+    'settings.gradle.kts': '',
+    gradlew: '',
+    'app/build.gradle.kts': '',
+    'app/src/main/AndroidManifest.xml': '',
+  });
+  const info = detectProject(androidRoot);
+  assert.equal(info.verificationCommand, './gradlew test');
+  assert.notEqual(info.repositoryType, 'Polyrepo / Multi-Service Workspace');
+  assert.ok(!info.framework.startsWith('Services detected'));
+
+  console.log('starter checks ok');
+} finally {
+  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+}

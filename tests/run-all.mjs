@@ -150,7 +150,7 @@ const TSX_SUITES = [
   'studio-key-leak',
   'studio-example-explanations',
   'worktree-lifecycle', 'command-deprecation',
-  'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
+  'scorecard-agreement', 'starter-plan', 'starter-checks', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'business-report', 'usage-breakdown',
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size', 'module-map-format',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
