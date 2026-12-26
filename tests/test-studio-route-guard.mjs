@@ -14,7 +14,22 @@ const serverSource = fs.readFileSync(path.join(root, 'src', 'server', 'studio-se
 // Routes that change nothing and may run without the key. None today.
 const UNGUARDED_EXCEPTIONS = new Map();
 
-const changingRoutes = [...serverSource.matchAll(/case '((?:POST|PUT|DELETE) \/[^']*)':/g)].map((m) => m[1]);
+const caseLabels = [...serverSource.matchAll(/case '((?:GET|POST|PUT|DELETE) \/[^']*)':/g)];
+const changingRoutes = caseLabels
+  .map((m) => m[1])
+  .filter((route) => /^(POST|PUT|DELETE) /.test(route));
+
+// The statement that opens each changing route's case, before any body is read.
+function firstStatementOf(route) {
+  const start = caseLabels.find((m) => m[1] === route);
+  const next = caseLabels.find((m) => m.index > start.index);
+  const block = serverSource.slice(start.index + start[0].length, next ? next.index : serverSource.length);
+  return block.replace(/^\s*\{?\s*/, '').split('\n')[0].trim();
+}
+
+// The known-path list the server uses for its 405 replies.
+const knownBlock = serverSource.match(/const known = \[([\s\S]*?)\];/)[1];
+const knownPaths = [...knownBlock.matchAll(/'(\/[^']*)'/g)].map((m) => m[1]);
 
 let failures = 0;
 async function test(name, fn) {
@@ -31,6 +46,19 @@ console.log('studio route guard');
 
 await test('the server source lists changing routes to check', () => {
   assert.ok(changingRoutes.length > 20, `only ${changingRoutes.length} changing routes found`);
+});
+
+await test('the person check is the first statement of every changing route', () => {
+  const late = changingRoutes.filter((route) => firstStatementOf(route) !== 'requireHuman(req, human);');
+  assert.deepEqual(late, [], `routes that do something before the person check:\n${late.join('\n')}`);
+});
+
+await test('every changing route is in the 405 list, and every listed path has a route', () => {
+  const unlisted = changingRoutes.filter((route) => !knownPaths.includes(route.split(' ')[1]));
+  assert.deepEqual(unlisted, [], `changing routes missing from the 405 list:\n${unlisted.join('\n')}`);
+  const routePaths = caseLabels.map((m) => m[1].split(' ')[1]);
+  const orphan = knownPaths.filter((pathname) => !routePaths.includes(pathname));
+  assert.deepEqual(orphan, [], `405 list paths with no route case:\n${orphan.join('\n')}`);
 });
 
 await test('every POST, PUT and DELETE route refuses a request without the key cookie', async () => {

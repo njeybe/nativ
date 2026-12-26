@@ -32,12 +32,15 @@ export interface ConnectResult {
   code?: string;
   /** Fixed text naming why a connect failed. Never a key. */
   reason?: string;
+  /** Code or name of an error thrown by the access check after a save. Never its message. */
+  checkError?: string;
 }
 
 interface ApiOutcome {
   state: LoginState;
   code?: string;
   reason?: string;
+  checkError?: string;
 }
 
 export interface DisconnectDeps extends ConnectDeps {
@@ -97,14 +100,25 @@ function cleanKey(raw: string): string | null {
   return PRINTABLE_ASCII.test(key) ? key : null;
 }
 
+type StoreFailureCode = 'CREDENTIAL_STORE_UNAVAILABLE' | 'CREDENTIAL_STORE_INVALID';
+
 // Fixed texts only: a store error message never carries the key.
-function storeReason(error: unknown, id: CurrentProviderId): string {
+function storeFailure(error: unknown, id: CurrentProviderId): { code: StoreFailureCode; reason: string } {
   const code = (error as { code?: string }).code;
   if (code === 'CREDENTIAL_STORE_UNAVAILABLE') {
-    return `CREDENTIAL_STORE_UNAVAILABLE: set ${apiKeyVariable(id)} instead.`;
+    return { code, reason: `CREDENTIAL_STORE_UNAVAILABLE: set ${apiKeyVariable(id)} instead.` };
   }
-  if (code === 'CREDENTIAL_STORE_INVALID') return 'CREDENTIAL_STORE_INVALID: the key cannot be saved.';
+  if (code === 'CREDENTIAL_STORE_INVALID') {
+    return { code, reason: 'CREDENTIAL_STORE_INVALID: the key cannot be saved.' };
+  }
   throw error;
+}
+
+// The code or name only: an error message may carry the key.
+function errorKind(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown';
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? code : error.name;
 }
 
 async function connectApi(
@@ -154,21 +168,24 @@ async function checkThenSave(
     return saveFailure(id, error);
   }
   let checked: AccessResult | null = null;
+  let checkError: string | undefined;
   try {
     checked = await checkAccess(root, id, { ...deps, fresh: true });
-  } catch {
-    // The raw error may carry the key, so only the fixed text below is reported.
+  } catch (error) {
+    // The raw message may carry the key, so only the kind of error is kept.
+    checkError = errorKind(error);
   }
   if (checked?.state === 'connected') return { state: 'connected' };
   const undone = rollbackKey(undo);
   restoreAccessCache(root, cacheBefore);
-  return { state: 'failed', code: 'KEY_NOT_SAVED', reason: undone ? NOT_SAVED_REASON : UNDO_FAILED_REASON };
+  const reason = undone ? NOT_SAVED_REASON : UNDO_FAILED_REASON;
+  return { state: 'failed', code: 'KEY_NOT_SAVED', reason, checkError };
 }
 
 function saveFailure(id: CurrentProviderId, error: unknown): ApiOutcome {
   const code = (error as { code?: string }).code;
   if (code === 'CREDENTIAL_STORE_UNAVAILABLE' || code === 'CREDENTIAL_STORE_INVALID') {
-    return { state: 'failed', code, reason: storeReason(error, id) };
+    return { state: 'failed', ...storeFailure(error, id) };
   }
   return { state: 'failed', code: 'KEY_NOT_SAVED', reason: NOT_SAVED_REASON };
 }
@@ -227,8 +244,8 @@ export async function disconnect(
   try {
     removed = (deps.deleteKey ?? ((p) => deleteApiKey(p)))(id);
   } catch (error) {
-    const reason = storeReason(error, id);
-    return disconnectFail(id, reason.split(':')[0] as DisconnectCode, reason);
+    const failure = storeFailure(error, id);
+    return disconnectFail(id, failure.code, failure.reason);
   }
   const access = await checkAccess(root, id, { ...deps, fresh: true });
   const message = removed ? `Removed the saved key for ${id}.` : `No saved key for ${id}; nothing to remove.`;

@@ -129,6 +129,18 @@ assert.equal(s5.map.get('openai-api'), OLD);
 assert.equal(fs.readFileSync(cache5, 'utf8'), '{"keep":true}');
 const text5 = JSON.stringify(crashed);
 assert.ok(!text5.includes(KEY) && !text5.includes(OLD) && !text5.includes('lookup failed'));
+assert.equal(crashed.checkError, 'Error');
+
+// A check error with a code reports the code, never the message that carries the key.
+const s8 = fakeStore({ 'openai-api': OLD });
+const coded = () => {
+  throw Object.assign(new Error(`lookup failed ${KEY}`), { code: 'ECONNRESET' });
+};
+const codedCheck = await connect(root5, 'openai-api', { apiKey: KEY }, deps(s8, { keySource: coded }));
+assert.equal(codedCheck.code, 'KEY_NOT_SAVED');
+assert.equal(codedCheck.checkError, 'ECONNRESET');
+assert.ok(!JSON.stringify(codedCheck).includes(KEY));
+assert.equal(s8.map.get('openai-api'), OLD);
 
 // An undo that throws still restores the cache and says the key may not be back.
 const s6 = fakeStore({ 'openai-api': OLD });
@@ -169,6 +181,7 @@ for (const [label, fetch, code] of verdicts) {
   const result = await connect(root5, 'openai-api', { apiKey: NEW }, deps(store, { fetch }));
   assert.equal(result.state, 'failed', label);
   assert.equal(result.code, code, label);
+  assert.equal(result.checkError, undefined, `${label} is a refused key, not a failed check`);
   assert.equal(store.map.get('openai-api'), OLD, `${label} kept the saved key`);
   const text = JSON.stringify(result);
   assert.ok(!text.includes(NEW) && !text.includes(OLD) && !text.includes('fake network'), label);
@@ -252,6 +265,17 @@ assert.equal((await first).state, 'connected');
 assert.equal(overlapStore.map.get('openai-api'), NEW);
 const later = await connect(root5, 'openai-api', { apiKey: 'fake-third-key-3' }, deps(overlapStore));
 assert.equal(later.state, 'connected');
+
+// A store failure on removal carries its code as a value, not parsed from the message.
+const unavailableRemoval = await disconnect(root5, 'openai-api', {
+  ...deps(overlapStore),
+  deleteKey: () => {
+    throw storeError('CREDENTIAL_STORE_UNAVAILABLE');
+  },
+});
+assert.equal(unavailableRemoval.ok, false);
+assert.equal(unavailableRemoval.code, 'CREDENTIAL_STORE_UNAVAILABLE');
+assert.match(unavailableRemoval.message, /NATIV_OPENAI_API_KEY/);
 
 // The cache snapshot and restore pair, with and without an existing file.
 const { snapshotAccessCache, restoreAccessCache } = await import('../dist/providers/access.js');
