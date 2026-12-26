@@ -136,6 +136,41 @@ assert.equal(finding.rule, 'PROJECT-MOD-001');
 assert.equal(finding.fix, MODULES.fix);
 assert.equal(finding.mode, 'block');
 
+// Entry globs: every file a pattern matches is an entry, and an entry pattern matching nothing is a note
+const globMap = {
+  version: 1,
+  layout: 'modular-monolith',
+  modules: {
+    db: { owns: ['src/db/**'], mayImport: [], entry: ['src/db/public/*.ts'], exports: ['createPool'] },
+    services: { owns: ['src/services/**'], mayImport: ['db'] },
+    gone: { owns: ['src/gone/**'], mayImport: [], entry: ['src/gone/*.ts'] },
+  },
+};
+const globPassing = {
+  'src/db/public/index.ts': "export { createPool } from '../pool';\n",
+  'src/db/pool.ts': 'export function createPool() { return 1; }\n',
+  'src/services/order.ts': [
+    "import { createPool } from '../db/public/index';",
+    'export const pool = createPool;',
+    '',
+  ].join('\n'),
+};
+const globPassed = runProjectRules(project('modules-glob-pass-', { files: globPassing, map: globMap }));
+assert.deepEqual(lines(globPassed), []);
+assert.ok(globPassed.notes.includes('PROJECT-MOD-002 entry src/gone/*.ts for module gone matches no file.'));
+
+const globFailing = {
+  ...globPassing,
+  'src/db/public/index.ts': "export { createPool, poolStats } from '../pool';\n",
+  'src/db/pool.ts': 'export function createPool() { return 1; }\nexport function poolStats() { return 2; }\n',
+  'src/services/deep.ts': "import { createPool } from '../db/pool';\nexport const pool = createPool;\n",
+};
+const globFailed = runProjectRules(project('modules-glob-fail-', { files: globFailing, map: globMap }));
+assert.deepEqual(lines(globFailed), [
+  'src/db/public/index.ts:1 module db exports poolStats, which the module map does not declare',
+  'src/services/deep.ts:1 imports src/db/pool.ts, which is inside module db; its entry is src/db/public/*.ts',
+].sort());
+
 // Monorepo: workspace packages import each other by name and by deep path
 const monorepo = runProjectRules(project('modules-mono-pass-', {
   files: passingMonorepo, map: monorepoMap, rules: monorepoRules,

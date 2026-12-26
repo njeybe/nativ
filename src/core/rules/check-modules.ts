@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { moduleOf, overlaps, type ModuleMap } from './module-map.js';
+import { isEntry, moduleOf, overlaps, type ModuleMap } from './module-map.js';
 import type { ImportGraph, ImportTarget } from './import-graph.js';
 import type { RuleFiles } from './rule-files.js';
 import type { CheckInput, RuleCheck, RuleHit } from './rule-types.js';
@@ -102,7 +102,7 @@ function refProblem(ctx: ModuleContext, owner: string, target: ImportTarget): Pr
     };
   }
   const entry = ctx.map.modules[dest.module].entry;
-  if (dest.file !== undefined && entry !== undefined && !entry.includes(dest.file)) {
+  if (dest.file !== undefined && entry !== undefined && !isEntry(entry, dest.file)) {
     return {
       what: dest.label,
       message: `imports ${dest.file}, which is inside module ${dest.module}; `

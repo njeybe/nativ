@@ -22,7 +22,10 @@ function bad(change, problem) {
   fails([{ ...rule, ...change }], '[0].' + problem);
 }
 bad({ fielsd: [] }, 'fielsd is unknown');
-bad({ check: 'cycle' }, 'check must be one of imports, cycles, code, raw-sql, db-tables, design-tokens, modules, exports');
+bad(
+  { check: 'cycle' },
+  'check must be one of imports, cycles, code, raw-sql, db-tables, design-tokens, modules, exports',
+);
 bad({ mode: null }, 'mode must be off, warn or block');
 bad({ id: 'foo' }, 'id must use capital letters and digits in groups followed by a three-digit number');
 for (const area of ['SHAPE', 'CONFIG', 'STYLE', 'API', 'UI']) {

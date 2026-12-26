@@ -151,6 +151,11 @@ export function moduleOf(map: ModuleMap, file: string): string | null {
   return owner ?? null;
 }
 
+/** Whether a file is one of a module's entries; an entry may be a glob such as `src/db/*.ts`. */
+export function isEntry(entry: string[], file: string): boolean {
+  return entry.some((pattern) => matchesTarget(relativeFile(file), pattern));
+}
+
 /** Files that two or more modules own; checked only for the files given. */
 export function overlaps(map: ModuleMap, files: string[]): { file: string; modules: string[] }[] {
   return files.flatMap((file) => {
