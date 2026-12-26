@@ -26,7 +26,7 @@
 
 ### Changed
 
-- Owner escalations: a deletion goes to the owner unless it only names source files by path (`delete src/a.ts`, `delete the file src/a.ts, tests/b.mjs and tests/c.mjs`, or `src/a.ts is deleted`), and only the end, a full stop, a semicolon, a bracket, or because, since, breaks or fails follows. Any other deletion, and a drop or remove of a database object in one sentence, goes to the owner (#122)
+- Owner escalations: a deletion goes to the owner unless it only names code files by path (`delete src/a.ts`, `delete the file src/a.ts, tests/b.mjs and tests/c.mjs`, or `src/a.ts is deleted`), and only the end, a full stop, or because, since, breaks or fails follows. A folder, a json, yml or yaml file is never excused. Any other deletion, and a drop, remove, purge, erase, wipe or clear of a database object in one sentence, goes to the owner (#122)
 - Studio pages use plain business names and the approved business design (#104, #111). Ctrl K no longer focuses the page search; it opens Find a page
 - Settings shows your project name, Appearance and one Technical row; the project limits, Home layout and database tools moved under Technical (#104)
 

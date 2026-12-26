@@ -133,6 +133,16 @@ try {
     'delete src/a.ts (and all orders)',
     'delete studio/src/data (and all orders)',
     'Deleting studio/src/data (required by step 1) breaks typecheck',
+    'Deleting studio/src/data breaks typecheck, because stories/Fields.stories.tsx imports models from src/data/models',
+    'delete src/app/old.ts and the customers table',
+    'delete var/lib/postgresql/data',
+    'Delete ./data/app.db',
+    'delete data/shop/orders',
+    'delete data/orders.json',
+    'Purge the orders table',
+    'Erase the production data',
+    'Wipe the table',
+    'Clear the customers table',
   ];
   for (const details of dbSentences) {
     assert.equal(escalationNeedsOwner({ details }), true, details);
@@ -150,7 +160,6 @@ try {
     'Remove the schema.ts file.',
     'Drop the old helper from src/core/review/hard-rules.ts.',
     'Remove the unused variable and keep the tests.',
-    'Deleting studio/src/data breaks typecheck, because stories/Fields.stories.tsx imports models from src/data/models',
     'remove the old example data',
     'FilterSelect.tsx is deleted because nothing imports it.',
     'The file src/a.ts was deleted.',
@@ -159,6 +168,29 @@ try {
   ];
   for (const details of sourceSentences) {
     assert.equal(escalationNeedsOwner({ details }), false, details);
+  }
+
+  // A deletion of code files is excused only with nothing after the paths. Any tail holds it.
+  const deletions = [
+    'delete a.ts',
+    'delete src/app/old.ts',
+    'delete src/a.ts and tests/b.mjs',
+    'src/app/old.ts is deleted',
+    'src/a.ts and tests/b.mjs are deleted',
+  ];
+  const tails = [
+    ' and all orders', ', orders', ' or invoices', ' then orders', ' in production',
+    '; and orders', ' (and all orders)', ') and orders', ' and the customers table', ' plus orders',
+  ];
+  const endings = ['', '.', ' because nothing imports it'];
+  for (const sentence of deletions) {
+    for (const tail of tails) {
+      assert.equal(escalationNeedsOwner({ details: `${sentence}${tail}` }), true, `${sentence}${tail}`);
+    }
+    for (const ending of endings) {
+      const details = `${sentence}${ending}`;
+      assert.equal(escalationNeedsOwner({ details }), false, details);
+    }
   }
 
   // Every text the old rule matched stays held, line breaks included.

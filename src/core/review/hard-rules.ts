@@ -42,7 +42,11 @@ export type HardRuleResult =
   | { result: 'reject'; rule: string; reason: ReviewReason };
 
 // A database change is a verb and an object in one sentence, or one of these words or marks.
-const DB_VERB = /\b(drops?|dropp(?:ed|ing)|removes?|removed|removing)\b/i;
+const DB_VERB_WORDS = [
+  'drops?', 'dropp(?:ed|ing)', 'removes?', 'removed', 'removing',
+  'purg(?:e[sd]?|ing)', 'eras(?:e[sd]?|ing)', 'wip(?:e[sd]?|ing)', 'clear(?:s|ed|ing)?',
+];
+const DB_VERB = new RegExp(`\\b(?:${DB_VERB_WORDS.join('|')})\\b`, 'i');
 const DB_OBJECT_WORDS = [
   'tables?', 'columns?', 'rows?', 'records?', 'index(?:es)?', 'indices', 'constraints?', 'databases?',
   'schemas?', 'migrations?', 'fields?', 'collections?', '(?:customer|user|production|stored|live) data',
@@ -50,13 +54,14 @@ const DB_OBJECT_WORDS = [
 const DB_OBJECT = new RegExp(`\\b(?:${DB_OBJECT_WORDS.join('|')})\\b`, 'i');
 // Checked in the text left after the excused deletions: any deletion, the old phrases and the marks.
 const DB_WORD = /delet|drop\s+table|drop\s+column|truncat|destructive|\[(?:DROPPED|DESTRUCTIVE)\]/i;
-// A path is a file name with a source extension, or a folder path with two slashes.
-const SOURCE_EXT = 'ts|tsx|js|jsx|mjs|cjs|json|md|css|html|yml|yaml';
-const PATH = String.raw`(?:(?:[\w.-]+\/)*[\w.-]+\.(?:${SOURCE_EXT})\b|[\w.-]+(?:\/[\w.-]+){2,})`;
+// A path is one whole code file name: json, yml and yaml can hold data, so they are not excused.
+const CODE_EXT = 'ts|tsx|js|jsx|mjs|cjs|css|html|md';
+// No path character may touch the word: a letter, digit, _, -, /, or a dot before or after it.
+const PATH = String.raw`(?<![\w/.-])(?:[\w.-]+\/)*[\w.-]+\.(?:${CODE_EXT})(?![\w/-]|\.\w)`;
 const PATH_LIST = String.raw`${PATH}(?:\s*(?:,|\band\b)\s*${PATH})*`;
 const FILE_PATH = new RegExp(PATH, 'gi');
-// What may follow an excused phrase: the end, a full stop, a semicolon, a closing bracket or a clause word.
-const PHRASE_END = String.raw`(?=\s*(?:$|[.;)\]}]|\b(?:because|since|breaks|fails)\b))`;
+// The end, a full stop before whitespace or the end, or one of the clause words.
+const PHRASE_END = String.raw`(?=\s*(?:$|\.(?:\s|$)|\b(?:because|since|breaks|fails)\b))`;
 const DELETED_PATHS = new RegExp(
   String.raw`\bdele(?:tes?|ted|ting)\s+(?:the\s+files?\s+)?(?:${PATH_LIST})${PHRASE_END}`,
   'gi',
