@@ -109,6 +109,7 @@ const NODE_SUITES = [
   'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map', 'module-entries',
   'known-failures', 'dev-link', 'command-records', 'command-registry', 'role-consumers',
   'hook-read-matcher', 'public-surface', 'hook-selftest', 'cli-entry', 'task-change-snapshot',
+  'release-new-start',
   'task-complete-scope',
   'command-paths', 'config-safety-hooks', 'config-safety', 'directive-delivery',
   'finding-harness-gap', 'gate-false-pass', 'golden-fixtures', 'grant-e2e', 'hook-unregistered',

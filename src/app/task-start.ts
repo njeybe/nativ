@@ -82,15 +82,41 @@ export async function startTask(
   } catch {
     // Non-fatal
   }
-  await recordStartSnapshot(targetDir, taskId);
+  await recordStartSnapshot(targetDir, started);
   emitTaskEvent(targetDir, taskId, 'start', agent);
   return { ok: true, taskId, agent, overlaps };
 }
 
+/** A target is a file, a folder or a glob; a glob counts by the folder before its first star. */
+function isTargetFile(file: string, target: string): boolean {
+  const t = target.replace(/\\/g, '/').replace(/\/+$/, '');
+  const star = t.indexOf('*');
+  if (star >= 0) return file.startsWith(t.slice(0, star));
+  return file === t || file.startsWith(`${t}/`);
+}
+
+/** Unfinished edits to the task's own targets stay out of a new snapshot, so they still count. */
+function withoutOwnWork(
+  files: Record<string, string>, atStart: Record<string, string>, targets: string[],
+): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const [file, hash] of Object.entries(files)) {
+    const ownWork = targets.some((t) => isTargetFile(file, t)) && atStart[file] !== hash;
+    if (!ownWork) kept[file] = hash;
+  }
+  return kept;
+}
+
 /** Main checkout only: a worktree starts clean, so it needs no snapshot. */
-async function recordStartSnapshot(targetDir: string, taskId: string): Promise<void> {
-  const checkout = startCheckout(targetDir, taskId);
-  if (checkout !== targetDir) return;
+async function recordStartSnapshot(targetDir: string, task: MasterPlanTask): Promise<void> {
+  const checkout = startCheckout(targetDir, task.id);
+  if (checkout !== targetDir) {
+    CircuitBreaker.consumeFreshStart(targetDir, task.id);
+    return;
+  }
   const files = await snapshotDirtyFiles(targetDir, checkout);
-  CircuitBreaker.recordStartSnapshot(targetDir, taskId, files);
+  const fresh = CircuitBreaker.isFreshStart(targetDir, task.id);
+  const atStart = CircuitBreaker.getStartSnapshot(targetDir, task.id) ?? {};
+  const kept = fresh ? withoutOwnWork(files, atStart, task.targetFiles ?? []) : files;
+  CircuitBreaker.recordStartSnapshot(targetDir, task.id, kept);
 }
