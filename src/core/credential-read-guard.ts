@@ -14,6 +14,12 @@ const STORE_PATTERNS: RegExp[] = [
   /\bcredreadw?\b/,
   /\bsecurity(\s+-\S+)*\s+(find-generic-password|find-internet-password|dump-keychain)\b/,
   /\bsecret-tool\s+(lookup|search)\b/,
+  /\bcmdkey(\.exe)?\s+\/(add|generic|delete)\b/,
+  /\bcredwritew?\b/,
+  /\bcreddeletew?\b/,
+  /\b(new|set|remove)-storedcredential\b/,
+  /\bsecret-tool\s+(store|clear)\b/,
+  /\b(add|delete)-(generic|internet)-password\b/,
   /\/proc\/\S*environ/,
 ];
 

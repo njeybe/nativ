@@ -321,7 +321,7 @@ export function staticGuard(
 // Raw payload text that could not be parsed: deny only if it mentions a denied verb.
 const RAW_DENY = new RegExp(
   `nativ[^\\n]*\\b(${[...HUMAN_ONLY_COMMANDS, ...EXTRA_HUMAN_COMMANDS]
-    .map((v) => v.replace(' ', '\\s+')).join('|')})\\b|--no-verify|--remove-old`,
+    .map((v) => v.replace(' ', '\\s+')).join('|')})\\b|--no-verify|--remove-old|--disconnect`,
   'i',
 );
 
