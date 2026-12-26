@@ -1,10 +1,11 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CircuitBreaker } from '../../governor/circuit-breaker.js';
 import { loadVerifySettings } from '../../modules/settings/index.js';
-import { linkWorktreeDir, normalizeSlashes, resolveMainRoot } from '../../modules/state/index.js';
+import {
+  execText, linkWorktreeDir, normalizeSlashes, resolveMainRoot,
+} from '../../modules/state/index.js';
 import { disposeTree } from '../verifier/clean-tree.js';
 import { buildVerifyEnv } from '../verifier/verify-env.js';
 
@@ -32,7 +33,7 @@ export type StartCopyResult<T> =
 
 function git(cwd: string, args: string[]): string {
   const stdio: ['ignore', 'pipe', 'ignore'] = ['ignore', 'pipe', 'ignore'];
-  return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: LIST_BUFFER, stdio });
+  return execText('git', args, { cwd, maxBuffer: LIST_BUFFER, stdio });
 }
 
 function startCommit(o: StartCopyOptions): string | null {
