@@ -17,6 +17,8 @@ const technicalTools = [
   'add',
   'providers',
   'triage',
+  'limits',
+  'previous',
 ] as const
 const filters = ['All', ...states, 'Dropped'] as const
 

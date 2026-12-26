@@ -1,0 +1,39 @@
+.live-settings-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  max-width: 76rem;
+  min-width: 0;
+}
+
+.settings-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.settings-panel h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.875rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-kicker {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.settings-rows {
+  border-top: 1px solid var(--line);
+}
+
+.settings-rows .line {
+  min-height: 88px;
+  padding-inline: 0;
+}
+
+.settings-rows .line b {
+  font-size: 1.0625rem;
+}

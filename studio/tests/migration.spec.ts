@@ -37,7 +37,7 @@ async function openTask(page: Page, id: string) {
 
 async function openTechnical(page: Page, tool: string) {
   await openSettings(page)
-  await page.getByRole('button', { name: 'Open technical tools' }).click()
+  await page.getByRole('button', { name: 'Technical' }).click()
   await page.getByRole('button', { name: tool }).click()
 }
 
@@ -230,6 +230,7 @@ for (const owner of [false, true]) {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await openSettings(page)
+    await page.goto(host.address + '/#page=Settings&technical=limits')
     if (!owner) await expect(page.getByLabel('Parallel tasks')).toBeDisabled()
     expect(writes).toEqual([])
     noHostWrites()

@@ -109,9 +109,28 @@
   border-top: 1px solid var(--line);
 }
 
+.technical-list li + li {
+  border-top: 1px solid var(--line);
+}
+
 .technical-list .line {
   width: 100%;
   min-height: 88px;
+  padding-inline: 0;
+}
+
+.technical-stack {
+  display: grid;
+  gap: var(--gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.technical-fields {
+  display: grid;
+  gap: var(--gap);
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 
 .technical-list .line .grow {
@@ -213,6 +232,16 @@
 .technical-dialog p {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* The phone sheet hides keys; a tool's steps need them shown, as the Settings page does. */
+.technical-page kbd {
+  display: inline;
+  margin-left: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.8rem;
 }
 
 .technical-page pre {

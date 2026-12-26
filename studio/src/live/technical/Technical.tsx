@@ -3,12 +3,14 @@ import {
   Activity,
   ArrowLeft,
   Coins,
+  Database,
   FileCode2,
   Gauge,
   GitBranch,
   KeyRound,
   Plus,
   ShieldCheck,
+  SlidersHorizontal,
   Terminal,
   X,
   type LucideIcon,
@@ -22,6 +24,8 @@ import { Runs as RunTimeline } from '../Runs'
 import { AddTask } from '../tasks/AddTask'
 import { goTo, viewOf, type Route, type TechnicalScreen, type TechnicalTool } from '../view'
 import { Benchmarks } from './Benchmarks'
+import { PreviousStudio } from './PreviousStudio'
+import { ProjectLimits } from './ProjectLimits'
 import { Providers } from './Providers'
 import { Risk } from './Risk'
 import { Runs } from './Runs'
@@ -106,9 +110,23 @@ const tools: Tool[] = [
   {
     id: 'triage',
     title: 'Triage',
-    line: 'Check escalations and choose how Studio fixes what it can.',
+    line: 'Let Studio sort waiting problems and settle what it can.',
     icon: ShieldCheck,
     component: Triage,
+  },
+  {
+    id: 'limits',
+    title: 'Project limits',
+    line: 'Set how long checks and reviews may run, and how much history is kept.',
+    icon: SlidersHorizontal,
+    component: LimitsTool,
+  },
+  {
+    id: 'previous',
+    title: 'Database and previous Studio',
+    line: 'Open the database and set the Home layout in the previous Studio.',
+    icon: Database,
+    component: PreviousTool,
   },
   {
     id: 'add',
@@ -121,6 +139,14 @@ const tools: Tool[] = [
 
 function Timeline({ data, owner, offline }: ToolProps) {
   return <RunTimeline view={viewOf(data, offline)} canEdit={owner && !offline} />
+}
+
+function LimitsTool({ owner, offline }: ToolProps) {
+  return <ProjectLimits owner={owner} offline={offline} />
+}
+
+function PreviousTool({ owner, offline }: ToolProps) {
+  return <PreviousStudio owner={owner} offline={offline} />
 }
 
 function AddTaskTool({ owner }: ToolProps) {
@@ -136,7 +162,7 @@ function closeTools() {
   goTo({ page: 'Overview', tasksTab: 'board', filter: 'All', stack: [] })
 }
 
-function ToolList() {
+function ToolList({ data }: { data: Snapshot }) {
   return (
     <div className="technical-page">
       <div className="technical-bar">
@@ -150,6 +176,7 @@ function ToolList() {
         </Button>
       </div>
       <Card>
+        <p className="technical-kicker">{data.project} · Tools for developers</p>
         <h2 id="technical-title" tabIndex={-1}>
           Technical
         </h2>
@@ -197,6 +224,6 @@ export function Technical({ screen, data, owner, offline }: Props) {
     const id = tool ? 'technical-tool-title' : 'technical-title'
     document.getElementById(id)?.focus()
   }, [screen, tool])
-  if (!tool) return <ToolList />
+  if (!tool) return <ToolList data={data} />
   return <ToolPage tool={tool} data={data} owner={owner} offline={offline} />
 }
