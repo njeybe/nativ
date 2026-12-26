@@ -1,5 +1,6 @@
 import {
   Activity,
+  Database,
   Gauge,
   GitBranch,
   KeyRound,
@@ -62,6 +63,8 @@ const technicalNames: Record<TechnicalTool, { title: string; icon: LucideIcon }>
   timeline: { title: 'Agent run timeline', icon: Activity },
   providers: { title: 'Providers and keys', icon: KeyRound },
   triage: { title: 'Triage', icon: ShieldCheck },
+  limits: { title: 'Project limits', icon: SlidersHorizontal },
+  previous: { title: 'Database and previous Studio', icon: Database },
   add: { title: 'Add task', icon: Plus },
 }
 

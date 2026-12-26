@@ -95,7 +95,7 @@ test('the Technical area stays closed on arrival and Close tools returns to Over
   await page.keyboard.press('Control+,')
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page.getByRole('button', { name: 'Close tools' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open technical tools' }).click()
+  await page.getByRole('button', { name: 'Technical' }).click()
   await expect(page).toHaveURL(/#page=Settings&technical=list$/)
   await expect(page.getByRole('button', { name: /Worktrees/ })).toBeVisible()
   await page.getByRole('button', { name: 'Close tools' }).click()

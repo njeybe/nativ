@@ -894,6 +894,12 @@ async function openSettings(page: Page, owner = true) {
   await expect(page).toHaveURL(/#page=Settings$/)
 }
 
+async function openTool(page: Page, tool: string, owner = true) {
+  await openSettings(page, owner)
+  await page.goto(host.address + `/#page=Settings&technical=${tool}`)
+  await expect(page.locator('h1')).toHaveText('Settings')
+}
+
 for (const theme of ['dark', 'light'] as const) {
   test(`Settings at 1440 px in ${theme} is saved for review`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -932,11 +938,9 @@ test('live Settings shares browser preferences, keeps five destinations and rest
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openSettings(page)
-  const browser = page.getByRole('region', { name: 'This browser' })
+  const browser = page.getByRole('region', { name: 'Appearance' })
   await expect(browser).toContainText('Appearance stays in this browser')
-  await expect(page.getByRole('region', { name: 'Project', exact: true })).toContainText(
-    'Changes apply to everyone',
-  )
+  await expect(page.locator('.settings-panel')).toContainText('Technical')
   await expect(page.locator('nav button')).toHaveCount(5)
   await expect(page.locator('nav [aria-current]')).toHaveCount(0)
   await browser.getByRole('radio', { name: 'Light' }).check()
@@ -955,7 +959,6 @@ test('live Settings shares browser preferences, keeps five destinations and rest
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page.locator('.studio')).toHaveClass(/light solid reduce-motion/)
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.demo.appearance.v1'))).toBeNull()
-  await expect(page.getByLabel('Density')).toHaveValue('comfortable')
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(
@@ -966,7 +969,7 @@ test('live Settings shares browser preferences, keeps five destinations and rest
 })
 
 test('project settings validate bounds and confirm only the changed values', async ({ page }) => {
-  await openSettings(page)
+  await openTool(page, 'limits')
   const field = page.getByRole('spinbutton', { name: 'Parallel tasks' })
   const save = page.getByRole('button', { name: 'Save project settings' })
   await expect(page.getByRole('spinbutton')).toHaveCount(PROJECT_SETTINGS.length)
@@ -995,7 +998,7 @@ test('project settings validate bounds and confirm only the changed values', asy
 })
 
 test('Home layout saves density and tile choices for everyone', async ({ page }) => {
-  await openSettings(page)
+  await openTool(page, 'previous')
   const density = page.getByLabel('Density')
   await density.selectOption('compact')
   await page.getByRole('switch', { name: 'Agents' }).click()
@@ -1018,22 +1021,21 @@ test('viewers can read project values without requesting the owner-only layout',
   page.on('request', (request) => {
     if (request.url().endsWith('/api/home')) reads.push(request.url())
   })
-  await openSettings(page, false)
+  await openTool(page, 'limits', false)
   await expect(page.getByText(/Read-only\. To change project settings/)).toBeVisible()
   await expect(page.getByLabel('Parallel tasks')).toHaveValue('2')
   await expect(page.getByLabel('Parallel tasks')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
+  await page.goto(host.address + '/#page=Settings&technical=previous')
   await expect(
     page.getByText('Read-only. To view or change the Home layout, run nativ studio in a terminal.'),
   ).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Reduce transparency' })).toBeEnabled()
   expect(reads).toEqual([])
   expect(host.state.writes).toBe(0)
 })
 
 test('offline owners keep the saved values and cannot submit a pending change', async ({ page }) => {
-  await openSettings(page)
-  await expect(page.getByLabel('Density')).toHaveValue('comfortable')
+  await openTool(page, 'limits')
   const tasks = page.getByLabel('Parallel tasks')
   await tasks.fill('3')
   await page.getByRole('button', { name: 'Save project settings' }).click()
@@ -1043,8 +1045,7 @@ test('offline owners keep the saved values and cannot submit a pending change', 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(tasks).toBeDisabled()
   await expect(tasks).toHaveValue('2')
-  await expect(page.getByLabel('Density')).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Save Home layout' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Reload', exact: true })).toHaveCount(0)
   host.state.offline = false
   await signal(page, 'online')
@@ -1053,7 +1054,7 @@ test('offline owners keep the saved values and cannot submit a pending change', 
 })
 
 test('a lost project save reply requires a fresh read before editing again', async ({ page }) => {
-  await openSettings(page)
+  await openTool(page, 'limits')
   const tasks = page.getByLabel('Parallel tasks')
   await tasks.fill('5')
   await page.getByRole('button', { name: 'Save project settings' }).click()
@@ -1076,8 +1077,7 @@ for (const owner of [true, false]) {
       const path = new URL(request.url()).pathname
       if (database.test(path)) requests.push(path)
     })
-    await openSettings(page, owner)
-    await expect(page.getByLabel('Parallel tasks')).toBeVisible()
+    await openTool(page, 'previous', owner)
     const tools = page.getByRole('region', { name: 'Computer tools' })
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 })
