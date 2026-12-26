@@ -83,6 +83,9 @@ export interface RuleFinding {
 | `missing-route` | `NATIV-API-002` | `contractDrift.missingRoutes` |
 | `ui-missing-file` | `NATIV-UI-001` | `contractDrift.mode` |
 | `ui-missing-component` | `NATIV-UI-002` | `contractDrift.mode` |
+| `refactor-behaviour` | `NATIV-REFACTOR-001` | none: a refactor task always blocks |
+| `refactor-exports` | `NATIV-REFACTOR-002` | none: a refactor task always blocks |
+| `refactor-baseline` | `NATIV-REFACTOR-003` | none: a refactor task always blocks |
 
 [catalog.ts](../../src/core/rules/catalog.ts) holds one record per kind: `{ id, setting, scope, reason, fix }`.
 
