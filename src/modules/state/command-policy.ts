@@ -9,6 +9,7 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
   'plan reject',
   'plan agree',
   'plan features',
+  'plan modules',
   'style decide',
   'digest undo',
   'digest seen',
@@ -23,6 +24,7 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
 export const HUMAN_ONLY_OPTIONS: { command: string; flag: string }[] = [
   { command: 'task complete', flag: '--no-verify' },
   { command: 'migrate', flag: '--remove-old' },
+  { command: 'models', flag: '--disconnect' },
 ];
 
 // Command record id to the MCP tool name registered in the server, without the nativ_ prefix.

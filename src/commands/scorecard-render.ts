@@ -1,6 +1,7 @@
 import type { Scorecard, ScorecardGroup, TaskScore } from '../core/scorecard/types.js';
 
 import { calibration, MIN_RATINGS } from '../modules/governance/index.js';
+import { HOTSPOT_LINE_LIMIT, type HotspotReport, type ScoredFile } from '../modules/app/index.js';
 
 type Ratings = Parameters<typeof calibration>[0];
 type Judgements = Parameters<typeof calibration>[1];
@@ -122,4 +123,35 @@ export function renderTaskScore(t: TaskScore): string {
   lines.push(taskTime(t.time));
   lines.push(`  fresh tokens ${t.tokens.fresh}, fixed by ${t.fixedBy.length} task(s)`);
   return lines.join('\n');
+}
+
+const moduleName = (h: ScoredFile): string => h.module ?? 'no module';
+
+/** The lines of one hotspot: its score, the facts behind each part, and a suggested next step. */
+function hotspotLines(h: ScoredFile): string[] {
+  const findings = h.findings.high + h.findings.medium + h.findings.low;
+  const baselined = Object.entries(h.baselined)
+    .filter(([, count]) => count > 0)
+    .map(([rule, count]) => `${count} baselined ${rule}`);
+  const facts = [
+    `${h.taskChanges} task changes`,
+    `${findings} findings`,
+    ...baselined,
+    `${h.lines} lines (limit ${HOTSPOT_LINE_LIMIT})`,
+  ];
+  return [
+    `HOTSPOT  ${moduleName(h)}  ${h.path}   score ${h.score.toFixed(2)}`,
+    `  ${facts.join(' · ')}`,
+    `  Suggested: nativ plan propose --refactor ${h.path}`,
+  ];
+}
+
+/** The top hotspots, modules kept together in the order of their best file. */
+export function renderHotspots(report: HotspotReport, limit = report.hotspots.length): string {
+  const shown = report.hotspots.slice(0, limit);
+  if (shown.length === 0) return `No hotspots since ${report.since}.`;
+  const modules = [...new Set(shown.map(moduleName))];
+  return modules
+    .flatMap((name) => shown.filter((h) => moduleName(h) === name).flatMap(hotspotLines))
+    .join('\n');
 }

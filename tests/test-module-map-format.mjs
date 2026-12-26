@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { matchesTarget } from '../src/modules/state/index.ts';
 import { checkModuleMap, loadModuleMap, moduleOf, overlaps } from '../src/core/rules/engine.ts';
+import { isEntry } from '../src/core/rules/module-map.ts';
 
 const valid = () => ({
   version: 1,
@@ -40,6 +41,24 @@ assert.deepEqual(broken((m) => { m.modules.models.owns = ['/etc/**']; }), [
 assert.deepEqual(broken((m) => { m.modules.models.owns = ['../x/**']; }), [
   'moduleMap.modules.models.owns[0]',
 ]);
+// Absolute paths are refused however their slashes are written
+const absolute = ['\\\\server\\share', '\\etc', 'C:\\x', 'C:x', '//server/share'];
+for (const bad of absolute) {
+  assert.deepEqual(broken((m) => { m.modules.models.owns = [bad]; }), [
+    'moduleMap.modules.models.owns[0]',
+  ], bad);
+  assert.deepEqual(broken((m) => { m.modules.app.except = [bad]; }), [
+    'moduleMap.modules.app.except[0]',
+  ], bad);
+  assert.deepEqual(broken((m) => { m.modules.app.entry = [bad]; }), [
+    'moduleMap.modules.app.entry[0]',
+  ], bad);
+}
+// A relative path written with backslashes is allowed and owns the same files
+const backslash = valid();
+backslash.modules.models.owns = ['src\\models\\**'];
+assert.deepEqual(checkModuleMap(backslash), []);
+assert.equal(moduleOf(backslash, 'src/models/user.ts'), 'models');
 assert.deepEqual(broken((m) => { m.modules.app.mayImport = ['nope']; }), [
   'moduleMap.modules.app.mayImport[0]',
 ]);
@@ -80,6 +99,12 @@ assert.equal(matchesTarget('src/x.ts', 'src/**/x.ts'), true);
 assert.equal(matchesTarget('src/a/x.ts', 'src/**/x.ts'), true);
 assert.equal(matchesTarget('src/a/b.ts', 'src/*.ts'), false);
 assert.equal(matchesTarget('src/a.ts', 'src/*.ts'), true);
+
+// Entries: a plain path is exact, and a glob matches every file it names
+assert.equal(isEntry(['src/db/index.ts'], './src/db/index.ts'), true);
+assert.equal(isEntry(['src/db/public/*.ts'], 'src/db/public/index.ts'), true);
+assert.equal(isEntry(['src/db/public/*.ts'], 'src/db/public/deep/x.ts'), false);
+assert.equal(isEntry(['src/db/public/*.ts'], 'src/db/pool.ts'), false);
 
 // loadModuleMap: null without the file, the parsed map with it, a clear error when invalid
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-module-map-'));

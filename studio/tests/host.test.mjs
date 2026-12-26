@@ -433,7 +433,7 @@ test('a later provider refresh keeps the last known models until the new list ar
     if (!url.includes('/providers')) return undefined
     return gate.then(async () => {
       const reply = await (await realFetch(url)).json()
-      reply.providers[0].models.push({ id: 'gpt-6', label: 'GPT 6', efforts: ['low'], locked: false })
+      reply.providers[0].models.push({ id: 'gpt-6', label: 'GPT 6', efforts: ['low'], tier: null, locked: false })
       return Response.json(reply)
     })
   })
@@ -1474,7 +1474,10 @@ test('the removed code and device routes answer 404, signed in or not', async (t
 
 const providerList = (state) => ({
   ok: true,
-  providers: [{ id: 'codex-cli', family: 'codex', label: 'Codex', state, models: [] }],
+  providers: [{
+    id: 'codex-cli', family: 'codex', label: 'Codex', via: null, state, expiresAt: null,
+    fetchedAt: new Date().toISOString(), models: [],
+  }],
 })
 
 // Changes what Core answers or whether it can be reached; undefined passes the call through.
@@ -1581,4 +1584,109 @@ test('the session says whether providers worked, found none or failed, for owner
   await viewer.signIn(false)
   const reply = await (await viewer.request('snapshot')).json()
   assert.equal('providers' in reply, false)
+})
+
+test('the unified queue counts each request once and marks the ones with no current explanation', async (t) => {
+  const f = await host(t)
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  f.state.explanations['esc-1'] = 'none'
+  f.state.changes.push({
+    id: 'chg-1', status: 'proposed', taskId: 'task-89', change: { release: true }, reason: 'Try again.',
+    createdAt: new Date().toISOString(), seen: 'stamp-2', check: { ok: true, reason: null },
+    effects: { rewired: [] },
+  })
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  assert.equal(snapshot.requests.length, 1)
+  const [card] = snapshot.requests
+  assert.equal(card.id, 'review/esc-1')
+  assert.equal(card.approvable, false)
+  assert.equal(card.explanationState, 'none')
+  assert.equal(card.explanation, null)
+  assert.equal(card.allowed, 'computer')
+})
+
+test('a request with a current explanation is approvable and carries it', async (t) => {
+  const f = await host(t)
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const [card] = snapshot.requests
+  assert.equal(card.approvable, true)
+  assert.equal(card.explanationState, 'current')
+  assert.equal(card.explanation.yesLabel, 'Continue')
+})
+
+test('a screen to judge and a style rule each join the list once, with their answers', async (t) => {
+  const f = await host(t)
+  f.state.reviewTasks.push('task-87')
+  f.state.explanations['task-87/AC-01'] = 'none'
+  f.state.styleDecisions.push({
+    rule: 'no-raw-sql', title: 'No raw SQL', count: 2, files: ['core.ts'], command: 'nativ style scan',
+    secret: 'contract text',
+  })
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(byId).sort(), ['review/esc-1', 'screen/task-87/AC-01', 'style/no-raw-sql'])
+  assert.deepEqual(byId['screen/task-87/AC-01'].screen, {
+    criterion: 'AC-01',
+    attempt: '2026-12-21T10_00_00.000Z',
+    picture: false,
+  })
+  assert.equal(byId['screen/task-87/AC-01'].approvable, false)
+  assert.equal(byId['screen/task-87/AC-01'].explanationState, 'none')
+  assert.deepEqual(byId['style/no-raw-sql'].style, {
+    rule: 'no-raw-sql',
+    count: 2,
+    answers: ['nativ', 'codebase'],
+  })
+  assert.equal(byId['style/no-raw-sql'].explanationState, 'current')
+  assert.equal(byId['style/no-raw-sql'].approvable, true)
+  assert.doesNotMatch(JSON.stringify(snapshot.requests), /contract text|secret/)
+})
+
+test('a proof that cannot be read shows its own card and hides no other decision', async (t) => {
+  const f = await host(t)
+  f.state.reviewTasks.push('task-87')
+  f.state.failing.add('proofs')
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(byId).sort(), ['review/esc-1', 'screen/task-87/unread'])
+  assert.deepEqual(byId['screen/task-87/unread'].screen, { criterion: null, attempt: null, picture: false })
+})
+
+test('an explanation request reaches Core only for the owner and the current version', async (t) => {
+  const f = await host(t)
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  f.state.explanations['esc-1'] = 'stale'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const [card] = snapshot.requests
+  const stale = await f.request('explanations/request', { id: card.id, version: 'old-version' })
+  assert.equal(stale.status, 409)
+  const asked = await f.request('explanations/request', { id: card.id, version: card.version })
+  assert.equal(asked.status, 200)
+  assert.deepEqual(await asked.json(), { ok: true, status: 'queued', id: card.id })
+  assert.deepEqual(f.state.explanationAsks, ['escalation esc-1'])
+  await f.signIn(false)
+  const viewer = await f.request('explanations/request', { id: card.id, version: card.version })
+  assert.equal(viewer.status, 403)
+  assert.equal(f.state.explanationAsks.length, 1)
+})
+
+test('the business report is read for the owner, with a checked period and zone', async (t) => {
+  const f = await host(t)
+  await f.signIn(true)
+  const reply = await f.request('report?period=this-week&timeZone=Asia%2FManila')
+  assert.equal(reply.status, 200)
+  assert.equal((await reply.json()).report.title, 'This week')
+  assert.deepEqual(f.state.reportQueries, ['?period=this-week&timeZone=Asia%2FManila'])
+  assert.equal((await f.request('report?period=yesterday')).status, 400)
+  assert.equal((await f.request('report?period=this-week&timeZone=..%2Fx')).status, 400)
+  await f.signIn(false)
+  assert.equal((await f.request('report?period=this-week')).status, 403)
 })

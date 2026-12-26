@@ -89,15 +89,15 @@ await test('undo and seen need the key', async () => {
 });
 
 await test('review run validates, answers 409 while the lock is held, 202 otherwise', async () => {
-  await withStudio(async (studio, cwd) => {
-    const bad = await request(studio.url, 'POST', `${P}/review/run`, { body: { kind: 'x' } });
+  await withStudio(async (studio, cwd, cookie) => {
+    const bad = await request(studio.url, 'POST', `${P}/review/run`, { body: { kind: 'x' }, cookie });
     assert.equal(bad.status, 400);
     fs.mkdirSync(path.join(cwd, '.nativ', 'review.lock'));
-    const busy = await request(studio.url, 'POST', `${P}/review/run`, { body: {} });
+    const busy = await request(studio.url, 'POST', `${P}/review/run`, { body: {}, cookie });
     assert.equal(busy.status, 409);
     assert.equal(busy.body.code, 'REVIEW_IN_PROGRESS');
     fs.rmSync(path.join(cwd, '.nativ', 'review.lock'), { recursive: true });
-    const ok = await request(studio.url, 'POST', `${P}/review/run`, { body: {} });
+    const ok = await request(studio.url, 'POST', `${P}/review/run`, { body: {}, cookie });
     assert.equal(ok.status, 202);
     assert.deepEqual(ok.body, { ok: true, started: true });
     await new Promise((r) => setTimeout(r, 300));

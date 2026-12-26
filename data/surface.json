@@ -423,6 +423,19 @@
       ]
     },
     {
+      "name": "explain",
+      "aliases": [],
+      "arguments": [
+        "kind",
+        "id"
+      ],
+      "options": [
+        "--again",
+        "--dir <dir>",
+        "--json"
+      ]
+    },
+    {
       "name": "finding",
       "aliases": [],
       "arguments": [],
@@ -650,6 +663,7 @@
       ],
       "options": [
         "--by <who>",
+        "--explain <json or file>",
         "--files <globs>",
         "--json",
         "--role <role>",
@@ -900,10 +914,22 @@
       ]
     },
     {
+      "name": "plan modules",
+      "aliases": [],
+      "arguments": [
+        "file?",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-y, --yes"
+      ]
+    },
+    {
       "name": "plan propose",
       "aliases": [],
       "arguments": [
-        "taskId",
+        "taskId?",
         "targetDir?"
       ],
       "options": [
@@ -912,9 +938,12 @@
         "--add-files <paths>",
         "--by <who>",
         "--drop",
+        "--explain <json or file>",
+        "--files <paths>",
         "--json",
         "--notes <text>",
         "--reason <why>",
+        "--refactor <file>",
         "--release",
         "--remove-deps <ids>",
         "--replaced-by <taskId>",
@@ -935,6 +964,14 @@
         "-n, --note <note>",
         "-y, --yes"
       ]
+    },
+    {
+      "name": "plan suggest-modules",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
     },
     {
       "name": "profile",
@@ -1153,9 +1190,11 @@
       ],
       "options": [
         "--by <by>",
+        "--hotspots",
         "--json",
         "--milestone <id>",
         "--pm",
+        "--report <period>",
         "--since <date>",
         "--task <id>"
       ]
@@ -1325,13 +1364,16 @@
         "--change <kind>",
         "--complexity <level>",
         "--deps <ids>",
+        "--expected <date>",
         "--fast-path",
         "--fixes <taskId:reason>",
         "--force",
         "--json",
         "--kind <kind>",
+        "--milestone-outcome <name>",
         "--new-milestone <name>",
         "--notes <text>",
+        "--outcome <title>",
         "--retires-tests <paths>",
         "--skills <names>",
         "--skip-plan-check",
@@ -1374,6 +1416,7 @@
         "targetDir?"
       ],
       "options": [
+        "--problem <sentence>",
         "-r, --reason <reason>"
       ]
     },
@@ -1389,6 +1432,7 @@
         "--isolation <mode>",
         "--no-verify",
         "--no-wait",
+        "--result <sentence>",
         "--timeout <ms>",
         "-n, --notes <notes>"
       ]
@@ -1401,6 +1445,7 @@
         "targetDir?"
       ],
       "options": [
+        "--explain <json or file>",
         "-a, --affected <contracts>",
         "-d, --details <details>",
         "-t, --type <type>"
@@ -1989,6 +2034,15 @@
           "description": "Longer explanation",
           "type": "string"
         },
+        "explain": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
         "files": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Files, dirs or globs; only tasks touching them see it",
@@ -2121,6 +2175,15 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Drop the task; excludes every other change",
           "type": "boolean"
+        },
+        "explain": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         },
         "fromTask": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2365,6 +2428,11 @@
           "description": "What the task must accomplish",
           "type": "string"
         },
+        "expected": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Date the team gave, YYYY-MM-DD; never computed",
+          "type": "string"
+        },
         "fastPath": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Route to the fast-path track",
@@ -2401,6 +2469,11 @@
           "description": "Target milestone ID or name",
           "type": "string"
         },
+        "milestoneOutcome": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain-words name of the new milestone (with newMilestone)",
+          "type": "string"
+        },
         "newMilestone": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Create the next milestone with this name and add the task to it",
@@ -2409,6 +2482,11 @@
         "notes": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Task notes; required for a manual check",
+          "type": "string"
+        },
+        "outcome": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "What the customer or business gets, in plain words",
           "type": "string"
         },
         "specRefs": {
@@ -2453,6 +2531,11 @@
     {
       "name": "nativ_task_block",
       "input": {
+        "problem": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "What is not working yet, in everyday words",
+          "type": "string"
+        },
         "reason": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "string",
@@ -2473,6 +2556,11 @@
         "notes": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Completion notes or summary",
+          "type": "string"
+        },
+        "result": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "One plain sentence on what was achieved, in everyday words",
           "type": "string"
         },
         "skipVerify": {
@@ -2508,6 +2596,15 @@
           "type": "string",
           "minLength": 1,
           "description": "Explanation of the contract gap or blocker"
+        },
+        "explain": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2865,6 +2962,7 @@
     "escalations": "state:escalation.json",
     "eventsDir": "settings:events",
     "eventsPruneStamp": "settings:events-prune.stamp",
+    "explanations": "state:explanations.json",
     "grants": "settings:grants",
     "inboxDir": "settings:inbox",
     "jobsDir": "settings:jobs",
@@ -2924,6 +3022,7 @@
       "GET /api/pipeline/benchmarks/summary",
       "GET /api/pipeline/digest",
       "GET /api/pipeline/escalations",
+      "GET /api/pipeline/explanations",
       "GET /api/pipeline/inbox",
       "GET /api/pipeline/learnings",
       "GET /api/pipeline/lessons/suggested",
@@ -2932,6 +3031,7 @@
       "GET /api/pipeline/proofs/artifact",
       "GET /api/pipeline/providers",
       "GET /api/pipeline/queue",
+      "GET /api/pipeline/report",
       "GET /api/pipeline/risk",
       "GET /api/pipeline/runs/transcript",
       "GET /api/pipeline/scorecard",
@@ -2965,6 +3065,7 @@
       "POST /api/pipeline/digest/seen",
       "POST /api/pipeline/digest/undo",
       "POST /api/pipeline/escalations/resolve",
+      "POST /api/pipeline/explanations/request",
       "POST /api/pipeline/inbox",
       "POST /api/pipeline/learnings/decide",
       "POST /api/pipeline/plan-changes/decide",

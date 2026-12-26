@@ -8,9 +8,24 @@ explains it and does not copy it; when the two differ, the map is right.
 
 A module is a named group of source files with one job. The map lists, for each module:
 
-- its layer (L0 to L4),
-- its part (core or an optional part, see below),
-- the files it owns, as paths and globs.
+- the files it owns, as paths and globs, and what it may import (`mayImport`),
+- its entry file (`entry`).
+
+Its layer (L0 to L4) and its part (core or an optional part, see below) are facts the general
+format does not hold. They live in `docs/architecture/module-facts.json`, with the group kinds,
+the state and undo owners, and the layer names. The test reads that file itself.
+
+## The map format
+
+The map follows the general module format: `version` 1, `layout` `modular-monolith`, and a
+`modules` object. The checker is `checkModuleMap` in `src/core/rules/module-map.ts`, and it refuses
+any key it does not know. `module-facts.json` is kept apart for that reason, not merged into the
+map. The rules engine's `modules` check reads the same map, and `tests/test-module-boundaries.mjs`
+runs that engine over `src`.
+
+Interfaces and tools are listed in `modules` too, with `mayImport` set to `"*"` and no entry. Their
+kind (`interface` or `tool`) is in `module-facts.json`. A module cycle is a loop of real modules
+only: a loop through an interface or a tool is reported as an interface edge, not as a cycle.
 
 Every tracked TypeScript file under `src` has exactly one owner: a module, an interface group or
 a tool.
@@ -242,10 +257,11 @@ The module map test reads the map and checks that:
 - core modules do not list optional parts as dependencies,
 - each state file and undo kind has the single owner the map names.
 
-The test checks the map and the file ownership. `tests/test-module-boundaries.mjs` also reads the
-import statements in the source and fails on deep imports, forbidden edges and module cycles that
-are not in `docs/architecture/boundary-baseline.json`. A core-to-optional import fails with no
-baseline escape.
+The test checks the map and the file ownership. `tests/test-module-boundaries.mjs` also runs the
+general module engine over the import statements in the source. It fails on deep imports, forbidden
+edges and module cycles that are not in `docs/architecture/boundary-baseline.json`. One import can
+break two rules, a forbidden edge and an entry skipped, and both are reported. A core-to-optional
+import fails with no baseline escape. Interface-to-interface edges are counted and printed apart.
 
 ## Owner decisions of 2026-12-06
 

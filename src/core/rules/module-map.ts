@@ -40,8 +40,9 @@ function unknownFields(value: Record<string, unknown>, allowed: string[], path: 
 }
 
 function isSafePath(entry: string): boolean {
-  if (entry.trim() === '' || entry.startsWith('/') || /^[A-Za-z]:/.test(entry)) return false;
-  return !normalizeSlashes(entry).split('/').includes('..');
+  const normal = normalizeSlashes(entry);
+  if (normal.trim() === '' || normal.startsWith('/') || /^[A-Za-z]:/.test(normal)) return false;
+  return !normal.split('/').includes('..');
 }
 
 function isExportName(entry: string): boolean {
@@ -149,6 +150,11 @@ export function moduleOf(map: ModuleMap, file: string): string | null {
   const target = relativeFile(file);
   const owner = Object.keys(map.modules).find((name) => ownsFile(target, map.modules[name]));
   return owner ?? null;
+}
+
+/** Whether a file is one of a module's entries; an entry may be a glob such as `src/db/*.ts`. */
+export function isEntry(entry: string[], file: string): boolean {
+  return entry.some((pattern) => matchesTarget(relativeFile(file), pattern));
 }
 
 /** Files that two or more modules own; checked only for the files given. */

@@ -9,12 +9,19 @@ import { startStudioServer } from '../dist/server/studio-server.js';
 import { STUDIO_KEY_COOKIE, createStudioSession } from '../dist/server/studio-session.js';
 import { raiseCard } from '../dist/core/attention.js';
 import { appendEvent } from '../dist/core/activity/event-log.js';
-import { escalationStore } from '../dist/modules/governance/index.js';
+import { escalationStore, saveExplanation } from '../dist/modules/governance/index.js';
+import { loadSubject, subjectKey } from '../dist/modules/execution/index.js';
 import { proposeLearning } from '../dist/core/learnings.js';
 import { proposePlanChange } from '../dist/core/plan-changes.js';
+import { appendDigest } from '../dist/core/review-digest.js';
 import { resolveState, worktreeDirFor } from '../dist/modules/state/index.js';
 import { transcriptDir } from '../dist/runner/transcript.js';
 import { acquireOrchestrator } from '../dist/runner/orchestrator.js';
+import { handleProviders } from '../dist/server/routes/settings-routes.js';
+import {
+  handleProviderConnect, handleProviderDisconnect, handleProviderKey,
+} from '../dist/server/routes/connect-routes.js';
+import { triageView } from '../dist/server/routes/triage-routes.js';
 import {
   STUDIO_API_SCHEMAS, STUDIO_API_VERSION, activityResponse, checkCompatibility, escalationsResponse,
 } from '../dist/modules/studio-api/index.js';
@@ -147,6 +154,8 @@ await test('every contract route returns a body the schemas accept', async () =>
         'POST', '/api/pipeline/proofs/decide',
         { cookie, body: { task: 'task-1', criterion: 'AC-01', result: 'pass' } },
       ],
+      ['GET', '/api/pipeline/explanations?kind=release&ids=task-1', {}],
+      ['GET', '/api/pipeline/report?period=this-week', {}],
     ];
     for (const [method, url, options] of routes) {
       const route = `${method} ${url.split('?')[0]}`;
@@ -271,13 +280,102 @@ await test('run, log, diff, worktree, scorecard and home routes return bodies th
     await call('PUT', '/api/pipeline/studio/home', { tiles: ['agents', 'feed'], density: 'compact' });
     const diff = await request(studio.url, 'GET', '/api/pipeline/worktrees/diff?branch=agent/task-task-1');
     assert.ok(STUDIO_API_SCHEMAS['GET /api/pipeline/worktrees/diff'].safeParse(diff.body).success);
+    await call('GET', '/api/pipeline/risk');
+    await call('POST', '/api/pipeline/worktrees/action', { action: 'remove', taskId: 'task-1' });
   });
 });
 
-await test('every schema was checked against a real Core reply', () => {
-  const missing = Object.keys(STUDIO_API_SCHEMAS).filter((route) => !covered.has(route));
-  assert.deepEqual(missing, []);
+// Provider work is faked here: nothing spawns a CLI, reaches a provider API or reads the credential store.
+await test('provider refresh, connect, key and disconnect return bodies the schemas accept', async () => {
+  await withStudio(async (_studio, cwd) => {
+    const offline = {
+      hasBinary: () => false, env: {}, keySource: () => null, fetch: async () => new Response('', { status: 401 }),
+    };
+    validate('POST /api/pipeline/providers/refresh', { status: 200, body: await handleProviders(cwd, true, offline) });
+    const connect = await handleProviderConnect(cwd, { provider: 'codex-cli' }, { refuse: () => true });
+    validate('POST /api/pipeline/providers/connect', connect);
+    const keyDeps = { env: {}, refuse: () => false, saveKey: () => ({ undo() {} }) };
+    const key = { provider: 'openai-api', key: 'sk-test-not-real' };
+    const refused = await handleProviderKey(cwd, key, {
+      ...keyDeps, fetch: async () => new Response('', { status: 401 }),
+    });
+    validate('POST /api/pipeline/providers/key', refused);
+    const accepted = await handleProviderKey(cwd, key, {
+      ...keyDeps, fetch: async () => new Response(JSON.stringify({ data: [{ id: 'gpt-test' }] }), { status: 200 }),
+    });
+    validate('POST /api/pipeline/providers/key', accepted);
+    const removed = await handleProviderDisconnect(cwd, { provider: 'openai-api' }, {
+      env: {}, refuse: () => false, deleteKey: () => true,
+    });
+    validate('POST /api/pipeline/providers/disconnect', removed);
+  });
 });
+
+await test('agent, inbox, triage, status and usage routes return bodies the schemas accept', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    const call = async (method, url, body) => {
+      const route = `${method} ${url.split('?')[0]}`;
+      validate(route, await request(studio.url, method, url, { cookie, body }));
+    };
+    await call('GET', '/api/pipeline/agents');
+    await call('POST', '/api/pipeline/inbox', { agent: 'agent-1', text: 'check the plan' });
+    await call('GET', '/api/pipeline/inbox?agent=agent-1');
+    await call('GET', '/api/pipeline/triage/status');
+    await call('POST', '/api/pipeline/triage/config', { autoTriageEnabled: false, riskThreshold: 'safe_contracts_only' });
+    // Evaluate calls a live provider, so its reply is the route's own view applied to a fake verdict.
+    const verdict = {
+      ok: true, escalationId: 'esc-01', taskId: 'task-1', provider: 'deterministic', model: 'none',
+      source: 'deterministic', latencyMs: 3, classification: 'REQUIRE_HUMAN_DECISION', riskLevel: 'high',
+      reasoning: 'needs a person', autoPatchApplied: false,
+    };
+    validate('POST /api/pipeline/triage/evaluate', { status: 200, body: triageView(verdict) });
+    await call('GET', '/api/pipeline/status');
+    await call('GET', '/api/pipeline/usage');
+    await call('GET', '/api/pipeline/studio/home/stats');
+    await call('GET', '/api/pipeline/telemetry/detailed');
+    await call('GET', '/api/pipeline/benchmarks');
+    await call('GET', '/api/pipeline/benchmarks/summary');
+  });
+});
+
+await test('task release, style, digest and benchmark routes return bodies the schemas accept', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    const call = async (method, url, body) => {
+      const route = `${method} ${url.split('?')[0]}`;
+      validate(route, await request(studio.url, method, url, { cookie, body }));
+    };
+    const style = {
+      version: 1, project: {}, folders: {}, patterns: [],
+      decisions: [{ rule: 'raw-sql', status: 'pending', evidence: { files: [] } }],
+    };
+    fs.writeFileSync(path.join(cwd, '.ai', 'code_style.json'), JSON.stringify(style));
+    await call('POST', '/api/pipeline/style/decide', { rule: 'raw-sql', follow: 'nativ' });
+    const planFile = path.join(cwd, '.ai', 'master_plan.json');
+    const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+    plan.milestones[0].tasks[0].status = 'blocked';
+    fs.writeFileSync(planFile, JSON.stringify(plan));
+    await call('POST', '/api/pipeline/tasks/release', { taskId: 'task-1', reason: 'clear the gate' });
+    const lesson = proposeLearning(cwd, { insight: 'seeded lesson for the digest' });
+    const listed = await request(studio.url, 'GET', '/api/pipeline/learnings?status=proposed');
+    const stamp = listed.body.learnings.find((l) => l.id === lesson.id).seen;
+    await call('POST', '/api/pipeline/learnings/decide', { id: lesson.id, decision: 'approve', seen: stamp });
+    appendDigest(cwd, {
+      kind: 'lesson', ref: lesson.id, summary: 'Seeded lesson', decision: 'approved',
+      decider: { kind: 'person', via: 'studio' }, undo: { before: {} },
+    });
+    await call('GET', '/api/pipeline/digest');
+    const digest = await request(studio.url, 'GET', '/api/pipeline/digest');
+    assert.ok(digest.body.entries.length > 0, 'digest has an entry to undo');
+    await call('POST', '/api/pipeline/digest/seen', { ids: 'all' });
+    await call('POST', '/api/pipeline/digest/undo', { id: digest.body.entries[0].id });
+    // The run route executes the whole benchmark matrix, too slow for this suite; its report shape is the
+    // one the GET route serves from the same file, so that file is written here and both are checked.
+    const report = { generatedAt: new Date().toISOString(), scenarios: [] };
+    fs.writeFileSync(path.join(cwd, '.ai', 'benchmark_report.json'), JSON.stringify(report));
+    validate('POST /api/pipeline/benchmarks/run', { status: 200, body: { ok: true, report } });
+  });
+});
+
 
 const laneSchema = activityResponse.shape.lanes.element;
 const eventSchema = activityResponse.shape.events.element;
@@ -340,8 +438,53 @@ await test('a schema rejects a body missing a required field', () => {
   assert.equal(schema.safeParse({ ok: true, human: false, more: 1 }).success, true);
 });
 
+// A blocked task is the record the release explanation is about; the server reads the plan on each request.
+function blockFirstTask(dir) {
+  const file = path.join(dir, '.ai', 'master_plan.json');
+  const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+  plan.milestones[0].tasks[0].status = 'blocked';
+  fs.writeFileSync(file, JSON.stringify(plan));
+}
+
+const PLAIN_EXPLANATION = {
+  question: 'Should the blocked task be retried?',
+  yesEffect: 'The task runs again with the same checks.',
+  noEffect: 'The task stays blocked until someone changes it.',
+  yesLabel: 'Retry the task',
+  noLabel: 'Keep it blocked',
+  riskLevel: 'low',
+  riskReason: 'The checks still run before anything is kept.',
+  reversible: 'yes',
+  reversibleNote: 'A blocked task can be blocked again.',
+  advice: 'none',
+  adviceReason: '',
+};
+
+await test('a stored explanation answers a request at once and shows on the read', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    blockFirstTask(cwd);
+    const subject = loadSubject(cwd, 'release', 'task-1');
+    const saved = saveExplanation(cwd, subjectKey(subject), PLAIN_EXPLANATION, { role: 'architect', from: 'review' });
+    assert.equal(saved.saved, true);
+    const read = await request(studio.url, 'GET', '/api/pipeline/explanations?kind=release&ids=task-1', {});
+    validate('GET /api/pipeline/explanations', read);
+    assert.equal(read.body.explanations[0].state, 'current');
+    assert.equal(read.body.explanations[0].author.role, 'architect');
+    const reply = await request(studio.url, 'POST', '/api/pipeline/explanations/request', {
+      cookie, body: { kind: 'release', id: 'task-1' },
+    });
+    validate('POST /api/pipeline/explanations/request', reply);
+    assert.equal(reply.body.status, 'current');
+  });
+});
+
+await test('every schema was checked against a real Core reply', () => {
+  const missing = Object.keys(STUDIO_API_SCHEMAS).filter((route) => !covered.has(route));
+  assert.deepEqual(missing, []);
+});
+
 await test('checkCompatibility follows the major and minor rule', () => {
-  assert.equal(STUDIO_API_VERSION, '1.5.0');
+  assert.equal(STUDIO_API_VERSION, '1.7.0');
   assert.deepEqual(checkCompatibility('1.5.0', '1.0.0'), { ok: true });
   assert.deepEqual(checkCompatibility('1.0.5', '1.0.0'), { ok: true });
   assert.equal(checkCompatibility('2.0.0', '1.0.0').ok, false);

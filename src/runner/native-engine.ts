@@ -78,13 +78,13 @@ How to work:
 2. Change only the files in the task's targetFiles. Follow the contracts in .ai/ exactly: table and column names, routes and schemas, and design tokens. Match the style of the surrounding code.
 3. Run the task's verificationCommand. If it fails, fix the cause and run it again; you have at most three fix attempts. If it still fails, run \`git checkout -- <targetFiles>\`, then \`nativ task block <taskId> --reason "Verification failed after 3 attempts: <short error>"\`, and stop.
 4. If a contract in .ai/ lacks something the task needs, do not edit it. Run \`nativ task escalate <taskId> --type schema_flaw --details "<the gap>"\` and stop.
-5. When verification passes, run \`nativ task complete <taskId>\`.
+5. When verification passes, run \`nativ task complete <taskId> --result "<one plain sentence>"\`; if you get blocked, use \`--problem "<one plain sentence>"\` on \`nativ task block\`.
 
 Code style (the project's own formatter or linter config wins): write the simplest readable code that does the job; before writing a helper, search for an existing one and reuse it; build only what the task asks for, with no options, settings or code for later; clear names, one step per line, early returns; no conditional whose branches give the same result and no variable mixing concatenation with a ternary; reach data through the project's models, ORM or repository layer, never raw SQL strings or direct connection calls elsewhere; handle errors where they happen, never hidden in a constant's default value; lines 100 characters or fewer, hard max 120; functions about 40 lines, files about 300; split a growing UI file into components, one per file; comments at most 2 lines, say why not what, plain everyday words, no restating the code, no banner comments, no commented-out code; match the surrounding code.
 
 Secrets: never open .env files (.env.example is fine), *.pem, *.key or .nativ/*.local.json, and never print environment variables. For database structure use \`nativ db status|inspect|diff --json\`; never read table data.
 
-When you finish or get blocked, end with a short plain-English summary: what changed, the verification result, and anything the operator must decide. Do not call a tool in that final message.`;
+When you finish or get blocked, end with a short summary for a business owner who does not write code: what the customer or the business now gets, or what is not working, whether the checks passed, and anything the owner must decide. Use everyday words, no ids or file names. Do not call a tool in that final message.`;
 
 export function buildSpecSlicesBlock(task: MasterPlanTask, rootDir: string | undefined): string {
   if (!rootDir || !task.specRefs?.length) return '';

@@ -43,17 +43,21 @@ export async function handleProviderKey(
   if (typeof key !== 'string' || key.trim() === '') {
     throw new HttpError(400, 'VALIDATION_ERROR', '"key" must be a non-empty string');
   }
-  // connect() saves, checks access and removes the key again when the check fails.
+  // connect() checks the key with the provider and saves it only when accepted.
   const result = await connect(root, provider, { apiKey: key }, deps);
   if (result.state === 'connected') {
     return { status: 200, body: { ok: true, source: 'system credential store', present: true } };
   }
-  const reason = result.reason ?? 'The key was not accepted.';
-  if (reason.startsWith('CREDENTIAL_STORE_UNAVAILABLE')) {
-    throw new HttpError(503, 'CREDENTIAL_STORE_UNAVAILABLE', reason);
+  // Every failed API connect sets a code and a reason; the defaults only narrow the optional fields.
+  const { code = 'KEY_NOT_SAVED', reason = 'The key was not saved.' } = result; // nativ-allow-fallback
+  if (code === 'KEY_FROM_ENVIRONMENT' || code === 'KEY_CHANGE_RUNNING') {
+    throw new HttpError(409, code, reason);
   }
-  if (reason.startsWith('CREDENTIAL_STORE_INVALID')) throw new HttpError(400, 'VALIDATION_ERROR', reason);
-  return { status: 200, body: { ok: false, state: result.state, present: false, reason } };
+  if (code === 'CREDENTIAL_STORE_UNAVAILABLE') throw new HttpError(503, code, reason);
+  if (code === 'CREDENTIAL_STORE_INVALID' || code === 'KEY_INVALID_FORMAT') {
+    throw new HttpError(400, 'VALIDATION_ERROR', reason);
+  }
+  return { status: 200, body: { ok: false, code, state: result.state, present: false, reason } };
 }
 
 /** POST /api/pipeline/providers/disconnect: removes a saved key. */
@@ -65,7 +69,9 @@ export async function handleProviderDisconnect(
   const provider = providerOf(body, API_IDS);
   const result = await disconnect(root, provider, deps);
   if (result.ok) return { status: 200, body: { ok: true, removed: result.removed } };
-  if (result.code === 'KEY_FROM_ENVIRONMENT') throw new HttpError(409, result.code, result.message);
+  if (result.code === 'KEY_FROM_ENVIRONMENT' || result.code === 'KEY_CHANGE_RUNNING') {
+    throw new HttpError(409, result.code, result.message);
+  }
   if (result.code === 'CREDENTIAL_STORE_UNAVAILABLE') throw new HttpError(503, result.code, result.message);
   if (result.code === 'CREDENTIAL_STORE_INVALID') throw new HttpError(400, 'VALIDATION_ERROR', result.message);
   throw new HttpError(400, 'VALIDATION_ERROR', result.message);

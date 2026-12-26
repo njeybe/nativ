@@ -1,4 +1,4 @@
-import { inbox } from './inbox.ts'
+import { inbox } from './request-list.ts'
 import type { Snapshot, Assignment, Work } from './contract.ts'
 
 export function changes(previous: Snapshot | undefined, current: Snapshot) {

@@ -67,6 +67,10 @@ const ACCEPTANCE_MAP: OptionSpec = {
   help: 'Replace the whole acceptance map: JSON text, or a path to a JSON file',
 };
 const RELEASE: OptionSpec = { flags: '--release', help: 'Move a blocked task back to pending' };
+export const EXPLAIN: OptionSpec = {
+  flags: '--explain <json or file>',
+  help: 'Plain explanation for the owner: JSON text, or a path to a JSON file (saved with the request)',
+};
 const STORED_JSON: OptionSpec = { flags: '--json', help: 'Output the stored record as JSON' };
 
 export const PLAN_GROUPS: GroupSpec[] = [
@@ -98,6 +102,7 @@ export const LEARN_RECORDS: CommandRecord[] = [
       { flags: '-d, --details <details>', help: 'Longer explanation' },
       { flags: '--rule <json or file>', help: 'Project rule and its passing and failing examples' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_ROLE)' },
+      EXPLAIN,
       { flags: '--json', help: 'Output the stored learning as JSON' },
     ],
     load: async () => (await learnMod()).runLearnPropose as Fn,
@@ -144,16 +149,22 @@ export const LEARN_RECORDS: CommandRecord[] = [
 
 export const PLAN_RECORDS: CommandRecord[] = [
   record({
-    id: 'plan.propose', path: ['plan', 'propose'], usage: 'propose <taskId> [targetDir]',
-    description: 'Propose a change to one task (it waits for a human to approve it)',
+    id: 'plan.propose', path: ['plan', 'propose'], usage: 'propose [taskId] [targetDir]',
+    description: 'Propose a change to one task, or a refactor task (it waits for a human to approve it)',
     options: [
       {
-        flags: '--reason <why>', required: true,
-        help: 'Why the plan should change (at most 500 characters)',
+        flags: '--reason <why>',
+        help: 'Why the plan should change (at most 500 characters); a refactor defaults to its hotspot facts',
       },
+      {
+        flags: '--refactor <file>',
+        help: 'Propose a task that refactors this hotspot file without changing behaviour',
+      },
+      { flags: '--files <paths>', help: 'With --refactor: more target files, comma-separated' },
       { flags: '--task <taskId>', help: 'The task where it came up' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)' },
       ADD_DEPS, REMOVE_DEPS, ADD_FILES, RETIRES, NOTES, VERIFY_TIMEOUT, VERIFY, ACCEPTANCE_MAP, RELEASE,
+      EXPLAIN,
       { flags: '--drop', help: 'Drop the task (excludes every other change option)' },
       { flags: '--replaced-by <taskId>', help: 'With --drop: the task that takes over its dependents' },
       STORED_JSON,
@@ -208,6 +219,17 @@ export const PLAN_RECORDS: CommandRecord[] = [
     description: 'Write the feature map from a JSON file (owner only, interactive terminal only)',
     options: [YES, JSON_OPT],
     load: async () => (await planMod()).runPlanFeatures as Fn,
+  }),
+  record({
+    id: 'plan.modules', path: ['plan', 'modules'], usage: 'modules [file] [targetDir]',
+    description: 'Write the module map from a JSON file (owner only, interactive terminal only)',
+    options: [YES, JSON_OPT],
+    load: async () => (await planMod()).runPlanModules as Fn,
+  }),
+  record({
+    id: 'plan.suggest-modules', path: ['plan', 'suggest-modules'], usage: 'suggest-modules [targetDir]',
+    description: 'Print a first module map from the code as JSON; writes nothing',
+    load: async () => (await planMod()).runPlanSuggestModules as Fn,
   }),
   record({
     id: 'plan.list', path: ['plan', 'list'], usage: 'list [targetDir]',

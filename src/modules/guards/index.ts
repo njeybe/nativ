@@ -36,3 +36,5 @@ export * from '../../core/rules/engine.js';
 export * from '../../core/rules/rule-types.js';
 export * from '../../core/rules/catalog.js';
 export * from '../../core/rules/findings.js';
+export { diskFiles, isScript } from '../../core/rules/rule-files.js';
+export { createGraph } from '../../core/rules/import-graph.js';

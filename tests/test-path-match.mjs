@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { matchesTarget } from '../src/core/path-match.ts';
 
-const yes = (pattern, files) => files.forEach((f) => assert.equal(matchesTarget(f, pattern), true, `${pattern} ~ ${f}`));
-const no = (pattern, files) => files.forEach((f) => assert.equal(matchesTarget(f, pattern), false, `${pattern} !~ ${f}`));
+const yes = (pattern, files) => files.forEach((f) => {
+  assert.equal(matchesTarget(f, pattern), true, `${pattern} ~ ${f}`);
+});
+const no = (pattern, files) => files.forEach((f) => {
+  assert.equal(matchesTarget(f, pattern), false, `${pattern} !~ ${f}`);
+});
 
 // "**/" as a whole part: zero or more whole folders
 yes('src/**/x.ts', ['src/x.ts', 'src/a/x.ts', 'src/a/b/x.ts']);

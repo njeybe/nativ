@@ -11,12 +11,14 @@ import {
   deciderLabel, deciderVia, personFromBy, proposerFromEnv,
   type DecidedVia, type Decider, type Proposer, type ReviewState,
 } from './decider.js';
-import { checkPlanChange as checkBase, indexPlan, LIVE_PLAN_KEYS } from './plan-change-checks.js';
+import {
+  checkPlanChange as checkBase, indexPlan, LIVE_PLAN_KEYS, nextTaskId,
+} from './plan-change-checks.js';
 import { isSettled } from './plan-status.js';
 import { recordLedgerSuccess, requestFreshStart } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import { appendShadow, areaOf, predictDecision, type OwnerItem, type PastDecision } from '../modules/insights/index.js';
-import type { AcceptanceMap, ChangeKind, MasterPlan } from '../scanner/types.js';
+import type { AcceptanceMap, ChangeKind, MasterPlan, MasterPlanTask } from '../scanner/types.js';
 import type { DigestEntry } from './review-digest.js';
 
 /** nativ · Proposed plan changes in the plan-changes record; only a human decides them.
@@ -31,6 +33,9 @@ function retiresRefusal(plan: MasterPlan, taskId: string, list: string[]): strin
   const bad = list.find((p) => !TESTS_PATH.test(p) || p.split('/').includes('..'));
   return bad ? `${bad} cannot be retired: retiresTests only takes paths under tests/.` : null;
 }
+
+/** A task proposed to join the plan: everything it needs except its id, which approval picks. */
+export type TaskDraft = Omit<MasterPlanTask, 'id' | 'status' | 'claimedBy' | 'claimedAt'>;
 
 /** The base checks plus retiresTests: any live task, paths under tests/ only. */
 export function checkPlanChange(
@@ -53,6 +58,7 @@ export function checkPlanChange(
   return checkBase(plan, taskId, rest);
 }
 export { editPlanDirect, ownerHeld, type EditPlanInput } from './plan-edit.js';
+export { buildRefactorDraft, type RefactorFacts } from './refactor-draft.js';
 import { applyChange, buildBody, inEffect } from './plan-edit.js';
 
 export const PLAN_CHANGE_STATUSES = ['proposed', 'approved', 'rejected', 'applied'] as const;
@@ -73,6 +79,8 @@ export interface PlanChangeBody {
   acceptanceMap?: AcceptanceMap;
   release?: true;
   drop?: { reason: string; replacedBy?: string };
+  /** Adds one new task to the open milestone; the record's taskId is the id it gets if free. */
+  addTask?: TaskDraft;
 }
 
 export type PlanChangeRefusalCode =
@@ -105,7 +113,7 @@ export interface PlanChange {
   decider?: Decider;
   review?: ReviewState;
   decisionNote?: string;
-  effects?: { rewired: Rewire[] };
+  effects?: { rewired: Rewire[]; addedTaskId?: string };
 }
 
 export interface ProposePlanChangeInput {
@@ -122,6 +130,7 @@ export interface ProposePlanChangeInput {
   acceptanceMap?: AcceptanceMap;
   release?: boolean;
   drop?: { reason?: string; replacedBy?: string };
+  addTask?: TaskDraft;
   reason: string;
   fromTask?: string;
   by?: string;
@@ -243,6 +252,7 @@ function equivalentKey(c: PlanChangeBody): string {
     !!c.release, c.verifyTimeoutMs ?? null, c.verificationCommand ?? null, c.changeKind ?? null,
     c.acceptanceMap ?? null,
     c.drop ? [c.drop.reason, c.drop.replacedBy ?? ''] : null,
+    c.addTask ?? null,
     Object.keys(c).every((k) => k === 'notes') ? c.notes : null,
   ]);
 }
@@ -255,14 +265,17 @@ function explicitProposer(p: Proposer): Proposer | undefined {
 
 export function proposePlanChange(root: string, input: ProposePlanChangeInput): PlanChange | PlanChangeRefusal {
   const no = (m: string) => refuse('CHANGE_REFUSED', m);
-  const taskId = clean(input.taskId, MAX_ID);
+  const given = clean(input.taskId, MAX_ID);
   const reason = clean(input.reason, MAX_REASON);
-  if (!taskId) return no('A plan change needs a task id.');
   if (!reason) return no('A plan change needs a reason.');
   const change = buildBody(input);
   if (isRefusal(change)) return change;
   const plan = readPlan(root);
   if (isRefusal(plan)) return plan;
+  const taskId = change.addTask ? nextTaskId(plan) : given;
+  if (!taskId) return no('A plan change needs a task id.');
+  const missing = change.addTask && missingFileRefusal(root, change.addTask);
+  if (missing) return missing;
   const verdict = checkPlanChange(plan, taskId, change);
   if (typeof verdict === 'string') return no(verdict);
   const fromTask = clean(input.fromTask, MAX_ID);
@@ -272,7 +285,9 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
     const open = records.filter((r): r is PlanChange => isPlanChange(r) && r.status === 'proposed');
     if (open.length >= MAX_PENDING) return [no(`${open.length} plan changes already wait for a decision.`), false];
     const same = equivalentKey(change);
-    const dup = open.find((r) => r.taskId === taskId && equivalentKey(r.change) === same);
+    const file = refactorFile(change);
+    const dup = open.find((r) => (r.taskId === taskId && equivalentKey(r.change) === same)
+      || (file !== undefined && refactorFile(r.change) === file));
     if (dup) return [no(`An equivalent change is already proposed: ${dup.id}.`), false];
     const item: PlanChange = {
       id: nextId(records), status: 'proposed', taskId, change, reason,
@@ -286,9 +301,12 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
   });
 }
 
+/** The hotspot file a refactor proposal works on. */
+const refactorFile = (c: PlanChangeBody): string | undefined => c.addTask?.refactor?.file;
+
 const ownerItem = (c: PlanChange): OwnerItem => ({
   kind: 'plan_change',
-  area: areaOf(c.change.addTargetFiles),
+  area: areaOf(c.change.addTargetFiles ?? c.change.addTask?.targetFiles),
   proposer: c.proposer?.role ?? c.proposedBy ?? 'unknown',
 });
 
@@ -376,7 +394,42 @@ function agentRefusal(
   return released;
 }
 
+/** A refactor draft names a file that must exist in the repo. */
+function missingFileRefusal(root: string, draft: TaskDraft): PlanChangeRefusal | null {
+  const file = draft.refactor?.file;
+  if (!file || fs.statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()) return null;
+  return refuse('CHANGE_REFUSED', `${file} does not exist, so no refactor task can be proposed for it.`);
+}
+
+/** The live task an earlier approval of this change already added. */
+function taskAddedBy(plan: MasterPlan, changeId: string): MasterPlanTask | undefined {
+  return plan.milestones.flatMap((m) => m.tasks).find((t) => t.refactor?.changeId === changeId);
+}
+
+/** Adds the task to the open milestone under the plan lock; applyChange picks its final id. */
+function addTaskInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
+  const missing = r.change.addTask && missingFileRefusal(root, r.change.addTask);
+  if (missing) return missing;
+  const out = planStore.editSync(root, (plan, ctx) => {
+    const added = taskAddedBy(plan, r.id);
+    if (added) {
+      ctx.abort();
+      r.effects = { rewired: [], addedTaskId: added.id };
+      return { refusal: null };
+    }
+    const verdict = checkPlanChange(plan, r.taskId, r.change);
+    if (typeof verdict === 'string') {
+      ctx.abort();
+      return { refusal: refuse('CHANGE_REFUSED', verdict) };
+    }
+    applyChange(plan, r, verdict.rewired);
+    return { refusal: null };
+  });
+  return out ? out.refusal : unreadablePlan();
+}
+
 function approveInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
+  if (r.change.addTask) return addTaskInPlan(root, r);
   const out = planStore.editSync(root, (plan, ctx) => {
     const task = indexPlan(plan).live.get(r.taskId);
     if (inEffect(task, r)) {
@@ -452,11 +505,25 @@ export function undoPlanChange(
     if (!rec) return `Plan change ${entry.ref} no longer exists.`;
     if (rec.status !== entry.decision) return `${entry.ref} is ${rec.status} now, not ${entry.decision}.`;
     if (rec.status === 'approved' || rec.status === 'applied') {
-      const refusal = planStore.undo(root, (plan) => how.revertPlan(plan, rec, before));
+      const refusal = planStore.undo(root, (plan) => (rec.change.addTask
+        ? removeAddedTask(plan, rec) : how.revertPlan(plan, rec, before)));
       if (refusal) return refusal;
     }
     how.reopen(rec);
     writeJsonAtomicSync(file, { ...doc, updatedAt: new Date().toISOString() });
     return null;
   });
+}
+
+/** Undo of an added task: removes it again while nothing has started or depends on it. */
+function removeAddedTask(plan: MasterPlan, rec: Json): string | null {
+  const id: string | undefined = rec.effects?.addedTaskId;
+  const milestone = plan.milestones.find((m) => m.tasks.some((t) => t.id === id));
+  const task = milestone?.tasks.find((t) => t.id === id);
+  if (!milestone || !task) return `${id ?? rec.taskId} is not in the plan, so this cannot be undone.`;
+  if (task.status !== 'pending') return `${task.id} is ${task.status}, so this cannot be undone.`;
+  const dependents = plan.milestones.flatMap((m) => m.tasks).filter((t) => t.dependencies.includes(task.id));
+  if (dependents.length) return `${task.id} now has dependents, so this cannot be undone.`;
+  milestone.tasks = milestone.tasks.filter((t) => t !== task);
+  return null;
 }

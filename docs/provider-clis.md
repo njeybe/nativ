@@ -417,6 +417,7 @@ Facts gathered 2026-12-15. No local probe: Cursor was not installed on the machi
 
 ### Hooks
 
+<!-- nativ-check-ignore-start -->
 - Files: `<project>/.cursor/hooks.json` and `~/.cursor/hooks.json`; enterprise, team and plugin hooks also apply (CU-HOOKS).
 - Shape: `{ "version": 1, "hooks": { "<event>": [{ "command", "matcher"?, "timeout"?, "failClosed"? }] } }`. Entries are flat, with no matcher groups (CU-HOOKS). Timeout unit: seconds, UNCONFIRMED (the example uses 30).
 - Events nativ uses: `sessionStart`, `preToolUse`, `beforeReadFile`, `postToolUse`, `subagentStart`, `subagentStop` (CU-HOOKS). `sessionStart` is fire-and-forget (CU-HOOKS).
@@ -427,6 +428,7 @@ Facts gathered 2026-12-15. No local probe: Cursor was not installed on the machi
 - Environment: `CURSOR_PROJECT_DIR`, `CURSOR_VERSION`, and `CLAUDE_PROJECT_DIR` as an alias (CU-HOOKS).
 - Claude Code hooks: Cursor loads the hooks in `.claude/settings.local.json`, `.claude/settings.json` and `~/.claude/settings.json` when Settings → Agents → Third-Party Imports is on, the default (CU-3P). Events map (`PreToolUse` → `preToolUse`, `UserPromptSubmit` → `beforeSubmitPrompt`, ...) and tools map (`Bash` → `Shell`, `Edit` → `Write`); `permissionDecision` maps to `permission` and exit code 2 blocks (CU-3P). The payload shape those hooks receive is not documented, UNCONFIRMED; nativ detects Cursor's shape by its fields. Loading of Claude Code plugin hooks is not documented.
 - Warp: Warp's agent reads the project `.cursor/hooks.json` in its hooks phase 1, for `warp agent run` (WARP-PR). A batched read or edit fires one event per file, and one deny blocks the call (WARP-PR). The feature was behind a flag in November 2026, UNCONFIRMED whether it is on now.
+<!-- nativ-check-ignore-end -->
 
 ## OpenCode
 
@@ -434,6 +436,7 @@ Facts gathered 2026-12-15 from the source and type definitions (OC-SRC). No loca
 
 ### Hooks
 
+<!-- nativ-check-ignore-start -->
 - No hook config file. Plugins are JS or TS files in `.opencode/plugins/` (project) or `~/.config/opencode/plugins/`, or packages listed under `plugin` in `opencode.json` (OC-PLUG).
 - A V1 plugin is `async ({ project, client, $, directory, worktree }) => Hooks` (OC-SRC). Hooks nativ uses: `"tool.execute.before"(input: { tool, sessionID, callID }, output: { args })` and `"tool.execute.after"(input: { tool, sessionID, callID, args }, output: { title, output, metadata })` (OC-SRC).
 - Blocking: throwing from `tool.execute.before` stops the call (OC-PLUG example). A bot reply on issue #52837 said V1 swallowed hook errors; the docs and a reported 1.18.25 test say otherwise. UNCONFIRMED by a local run.
@@ -442,6 +445,7 @@ Facts gathered 2026-12-15 from the source and type definitions (OC-SRC). No loca
 - Built-in tool ids and argument keys at 1.19.6 (OC-SRC): `bash` {`command`, `workdir`} (the shell keeps the id `bash` until 2.0); `edit` {`filePath`, `oldString`, `newString`}; `write` {`filePath`, `content`}; `apply_patch` {`patchText`} with `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` lines; `read` {`filePath`}; `glob` {`pattern`, `path`}; `grep` {`pattern`, `path`, `include`}; `task` {`subagent_type`, ...}; `webfetch` {`url`}; `websearch` {`query`}.
 - MCP tool names: `<server>_<tool>`, UNCONFIRMED; nativ maps `nativ_nativ_*` to its own MCP names.
 - Orientation: OpenCode reads `AGENTS.md`, so nativ adds no session-start hook.
+<!-- nativ-check-ignore-end -->
 
 ## Claude API
 
@@ -531,7 +535,7 @@ Facts gathered 2026-12-15 from the source and type definitions (OC-SRC). No loca
 
 ## System credential store
 
-nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. The store module, `src/core/credential-store.ts`, is shipped: nativ reads its entries, and `nativ models --disconnect` removes them. Saving an entry exists in the module, but no command or Studio screen calls it yet. Items tagged "local probe 2026-11-30" were run on that date, on Windows 11 and WSL2 Ubuntu.
+nativ can keep one provider secret per provider in the operating system's credential store. Facts come from the research pass of 2026-11-30. Items marked UNCONFIRMED were not backed by a vendor page or a local run, and each needs a test on that OS before release. The store module, `src/core/credential-store.ts`, is shipped: nativ reads its entries, and `nativ models --disconnect` removes them. Studio saves an entry through `POST /api/pipeline/providers/key`, and only after the provider accepts the key. See [Providers](reference.md#providers). Items tagged "local probe 2026-11-30" were run on that date, on Windows 11 and WSL2 Ubuntu.
 
 Naming, the same on all three systems:
 

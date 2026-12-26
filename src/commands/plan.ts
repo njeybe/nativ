@@ -20,16 +20,22 @@ import {
   listPlanChanges,
   loadPlanChanges,
   checkPlanChange,
+  buildRefactorDraft,
   changeContent,
   isRefusal,
   type PlanChange,
   type PlanChangeDecision,
   type PlanChangeStatus,
+  type TaskDraft,
 } from '../core/plan-changes.js';
 import { checkFeatureMap, loosensFeatureMap, planStore } from '../modules/plan/index.js';
-import { readAcceptanceMapArg } from '../modules/app/index.js';
+import {
+  buildHotspotReport, planChangeRequest, readAcceptanceMapArg, readExplainArg, recordExplanation,
+} from '../modules/app/index.js';
 import type { FeatureMap } from '../modules/state/index.js';
 import type { AcceptanceMap, MasterPlan } from '../scanner/types.js';
+
+export { runPlanModules, runPlanSuggestModules } from './plan-modules.js';
 
 export interface PlanProposeOptions {
   reason?: string;
@@ -46,8 +52,14 @@ export interface PlanProposeOptions {
   drop?: boolean;
   replacedBy?: string;
   acceptanceMap?: string;
+  refactor?: string;
+  files?: string;
+  explain?: string;
   json?: boolean;
 }
+
+/** The refactor task the options describe, or the error that stops the proposal. */
+interface RefactorPart { addTask?: TaskDraft; reason?: string; error?: string }
 
 function rootOf(targetDirArg?: string): string {
   return resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
@@ -91,6 +103,7 @@ function changeLines(c: PlanChange): string[] {
     const to = b.drop.replacedBy ? `, replaced by ${b.drop.replacedBy}` : '';
     lines.push(`drop the task (${b.drop.reason}${to})`);
   }
+  if (b.addTask) lines.push(`add task: ${b.addTask.title}`);
   return lines;
 }
 
@@ -116,7 +129,10 @@ function readPlan(root: string): MasterPlan | null {
 
 /** A fresh check of a proposed change against the live plan. */
 function effectLines(root: string, c: PlanChange): string[] {
-  if (c.status !== 'proposed') return c.effects?.rewired.map((r) => `${r.taskId} now depends on ${r.to}`) ?? [];
+  if (c.status !== 'proposed') {
+    const added = c.effects?.addedTaskId ? [`added as ${c.effects.addedTaskId}`] : [];
+    return [...added, ...(c.effects?.rewired.map((r) => `${r.taskId} now depends on ${r.to}`) ?? [])];
+  }
   const plan = readPlan(root);
   if (!plan) return [pc.red('the plan cannot be read')];
   const verdict = checkPlanChange(plan, c.taskId, c.change);
@@ -140,23 +156,47 @@ function fullText(root: string, c: PlanChange): string[] {
   return lines;
 }
 
-export async function runPlanPropose(taskId: string, targetDirArg?: string, options: PlanProposeOptions = {}) {
+/** The refactor task for --refactor, built from the file's hotspot facts; {} without the option. */
+function refactorPart(root: string, options: PlanProposeOptions): RefactorPart {
+  if (options.refactor === undefined) {
+    return options.files === undefined ? {} : { error: '--files only goes with --refactor.' };
+  }
+  const report = buildHotspotReport(root, { now: new Date() });
+  if ('error' in report) return { error: report.error };
+  const facts = report.report.hotspots.find((h) => h.path === options.refactor);
+  const built = buildRefactorDraft(root, {
+    file: options.refactor, files: ids(options.files), verify: options.verify, facts, reason: options.reason,
+  });
+  return 'error' in built ? { error: built.error } : { addTask: built.draft, reason: built.reason };
+}
+
+export async function runPlanPropose(
+  taskId: string | undefined, targetDirArg?: string, options: PlanProposeOptions = {},
+) {
   const root = rootOf(targetDirArg);
+  const explain = readExplainArg(options.explain);
+  if (explain.error) return fail(explain.error);
   const acceptanceMap = mapOf(options.acceptanceMap);
   if (acceptanceMap === null) return;
+  const refactor = refactorPart(root, options);
+  if (refactor.error) {
+    fail(refactor.error);
+    return;
+  }
   const result = proposePlanChange(root, {
-    taskId,
+    taskId: taskId ?? '',
+    addTask: refactor.addTask,
     addDependencies: ids(options.addDeps),
     removeDependencies: ids(options.removeDeps),
     addTargetFiles: ids(options.addFiles),
     retiresTests: retiresOf(options.retiresTests),
     notes: options.notes,
     verifyTimeoutMs: options.verifyTimeout,
-    verificationCommand: options.verify,
+    verificationCommand: refactor.addTask ? undefined : options.verify,
     acceptanceMap,
     release: options.release,
     drop: options.drop ? { reason: options.reason, replacedBy: options.replacedBy } : undefined,
-    reason: options.reason ?? '',
+    reason: options.reason ?? refactor.reason ?? '',
     fromTask: options.task,
     by: options.by,
   });
@@ -164,6 +204,8 @@ export async function runPlanPropose(taskId: string, targetDirArg?: string, opti
     fail(result.message);
     return;
   }
+  const note = recordExplanation(root, planChangeRequest(result), explain.explanation);
+  if (note) console.error(pc.yellow(note));
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));
     return;

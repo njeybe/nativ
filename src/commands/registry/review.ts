@@ -1,6 +1,7 @@
 // Records for review, digest, triage, notify, check, design, profile and test.
 import { TEST_GEN_FRAMEWORK_HELP } from '../test-gen.js';
 import { gatedLoad, record, type Fn } from './plan.js';
+import type { ExplainOptions } from '../explain.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 const DIR: OptionSpec = { flags: '--dir <dir>', help: 'Project directory' };
@@ -163,6 +164,19 @@ export const REVIEW_RECORDS: CommandRecord[] = [
         ? runReviewAuto((o as any).dir)
         : runReview(ids as string[], (o as any).dir, o as object));
     }),
+  }),
+  record({
+    id: 'explain', path: ['explain'], usage: 'explain <kind> <id>',
+    description: 'Show the plain explanation of a held request, writing one when none is saved',
+    options: [
+      { flags: '--again', help: 'Write a simpler explanation from the one shown now' },
+      { flags: '--json', help: 'Print the explanation as JSON' },
+      DIR,
+    ],
+    load: async () => {
+      const { runExplain } = await import('../explain.js');
+      return (kind, id, o) => runExplain(kind as string, id as string, o as ExplainOptions);
+    },
   }),
 ];
 

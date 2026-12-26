@@ -24,8 +24,8 @@ const deny = [
   'echo "$NATIV_OPENAI_API_KEY"', 'cat x && printenv',
 ];
 const allow = [
-  'npm test', 'git status', 'ls', 'echo hello', 'npm run build', 'cmdkey /add:foo',
-  'security find-identity -v', 'secret-tool store --label x', 'echo $HOME',
+  'npm test', 'git status', 'ls', 'echo hello', 'npm run build',
+  'security find-identity -v', 'echo $HOME',
   'node dist/index.js task next', 'dir C:\work', 'git log --oneline', 'cat README.md',
   'Get-ChildItem src', 'setx FOO bar', 'environment', 'npm run settings',
   // nearest harmless forms
@@ -65,6 +65,18 @@ const denyMore = [
   'cmd /c "set"', 'cmd /c "echo %NATIV_OPENAI_API_KEY%"', 'eval "printenv"',
   'node -e "console.log(process.env[\'NATIV_OPENAI_API_KEY\'])"',
   'echo "$(printenv NATIV_OPENAI_API_KEY)"', 'git commit -m "$(env)"', 'echo "`printenv`"',
+  // writing or deleting the credential store
+  'cmdkey /add:foo', 'cmdkey /generic:nativ /user:x /pass:y', 'cmdkey /delete:nativ:openai',
+  'Remove-StoredCredential -Target nativ:openai', 'New-StoredCredential -Target nativ:x',
+  'secret-tool store --label x', 'secret-tool store --label nativ service nativ account openai',
+  'secret-tool clear service nativ account openai', 'SECRET-TOOL   CLEAR service nativ',
+  'security add-generic-password -s nativ -a openai -w sk-test',
+  'security delete-generic-password -s nativ -a openai',
+  'security add-internet-password -s nativ -a openai -w x',
+  'security delete-internet-password -s nativ',
+  'echo "add-generic-password -s nativ -a openai -w x" | security -i',
+  'Add-Type -MemberDefinition \'[DllImport("advapi32.dll")] static extern bool CredWriteW()\'',
+  'Add-Type -MemberDefinition \'[DllImport("advapi32.dll")] static extern bool CredDeleteW()\'',
 ];
 for (const c of denyMore) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
 

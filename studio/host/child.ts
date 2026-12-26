@@ -59,6 +59,7 @@ async function launch(input: z.infer<typeof start>) {
       port: input.port,
       web: input.web,
       interactive: input.interactive,
+      printLine: (line) => console.log(line),
       banner: (info) => {
         printBanner(info, input)
         send?.({ type: 'ready', url: info.url, openUrl: info.openUrl })

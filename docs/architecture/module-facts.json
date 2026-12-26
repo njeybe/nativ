@@ -1,0 +1,153 @@
+{
+  "about": "Logical module map. Files stay where they are; src/modules/<name>/index.ts re-exports them. Layers: L0 state, L1 model, L2 guards, L3 execution, L4 use cases. Interfaces sit above L4.",
+  "layers": {
+    "L0": "state and leaves",
+    "L1": "workflow model",
+    "L2": "guards",
+    "L3": "execution",
+    "L4": "use cases"
+  },
+  "modules": {
+    "state": {
+      "layer": "L0",
+      "part": "core"
+    },
+    "settings": {
+      "layer": "L0",
+      "part": "core"
+    },
+    "db": {
+      "layer": "L0",
+      "part": "db"
+    },
+    "release": {
+      "layer": "L1",
+      "part": "core"
+    },
+    "plan": {
+      "layer": "L1",
+      "part": "core"
+    },
+    "learning": {
+      "layer": "L1",
+      "part": "core"
+    },
+    "insights": {
+      "layer": "L1",
+      "part": "core",
+      "optionalParts": {
+        "evals": [
+          "src/golden/**"
+        ]
+      }
+    },
+    "governance": {
+      "layer": "L1",
+      "part": "core"
+    },
+    "setup": {
+      "layer": "L1",
+      "part": "core"
+    },
+    "guards": {
+      "layer": "L2",
+      "part": "core"
+    },
+    "gate": {
+      "layer": "L2",
+      "part": "core"
+    },
+    "app": {
+      "layer": "L4",
+      "part": "core"
+    },
+    "contracts": {
+      "layer": "L2",
+      "part": "contracts",
+      "optionalParts": {
+        "design": [
+          "src/core/design-rules.ts"
+        ],
+        "style": [
+          "src/core/style/conflicts.ts",
+          "src/core/style/formatters.ts",
+          "src/core/style/style-health.ts",
+          "src/core/style/style-scan.ts",
+          "src/core/style/style-slice.ts",
+          "src/core/style/style-sources.ts",
+          "src/core/style/style-store.ts"
+        ]
+      }
+    },
+    "execution": {
+      "layer": "L3",
+      "part": "queue"
+    },
+    "studio-api": {
+      "layer": "L0",
+      "part": "studio"
+    },
+    "studio": {
+      "layer": "L4",
+      "part": "studio"
+    }
+  },
+  "groups": {
+    "cli": {
+      "kind": "interface"
+    },
+    "hooks": {
+      "kind": "interface"
+    },
+    "mcp": {
+      "kind": "interface"
+    },
+    "studio-routes": {
+      "kind": "interface"
+    },
+    "bench": {
+      "kind": "tool"
+    },
+    "tools": {
+      "kind": "tool"
+    }
+  },
+  "groupEdges": {
+    "interface": "any module or tool",
+    "tool": "any module"
+  },
+  "interfaceEdgesReported": {
+    "note": "Interface-to-interface edges are reported separately, not as module cycles, until milestone 5.",
+    "edges": [
+      [
+        "cli",
+        "mcp"
+      ],
+      [
+        "cli",
+        "studio-routes"
+      ]
+    ]
+  },
+  "stateOwners": {
+    ".ai/master_plan.json": "plan",
+    ".ai/escalation.json": "governance",
+    ".ai/db_schema.json": "contracts",
+    ".ai/api_contracts.json": "contracts",
+    ".ai/plan_changes.json": "governance",
+    ".ai/owner_shadow.jsonl": "insights",
+    ".ai/learnings.json": "learning",
+    ".ai/code_style.json": "contracts",
+    ".ai/review_digest.json": "governance",
+    ".nativ/config.json": "settings",
+    ".nativ/telemetry.json": "insights",
+    ".claude/settings.json": "setup"
+  },
+  "undoOwners": {
+    "lesson": "learning",
+    "plan_change": "governance",
+    "style": "contracts",
+    "escalation": "governance",
+    "task_add": "plan"
+  }
+}

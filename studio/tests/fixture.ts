@@ -2,6 +2,8 @@ import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { STUDIO_API_VERSION } from '../../src/modules/studio-api/index.ts'
+import { Confirm } from '../host/confirm.ts'
+import { DEFAULT_LIMITS } from '../host/credentials.ts'
 import { Core } from '../host/core.ts'
 import { Sessions } from '../host/sessions.ts'
 import { studioHost } from '../host/server.ts'
@@ -22,6 +24,18 @@ type Options = {
   broken?: string
   // GET routes that never answer, to prove the host does not wait on them.
   hang?: string[]
+  // Answers the provider key writes; a test can plug in Core's real handler here.
+  keyRoute?: (path: string, input: Row) => Promise<{ status: number; body: Row }>
+  // Starts Studio with no terminal, so key changes are refused.
+  noTerminal?: boolean
+  limits?: Partial<typeof DEFAULT_LIMITS>
+}
+
+const KEY_WRITES = ['providers/key', 'providers/disconnect', 'providers/connect']
+const KEY_REPLIES: Record<string, Row> = {
+  'providers/key': { ok: true, source: 'system credential store', present: true },
+  'providers/disconnect': { ok: true, removed: true },
+  'providers/connect': { ok: true, state: 'connected', reason: null },
 }
 
 const REVIEW_WRITES = [
@@ -82,7 +96,88 @@ function controlReply(
   return { ok: true, run }
 }
 
+const MOVED_WRITES = [
+  'worktrees/action',
+  'inbox',
+  'tasks/release',
+  'triage/evaluate',
+  'triage/config',
+  'style/decide',
+  'digest/undo',
+  'digest/seen',
+  'providers/refresh',
+  'benchmarks/run',
+]
+
+// The agent Core reports as live; the browser only ever sees agentRef of this key.
+export const liveAgent = 'sensitive-session/task-87'
+const at = new Date().toISOString()
+const digestEntry = {
+  id: 'dig-1',
+  at,
+  kind: 'lesson',
+  ref: 'lesson-1',
+  taskId: 'task-87',
+  summary: 'Lesson saved.',
+  decision: 'approved',
+  decider: { name: 'internal-person' },
+  undo: { status: 'available', before: 'contract text', restores: 'The approval of lesson-1' },
+}
+
 type Row = Record<string, unknown>
+type Moved = { status: number; code: string; message: string }
+type MovedState = { moved: string[]; movedRefuse: Record<string, Moved>; inbox: Row[] }
+
+function movedWrite(state: MovedState, path: string, input: Row) {
+  const refusal = state.movedRefuse[path]
+  if (refusal) return { status: refusal.status, body: { ok: false, code: refusal.code, error: refusal.message } }
+  if (path === 'worktrees/action') {
+    return { status: 200, body: { ok: true, message: input.action + ' ' + input.taskId + ' done.' } }
+  }
+  if (path === 'inbox') {
+    const message = { id: 'msg-' + (state.inbox.length + 1), at, from: 'owner', text: input.text,
+      deliveredAt: null, deliveredStep: null, via: null, internal: 'x' }
+    state.inbox.push(message)
+    return { status: 200, body: { ok: true, message } }
+  }
+  if (path === 'tasks/release') {
+    const change = { id: 'plan-9', status: 'approved', taskId: input.taskId, change: {}, reason: 'why',
+      createdAt: at }
+    return { status: 200, body: { ok: true, change, message: input.taskId + ' released.' } }
+  }
+  if (path === 'triage/evaluate') {
+    const reply = { ok: true, escalationId: input.escalationId, provider: 'codex-cli', model: 'gpt-5.2',
+      source: 'deterministic', latencyMs: 12, classification: 'AUTO_RESOLVE', reasoning: 'Additive.',
+      autoPatchApplied: false, humanCard: { secret: 'internal-card' } }
+    return { status: 200, body: reply }
+  }
+  if (path === 'triage/config') {
+    const config = { autoTriageEnabled: input.autoTriageEnabled, riskThreshold: input.riskThreshold ?? 'safe_contracts_only',
+      model: 'gpt-5.2', extra: 'internal' }
+    return { status: 200, body: { ok: true, config } }
+  }
+  if (path === 'style/decide') {
+    const decisions = [{ rule: input.rule, before: 'contract text' }]
+    return { status: 200, body: { ok: true, decisions, message: input.rule + ': follow ' + input.follow + '.' } }
+  }
+  if (path === 'digest/undo') {
+    const undo = { status: 'undone', before: 'contract text', restores: 'The approval of lesson-1', undoneAt: at }
+    const entry = { ...digestEntry, undo }
+    return { status: 200, body: { ok: true, entry, message: 'Undid ' + input.id + '.' } }
+  }
+  if (path === 'digest/seen') {
+    return { status: 200, body: { ok: true, marked: input.ids === 'all' ? 2 : (input.ids as string[]).length } }
+  }
+  if (path === 'providers/refresh') {
+    const models = [{ id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], tier: null, locked: false }]
+    const provider = { id: 'codex-cli', family: 'codex', label: 'Codex', via: null, state: 'connected',
+      expiresAt: null, models, fetchedAt: at, error: undefined }
+    return { status: 200, body: { ok: true, providers: [provider] } }
+  }
+  const report = { version: '1', timestamp: at, summary: { secret: 'internal-only' }, measures: {}, scenarios: [] }
+  return { status: 200, body: { ok: true, report } }
+}
+
 type ReviewState = {
   tasks: Row[]
   escalations: Row[]
@@ -158,7 +253,7 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
   const tree = {
     head: 'abc123', isAgentWorktree: true, taskStatus: null, mergeEligible: false,
-    mergeBlockedReason: null, agent: null, provider: null, model: null, filesChanged: 1,
+    mergeBlockedReason: null, removeBlockedReason: null, agent: null, provider: null, model: null, filesChanged: 1,
     aheadOfDev: 0, baseBranch: 'dev', gitError: null, state: 'working',
   }
   const recorded = runId === 'run-87' || runId === 'run-older'
@@ -217,6 +312,26 @@ function inspectorReplies(query: URLSearchParams, at: string) {
       bookkeepingHidden: 0, diff: branch ? '+branch notes' : '+task notes',
     },
   }
+}
+
+// The saved explanation Core returns for a record, or its none and stale states.
+function explanationItem(saved: 'none' | 'stale' | undefined, id: string, at: string) {
+  const base = { id, pending: false, failure: null }
+  if (saved) return { ...base, state: saved, explanation: null, author: null }
+  const explanation = {
+    question: 'Should the team continue with ' + id + '?',
+    yesEffect: 'The team continues with the work.',
+    noEffect: 'The work waits until someone decides.',
+    yesLabel: 'Continue',
+    noLabel: 'Wait',
+    riskLevel: 'low',
+    riskReason: 'The change can be undone.',
+    reversible: 'yes',
+    reversibleNote: 'Undo removes the change.',
+    advice: 'Continue',
+    adviceReason: 'The checks passed.',
+  }
+  return { ...base, state: 'current', explanation, author: { role: 'pm', from: 'review', savedAt: at } }
 }
 
 export async function fixture(options: Options = {}) {
@@ -289,7 +404,20 @@ export async function fixture(options: Options = {}) {
     settingsQueries: [] as string[],
     failing: new Set<string>(),
     startedAt: at,
+    // Key writes that reached Core, by path only, so no key is kept in the fixture.
+    keyWrites: [] as string[],
+    // Lines the terminal printed, and the clock the code window reads.
+    terminal: [] as string[],
+    clock: Date.now(),
     proofReads: 0,
+    // Tasks whose acceptance map holds a review criterion, and the style rules still waiting.
+    reviewTasks: [] as string[],
+    styleDecisions: [] as Record<string, unknown>[],
+    // Explanation state per request record id; a record not listed has a current explanation.
+    explanations: {} as Record<string, 'none' | 'stale'>,
+    // Explanation requests that reached Core as 'kind id', and report reads as query strings.
+    explanationAsks: [] as string[],
+    reportQueries: [] as string[],
     detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
@@ -331,6 +459,11 @@ export async function fixture(options: Options = {}) {
     },
     changes: [] as Record<string, unknown>[],
     learnings: [] as Record<string, unknown>[],
+    // Moved-job writes that reached Core as 'path body', refusals by path, and replies held back.
+    moved: [] as string[],
+    movedRefuse: {} as Record<string, Moved>,
+    slow: {} as Record<string, number>,
+    inbox: [] as Row[],
     escalations: [
       {
         id: 'esc-1',
@@ -383,6 +516,20 @@ export async function fixture(options: Options = {}) {
       res.end(JSON.stringify({ ok: true, ...state.home }))
       return
     }
+    if (req.method === 'GET' && path === 'explanations') {
+      const ids = (url.searchParams.get('ids') ?? '').split(',')
+      const explanations = ids.map((id) => explanationItem(state.explanations[id], id, at))
+      res.end(JSON.stringify({ ok: true, kind: url.searchParams.get('kind'), explanations }))
+      return
+    }
+    if (req.method === 'POST' && path === 'explanations/request' && human) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.explanationAsks.push(input.kind + ' ' + input.id)
+      res.end(JSON.stringify({ ok: true, status: 'queued', kind: input.kind, id: input.id }))
+      return
+    }
     if (req.method === 'POST' && path === 'proofs/decide' && human) {
       const buffers = []
       for await (const chunk of req) buffers.push(chunk)
@@ -399,6 +546,17 @@ export async function fixture(options: Options = {}) {
         reason: input.note ?? null,
       })
       res.end(JSON.stringify({ ok: true, ...input, message: 'Decision recorded.' }))
+      return
+    }
+    if (req.method === 'POST' && human && KEY_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.keyWrites.push(path)
+      const reply = options.keyRoute
+        ? await options.keyRoute(path, input)
+        : { status: 200, body: KEY_REPLIES[path] }
+      res.writeHead(reply.status).end(JSON.stringify(reply.body))
       return
     }
     if (req.method === 'POST' && human && REVIEW_WRITES.includes(path)) {
@@ -431,6 +589,18 @@ export async function fixture(options: Options = {}) {
       res.end(JSON.stringify(controlReply(state, path, input)))
       return
     }
+    if (req.method === 'POST' && human && MOVED_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.moved.push(path + ' ' + JSON.stringify(input))
+      // A held reply never answers, so the host's own limit is what ends the request.
+      if (state.hang.includes(path)) return
+      await new Promise((resolve) => setTimeout(resolve, state.slow[path] ?? 0))
+      const reply = movedWrite(state, path, input)
+      res.writeHead(reply.status).end(JSON.stringify(reply.body))
+      return
+    }
     if (req.method === 'GET' && state.failing.has(path)) {
       res.writeHead(500).end('{}')
       return
@@ -438,6 +608,7 @@ export async function fixture(options: Options = {}) {
     // Held open without a reply; closeAllConnections on close ends it.
     if (req.method === 'GET' && state.hang.includes(path)) return
     if (req.method === 'GET' && path === 'settings') state.settingsQueries.push(url.search)
+    if (req.method === 'GET' && path === 'report') state.reportQueries.push(url.search)
     if (req.method !== 'GET') state.unauthorizedWrites++
     if (path === 'proofs/artifact' && human) {
       const file = url.searchParams.get('file')
@@ -464,6 +635,71 @@ export async function fixture(options: Options = {}) {
     const routes: Record<string, unknown> = {
       ...details,
       'studio/home': state.home,
+      agents: {
+        agents: [
+          {
+            key: liveAgent, role: 'worker', taskId: 'task-87', runId: 'run-87', provider: 'codex-cli',
+            model: 'gpt-5.2', effort: 'high', state: 'working', step: 3, doing: 'Editing files',
+            stats: { tasks: 1, firstTryRate: null, costUsd: null, runs: 1 }, secret: 'internal-only',
+          },
+        ],
+        notRecorded: 0,
+      },
+      inbox: { messages: state.inbox, agentStep: 0 },
+      risk: {
+        version: 1, ids: ['task-87'], base: 'dev', note: null, generatedAt: at,
+        tasks: [{ id: 'task-87', title: 'Validate worktree IDs', status: 'in_progress' }],
+        summary: { high: 0, medium: 1, low: 0 },
+        files: [{ path: 'ids.ts', score: 2, level: 'medium', tasks: ['task-87'], added: 1, removed: 1,
+          reasons: [{ internal: 'risk reason' }] }],
+      },
+      digest: { entries: [digestEntry], unread: 1 },
+      status: {
+        pipeline: {
+          version: '3.10.0', contracts: { api_contracts: true },
+          styleDecisions: state.styleDecisions,
+          milestones: { total: 3, completed: 1, inProgress: 1, pending: 1 },
+          tasks: { total: 7, completed: 1, inProgress: 3, pending: 2, blocked: 1, dropped: 0,
+            progressPercentage: 14 },
+          telemetry: { totalTokens: 1, estimatedCostUsd: 0.1, actualSpendUsd: null, cacheReadTokens: 0,
+            cacheCreationTokens: 0, thinkingTokens: 0, cacheHitRate: null, totalTasksTracked: 1,
+            passRate: 1, circuitBreakerTrips: 0 },
+        },
+      },
+      'triage/status': {
+        provider: 'codex-cli', model: 'gpt-5.2', autoTriageEnabled: false,
+        riskThreshold: 'safe_contracts_only', hasApiKey: false,
+        stats: { totalEvaluated: 0, autoResolved: 0, escalatedToHuman: 0 },
+      },
+      usage: {
+        usage: { windowStart: null, freshTokens: 0, observedLimit: null, share: null, basis: 'not-measured',
+          lastHitAt: null },
+        resetsAt: null,
+      },
+      'studio/home/stats': {
+        spend: { weekUsd: 1.5, highestDay: { day: '2026-12-25', usd: 1.5 }, unpricedEvents: 0,
+          days: [{ day: '2026-12-25', usd: 1.5 }] },
+        mix: { since: at, providers: [{ provider: 'codex-cli', steps: 4, share: 1 }], notRecorded: 0 },
+      },
+      'telemetry/detailed': {
+        summary: {
+          projectName: 'nativ', tasksTracked: 1, totalTasksCompleted: 1, totalDurationMs: 1000,
+          estimated: { totalTokens: 1, costUsd: 0.1 },
+          actual: { turns: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0,
+            thinkingTokens: 0, spendUsd: null, unpricedRuns: 0, cacheHitRate: null, cacheSavingsUsd: null,
+            rawPrompt: 'private prompt' },
+          byModel: [], verification: { passRate: 1, runs: 1, passed: 1 }, circuitBreakerTrips: 0,
+        },
+        taskBreakdowns: [{ taskId: 'task-87', tokens: 1 }],
+      },
+      benchmarks: { report: { version: '1', timestamp: at, summary: { secret: 'internal-only' } } },
+      'benchmarks/summary': {
+        measures: [{ id: 'speed', value: 0.8, target: 0.9, last: 0.7, verdict: 'below', checked: 5, needed: 2, raw: 'internal' }],
+        rows: [{ label: 'Speed', passed: 4, total: 5, rate: 0.8, medianWallMs: 1200, raw: 'internal' }],
+        notRecorded: 0,
+        trend: [{ milestoneId: 'm2', rate: 0.8 }],
+        suggestion: null,
+      },
       session: { human, ...shape('session') },
       queue: { queue: queueView(state.queue) },
       tasks: {
@@ -492,6 +728,9 @@ export async function fixture(options: Options = {}) {
               verificationCommand: 'npm test',
               targetFiles: ['private/path'],
               description: 'internal-only',
+              ...(state.reviewTasks.includes(t.id)
+                ? { acceptanceMap: { criteria: { 'AC-01': { review: { by: 'owner' } } } } }
+                : {}),
             })),
           },
           {
@@ -508,6 +747,20 @@ export async function fixture(options: Options = {}) {
         ],
       },
       attention: { cards: [], ...shape('attention') },
+      report: {
+        ok: true,
+        report: {
+          title: 'This week',
+          from: '2026-12-21',
+          to: '2026-12-26',
+          results: [{ taskId: 'task-86', text: 'The changelog is written.', completedAt: at }],
+          quality: { finished: 1, checked: 1, passed: 1, failed: 0, unchecked: 0,
+            problems: { high: 0, medium: 0, low: 0 } },
+          cost: { usd: 1.5, pricedRecords: 2, unpricedRecords: 0 },
+          openRisks: [{ kind: 'blocked', taskId: 'task-89', text: 'Three checks timed out.' }],
+          missing: [],
+        },
+      },
       escalations: { escalations: state.escalations, ...shape('escalations') },
       'plan-changes': { changes: state.changes, human, ...shape('plan-changes') },
       learnings: { learnings: state.learnings, ...shape('learnings') },
@@ -550,19 +803,25 @@ export async function fixture(options: Options = {}) {
             id: 'codex-cli',
             family: 'codex',
             label: 'Codex',
+            via: null,
             state: 'connected',
+            expiresAt: null,
+            fetchedAt: at,
             models: [
-              { id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], locked: false },
-              { id: 'private-locked', label: 'Locked', efforts: ['low'], locked: true },
+              { id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], tier: null, locked: false },
+              { id: 'private-locked', label: 'Locked', efforts: ['low'], tier: null, locked: true },
             ],
           },
           {
             id: 'claude-cli',
             family: 'claude',
             label: 'Claude',
+            via: null,
             state: 'connected',
+            expiresAt: null,
+            fetchedAt: at,
             models: [
-              { id: 'sonnet', label: 'Sonnet', efforts: ['medium', 'high'], locked: false },
+              { id: 'sonnet', label: 'Sonnet', efforts: ['medium', 'high'], tier: null, locked: false },
             ],
           },
         ],
@@ -579,7 +838,13 @@ export async function fixture(options: Options = {}) {
   const core = new Core(port, state.project)
   const grant = await core.authorize('http://127.0.0.1:' + port + '/?key=' + key)
   const dist = fileURLToPath(new URL('../dist/', import.meta.url))
-  const start = () => studioHost({ core, sessions, dist })
+  const confirm = new Confirm(
+    (line) => state.terminal.push(line),
+    () => state.clock,
+  )
+  const limits = { ...DEFAULT_LIMITS, ...options.limits }
+  const start = () =>
+    studioHost({ core, sessions, dist, confirm: options.noTerminal ? undefined : confirm, limits })
   let sessions = new Sessions()
   let server = start()
   const hostPort = await listen(server)

@@ -110,8 +110,19 @@ for (const r of ALL_RECORDS) {
 const complete = ALL_RECORDS.find((r) => r.id === 'task.complete');
 assert.ok(deny.some((d) => /^Bash\(nativ task complete \* --no-verify\)/.test(d)), 'deny rule missing');
 const humanOpts = ALL_RECORDS.flatMap((r) => r.cli.options.filter((o) => o.humanOnly).map((o) => `${r.id} ${o.flags}`));
-assert.deepEqual(humanOpts, ['task.complete --no-verify'], 'only --no-verify is human-only by option');
+assert.deepEqual(
+  humanOpts.sort(),
+  ['migrate --remove-old', 'models --disconnect <provider>', 'task.complete --no-verify'],
+  'only the HUMAN_ONLY_OPTIONS flags are human-only by option',
+);
 assert.ok(complete.cli.options.find((o) => o.flags === '--no-verify').humanOnly);
+// Every option the policy lists is marked on its command record.
+for (const { command, flag } of HUMAN_ONLY_OPTIONS) {
+  const record = ALL_RECORDS.find((r) => r.cli.path.join(' ') === command);
+  assert.ok(record, `${command} has no record`);
+  const option = record.cli.options.find((o) => o.flags.split(/[ ,]+/).includes(flag));
+  assert.ok(option?.humanOnly, `${command} ${flag} must be marked humanOnly`);
+}
 
 // Each option's required flag matches the snapshot's mandatory flag.
 for (const r of ALL_RECORDS) {

@@ -1,0 +1,7 @@
+{
+  "package.json": "{\n  \"name\": \"shop-refactor\",\n  \"private\": true\n}\n",
+  "check-order.mjs": "import fs from 'node:fs';\n\nconst source = (file) => fs.readFileSync(file, 'utf8');\nconst checks = [\n  ['places an order', () => source('src/services/order.ts').includes('export function placeOrder(')],\n  ['totals an order', () => source('src/services/order.ts').includes('export function total(')],\n  ['saves an order', () => source('src/models/order.ts').includes('export function saveOrder(')],\n];\n\nconsole.log(`1..${checks.length}`);\nchecks.forEach(([name, passes], i) => {\n  console.log(`${passes() ? 'ok' : 'not ok'} ${i + 1} - ${name}`);\n});\n",
+  "src/routes/cart.ts": "import { placeOrder, type Item } from '../services/order';\nimport { saveOrder } from '../models/order';\n\nexport function checkout(items: Item[]): number {\n  return saveOrder(placeOrder(items)).total;\n}\n",
+  "src/services/order.ts": "import { Pool } from 'pg';\nimport type { PoolClient } from 'pg';\nimport { Client } from 'pg';\n\nexport interface Item {\n  sku: string;\n  price: number;\n  qty: number;\n}\n\nexport function total(items: Item[]): number {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n\nexport function placeOrder(items: Item[]): number {\n  return total(items);\n}\n",
+  "src/models/order.ts": "export interface OrderRow {\n  total: number;\n}\n\nexport function saveOrder(total: number): OrderRow {\n  return { total };\n}\n"
+}

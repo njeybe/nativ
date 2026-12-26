@@ -129,6 +129,8 @@ export interface CompleteInput {
   taskId: string;
   root: string;
   notes?: string;
+  /** One plain sentence on what was achieved, stored as the task outcome. */
+  result?: string;
   skipVerify?: boolean;
   timeout?: number;
   isolation?: 'none' | 'clean';
@@ -196,6 +198,7 @@ export type CompleteResult =
   | { ok: false; code: 'job_lost'; jobId: string; reason: string }
   | { ok: false; code: 'skip_blocked'; reason: string; status: string }
   | { ok: false; code: 'changed'; reason: string; info: CompleteInfo }
+  | { ok: false; code: 'invalid_outcome'; reason: string }
   | (Refused & { code: 'not_found' | 'dropped' | 'blocked' | 'claim' | 'unreadable' | 'no_change' });
 
 export interface VerifyFailure {

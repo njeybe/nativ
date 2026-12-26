@@ -14,7 +14,7 @@ Every command, setting and guardrail in nativ, in one place. New to nativ? Start
 | [Verification](#verification) · [Code style](#code-style) | [MCP server](#mcp-server) |
 | [Learnings](#learnings) | [Providers](#providers) |
 | [Owner delegation](#owner-delegation) | [Concurrency and telemetry](#concurrency-and-telemetry) |
-| [Agent review and the digest](#agent-review-and-the-digest) | [Concurrency and telemetry](#concurrency-and-telemetry) |
+| [Agent review and the digest](#agent-review-and-the-digest) · [Plain explanations](#plain-explanations) | [Concurrency and telemetry](#concurrency-and-telemetry) |
 | [Escalations and triage](#escalations-and-triage) | [Upgrading from 2.x](#upgrading-from-2x) |
 | [Database](#database) · [Contract drift](#contract-drift) · [PR evidence](#pr-evidence) | [Troubleshooting](#troubleshooting) |
 | [Worktrees](#worktrees) · [Queue](#queue) | [For maintainers](#for-maintainers) |
@@ -138,7 +138,10 @@ Use these commands when you want an additional step.
 | [`plan list`](#nativ-plan) | List plan changes by status or task | You, Agent |
 | [`plan approve` / `reject`](#nativ-plan) | Decide on a plan change | *You only* |
 | [`plan features`](#nativ-plan) | Write the feature map that journey checks name | *You only* |
+| [`plan modules`](#nativ-plan-modules) | Write the module map that the `modules` and `exports` rules read | *You only* |
+| [`plan suggest-modules`](#nativ-plan-suggest-modules) | Print a first module map from the code as JSON; writes nothing | You, Agent |
 | [`review`](#agent-review-and-the-digest) | Let another agent decide the waiting proposals | You, Agent |
+| [`explain`](#nativ-explain) | Show the plain explanation of a request, writing one when none is saved | You, Agent |
 | [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
 | [`escalation resolve`](#nativ-escalation-resolve) | Settle an escalation with a note, recorded in the digest with undo | Architect |
 | [`triage`](#nativ-triage) | Evaluate pending escalations; decision cards for you | You |
@@ -460,7 +463,7 @@ Read the [CHANGELOG](../CHANGELOG.md) before upgrading across a major version.
 
 #### `nativ validate`
 
-Check that every `.ai/` contract parses and has the expected shape, that role guides exist, and that each task's `specRefs` resolve. A plan with a feature map is also checked: an invalid map, and a journey check that names a feature the map does not have, are reported. It exits with code 1 on duplicate task ids (archived milestones count) and on duplicate milestone ids, and names the id and where it appears.
+Check that every `.ai/` contract parses and has the expected shape, that role guides exist, and that each task's `specRefs` resolve. A plan with a feature map is also checked: an invalid map, and a journey check that names a feature the map does not have, are reported. An invalid module map is reported under *Module map:*, and the check exits with code 1. It exits with code 1 on duplicate task ids (archived milestones count) and on duplicate milestone ids, and names the id and where it appears.
 
 ```bash
 nativ validate [targetDir]
@@ -641,6 +644,9 @@ nativ task add <title> [targetDir] [options]
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
 | `--notes <text>` | Task notes; required with `--kind manual` |
 | `--new-milestone <name>` | Create the next milestone with this name and add the task to it. Refused while another planned milestone is open, unless `--force` |
+| `--outcome <title>` | What the customer or the business gets, in plain words. Checked as [plain text](#plain-explanations) before the task is saved |
+| `--expected <date>` | The date the team gave, as `YYYY-MM-DD`. nativ never computes one |
+| `--milestone-outcome <name>` | Plain-words name for the new milestone. Needs `--new-milestone` |
 | `--verify-timeout <ms>` | Gate time limit for this task, 1000 to 3600000. Overrides `verify.timeoutMs` in config |
 | `--retires-tests <paths>` | Comma-separated `tests/` files this task may retire. The request is filed as a plan change for review, and the files stay protected until it is approved. A path outside `tests/` refuses the add |
 | `--json` | Output the created task as JSON |
@@ -713,6 +719,7 @@ nativ task complete <taskId> [targetDir] [options]
 | Option | Description |
 | :--- | :--- |
 | `-n, --notes <notes>` | Completion notes |
+| `--result <sentence>` | One plain sentence on what was achieved. It is checked before the check runs, and kept for the business report |
 | `--timeout <ms>` | Verification timeout (default 120000) |
 | `--isolation <mode>` | Run the check in place (`none`) or in a clean copy of the repo (`clean`). Accepts `none` or `clean`. See [Verification](#verification) |
 | `--clean` | Short for `--isolation clean` |
@@ -725,11 +732,23 @@ After the task's own check passes, `task complete` runs each command in `checks.
 
 Before a task's own check runs, `task complete` refuses with `main_checkout_edits` when the task holds a worktree and the main checkout has uncommitted changes to its target files. Files already dirty when the task started are not counted. `--no-verify` skips this check like the other change checks.
 
+A task with a `refactor` field runs three more checks after its own check passes. The field is set when a refactor proposal is approved (see [Refactor a hotspot](rules.md#refactor-a-hotspot)). Each finding fails the check and counts as an attempt. The extra runs use the same time limit as the check.
+
+| Id | Checks |
+| :--- | :--- |
+| `NATIV-REFACTOR-001` | Behaviour: tests that passed at the start commit must still pass, and acceptance evidence must be passed and not stale |
+| `NATIV-REFACTOR-002` | Exports: the names a module exports must not change unless the module map declares the new name |
+| `NATIV-REFACTOR-003` | Baseline: no new violation in the changed files, no added baseline entry, and fewer entries where the file had some at the start |
+
+Each finding names its id, module, file, line when known, the problem, the reason and the fix. Tasks without a `refactor` field run as before.
+
 #### `nativ task block`
 
 ```bash
-nativ task block <taskId> [targetDir] -r "Verification failed after 3 attempts: <short error>"
+nativ task block <taskId> [targetDir] -r "Verification failed after 3 attempts: <short error>" [--problem "<sentence>"]
 ```
+
+`--problem <sentence>` says in plain words what is not working yet. The business report lists it under open risks while the task stays blocked. It gets the same check as `--result`.
 
 #### `nativ task escalate`
 
@@ -744,6 +763,7 @@ nativ task escalate <taskId> [targetDir] -t <type> -d "what is missing" [-a <con
 | `-t, --type <type>` | `contract_drift`, `schema_flaw`, `missing_credential`, `dependency_conflict` or `architectural_ambiguity` |
 | `-d, --details <text>` | What is missing |
 | `-a, --affected <list>` | Comma-separated affected contracts |
+| `--explain <json or file>` | A [plain explanation](#plain-explanations) for the owner, saved with the escalation |
 
 #### `nativ task propose-patch`
 
@@ -784,12 +804,13 @@ nativ plan propose <taskId> --notes "<text>" --reason "<why>"
 nativ plan propose <taskId> --release --reason "<why>"              # blocked to pending
 nativ plan propose <taskId> --acceptance-map map.json --reason "<why>"
 nativ plan propose <taskId> --drop --replaced-by task-14 --reason "<why>"
+nativ plan propose --refactor src/services/order.ts --files src/services/pricing.ts --verify "npm test"   # a hotspot
 nativ plan approve <id>        # you only, interactive terminal
 nativ plan reject <id>         # you only, interactive terminal
 nativ plan list [--status proposed|approved|rejected] [--task <taskId>] [--json]
 ```
 
-At least one change is required, and `--reason` is required (at most 500 characters). `--drop` takes no other change option. Agents also have the MCP tool `nativ_plan_propose`; there is no approve or reject tool.
+At least one change is required, and `--reason` is required (at most 500 characters). With `--refactor` the change is the new task, and `--reason` may be left out: the hotspot's numbers are used. `--files` and `--verify` apply only to `--refactor`; see [Refactor a hotspot](rules.md#refactor-a-hotspot). `--drop` takes no other change option. Agents also have the MCP tool `nativ_plan_propose`; there is no approve or reject tool.
 
 Every change is checked when filed and again when you approve it, against the live plan: unknown or archived tasks, cycles, dependencies on dropped tasks, releasing a task that is not blocked, and dropping a completed task are refused. Approval re-checks under the plan lock, then applies and records who decided. Dropping a task that others depend on rewires them to the replacement, and the approval shows that before you confirm. A plan change never blocks a task, and triage never applies one.
 
@@ -820,6 +841,26 @@ nativ plan features <file> [targetDir] [--yes] [--json]
 ```
 
 The file holds the map itself: `version` and `features`. nativ checks it, prints the features it adds and any loosening (a removed feature, a removed `code` path or a changed `reach`), and asks for a yes. `--yes` skips the question. nativ stamps `approvedAt` and `approvedBy`. Agents and runs without a terminal are refused, and the static guard denies the command to agents.
+
+#### `nativ plan modules`
+
+*You only, in an interactive terminal.* Writes the module map from a JSON file. The `modules` and `exports` [project rules](rules.md#module-map) read it. Without a map those rules check nothing.
+
+```bash
+nativ plan modules <file> [targetDir] [--yes] [--json]
+```
+
+nativ checks the file and refuses an invalid map, naming each problem. It prints the modules added, removed and changed, and each loosening: a removed module or package, a module that may now import another, a new entry, a new export, or a file moved out of `owns`. It then asks `Write this module map? [y/N]`. `--yes` skips the question, and `--json` prints the change as JSON after the map is written. The map is saved, under a file lock, as `.ai/module_map.json` in the project's state folder. Agents and runs without a terminal are refused, and the static guard denies the command to agents.
+
+The format of the map and the rules for both checks are in [project rules](architecture/project-rules.md#module-map).
+
+#### `nativ plan suggest-modules`
+
+Prints a first module map as JSON on stdout. It writes nothing, so agents may run it. A project with workspaces, declared in `package.json` or in pnpm-workspace.yaml, gets one module per workspace package and the `monorepo` layout. Any other project gets one module per folder directly under src, app or lib (or the root when none exists) that has script files, and the `modular-monolith` layout. The suggestion copies today's imports, so remove the ones that should not exist before you save it with `nativ plan modules`. For a monolith, nativ says on stderr that the map describes today's code.
+
+```bash
+nativ plan suggest-modules [targetDir]
+```
 
 [Back to contents](#contents)
 
@@ -870,7 +911,10 @@ The settings always come from the main checkout, never a task worktree's copy. I
 
 Run [project rules](rules.md) over the checkout. Use `--files` for comma-separated paths or globs,
 `--rule` for one ID and `--json` for structured output. The owner can review baseline changes with
-`--accept` and an optional `--reason` in a terminal.
+`--accept` and an optional `--reason` in a terminal. The `modules` and `exports` rules read the module map
+written by `nativ plan modules`; without one they report a note that they check nothing.
+
+Each change to the rule baseline appends one line to `baseline-history.jsonl` in the project's state folder (`nativ where` shows the folder). A line has `at`, `taskId` when a task caused the change, `reason` (`shrink` when a completed task removed entries, `accept` for `--accept`), and the counts `byRule` and `byModule`. Without a valid module map, `byModule` has one key, `(project)`. With a map, each entry counts under its module, and an entry whose file no module owns counts under `(none)`. Lines are never rewritten, and a broken line is skipped when the history is read.
 
 #### `nativ check docs`
 
@@ -981,6 +1025,7 @@ nativ learn propose "<one-line insight>" [targetDir] [options]
 | `-d, --details <text>` | Longer explanation |
 | `--rule <json or file>` | Attach a [project rule with examples](rules.md#propose-a-rule-from-a-lesson) for owner approval |
 | `--by <who>` | Who proposed it (default: `NATIV_ROLE`) |
+| `--explain <json or file>` | A [plain explanation](#plain-explanations) for the owner, saved with the lesson |
 | `--json` | Output the stored lesson as JSON |
 
 ```bash
@@ -1073,6 +1118,79 @@ The limits, plainly: the separation is enforced in nativ's code: the decider is 
 [Back to contents](#contents)
 
 ---
+
+### Plain explanations
+
+A request that waits for you can carry a plain explanation for the owner. It is written in everyday words, so it has no ids, file names or code terms. Requests that accept one: `nativ plan propose` (`--explain`), `nativ learn propose` (`--explain`) and `nativ task escalate` (`--explain`). The value is JSON text, or a path to a JSON file. The MCP tools take the same object.
+
+Every field is required:
+
+| Field | What it holds |
+| :--- | :--- |
+| `question` | One question that ends with `?`, up to 120 characters |
+| `yesEffect`, `noEffect` | What changes for people if you say yes, or no. Up to 200 characters each |
+| `yesLabel`, `noLabel` | The action each choice names, up to 32 characters. They must differ, and `yes`, `no`, `approve` or `reject` alone is refused |
+| `riskLevel` | `low`, `medium` or `high`. `unknown` is accepted only when a reviewer or a rewrite writes the explanation |
+| `riskReason` | Why that level, up to 200 characters. Empty only when `riskLevel` is `unknown` |
+| `reversible` | `yes`, `partly` or `no`. `unknown` is accepted only from a reviewer or a rewrite |
+| `reversibleNote` | How the way back works, up to 200 characters. Empty only when `reversible` is `unknown` |
+| `advice` | `yes`, `no` or `none` |
+| `adviceReason` | Why, up to 200 characters. Not checked when `advice` is `none` |
+
+Example of the shape, not a real request:
+
+```json
+{"question": "Should shoppers see pickup hours?", "yesEffect": "Shoppers see the hours on the product page.",
+ "noEffect": "Pickup hours stay hidden until a later update.", "yesLabel": "Show the hours",
+ "noLabel": "Keep them hidden", "riskLevel": "low", "riskReason": "Only text changes on one page.",
+ "reversible": "yes", "reversibleNote": "The hours can be removed again in one change.",
+ "advice": "yes", "adviceReason": "It answers a common question."}
+```
+
+The check refuses text that reads as code: ids such as `task-12`, file names and paths, backtick quotes, camelCase or snake_case names, command flags, function calls and commit hashes. It also refuses internal terms such as "worktree", "schema", "endpoint", "refactor", "CLI", "API contract", "verify command", "target files" and "regex". In the question and both effects it also refuses phrases that describe the work, such as "the plan", "the scope" and "the request", because they should say what changes for people. A refused explanation is not filed, and the message names each field to fix.
+
+A request filed without an explanation is still filed. Until one is saved, the owner sees "no plain explanation yet".
+
+Explanations are saved in the state folder, next to the plan and the other records. Each one belongs to one version of its request. Saving a new one for the same request replaces the old one, and the file keeps at most 500 entries.
+
+#### `nativ explain`
+
+Shows the plain explanation of a request. When no explanation is saved for the current version, it writes one through the architect's model, checks it and saves it. It never approves, rejects or changes the request.
+
+```bash
+nativ explain <kind> <id> [targetDir] [--again] [--json]
+```
+
+| Kind | The id is |
+| :--- | :--- |
+| `plan-change` | The plan change id, for example `pc-12` |
+| `lesson` | The lesson id |
+| `style` | The style rule name |
+| `escalation` | The escalation id |
+| `release` | The id of a blocked task |
+
+`proof` and `access` are listed as kinds, but nothing is stored for them yet, so nativ reports that no record has the id.
+
+| Option | Description |
+| :--- | :--- |
+| `--again` | Writes a simpler explanation from the one shown now, with shorter sentences and everyday words |
+| `--json` | Prints the stored record as JSON, with the author and the time it was saved |
+
+The output shows the question, the yes and no effects, the risk, whether it can be undone, the advice, and who wrote it. Writing a new explanation calls the model set for the architect role, so that role needs a provider (see [Models](configuration.md#models)).
+
+#### Outcome text
+
+Tasks and milestones carry plain text for the business report. Each one gets the same check as an explanation:
+
+| Where | Field | Limit |
+| :--- | :--- | :--- |
+| `nativ task add --outcome` | What the customer or business gets | 120 characters |
+| `nativ task add --expected` | The date the team gave, `YYYY-MM-DD`, a real calendar day | Never computed |
+| `nativ task add --milestone-outcome` | The new milestone's name (needs `--new-milestone`) | 120 characters |
+| `nativ task complete --result` | One sentence on what was achieved | 200 characters |
+| `nativ task block --problem` | One sentence on what is not working yet | 200 characters |
+
+A refused text changes nothing, and the message names what to write. The business report reads these fields; see [`nativ scorecard`](#nativ-scorecard).
 
 ### Escalations and triage
 
@@ -1368,9 +1486,21 @@ Shows, per role and model, how often a task passed on its first try, how far its
 
 ```bash
 nativ scorecard [targetDir] [--by role|model|effort|both] [--milestone <id>] [--since <YYYY-MM-DD>] [--task <id>] [--json]
+nativ scorecard [targetDir] --hotspots [--since <YYYY-MM-DD>] [--json]
+nativ scorecard [targetDir] --report <this-week|last-week|milestone> [--milestone <id>] [--json]
 ```
 
+`--report` prints the business report as plain text, ready to copy. `--json` prints the same fields as a JSON object. Weeks run Monday to Sunday in this computer's time zone. `milestone` needs `--milestone <id>`, and an archived milestone counts. The report reads stored records only and makes no model call. It has these parts:
+
+- **Results**: the plain result of each task finished in the period. A finished task with no plain result is counted under "What is missing", and its technical title is never used.
+- **Quality**: how many finished tasks were checked by the verifier, how many passed, how many failed and how many were not checked. Only a pass counts as passed. Problems found are counted by high, medium and low.
+- **Cost**: the sum of the recorded AI cost. Records with no price are named as missing, and when nothing is priced it says no cost estimate is available. It never shows zero for an unknown cost.
+- **Open risks**: the plain problem of each task still blocked at the end of the period, and each request on hold at high risk.
+- **What is missing**: every fact the records do not hold, in words.
+
 `--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
+
+`--hotspots` replaces the table with the hotspot report: files ranked by completed task changes, findings, baselined violations and lines over the 300-line limit, grouped by module. Here `--since` is the first day of the period, which is 30 days before now by default, not a filter on events as in the table. `--json` prints `{ since, hotspots }`, and each hotspot carries its path, module, score and the facts behind each part. The method and its limits are in [Hotspots](rules.md#hotspots).
 
 Time: each task gets a wall time (first to last recorded event), an active time (wall time minus check attempts and waits), and the time in checks, PM questions and your decisions. Groups show the median wall and active time. A task with no timing events reads "not measured", never 0. A decision wait is recorded only for a card opened with `--proposal <id> --task <taskId>`; a card without both is not timed.
 
@@ -1755,7 +1885,7 @@ The hook checks every Bash and PowerShell command, in every mode, before the sco
 | Deny reading `.env*`, `*.pem`, `*.key` | Secrets stay out of agent context (the hook also checks these reads in every project; see [Secret files](#secret-files)) |
 | Ask before `Edit` or `Write` under `.ai/` and `.nativ/` | Every contract or settings change needs your yes |
 
-Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), its shell refuses commands that name `.nativ/`, and commands that read the credential store or print nativ's key variables. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
+Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), its shell refuses commands that name `.nativ/`, and commands that read, write or delete the credential store or print nativ's key variables. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
 
 ### Air-gap
 
@@ -1895,6 +2025,28 @@ The older id `gemini` is read as `gemini-api`.
 **Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key is saved or its `NATIV_*` variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
 
 **API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. No command or Studio screen saves a key there yet, so set the `NATIV_` variable. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API. Set the `NATIV_` variable in the environment that runs nativ; nativ does not read it from `.env`. [SECURITY.md](../SECURITY.md) says what is and is not protected.
+
+**Saving a key.** Studio can save a key for `claude-api`, `openai-api` or `gemini-api`, for a person only. nativ asks the provider to list its models with the typed key first, and saves the key only when the provider accepts it. The check gives up after 20 seconds. An accepted key is saved in the system credential store and replaces the saved key, then nativ checks access again. If that check does not show `connected`, the save is undone: the previous key comes back, or the new entry is removed when there was none. The key is never returned or shown in a response or an error.
+
+| Result | Response | What happens |
+| :--- | :--- | :--- |
+| Accepted | `200`, `ok: true` | The key is saved and replaces the saved key |
+| Refused by the provider | `200`, `ok: false`, `KEY_REJECTED` | Nothing is saved; the saved key stays |
+| Too many requests | `200`, `ok: false`, `KEY_RATE_LIMITED` | Nothing is saved; try again later |
+| Provider not reachable, or no answer in 20 seconds | `200`, `ok: false`, `KEY_UNREACHABLE` | Nothing is saved; the saved key stays |
+| Saved, but the access check fails | `200`, `ok: false`, `KEY_NOT_SAVED` | The save is undone and the previous key is put back. If the undo fails, the code is `KEY_RESTORE_FAILED` and the reason says the previous key may not be back |
+| Connection lost, or no answer in time, after the request was sent | `200`, `ok: false`, `outcome: unknown` | Nothing is retried; the provider state is read again and the key may or may not have changed |
+| Save fails for another reason | `200`, `ok: false`, `KEY_NOT_SAVED` | Nothing is saved; the saved key stays |
+| Credential store unavailable | `503`, `CREDENTIAL_STORE_UNAVAILABLE` | Nothing changes; the message names the `NATIV_` variable to set instead |
+| Credential store rejects the value | `400`, `VALIDATION_ERROR` | Nothing changes |
+| Empty, over 512 characters, or with spaces, control or non-ASCII characters | `400`, `VALIDATION_ERROR` | Nothing is sent to the provider |
+| Key already set by a `NATIV_` variable | `409`, `KEY_FROM_ENVIRONMENT` | Nothing changes; unset the variable to save here |
+| Another change to the same provider is running | `409`, `KEY_CHANGE_RUNNING` | Nothing changes; try again when it ends |
+| Not a person (no owner launch cookie) | `403`, `HUMAN_KEY_REQUIRED` | Nothing changes |
+
+A `200` with `ok: false` still gives `state`, `present: false` and a `reason` in plain words. A key that is set in a `NATIV_` variable is not changed by Studio; unset the variable in the environment that runs nativ.
+
+**Removing a key.** Only a person can remove a saved key, with Studio's disconnect action or `nativ models --disconnect <provider>`. Access is checked again afterwards. A key set by a `NATIV_` variable is refused with `KEY_FROM_ENVIRONMENT`, and a removal while a save of the same provider is running is refused with `KEY_CHANGE_RUNNING`.
 
 **Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
 

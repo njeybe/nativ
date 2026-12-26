@@ -27,6 +27,8 @@ All rule code lives in [src/core/rules/](../../src/core/rules/), owned by the gu
 | [import-graph.ts](../../src/core/rules/import-graph.ts) | Resolves imports to files or packages and follows re-exports |
 | [rule-config.ts](../../src/core/rules/rule-config.ts) | Reads and validates `rules` |
 | [check-imports.ts](../../src/core/rules/check-imports.ts), [check-cycles.ts](../../src/core/rules/check-cycles.ts) | The architecture checks |
+| [module-map.ts](../../src/core/rules/module-map.ts) | The module map: its format, validation, loading and ownership |
+| [check-modules.ts](../../src/core/rules/check-modules.ts), [check-exports.ts](../../src/core/rules/check-exports.ts) | The module and export checks, which read the module map |
 | [check-code.ts](../../src/core/rules/check-code.ts), [check-sql.ts](../../src/core/rules/check-sql.ts), [check-colors.ts](../../src/core/rules/check-colors.ts) | The lints over comments and contract checks |
 | [rule-baseline.ts](../../src/core/rules/rule-baseline.ts) | Reads, matches and writes the baseline |
 | [run-rules.ts](../../src/core/rules/run-rules.ts) | Runs the rules and returns one report |
@@ -81,6 +83,9 @@ export interface RuleFinding {
 | `missing-route` | `NATIV-API-002` | `contractDrift.missingRoutes` |
 | `ui-missing-file` | `NATIV-UI-001` | `contractDrift.mode` |
 | `ui-missing-component` | `NATIV-UI-002` | `contractDrift.mode` |
+| `refactor-behaviour` | `NATIV-REFACTOR-001` | none: a refactor task always blocks |
+| `refactor-exports` | `NATIV-REFACTOR-002` | none: a refactor task always blocks |
+| `refactor-baseline` | `NATIV-REFACTOR-003` | none: a refactor task always blocks |
 
 [catalog.ts](../../src/core/rules/catalog.ts) holds one record per kind: `{ id, setting, scope, reason, fix }`.
 
@@ -147,7 +152,7 @@ mode; otherwise it is a warning.
 | Field | Needed | Meaning |
 | :--- | :--- | :--- |
 | `id` | yes | Capital letters and digits in groups, then a three-digit number. Unique |
-| `check` | yes | `imports`, `cycles`, `code`, `raw-sql`, `db-tables` or `design-tokens` |
+| `check` | yes | `imports`, `cycles`, `code`, `raw-sql`, `db-tables`, `design-tokens`, `modules` or `exports` |
 | `mode` | no, `warn` | `off`, `warn` or `block` |
 | `files` | yes | The files the rule covers |
 | `except` | no | Files it leaves out |
@@ -307,6 +312,90 @@ token, so spaces, quotes and comments do not matter: `.catch(() => [])` also fin
 **`design-tokens`** reports raw colors that are not the approved design tokens in the UI spec.
 
 The last two need an approved contract. Without one they check nothing and say so.
+
+**`modules`** and **`exports`** read the [module map](#module-map). Without a map they check nothing and the
+report says so. Neither takes `forbid`, `allow` or `allowTypeImports`.
+
+## Module map
+
+The map lives in the project's contract state as `.ai/module_map.json`. `loadModuleMap(root)` returns `null`
+when the file does not exist, so a project without one behaves as before. It throws, naming the file, when the
+file is unreadable, not JSON or invalid. The map is read at most once per run. Only `nativ plan modules`
+writes it, and it runs the same checks before it saves.
+
+```ts
+export interface ModuleMap {
+  version: 1;
+  layout: 'modular-monolith' | 'monorepo';
+  modules: Record<string, ModuleSpec>;
+  /** Package name to the modules that may import it. A package not listed is not restricted. */
+  packages?: Record<string, string[]>;
+}
+
+export interface ModuleSpec {
+  /** Files and globs the module owns. */
+  owns: string[];
+  /** Files and globs that `owns` matches but the module does not own. */
+  except?: string[];
+  /** Public files or globs; each must match one of `owns`. Absent: every file is public. */
+  entry?: string[];
+  /** Module names it may import, or `*` for any. */
+  mayImport: string[] | '*';
+  /** Export names its entry files may export. Absent: not checked. */
+  exports?: string[];
+  note?: string;
+}
+```
+
+| Field | Needed | Meaning |
+| :--- | :--- | :--- |
+| `version` | yes | `1` |
+| `layout` | yes | `modular-monolith` or `monorepo`. The checks do not read it |
+| `modules` | yes | One to 200 modules, each named by letters, digits, `-` or `_` |
+| `owns` | yes | A non-empty list of relative paths or globs, with no `..` and no absolute path |
+| `except` | no | Relative paths or globs, as `owns` |
+| `entry` | no | Relative paths or globs, as `owns` |
+| `mayImport` | yes | Module names that exist, or `*` |
+| `exports` | no | Export names: identifiers such as `findUser` |
+| `note` | no | Text for people |
+| `packages` | no | Each module name listed must exist |
+
+Patterns use the same matching as a task's target files: `*`, `**` and `?`, where `**` as a whole folder
+part matches zero or more folders. A file belongs to the first module whose `owns` matches it and whose
+`except` does not. The map itself may let two modules own one file; the `modules` check reports that for each
+covered file, so `owns` should not overlap.
+
+`checkModuleMap(raw)` returns each problem with its path, such as `moduleMap.modules.services.mayImport[0]`
+with `names an unknown module`. It refuses an unknown key, an unknown layout or version, no module, more
+than 200 modules, an empty `owns`, and an `entry` that lies outside `owns`. Unknown keys are refused so that a
+typo cannot switch a check off. `nativ validate` prints these problems under *Module map:*.
+
+### The `modules` check
+
+It reports one hit per import, at the import's file and line, for each file the rule covers:
+
+- `module A may not import module B`: B is not in A's `mayImport`.
+- `imports <file>, which is inside module B; its entry is <entry>`: the import lands on a file that is not one
+  of B's entries. A bare import of a workspace package is checked against its module and not its entry.
+- `module A may not import P`: P is listed under `packages` and A is not allowed to import it.
+- `modules form a cycle: A -> B -> A`: at an import from the cycle's smallest module by name. The hit's `path`
+  lists the modules.
+- `no module owns this file`, or `modules A and B both own this file`, for a covered file.
+
+Imports inside one module are always allowed. An import whose target no module owns is not reported. Only
+files the rule covers count for cycles. Monorepo imports count by package name: a bare import of a workspace
+package resolves to that package's module.
+
+### The `exports` check
+
+For each module with `entry` patterns, a pattern that matches no project file is a report note. For a module
+with `exports`, each name that an entry file exports and the list does not declare is a hit at line 1 of that
+file: `module M exports X, which the module map does not declare`. Names that come through `export *` count
+when the import graph can resolve them. A declared name that no entry file exports is a report note, not a
+hit.
+
+The `modules` check reports a covered file that no module owns, so a rule's `files` should match only the code
+the map covers.
 
 ## Baseline
 

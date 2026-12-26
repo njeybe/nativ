@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-// Raised when the browser needs a host that is newer; the host refuses lower numbers.
-export const STUDIO_CLIENT = 1
+// Raised when the host sends a request kind an older browser cannot parse; the host refuses lower numbers.
+export const STUDIO_CLIENT = 2
 
 const text = z.string().min(1).max(512)
 const timestamp = z.number().int().nonnegative()
@@ -25,6 +25,9 @@ const task = z.object({
   waiting: z.array(text),
   planned: text.nullable(),
   verify: text.nullable(),
+  // The plain outcome the team wrote; null when none exists, never the technical title.
+  outcomeTitle: text.nullable().optional(),
+  outcomeResult: text.nullable().optional(),
 })
 const lane = z.object({
   id: text,
@@ -63,9 +66,24 @@ const verdict = z.object({
   result: z.enum(['pass', 'fail']),
   actor: text.nullable(),
 })
+// The plain explanation Core saved for one request: both choices, the risk and the adviser.
+export const explanationSchema = z.object({
+  question: text,
+  yesEffect: text,
+  noEffect: text,
+  yesLabel: text,
+  noLabel: text,
+  riskLevel: text,
+  riskReason: text,
+  reversible: text,
+  reversibleNote: text,
+  advice: text,
+  adviceReason: text,
+})
+
 const request = z.object({
   id: text,
-  source: z.enum(['access', 'escalation', 'plan-change', 'lesson']),
+  source: z.enum(['access', 'escalation', 'plan-change', 'lesson', 'screen', 'style']),
   title: text,
   reason: text,
   tasks: z.array(text),
@@ -81,6 +99,22 @@ const request = z.object({
   alternatives: z.array(text),
   // Core's content stamp for the stale check, when it gives one.
   version: text.nullable(),
+  // A plan change that releases a blocked task; one card with its escalation when both exist.
+  releasesTask: z.boolean().optional(),
+  // The customer-facing name of the affected work, or null when no outcome was written.
+  affected: text.nullable().optional(),
+  explanation: explanationSchema.nullable().optional(),
+  explanationState: z.enum(['current', 'stale', 'none']).optional(),
+  // Only a current explanation lets the main card approve or reject.
+  approvable: z.boolean().optional(),
+  // Sensitive requests are decided on this computer only.
+  allowed: z.enum(['decide', 'computer']).optional(),
+  // A screen to judge; criterion is null when Core's proof for the task could not be read.
+  screen: z
+    .strictObject({ criterion: text.nullable(), attempt: text.nullable(), picture: z.boolean() })
+    .optional(),
+  // A style rule that waits for an answer, how often it was found, and the answers to choose from.
+  style: z.strictObject({ rule: text, count: z.number().int().nonnegative(), answers: z.array(text) }).optional(),
 })
 const decided = z.object({
   id: text,
@@ -101,7 +135,15 @@ export const snapshotSchema = z.object({
   project: text,
   active: text.nullable(),
   at: timestamp,
-  milestones: z.array(z.object({ id: text, name: text, completed: z.boolean(), archived: z.boolean() })),
+  milestones: z.array(
+    z.object({
+      id: text,
+      name: text,
+      completed: z.boolean(),
+      archived: z.boolean(),
+      outcomeName: text.nullable().optional(),
+    }),
+  ),
   tasks: z.array(task),
   lanes: z.array(lane),
   events: z.array(event),
@@ -135,6 +177,7 @@ export type Entry = z.infer<typeof event>
 export type PastRun = z.infer<typeof past>
 export type Verdict = z.infer<typeof verdict>
 export type RequestCard = z.infer<typeof request>
+export type Explanation = z.infer<typeof explanationSchema>
 export type DecidedItem = z.infer<typeof decided>
 export type CatalogItem = z.infer<typeof catalog>
 
@@ -151,6 +194,7 @@ const criterion = z.object({
   reason: z.string().max(2000).nullable(),
   stale: z.boolean(),
   review: z.boolean(),
+  manualReview: z.boolean(),
   artifacts: z.array(artifact),
 })
 
@@ -272,3 +316,15 @@ export type HomeLayout = { tiles: string[]; density: string }
 export type HomeReply = HomeLayout & { ok: true }
 export type SettingValues = Record<string, number>
 export type SettingsReply = { ok: true; values: SettingValues }
+
+// Background jobs the host starts and the browser polls. The host keeps one job per kind and subject.
+export const jobKinds = ['benchmarks', 'triage', 'refresh', 'merge'] as const
+export type JobKind = (typeof jobKinds)[number]
+const jobView = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('running') }),
+  z.object({ state: z.literal('done'), result: z.unknown() }),
+  z.object({ state: z.literal('failed'), message: z.string() }),
+  z.object({ state: z.literal('unknown') }),
+])
+export const jobReplySchema = z.object({ ok: z.literal(true), job: jobView })
+export type JobView = z.infer<typeof jobView>

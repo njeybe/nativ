@@ -1,21 +1,16 @@
-import { inbox, unmatchedLabel } from './inbox'
+import { inbox } from './request-list'
 import { useControl } from './PlanControls'
-import type { RequestCard, Work } from './contract'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { reviewStatus, subscribeReview } from './client'
-import { DecisionActions, hostOnly, lowRisk, ReviewList, UndoBanner } from './ReviewList'
-import { Notice } from '../components/ui/Notice'
+import type { Work } from './contract'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
 import { Changes } from './Changes'
 import { Checks } from './Checks'
-import { Decisions, decisionHistory } from './Decisions'
+import { Decisions } from './Decisions'
 import { verdictActor, verdictLabel } from './LiveActivity'
 import { RunLog, runOverview } from './RunLog'
 import { Proofs } from './Proofs'
-import { Monitor } from 'lucide-react'
 import { Button } from '../components/ui/Button'
-import { ListRow } from '../components/ui/ListRow'
 import { EmptyState } from '../components/ui/EmptyState'
+import { InboxPanel } from './Inbox'
 import { RoleMark } from './RoleMark'
 import { label, stamp } from './summary'
 import type { InspectorTab, Panel, View } from './view'
@@ -185,138 +180,6 @@ export function Details({ panel, view, owner, refresh, onTabChange }: DetailsPro
           <Decisions task={taskId} view={view} />
         </TabsContent>
       </Tabs>
-    </>
-  )
-}
-
-function OwnerDecision({ item, view }: { item: RequestCard; view: View }) {
-  const sameReason = item.reason === item.change
-  return (
-    <section className="decision">
-      <small>
-        {view.data.project} · {stamp(item.raised)}
-      </small>
-      {hostOnly(item) && (
-        <small className="flex">
-          <Monitor size={16} /> Review on this computer
-        </small>
-      )}
-      {item.change === item.title && (
-        <p>
-          <small>{sameReason ? 'Reason and change' : 'Change'}</small>
-        </p>
-      )}
-      <h3>{item.title}</h3>
-      {!item.matched && <p>{unmatchedLabel}</p>}
-      {item.tasks.map((id) => {
-        const task = view.data.tasks.find((t) => t.id === id)
-        return task ? (
-          <ListRow key={id} onClick={() => view.open({ kind: 'task', id })} description={id}>
-            {task.title}
-          </ListRow>
-        ) : (
-          <p key={id}>{id}</p>
-        )
-      })}
-      {!sameReason && (
-        <p>
-          <b>Reason</b>
-          <br />
-          {item.reason}
-        </p>
-      )}
-      {item.change !== item.title && (
-        <p>
-          <b>{sameReason ? 'Reason and change' : 'Change'}</b>
-          <br />
-          {item.change || 'Not provided'}
-        </p>
-      )}
-      <p>
-        <b>Impact</b>
-        <br />
-        {item.impact || 'Not provided'}
-      </p>
-      <p>
-        <b>Recommendation</b>
-        <br />
-        {item.recommendation ?? 'None provided'}
-      </p>
-      <p>
-        <b>Alternatives</b>
-        <br />
-        {item.alternatives.join(' · ') || 'None provided'}
-      </p>
-    </section>
-  )
-}
-
-function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
-  const status = useSyncExternalStore(subscribeReview, reviewStatus)
-  const { pending, count, history } = inbox(status.fresh?.snapshot ?? view.data)
-  const [expanded, setExpanded] = useState(false)
-  const [reviewing, setReviewing] = useState<string>()
-  const heading = useRef<HTMLHeadingElement>(null)
-  const allowed = owner && !view.offline && status.fresh?.owner !== false
-  const ready = allowed && !status.busy && !status.needsRefresh
-  const eligible = pending.filter(lowRisk)
-  const current = pending.find((item) => item.id === reviewing)
-  const list = reviewing === 'list' && eligible.length > 0
-  const back = () => setReviewing(undefined)
-  useEffect(() => {
-    if (!ready || (!current && !list)) setReviewing(undefined)
-  }, [ready, current, list])
-  useEffect(() => {
-    heading.current?.focus()
-  }, [reviewing, status.result, status.error])
-  return (
-    <>
-      <h2 id="detail-title" tabIndex={-1} ref={heading}>
-        Needs you
-      </h2>
-      {!owner && <Notice>Read-only. To decide requests, run nativ studio in a terminal.</Notice>}
-      {allowed && status.busy && <Notice>Checking the decision on this computer…</Notice>}
-      {allowed && status.error && <Notice error>{status.error}</Notice>}
-      {allowed && status.needsRefresh && (
-        <Notice>Waiting for a fresh snapshot before another decision.</Notice>
-      )}
-      {allowed && status.result && <Notice>{status.result}</Notice>}
-      {ready && status.batches.map((batch) => <UndoBanner key={batch.batchId} {...batch} />)}
-      {ready && list ? (
-        <ReviewList key={JSON.stringify(eligible)} items={eligible} back={back} />
-      ) : ready && current && !hostOnly(current) ? (
-        <>
-          <OwnerDecision item={current} view={view} />
-          <DecisionActions key={JSON.stringify(current)} item={current} back={back} />
-        </>
-      ) : (
-        <>
-          <h3>Your decisions · {count} open</h3>
-          {ready && eligible.length > 0 && (
-            <Button variant="secondary" onClick={() => setReviewing('list')}>
-              Review low-risk changes ({eligible.length})
-            </Button>
-          )}
-          {pending.map((item) => (
-            <div key={item.id}>
-              <OwnerDecision item={item} view={view} />
-              {ready && !hostOnly(item) && (
-                <Button variant="secondary" onClick={() => setReviewing(item.id)}>
-                  Review
-                </Button>
-              )}
-            </div>
-          ))}
-          {!count && <EmptyState title="No decisions waiting" />}
-          <section className="decision">
-            <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-              Decision history ({history.length})
-            </Button>
-            {expanded && !history.length && <p>No past decisions</p>}
-            {expanded && decisionHistory(history)}
-          </section>
-        </>
-      )}
     </>
   )
 }

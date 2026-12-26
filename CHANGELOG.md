@@ -5,6 +5,19 @@
 ### Added
 
 - Property checks (#91): an acceptance check of kind `property` runs a property test, such as fast-check or Hypothesis, with a recorded seed and run count. nativ passes the seed as `NATIV_TEST_SEED` and the run count as `NATIV_PROPERTY_RUNS`; the test must read them, and nativ installs no tool. A failing property shows `NATIV-PROP-001` with the seed and the smallest failing input, and `nativ verify <task> --seed <n>` reruns it. A pass with fewer runs than `acceptance.propertyMinRuns` (default 100) is `missing`. A criterion that states a rule gets a suggestion, which never blocks. A project with no property checks sees no change. See [Property checks](docs/evidence.md#property-checks)
+- Module map (#90): a project can describe its modules and what each may import, and two project rules check it. `modules` reports an import the map does not allow, an import past a module's entry file, a package imported outside the modules that may use it, a cycle between modules, and a covered file that no module or two modules own. `exports` reports an entry file that exports a name the map does not declare. Only the owner writes the map, with `nativ plan modules`; `nativ plan suggest-modules` prints a first one from the code and writes nothing. Both rules start in `warn` mode and can be accepted into the baseline. A project with no map sees no change. See [Module map](docs/rules.md#module-map)
+- Hotspots (#90): `nativ scorecard --hotspots`, with `--since` and `--json`, ranks source files by completed task changes, findings, baselined violations and lines over the 300-line limit, over the last 30 days by default. `nativ review` prints the three worst after its list when it lists proposals. See [Hotspots](docs/rules.md#hotspots)
+- Refactor proposals (#90): `nativ plan propose --refactor <file>` drafts a refactor task for a hotspot. Nothing changes until you approve it with `nativ plan approve`, which adds one pending task to the active milestone. An open proposal for the same file is refused as a duplicate. See [Refactor a hotspot](docs/rules.md#refactor-a-hotspot)
+- Refactor gate (#90): a task with a refactor runs three more checks after its own check. NATIV-REFACTOR-001 keeps the tests that passed at the start commit and the acceptance evidence. NATIV-REFACTOR-002 keeps module exports unless the module map declares a new one. NATIV-REFACTOR-003 blocks new baseline entries and needs at least one fewer where the file had some. A finding is a failed attempt. Tasks without a refactor run as before
+- Baseline shrink (#90): a task that completes in the main checkout, or a worktree merged with `nativ worktree merge`, removes the baseline entries of its files that no longer match a violation, and prints one line. It only removes entries. Every change to the baseline, including `nativ check rules --accept`, appends a line to the baseline history, which counts entries per rule and per module
+- Agent shells are refused commands that write to or delete from the system credential store, as well as commands that read it. This is a pattern guard for common commands, not a sandbox (#116)
+- `nativ models --disconnect` is marked as a person-only option in its command record. Agents and headless runs are refused (#116)
+- Studio API 1.6.0 describes the provider key routes, worktree actions, messages, triage, usage, risk, digest and benchmarks (#104)
+- Plain explanations: a plan change, lesson or escalation can carry `--explain`, with its question, what a yes and a no change, the risk, whether it can be undone and advice. nativ checks the wording before the request is filed. A held request gets its explanation from the reviewer, and `nativ explain <kind> <id>` shows or writes one (`--again` for a simpler version). See [Plain explanations](docs/reference.md#plain-explanations)
+- Outcome text for the business report: `nativ task add --outcome`, `--expected` and `--milestone-outcome`, `nativ task complete --result` and `nativ task block --problem`. Each text gets the same wording check, and a date is only stored when the team gave one
+- Business report: `nativ scorecard --report this-week|last-week|milestone` prints results, quality, cost, open risks and what is missing, from stored records only, with no model call. `--json` is available. See [`nativ scorecard`](docs/reference.md#nativ-scorecard)
+- Studio API 1.7.0 carries explanations, outcome fields and the business report. The change is additive
+- Agent instructions ask for plain words in every request, every finished task and every blocked task, written for a business owner
 
 ### Deprecated
 
@@ -24,6 +37,11 @@
 - The refusal for setting the state-folder variable in an agent shell names what matched and the ways out. What is refused did not change (#48)
 - `nativ init` says what the user-level deny rules do, and that nothing is left to do after a yes (#112)
 - The code style rules tell workers to reuse existing helpers and to build only what the task asks for (#105)
+- A provider API key is tried with the provider before it is saved. A key the provider refuses, rate-limits or cannot check is never saved, and the saved key stays as it was. A key that is saved but fails the access check is removed again and the previous key is put back (#116). See [Saving a key](docs/reference.md#providers)
+- Network errors from provider model lists and key checks no longer carry the raw error text, the provider's text or the key. They give a fixed code and a plain reason (#116)
+- A key set in a `NATIV_` variable is never changed by Studio. Saving or removing a key there is refused, and the message says to unset the variable (#116)
+- Every Studio route that changes something needs a person. Without the owner launch cookie it answers `403 HUMAN_KEY_REQUIRED` and changes nothing (#104)
+- A worktree whose task is running cannot be removed from Studio (#104)
 
 ## 3.9.0 - 2026-12-26
 

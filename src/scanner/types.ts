@@ -133,6 +133,15 @@ export interface AcceptanceMap {
   criteria: Record<string, CriterionRequirement>;
 }
 
+/** Plain-words outcome of a task; every field is optional and no date is ever computed. */
+export interface TaskOutcome {
+  title?: string;
+  result?: string;
+  problem?: string;
+  /** A YYYY-MM-DD date the team really gave. */
+  expectedAt?: string;
+}
+
 export interface MasterPlanTask {
   id: string;
   title: string;
@@ -162,12 +171,16 @@ export interface MasterPlanTask {
   completedAt?: string;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
+  /** What the customer gets, the result and the problem, in everyday words. */
+  outcome?: TaskOutcome;
   /** Which checks prove which criteria; absent means no mapping. */
   acceptanceMap?: AcceptanceMap;
   /** Earlier tasks this one fixes, each with why. */
   fixes?: TaskFix[];
   /** Repo-relative test files this task deletes on purpose; the test-integrity check allows only these. */
   retiresTests?: string[];
+  /** Set on a task proposed as a refactor of one hotspot file (`plan propose --refactor`). */
+  refactor?: TaskRefactor;
   /** Set by `task start` while in_progress: who claimed it (NATIV_AGENT_ID or --agent) and when. */
   claimedBy?: string;
   claimedAt?: string;
@@ -230,6 +243,22 @@ export const CHECK_OVERRIDE_NAMES = /NATIV_(CI_OVERRIDE|HEADLESS_OVERRIDE|HOME\b
 /** Lists every structural problem with a task; empty when the task is valid. */
 export const FIX_REASONS = ['regression', 'finding', 'gap'] as const;
 export type FixReason = (typeof FIX_REASONS)[number];
+/** The hotspot file a refactor task works on, with its module when the module map knows it. */
+export interface TaskRefactor {
+  file: string;
+  module?: string;
+  /** The plan change that added this task, so a retried approval finds it instead of adding it again. */
+  changeId?: string;
+}
+
+function isTaskRefactor(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.file === 'string'
+    && (r.module === undefined || typeof r.module === 'string')
+    && (r.changeId === undefined || typeof r.changeId === 'string');
+}
+
 export interface TaskFix {
   taskId: string;
   reason: FixReason;
@@ -249,6 +278,22 @@ function isAcceptanceMapShape(value: unknown): boolean {
   if (!isPlainObject(value)) return false;
   const map = value as Record<string, unknown>;
   return isPlainObject(map.checks) && isPlainObject(map.criteria);
+}
+
+const OUTCOME_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Shape of a saved task outcome: optional strings and a YYYY-MM-DD expectedAt. */
+function validateTaskOutcome(value: unknown): string[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ['"outcome" must be an object'];
+  const o = value as Record<string, unknown>;
+  const problems: string[] = [];
+  for (const field of ['title', 'result', 'problem', 'expectedAt'] as const) {
+    if (o[field] !== undefined && typeof o[field] !== 'string') problems.push(`"outcome.${field}" must be a string`);
+  }
+  if (typeof o.expectedAt === 'string' && !OUTCOME_DATE_RE.test(o.expectedAt)) {
+    problems.push('"outcome.expectedAt" must be a YYYY-MM-DD date');
+  }
+  return problems;
 }
 
 export function validateMasterPlanTask(task: unknown): string[] {
@@ -286,6 +331,9 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.fixes !== undefined && !(Array.isArray(t.fixes) && t.fixes.every(isTaskFix))) {
     errors.push(`${label}: "fixes" must be an array of { taskId, reason } entries`);
   }
+  if (t.refactor !== undefined && !isTaskRefactor(t.refactor)) {
+    errors.push(`${label}: "refactor" must be an object with a "file" path and an optional "module"`);
+  }
   if (t.complexity !== undefined && !(TASK_COMPLEXITIES as readonly unknown[]).includes(t.complexity)) {
     errors.push(`${label}: "complexity" must be one of ${TASK_COMPLEXITIES.join(', ')}`);
   }
@@ -301,6 +349,7 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.overrides !== undefined && !(Array.isArray(t.overrides) && t.overrides.every(isTaskOverride))) {
     errors.push(`${label}: "overrides" must be an array of { action, at, by? } entries`);
   }
+  if (t.outcome !== undefined) errors.push(...validateTaskOutcome(t.outcome).map((p) => `${label}: ${p}`));
   errors.push(...validateDrop(t, label));
   return errors;
 }
@@ -336,6 +385,8 @@ export interface MasterPlanMilestone {
   tasks: MasterPlanTask[];
   /** True for the milestone that collects fast-path tasks. */
   fastPath?: boolean;
+  /** Plain-words name of what the milestone delivers. */
+  outcomeName?: string;
   /** Set when the tasks live in an archive file; `tasks` is then empty. */
   archived?: MilestoneArchiveInfo;
 }

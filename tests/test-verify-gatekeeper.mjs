@@ -11,6 +11,11 @@ import { executeVerification, verifyBatch } from '../dist/core/verifier.js';
 
 console.log('--- Starting Automated Verification Gatekeeper Tests ---');
 
+// A private temp folder, so other checks running in parallel cannot add folders to the leftover count.
+const tmpBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-gatekeeper-tmp-')));
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = tmpBase;
+process.on('exit', () => fs.rmSync(tmpBase, { recursive: true, force: true, maxRetries: 5 }));
+
 /** Runs fn as if from an interactive terminal: the human-only commands refuse to run headless. */
 async function asHuman(fn) {
   const before = [process.stdin.isTTY, process.stdout.isTTY];
@@ -37,7 +42,7 @@ async function asHeadless(fn) {
 
 
 function createFixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-fixture-test-'));
+  const dir = fs.mkdtempSync(path.join(tmpBase, 'nativ-fixture-test-'));
   const aiDir = path.join(dir, '.ai');
   fs.mkdirSync(aiDir, { recursive: true });
   fs.writeFileSync(path.join(aiDir, 'context.md'), '# Context\n', 'utf8');
@@ -268,7 +273,7 @@ async function runTests() {
       const { execFileSync } = await import('node:child_process');
       const sh = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
       const mkRepo = (config) => {
-        const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-iso-test-'));
+        const repo = fs.mkdtempSync(path.join(tmpBase, 'nativ-iso-test-'));
         sh(repo, 'init', '-q');
         sh(repo, 'config', 'user.email', 't@t.t');
         sh(repo, 'config', 'user.name', 't');
@@ -287,7 +292,7 @@ async function runTests() {
         return repo;
       };
       const task = (cmd) => ({ id: 't', title: 't', verificationCommand: cmd, targetFiles: [] });
-      const trees = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('nativ-verify-')).length;
+      const trees = () => fs.readdirSync(tmpBase).filter((n) => n.startsWith('nativ-verify-')).length;
       const before = trees();
 
       const block = mkRepo({ profile: 'enterprise' });
@@ -321,7 +326,7 @@ async function runTests() {
         assert.equal(crlf.success, false, 'a CRLF assertion must fail in the clean copy');
       }
 
-      const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-iso-plain-'));
+      const plain = fs.mkdtempSync(path.join(tmpBase, 'nativ-iso-plain-'));
       const fallback = await runTaskVerification(task('node -e "process.exit(0)"'), {
         cwd: plain, isolation: 'clean',
       });
@@ -345,7 +350,7 @@ async function runTests() {
 
       const sh = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
       const mk = (config) => {
-        const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-flag-test-'));
+        const repo = fs.mkdtempSync(path.join(tmpBase, 'nativ-flag-test-'));
         sh(repo, 'init', '-q');
         sh(repo, 'config', 'user.email', 't@t.t');
         sh(repo, 'config', 'user.name', 't');
@@ -395,7 +400,7 @@ async function runTests() {
     {
       const { execFileSync } = await import('node:child_process');
       const mkSkip = (profile, task) => {
-        const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-skip-test-'));
+        const repo = fs.mkdtempSync(path.join(tmpBase, 'nativ-skip-test-'));
         execFileSync('git', ['init', '-q'], { cwd: repo });
         fs.mkdirSync(path.join(repo, '.nativ'));
         fs.writeFileSync(path.join(repo, '.nativ', 'config.json'), JSON.stringify({ profile }));

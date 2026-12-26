@@ -8,7 +8,19 @@ import type {
   planChangesResponse,
   tasksResponse,
 } from '../../src/modules/studio-api/index.ts'
-import type { DecidedItem, Entry, Lane, PastRun, RequestCard, Verdict, Work } from '../src/live/contract.ts'
+import {
+  explanationSchema,
+  type DecidedItem,
+  type Entry,
+  type Explanation,
+  type Lane,
+  type PastRun,
+  type Proof,
+  type ProofCriterion,
+  type RequestCard,
+  type Verdict,
+  type Work,
+} from '../src/live/contract.ts'
 
 type Plan = z.infer<typeof tasksResponse>
 type Cards = z.infer<typeof attentionResponse>
@@ -98,10 +110,24 @@ function taskStatus(value: unknown): keyof typeof states {
   return reject('task status')
 }
 
+// An outcome written by the team; a missing one stays null and is never replaced by a technical name.
+function plainOutcome(value: string | undefined): string | null {
+  if (value === undefined) return null
+  return display(value, '') || null
+}
+
+// A review entry in the acceptance map marks a criterion that a person must judge.
+function hasReviewCriterion(raw: Loose): boolean {
+  const map = isRecord(raw.acceptanceMap) ? raw.acceptanceMap : {}
+  const criteria = isRecord(map.criteria) ? map.criteria : {}
+  return Object.values(criteria).some((entry) => isRecord(entry) && entry.review !== undefined)
+}
+
 function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
   const breaker = raw.circuitBreaker
   return {
     id: checkedId(raw.id, 'task id'),
+    review: hasReviewCriterion(raw),
     title: raw.title,
     role: optionalId(raw.assignedSubagent, 'task role'),
     status: taskStatus(raw.status),
@@ -111,6 +137,8 @@ function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
     dependencies: idList(raw.dependencies, 'task dependencies'),
     isAvailable: raw.isAvailable,
     tripped: isRecord(breaker) && breaker.tripped === true,
+    outcomeTitle: plainOutcome(raw.outcome?.title),
+    outcomeResult: plainOutcome(raw.outcome?.result),
   }
 }
 
@@ -122,9 +150,17 @@ function readPlan(plan: Plan) {
       name: m.name,
       completed: text(m.status, 'milestone status') === 'completed',
       archived: !!m.archived,
+      outcomeName: plainOutcome(m.outcomeName),
       tasks: m.tasks.map(readTask),
     })),
   }
+}
+
+/** Tasks of open milestones whose acceptance map holds a review criterion: only these can have a screen. */
+export function reviewTaskIds(plan: Plan): string[] {
+  return readPlan(plan)
+    .milestones.filter((m) => !m.completed && !m.archived)
+    .flatMap((m) => m.tasks.filter((t) => t.review).map((t) => t.id))
 }
 
 /** The project name from a parsed tasks response. A missing name stops the host. */
@@ -134,7 +170,7 @@ export function projectName(plan: Plan): string {
 }
 
 // Only these short display fields can contain project text. Never pass through a Core object.
-function display(text: string, fallback: string) {
+export function display(text: string, fallback: string) {
   const value = text
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -146,6 +182,17 @@ function display(text: string, fallback: string) {
   )
     return fallback
   return value.slice(0, 400) || fallback
+}
+
+const EXPLANATION_FIELDS = Object.keys(explanationSchema.shape) as (keyof Explanation)[]
+
+/** The saved explanation as the browser may show it; a field withheld by display rules makes it unusable. */
+export function plainExplanation(raw: Loose): Explanation | null {
+  const fields = Object.fromEntries(
+    EXPLANATION_FIELDS.map((key) => [key, display(text(raw[key], 'explanation ' + key), '')]),
+  )
+  const parsed = explanationSchema.safeParse(fields)
+  return parsed.success ? parsed.data : null
 }
 
 export function projectData(plan: Plan) {
@@ -163,6 +210,8 @@ export function projectData(plan: Plan) {
       status: states[t.status],
       planned: t.planned,
       verify: t.verify === null ? null : display(t.verify, '') || null,
+      outcomeTitle: t.outcomeTitle,
+      outcomeResult: t.outcomeResult,
       waiting:
         t.status === 'pending' && t.isAvailable === false
           ? t.dependencies.filter((id) => !finished.has(id))
@@ -183,6 +232,7 @@ export function projectData(plan: Plan) {
     name: display(m.name, m.id),
     completed: m.completed,
     archived: m.archived,
+    outcomeName: m.outcomeName,
   }))
   const active =
     milestones.find((m) => m.id === activeMilestoneId) ??
@@ -509,6 +559,7 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
     recommendation: refused ? 'Reject it; Core checked it and it does not apply.' : null,
     alternatives: ['Reject the change and keep the plan as it is'],
     version: stampVersion(raw.seen),
+    releasesTask: !!body.release,
   }
 }
 
@@ -532,10 +583,100 @@ function lessonItem(raw: Learnings['learnings'][number]): Item {
   }
 }
 
+export type ProofRead = { taskId: string; proof: Proof | null }
+
+// A manual criterion waits for a judgement while its outcome is open, and again once its proof is stale.
+const isDue = (criterion: ProofCriterion) =>
+  criterion.manualReview && (criterion.outcome === 'review' || criterion.stale)
+
+function screenCard(taskId: string, attempt: string | null, criterion: ProofCriterion): Item {
+  return {
+    id: 'screen/' + taskId + '/' + criterion.id,
+    source: 'screen',
+    tasks: [taskId],
+    // A screen has no time of its own, so it sorts after the dated requests.
+    raised: 0,
+    title: display(criterion.text, 'A screen needs your judgement.'),
+    reason: display(criterion.reason ?? '', 'Judge this screen to finish the task check.'),
+    sensitive: false,
+    bulk: false,
+    change: 'Judge this screen on the task proof.',
+    impact: 'Task ' + taskId + ' waits until this is judged.',
+    recommendation: null,
+    alternatives: [],
+    version: null,
+    screen: {
+      criterion: criterion.id,
+      attempt,
+      picture: criterion.artifacts.some((a) => a.kind === 'screenshot'),
+    },
+  }
+}
+
+function unreadCard(taskId: string): Item {
+  return {
+    id: 'screen/' + taskId + '/unread',
+    source: 'screen',
+    tasks: [taskId],
+    raised: 0,
+    title: 'Screen could not be read',
+    reason: 'Studio could not read the proof for this task. Refresh to try again.',
+    sensitive: false,
+    bulk: false,
+    change: 'Nothing can be judged until the proof is read.',
+    impact: 'Task ' + taskId + ' waits until its proof can be read.',
+    recommendation: null,
+    alternatives: [],
+    version: null,
+    screen: { criterion: null, attempt: null, picture: false },
+  }
+}
+
+/** Screens that wait for a judgement, one card each; a task whose proof could not be read gets one card. */
+export function screenItems(reads: ProofRead[]): Item[] {
+  return reads.flatMap((read) => {
+    if (read.proof === null) return [unreadCard(read.taskId)]
+    const { attempt, criteria } = read.proof
+    return criteria.filter(isDue).map((criterion) => screenCard(read.taskId, attempt, criterion))
+  })
+}
+
+// The answers `nativ style decide` takes for a rule.
+const STYLE_ANSWERS = ['nativ', 'codebase']
+
+/** Style rules that wait for an answer, one card each. */
+export function styleItems(decisions: { rule: string; title: string; count: number }[]): Item[] {
+  return decisions.map((decision) => {
+    const rule = checkedId(decision.rule, 'style rule')
+    return {
+      id: 'style/' + rule,
+      source: 'style',
+      tasks: [],
+      // Core gives no time for a style rule, so it sorts after the dated requests.
+      raised: 0,
+      title: display(decision.title, rule),
+      reason: 'Found in ' + decision.count + (decision.count === 1 ? ' place.' : ' places.'),
+      sensitive: false,
+      bulk: false,
+      change: 'Choose which style the team follows for this rule.',
+      impact: 'The answer sets the style this rule checks.',
+      recommendation: null,
+      alternatives: [],
+      version: null,
+      style: { rule, count: decision.count, answers: STYLE_ANSWERS },
+    }
+  })
+}
+
 /** The one inbox: access, escalations, plan changes and lessons that wait for the owner. */
-export function ownerRequests(cards: Cards, escalations: Escalations, inbox: Inbox): RequestCard[] {
+export function ownerRequests(
+  cards: Cards,
+  escalations: Escalations,
+  inbox: Inbox,
+  extra: Item[] = [],
+): RequestCard[] {
   const known = knownTasks(inbox.plan)
-  const items: Item[] = []
+  const items: Item[] = [...extra]
   for (const card of cards.cards.map(readCard)) {
     if (card.resolved || !['provider_auth', 'locked_model'].includes(card.kind)) continue
     items.push(accessItem(card))

@@ -9,7 +9,9 @@ import {
   claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
 } from '../modules/plan/index.js';
 import { CircuitBreaker } from '../modules/gate/index.js';
-import { closeEscalationsForTask, loadLedger, recordGateLeftovers } from '../modules/governance/index.js';
+import {
+  closeEscalationsForTask, loadLedger, recordGateLeftovers, checkOutcomeText, describeOutcomeErrors,
+} from '../modules/governance/index.js';
 import { MAX_TASK_CHANGE_BYTES, recordTaskComplete, taskChanges } from '../modules/insights/index.js';
 import type { TaskChangesFact } from '../modules/insights/index.js';
 import {
@@ -81,6 +83,7 @@ async function writeCompletion(
     delete hit.task.claimedAt;
     delete hit.task.pendingQuestion;
     if (input.notes) hit.task.notes = input.notes;
+    if (input.result !== undefined) hit.task.outcome = { ...hit.task.outcome, result: input.result.trim() };
     written = true;
     // Completed and dropped tasks both settle a milestone
     if (hit.milestone.tasks.every(isSettled)) {
@@ -93,6 +96,8 @@ async function writeCompletion(
 
 export async function completeTask(input: CompleteInput): Promise<CompleteResult> {
   const { taskId } = input;
+  const resultErrors = checkOutcomeText('result', input.result);
+  if (resultErrors.length) return { ok: false, code: 'invalid_outcome', reason: describeOutcomeErrors(resultErrors) };
   const targetDir = path.resolve(input.root);
   const planPath = planStore.planStorePath(targetDir);
   const read = readPlanFile(planPath);

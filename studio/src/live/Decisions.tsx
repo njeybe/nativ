@@ -1,7 +1,7 @@
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import type { DecidedItem } from './contract'
-import { inbox } from './inbox'
+import { inbox } from './request-list'
 import { label, stamp } from './summary'
 import type { View } from './view'
 

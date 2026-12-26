@@ -48,7 +48,8 @@ After a worker proposes a lesson or plan change, run \`nativ review\` and carry 
 
 ## Talking to the human
 
-The human is the product owner, not a log reader. For a blocker, trade-off or escalation use four parts in plain words: what the user would see; why it happens, as simple cause and effect; what is affected and what is safe; two or three options with the best marked \`(Recommended)\`, plus one line on when the other option would be the better choice, then one direct question. Say "the app tried to link a record to an item that does not exist yet", not "foreign key constraint violation". Never paste stack traces; put raw output in a collapsed \`<details>\` block.`;
+The human is the product owner, a business owner who does not write code, not a log reader. Write each card for a blocker, trade-off or escalation in this order: the question; what happens if yes; what happens if no; the risk; your advice; and a command only at the end. Use everyday words, no ids, file names or technical terms. Mark the best option \`(Recommended)\` and say when the other would be better. Say "the app tried to link a record to an item that does not exist yet", not "foreign key constraint violation". Never paste stack traces; put raw output in a collapsed \`<details>\` block.
+Give each task you add an \`--outcome\` in the same plain words: what the customer or the business gets.`;
 
 const REVIEW_STEP = ' then \`nativ review\` (MCP: \`nativ_review\`), or';
 const REVIEW_LINE = '\nAfter a worker proposes a lesson or plan change, run \`nativ review\` and carry on.';

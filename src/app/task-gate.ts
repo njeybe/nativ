@@ -19,6 +19,7 @@ import { undoLesson, recordDelivery } from '../modules/learning/index.js';
 import type { VerifyTimeout, JobRecord } from '../modules/gate/index.js';
 import { GateJobDeps, CompleteInput, VerificationNote, CompleteInfo, CompleteResult, VerifyFailure } from './task-shared.js';
 import { blockTask } from './task-block.js';
+import { checkRefactor, refactorFailureText } from '../modules/gate/index.js';
 
 /** A check killed by a signal within seconds ran no test, so it is not the code's fault. */
 function isEarlyAbort(r: VerificationResult): boolean {
@@ -151,6 +152,18 @@ export function checkIntegrity(
   };
 }
 
+/** A refactor task's extra checks; a finding turns the passing check into a failed attempt. */
+async function withRefactorChecks(
+  task: MasterPlanTask, root: string, workDir: string, timeoutMs: number, result: VerificationResult,
+): Promise<VerificationResult> {
+  if (!task.refactor || result.skipped || !result.success) return result;
+  const outcome = await checkRefactor(root, workDir, task, timeoutMs, result);
+  const warnings = [...(result.warnings ?? []), ...outcome.notes];
+  if (!outcome.findings.length) return { ...result, warnings };
+  const error = `Refactor check failed:\n${refactorFailureText(outcome.findings)}`;
+  return { ...result, success: false, exitCode: 1, error, warnings };
+}
+
 type Gate = { stop: CompleteResult } | { vResult: VerificationResult; note?: VerificationNote };
 
 export async function runGate(
@@ -174,7 +187,7 @@ export async function runGate(
   await markIntentToAdd(workDir, task.targetFiles ?? []);
   const ran = await runCheck(input, task, workDir, targetDir, limit);
   if ('stop' in ran) return ran;
-  const vResult = ran.vResult;
+  const vResult = await withRefactorChecks(task, targetDir, workDir, limit.ms, ran.vResult);
   emitAttempt(targetDir, taskId, 'finish');
   const timedOut = !vResult.success && isTimeout(vResult.error);
   await emitVerifyEvent(targetDir, taskId, vResult);

@@ -114,6 +114,8 @@ export interface TriageStatusResponse {
   provider: string;
   model: string;
   autoTriageEnabled: boolean;
+  /** Which changes auto-triage may apply: safe contract additions only, or any non-destructive change. */
+  riskThreshold: RiskThreshold;
   hasApiKey: boolean;
   stats: {
     totalEvaluated: number;
@@ -342,6 +344,7 @@ export class Tier1Liaison {
       provider: active?.id ?? 'deterministic',
       model: this.config.model,
       autoTriageEnabled: this.config.autoTriageEnabled,
+      riskThreshold: this.config.riskThreshold,
       hasApiKey: active !== undefined,
       stats: { ...this.stats },
     };

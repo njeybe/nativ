@@ -3,7 +3,8 @@ import pc from 'picocolors';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { refuseHeadless } from '../core/human-gate.js';
 import { resolvePerson } from '../core/identity.js';
-import { reviewProposals, readDigest } from '../modules/app/index.js';
+import { buildHotspotReport, reviewProposals, readDigest } from '../modules/app/index.js';
+import { renderHotspots } from './scorecard-render.js';
 import { autoReviewEnabled, runAutoReview, runReviews, type ReviewOutcome } from '../core/review/review-run.js';
 import { queueOwnsLoop } from '../modules/execution/index.js';
 import { undoDigestEntry } from '../core/review/undo.js';
@@ -70,6 +71,20 @@ export async function runReview(ids: string[], dir?: string, options: ReviewCliO
   }
   if (!outcomes.length) console.log(pc.dim('  Nothing to review.'));
   for (const o of outcomes) console.log(outcomeLine(o));
+  if (outcomes.length && !options.dryRun) printTopHotspots(root(dir));
+}
+
+const TOP_HOTSPOTS = 3;
+
+/** The worst three hotspots, so the owner sees where review keeps landing. A failure is a note only. */
+function printTopHotspots(projectRoot: string): void {
+  try {
+    const result = buildHotspotReport(projectRoot, { now: new Date() });
+    if ('error' in result) throw new Error(result.error);
+    console.log(`\n${renderHotspots(result.report, TOP_HOTSPOTS)}`);
+  } catch (err) {
+    console.log(pc.dim(`  Hotspots not shown: ${(err as Error).message}`));
+  }
 }
 
 /**
