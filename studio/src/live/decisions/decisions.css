@@ -19,42 +19,42 @@
   padding-inline: 0;
 }
 
-.requests-panel {
+.requests-page .requests-panel {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
 }
 
-.requests-panel h2 {
+.requests-page .requests-panel h2 {
   font-size: clamp(1.5rem, 2.6vw, 1.9rem);
   line-height: 1.25;
   margin: 0;
 }
 
-.requests-panel h3 {
+.requests-page .requests-panel h3 {
   margin-top: var(--space-3);
 }
 
-.decision-card {
+.requests-page .decision-card {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
 }
 
-.decision-card h2 {
+.requests-page .decision-card h2 {
   font-size: clamp(1.35rem, 2.4vw, 1.75rem);
   line-height: 1.25;
   overflow-wrap: anywhere;
   margin: 0 0 var(--space-2);
 }
 
-.decision-card .facts {
+.requests-page .decision-card .facts {
   display: grid;
   margin: 0;
   text-align: start;
 }
 
-.decision-card .facts > .fact {
+.requests-page .decision-card .facts > .fact {
   display: grid;
   grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
   gap: var(--space-3);
@@ -63,55 +63,55 @@
   border-top: 1px solid var(--line);
 }
 
-.decision-card .facts > .fact dt {
+.requests-page .decision-card .facts > .fact dt {
   font-weight: 600;
   color: var(--ink);
 }
 
-.decision-card .facts > .fact dd {
+.requests-page .decision-card .facts > .fact dd {
   margin: 0;
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.decision-card .actions {
+.requests-page .decision-card .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.decision-card .actions .button,
-.decision-card > .button {
+.requests-page .decision-card .actions .button,
+.requests-page .decision-card > .button {
   justify-self: start;
   width: auto;
   min-height: 44px;
   padding-inline: var(--space-4);
 }
 
-.decision-card .actions .button.warn {
+.requests-page .decision-card .actions .button.warn {
   border: 1px solid var(--coral);
   color: var(--coral);
   background: transparent;
 }
 
-.decision-card .confirm {
+.requests-page .decision-card .confirm {
   display: grid;
   gap: var(--space-2);
 }
 
-.decision-list {
+.requests-page .decision-list {
   display: grid;
   gap: 0;
   min-width: 0;
 }
 
-.decision-list > .button {
+.requests-page .decision-list > .button {
   justify-self: start;
   min-height: 44px;
   margin-bottom: var(--space-2);
 }
 
-.decision-list .decision-row {
+.requests-page .decision-list .decision-row {
   width: 100%;
   min-height: 76px;
   padding-block: 15px;
@@ -119,20 +119,20 @@
   text-align: start;
 }
 
-.decision-list .decision-row .grow {
+.requests-page .decision-list .decision-row .grow {
   min-width: 0;
   font-size: 17px;
   font-weight: 600;
 }
 
-.decision-list .decision-row .grow small {
+.requests-page .decision-list .decision-row .grow small {
   display: block;
   margin-top: var(--space-1);
   font-size: var(--text-small);
   font-weight: 400;
 }
 
-.decision-risk {
+.requests-page .decision-risk {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -142,7 +142,7 @@
   white-space: nowrap;
 }
 
-.decision-risk::before {
+.requests-page .decision-risk::before {
   content: '';
   width: 8px;
   height: 8px;
@@ -150,12 +150,12 @@
   background: currentColor;
 }
 
-.technical {
+.requests-page .technical {
   border-top: 1px solid var(--line);
   padding-top: var(--space-1);
 }
 
-.technical summary {
+.requests-page .technical summary {
   min-height: 44px;
   cursor: pointer;
   display: flex;
@@ -163,22 +163,22 @@
   gap: var(--space-2);
 }
 
-.technical[open] summary svg {
+.requests-page .technical[open] summary svg {
   transform: rotate(90deg);
 }
 
-.technical p {
+.requests-page .technical p {
   overflow-wrap: anywhere;
 }
 
-.technical > small,
-.technical p {
+.requests-page .technical > small,
+.requests-page .technical p {
   color: var(--soft);
   font-size: var(--text-small);
 }
 
 @media (max-width: 680px) {
-  .decision-card .facts > .fact {
+  .requests-page .decision-card .facts > .fact {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
   }

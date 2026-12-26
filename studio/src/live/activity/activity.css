@@ -3,15 +3,7 @@
   gap: 14px;
 }
 
-.activity-page [role='tablist'] {
-  margin-bottom: 4px;
-}
-
-.activity-page [role='tab'] {
-  min-height: 44px;
-}
-
-.activity-card {
+.activity-page .activity-card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -19,18 +11,18 @@
   min-width: 0;
 }
 
-.activity-intro {
+.activity-page .activity-intro {
   padding: 24px 0 22px;
 }
 
-.activity-intro small {
+.activity-page .activity-intro small {
   display: block;
   font-size: 14px;
   color: var(--soft);
   margin-bottom: 6px;
 }
 
-.activity-intro h2 {
+.activity-page .activity-intro h2 {
   display: block;
   margin: 0;
   font-size: clamp(23px, 2.7vw, 30px);
@@ -39,8 +31,8 @@
   font-weight: 620;
 }
 
-.update-row,
-.decision-row {
+.activity-page .update-row,
+.activity-page .decision-row {
   display: grid;
   align-items: center;
   gap: 18px;
@@ -51,24 +43,24 @@
   text-align: left;
 }
 
-.update-row {
+.activity-page .update-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
-.decision-row {
+.activity-page .decision-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-button.update-row {
+.activity-page button.update-row {
   padding-inline: 0;
 }
 
-button.update-row:hover {
+.activity-page button.update-row:hover {
   color: var(--accent);
 }
 
-.update-row b,
-.decision-main b {
+.activity-page .update-row b,
+.activity-page .decision-main b {
   display: block;
   font-size: 17px;
   font-weight: 560;
@@ -77,8 +69,8 @@ button.update-row:hover {
   overflow-wrap: anywhere;
 }
 
-.update-row small,
-.decision-main small {
+.activity-page .update-row small,
+.activity-page .decision-main small {
   display: block;
   margin-top: 4px;
   font-size: 14px;
@@ -87,13 +79,13 @@ button.update-row:hover {
   overflow-wrap: anywhere;
 }
 
-.update-row time {
+.activity-page .update-row time {
   font-size: 15px;
   color: var(--soft);
   white-space: nowrap;
 }
 
-.decision-main p {
+.activity-page .decision-main p {
   margin: 6px 0 0;
   font-size: 15px;
   color: var(--ink);
@@ -101,7 +93,7 @@ button.update-row:hover {
   overflow-wrap: anywhere;
 }
 
-.decision-controls {
+.activity-page .decision-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -110,7 +102,7 @@ button.update-row:hover {
   padding-bottom: 12px;
 }
 
-.decision-undo {
+.activity-page .decision-undo {
   display: grid;
   justify-items: end;
   gap: 4px;
@@ -118,29 +110,29 @@ button.update-row:hover {
   text-align: right;
 }
 
-.decision-undo small {
+.activity-page .decision-undo small {
   color: var(--soft);
   font-size: 14px;
   max-width: 32ch;
   overflow-wrap: anywhere;
 }
 
-.status-word {
+.activity-page .status-word {
   font-size: 14px;
   color: var(--soft);
   font-weight: 570;
 }
 
-.status-word.ok {
+.activity-page .status-word.ok {
   color: var(--teal);
 }
 
-.decision-row .technical {
+.activity-page .decision-row .technical {
   grid-column: 1 / -1;
   margin-top: -18px;
 }
 
-.technical summary {
+.activity-page .technical summary {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -149,7 +141,7 @@ button.update-row:hover {
   cursor: pointer;
 }
 
-.technical dl {
+.activity-page .technical dl {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
   gap: 6px 14px;
@@ -157,45 +149,45 @@ button.update-row:hover {
   font-size: 14px;
 }
 
-.technical dt {
+.activity-page .technical dt {
   color: var(--soft);
 }
 
-.technical dd {
+.activity-page .technical dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.undo-confirm {
+.activity-page .undo-confirm {
   display: grid;
   gap: 14px;
   width: min(440px, 92vw);
   padding: 24px;
 }
 
-.undo-confirm h2 {
+.activity-page .undo-confirm h2 {
   margin: 0;
   font-size: 22px;
 }
 
-.undo-confirm p {
+.activity-page .undo-confirm p {
   margin: 0;
   color: var(--ink);
 }
 
-.undo-actions {
+.activity-page .undo-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
 }
 
-.report-page {
+.activity-page .report-page {
   display: grid;
   gap: 14px;
 }
 
-.report-intro {
+.activity-page .report-intro {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -203,20 +195,20 @@ button.update-row:hover {
   gap: 14px;
 }
 
-.report-intro .button {
+.activity-page .report-intro .button {
   min-height: 44px;
   width: auto;
 }
 
-.report-page .switcher > div {
+.activity-page .report-page .switcher > div {
   grid-auto-columns: max-content;
 }
 
-.report-page .switcher button {
+.activity-page .report-page .switcher button {
   padding-inline: 16px;
 }
 
-.report-text {
+.activity-page .report-text {
   display: grid;
   gap: 8px;
   padding-bottom: 16px;
@@ -224,7 +216,7 @@ button.update-row:hover {
   color: var(--soft);
 }
 
-.report-text textarea {
+.activity-page .report-text textarea {
   width: 100%;
   padding: 12px;
   border-radius: 16px;
@@ -236,11 +228,11 @@ button.update-row:hover {
   resize: vertical;
 }
 
-.facts {
+.activity-page .facts {
   margin: 0;
 }
 
-.fact {
+.activity-page .fact {
   display: grid;
   justify-content: stretch;
   grid-template-columns: 164px minmax(0, 1fr);
@@ -250,16 +242,17 @@ button.update-row:hover {
   border-top: 1px solid var(--line);
 }
 
-.fact dt {
+.activity-page .fact dt {
   font-size: 15px;
-  font-weight: 550;
+  font-weight: 450;
+  color: var(--ink);
 }
 
-.fact dt.attention {
+.activity-page .fact dt.attention {
   color: var(--gold);
 }
 
-.fact dd {
+.activity-page .fact dd {
   margin: 0;
   justify-self: start;
   width: 100%;
@@ -267,41 +260,31 @@ button.update-row:hover {
   text-align: left;
   font-size: 16px;
   line-height: 1.55;
-  color: var(--ink);
+  color: #ededed;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-.fact dd p {
+.activity-page .fact dd p {
   margin: 0;
+  color: inherit;
 }
 
-.fact dd p + p {
+.activity-page .fact dd p + p {
   margin-top: 8px;
 }
 
-@media (max-width: 680px) {
-  .fact {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .decision-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .decision-undo {
-    justify-items: start;
-    text-align: left;
-  }
-
-  .decision-row .technical {
-    grid-column: 1;
-  }
+.activity-page .tabs-content {
+  margin-top: 21px;
 }
 
-.activity-page {
-  gap: 20px;
+.activity-page .update-row:last-child,
+.activity-page .decision-row:last-child {
+  padding-bottom: 20px;
+}
+
+.activity-page .report-card .fact:last-child {
+  padding-bottom: 26px;
 }
 
 .activity-page [role='tablist'] {
@@ -365,60 +348,80 @@ button.update-row:hover {
   color: var(--ink);
 }
 
-.report-intro {
+.activity-page .report-intro {
   flex-wrap: nowrap;
   align-items: center;
 }
 
-.report-intro > div {
+.activity-page .report-intro > div {
   min-width: 0;
 }
 
-.report-intro .copy {
+.activity-page .report-intro .copy {
   width: auto;
   flex: none;
   min-height: 44px;
   padding-inline: 16px;
 }
 
-.fact dt {
-  font-weight: 450;
-  color: var(--ink);
+.activity-page .activity-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
-.fact dd {
-  color: #ededed;
+.activity-page .activity-bar [role='tablist'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.activity-page .activity-bar .dashboard-query {
+  flex: none;
 }
 
 @media (max-width: 680px) {
-  .report-intro {
+  .activity-page .report-intro {
     flex-wrap: wrap;
   }
-}
 
-.activity-page .fact dd {
-  text-align: left;
-}
+  .activity-page .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 
-.activity-page .fact dd p {
-  color: inherit;
-}
+  .activity-page .decision-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.activity-page .tabs-content {
-  margin-top: 21px;
-}
+  .activity-page .decision-undo {
+    justify-items: start;
+    text-align: left;
+  }
 
-.update-row:last-child,
-.decision-row:last-child {
-  padding-bottom: 20px;
-}
+  .activity-page .decision-row .technical {
+    grid-column: 1;
+  }
 
-.report-card .fact:last-child {
-  padding-bottom: 26px;
-}
-
-@media (max-width: 680px) {
   .activity-page .tabs-content {
     margin-top: 16px;
+  }
+
+  .activity-page .activity-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .activity-page .activity-bar .dashboard-query {
+    width: 100%;
+  }
+
+  .activity-page .activity-bar .dashboard-query input {
+    padding-inline: var(--target);
+  }
+
+  .activity-page .activity-bar .dashboard-query input::placeholder {
+    color: var(--soft);
   }
 }

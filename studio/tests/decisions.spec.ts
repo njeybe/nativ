@@ -93,6 +93,30 @@ for (const width of [1440, 390]) {
   })
 }
 
+for (const width of [1440, 390]) {
+  test(`the arrow of a Needs you row stands right of its risk on the same line at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const dialog = await openNeedsYou(page)
+    const row = dialog.locator('.decision-row').first()
+    const risk = await row.locator('.decision-risk').boundingBox()
+    const arrow = await row.locator('svg').last().boundingBox()
+    if (!risk || !arrow) throw new Error('The row has no risk or arrow to measure')
+    expect(arrow.x).toBeGreaterThanOrEqual(risk.x + risk.width)
+    expect(arrow.y < risk.y + risk.height && risk.y < arrow.y + arrow.height).toBe(true)
+  })
+}
+
+test('the Needs you heading shows no focus frame after a reload', async ({ page }) => {
+  await openNeedsYou(page)
+  await page.reload()
+  const heading = page.locator('h2[tabindex="-1"]', { hasText: 'Needs you' })
+  await expect(heading).toBeFocused()
+  expect(await heading.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
+  expect(await heading.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+})
+
 test('the explanation request button is only as wide as its text at 1440 px', async ({ page }) => {
   host.state.explanations['esc-1'] = 'none'
   await page.setViewportSize({ width: 1440, height: 900 })
