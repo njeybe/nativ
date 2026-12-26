@@ -48,25 +48,23 @@ const DB_OBJECT_WORDS = [
   'schemas?', 'migrations?', 'fields?', 'collections?', '(?:customer|user|production|stored|live) data',
 ];
 const DB_OBJECT = new RegExp(`\\b(?:${DB_OBJECT_WORDS.join('|')})\\b`, 'i');
-// Matched in the whole text, line breaks included: the old rule's phrases, and the bare words and marks.
-const DB_WORD =
-  /drop\s+table|drop\s+column|truncat(?:e|es|ed|ing)|destructive|delete\s+from|\[(?:DROPPED|DESTRUCTIVE)\]/i;
-// A file or folder path names a source file or folder, not a database object.
-const PATH_SHAPE =
-  String.raw`[\w.-]*\/[\w./-]*\w|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|sql|css|html|ya?ml)\b`;
-const FILE_PATH = new RegExp(PATH_SHAPE, 'gi');
-const PATH_WORD = new RegExp(`^(?:${PATH_SHAPE})$`, 'i');
-// Every form of "delete"; each one is held unless its object is plainly source.
-const DELETE = /^dele(?:tes?|ted|ting)$/i;
-const SQL_DELETE = /^DELETE$/;
-const PASSIVE_AUX = /^(?:is|are|was|were|be|been|being|gets?|got)$/i;
-const PREPOSITION = /^(?:with|by|from|in|on|using|via|where)$/i;
-const SOURCE_WORD = new RegExp(
-  '\\b(?:files?|folders?|tests?|stor(?:y|ies)|components?|imports?|helpers?|scripts?|comments?' +
-    '|stylesheets?|style\\s+rules?|functions?|variables?|code|source|examples?)\\b',
-  'i',
+// Checked in the text left after the excused deletions: any deletion, the old phrases and the marks.
+const DB_WORD = /delet|drop\s+table|drop\s+column|truncat|destructive|\[(?:DROPPED|DESTRUCTIVE)\]/i;
+// A path is a file name with a source extension, or a folder path with two slashes.
+const SOURCE_EXT = 'ts|tsx|js|jsx|mjs|cjs|json|md|css|html|yml|yaml';
+const PATH = String.raw`(?:(?:[\w.-]+\/)*[\w.-]+\.(?:${SOURCE_EXT})\b|[\w.-]+(?:\/[\w.-]+){2,})`;
+const PATH_LIST = String.raw`${PATH}(?:\s*(?:,|\band\b)\s*${PATH})*`;
+const FILE_PATH = new RegExp(PATH, 'gi');
+// What may follow an excused phrase: the end, a full stop, a semicolon, a bracket or a clause word.
+const PHRASE_END = String.raw`(?=\s*(?:$|[.;()[\]{}]|\b(?:because|since|breaks|fails)\b))`;
+const DELETED_PATHS = new RegExp(
+  String.raw`\bdele(?:tes?|ted|ting)\s+(?:the\s+files?\s+)?(?:${PATH_LIST})${PHRASE_END}`,
+  'gi',
 );
-const OBJECT_WINDOW = 5;
+const PATH_DELETED = new RegExp(
+  String.raw`(?<![\w./-])(?:${PATH})\s+(?:is|was|are|were|has\s+been|have\s+been)\s+deleted${PHRASE_END}`,
+  'gi',
+);
 // A sentence ends at a blank line, or at . ! ? before whitespace and a capital letter.
 const SENTENCE_END = /\n\s*\n|[.!?]+\s+(?=[A-Z])/;
 const REVIEW_OK: HardRuleResult = { result: 'review' };
@@ -160,50 +158,14 @@ function scopeRule(r: ReviewRecord): HardRuleResult | null {
   return { result: 'reject', rule: 'H5', reason: 'unsafe-scope' };
 }
 
-const clean = (word: string): string => word.replace(/^\W+|\W+$/g, '');
-const isPath = (word: string): boolean => PATH_WORD.test(clean(word));
-
-/** The words an object may hold: at most five, stopping before a preposition. */
-function objectWords(words: string[]): string[] {
-  const out: string[] = [];
-  for (const word of words.slice(0, OBJECT_WINDOW)) {
-    if (PREPOSITION.test(clean(word))) break;
-    out.push(word);
-  }
-  return out;
-}
-
-function namesSource(words: string[]): boolean {
-  return words.some(isPath) || SOURCE_WORD.test(words.join(' '));
-}
-
-/** The object follows the verb, or comes before a passive form such as "was deleted". */
-function plainSourceDeletion(words: string[], i: number): boolean {
-  if (namesSource(objectWords(words.slice(i + 1)))) return true;
-  const passive = i > 0 && PASSIVE_AUX.test(clean(words[i - 1]));
-  return passive && namesSource(objectWords(words.slice(0, i - 1).reverse()));
-}
-
-/** A capitalised DELETE followed by a name is SQL; a file path after it is not. */
-function sqlDelete(words: string[], i: number): boolean {
-  const next = words[i + 1];
-  return SQL_DELETE.test(clean(words[i])) && next !== undefined && !isPath(next);
-}
-
-function deletionHeld(sentence: string): boolean {
-  const words = sentence.split(/\s+/).filter(Boolean);
-  const dbObject = DB_OBJECT.test(sentence.replace(FILE_PATH, ' '));
-  return words.some((word, i) => {
-    if (!DELETE.test(clean(word))) return false;
-    return dbObject || sqlDelete(words, i) || !plainSourceDeletion(words, i);
-  });
-}
-
+/** Deletions of named source files are excused; the rest of the text is checked as it is. */
 function databaseChange(text: string): boolean {
-  if (DB_WORD.test(text)) return true;
-  const sentences = text.split(SENTENCE_END);
-  const prose = sentences.map((s) => s.replace(FILE_PATH, ' '));
-  return prose.some((s) => DB_VERB.test(s) && DB_OBJECT.test(s)) || sentences.some(deletionHeld);
+  const left = text.replace(DELETED_PATHS, ' ').replace(PATH_DELETED, ' ');
+  if (DB_WORD.test(left)) return true;
+  return text.split(SENTENCE_END).some((sentence) => {
+    const prose = sentence.replace(FILE_PATH, ' ');
+    return DB_VERB.test(prose) && DB_OBJECT.test(prose);
+  });
 }
 
 function sendsToOwner(e: EscalationReview): boolean {
