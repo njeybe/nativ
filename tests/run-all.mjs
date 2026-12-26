@@ -147,6 +147,7 @@ const TSX_SUITES = [
   'studio-new-launch',
   'studio-proofs-routes',
   'studio-key-leak',
+  'studio-example-explanations',
   'worktree-lifecycle', 'command-deprecation',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'business-report', 'usage-breakdown',
