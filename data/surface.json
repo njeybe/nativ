@@ -650,6 +650,7 @@
       ],
       "options": [
         "--by <who>",
+        "--explain <json or file>",
         "--files <globs>",
         "--json",
         "--role <role>",
@@ -924,6 +925,7 @@
         "--add-files <paths>",
         "--by <who>",
         "--drop",
+        "--explain <json or file>",
         "--files <paths>",
         "--json",
         "--notes <text>",
@@ -1424,6 +1426,7 @@
         "targetDir?"
       ],
       "options": [
+        "--explain <json or file>",
         "-a, --affected <contracts>",
         "-d, --details <details>",
         "-t, --type <type>"
@@ -2012,6 +2015,15 @@
           "description": "Longer explanation",
           "type": "string"
         },
+        "explain": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
         "files": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Files, dirs or globs; only tasks touching them see it",
@@ -2144,6 +2156,15 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Drop the task; excludes every other change",
           "type": "boolean"
+        },
+        "explain": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         },
         "fromTask": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2531,6 +2552,15 @@
           "type": "string",
           "minLength": 1,
           "description": "Explanation of the contract gap or blocker"
+        },
+        "explain": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         },
         "taskId": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

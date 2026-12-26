@@ -3,6 +3,7 @@ import {
   assignableRoles, HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, MCP_TOOLS, ROLE_TABLE,
 } from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
+import { EXPLAIN } from './plan.js';
 
 type Args = unknown[];
 export type Fn = (...a: Args) => unknown;
@@ -290,6 +291,7 @@ export const TASK_RECORDS: CommandRecord[] = [
       },
       { flags: '-d, --details <details>', help: 'Detailed explanation of the blocker' },
       { flags: '-a, --affected <contracts>', help: 'Comma-separated affected contracts' },
+      EXPLAIN,
     ],
     load: async () => (await taskMod()).runTaskEscalate as Fn,
   }),
