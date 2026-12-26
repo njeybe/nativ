@@ -59,6 +59,13 @@ export function readExplainArg(value?: string): ExplainArg {
   return parseExplainText(raw, text);
 }
 
+/** Puts the explanation note into a JSON reply as a field, so the reply still parses. */
+export function withExplanationNote<T extends object>(
+  reply: T, note: string | undefined,
+): T | (T & { explanationNote: string }) {
+  return note ? { ...reply, explanationNote: note } : reply;
+}
+
 export interface FiledRequest {
   kind: ExplanationKind;
   ref: string;
