@@ -8,6 +8,7 @@ import { criterionId } from '../src/core/acceptance-map/criteria.ts';
 import { raiseCard, readExplanation, resolveCard } from '../src/modules/governance/index.ts';
 import { resolveState, statePath } from '../src/modules/state/index.ts';
 import { runReviews } from '../src/core/review/review-run.ts';
+import { STYLE_CHOICE_BY_ANSWER } from '../src/core/explain/writer.ts';
 import { ProviderError } from '../src/providers/types.ts';
 
 const plain = {
@@ -213,5 +214,37 @@ assert.match(waiting.body, /Does the total read clearly\?/);
 assert.match(waiting.body, /Shoppers see the total/);
 assert.equal(loadSubject(proofRoot, 'proof', 'task-1/AC-missing'), null);
 assert.equal(loadSubject(proofRoot, 'proof', 'no-slash'), null);
+
+// A style decision says what a yes and a no choose; an explanation from before that is stale.
+assert.equal(STYLE_CHOICE_BY_ANSWER.yes, 'nativ');
+assert.equal(STYLE_CHOICE_BY_ANSWER.no, 'codebase');
+const styleRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'explain-style-'));
+fs.mkdirSync(path.join(styleRoot, '.ai'));
+const styleFile = statePath(resolveState(styleRoot), 'codeStyle');
+fs.mkdirSync(path.dirname(styleFile), { recursive: true });
+fs.writeFileSync(styleFile, JSON.stringify({
+  version: 1, project: {}, folders: {}, patterns: [],
+  decisions: [{ rule: 'raw-sql', status: 'pending', evidence: { count: 2, files: ['src/db.ts'] }, decidedAt: null }],
+}));
+const styleNow = loadSubject(styleRoot, 'style', 'raw-sql');
+const styleBody = JSON.parse(styleNow.body);
+assert.match(styleBody.yesMeans, /makes the code follow nativ's rule/);
+assert.match(styleBody.yesMeans, /\(nativ\)/);
+assert.match(styleBody.noMeans, /keeps the code the way it is written today/);
+assert.match(styleBody.noMeans, /\(codebase\)/);
+
+const oldStyleBody = JSON.stringify({ rule: 'raw-sql', evidence: { count: 2, files: ['src/db.ts'] } });
+const oldStyle = { kind: 'style', ref: 'raw-sql', body: oldStyleBody };
+const oldWritten = fakeComplete([JSON.stringify(plain), JSON.stringify(plain)]);
+const staleSaved = await writeExplanation(styleRoot, oldStyle, { from: 'review', complete: oldWritten.complete });
+assert.equal(staleSaved.saved, true);
+assert.notEqual(subjectKey(oldStyle).version, subjectKey(styleNow).version);
+assert.equal(storedExplanation(styleRoot, subjectKey(styleNow)), null, 'the old explanation is stale');
+
+const styleAsk = fakeComplete([JSON.stringify(plain), JSON.stringify(plain)]);
+const styleSaved = await writeExplanation(styleRoot, styleNow, { from: 'review', complete: styleAsk.complete });
+assert.equal(styleSaved.saved, true);
+assert.match(styleAsk.calls[0].req.prompt, /yes texts \(yesEffect, yesLabel\) describe following nativ's rule/);
+assert.match(styleAsk.calls[0].req.prompt, /no texts \(noEffect, noLabel\) describe keeping the code/);
 
 console.log('explain writer tests passed');
