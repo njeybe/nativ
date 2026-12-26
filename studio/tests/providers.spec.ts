@@ -62,3 +62,21 @@ test('a partial failure names the provider that did not respond and retries only
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(1)
   await expect(page.getByText('0 models')).toHaveCount(0)
 })
+
+test('a key from the environment says so and offers Details, not a change', async ({ page }) => {
+  const envKey = {
+    id: 'openai-api',
+    label: 'OpenAI API',
+    state: 'connected',
+    fetchedAt,
+    keySource: 'environment',
+    models: [],
+  }
+  await connect(page)
+  await answerRefresh(page, [envKey])
+  await page.goto(host.address + '/#page=Settings&technical=providers')
+  await page.getByRole('button', { name: 'Refresh all' }).click()
+  await expect(page.getByText('Key set in this computer’s environment.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Details' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Manage key' })).toHaveCount(0)
+})
