@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { runSync } from '../../modules/state/index.js';
 
 const TEST_DIR = /(^|\/)(test|tests|__tests__|scripts)\//;
 const TEST_NAME = /(\.test\.|\.spec\.)|(^|\/)test_[^/]*\.py$|_test\.go$/;
@@ -32,7 +32,7 @@ function scan(cwd: string, file: string, hits: Hit[], spawns: string[]): void {
 }
 
 function ignoredSet(cwd: string, paths: string[]): Set<string> | null {
-  const r = spawnSync('git', ['check-ignore', '--stdin'], {
+  const r = runSync('git', ['check-ignore', '--stdin'], {
     cwd, input: paths.join('\n'), encoding: 'utf8',
   });
   if (r.error || (r.status !== 0 && r.status !== 1)) return null;
