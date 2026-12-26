@@ -2,9 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
 import {
-  resolveState, statePath, describeStatePath, redactSecrets, resolvePluginsRoot, installedPluginsFor,
+  resolveState, statePath, describeStatePath, redactSecrets, resolvePluginsRoot, installedPluginsFor, runSync,
 } from '../modules/state/index.js';
 import {
   parseJsonLoose, loadEnforcementMode, readStoredEnforcement, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
@@ -36,7 +35,7 @@ export interface DoctorCheck {
 export function defaultRunVersion(command: string, args: string[]): { ok: boolean; output: string } {
   try {
     // The Windows shims (nativ.cmd, npx.cmd) only start through a shell.
-    const result = spawnSync(command, [...args, '--version'], {
+    const result = runSync(command, [...args, '--version'], {
       encoding: 'utf8',
       timeout: 20_000,
       shell: process.platform === 'win32',
@@ -50,7 +49,7 @@ export function defaultRunVersion(command: string, args: string[]): { ok: boolea
 
 export function defaultMcpList(cwd: string): string | null {
   try {
-    const result = spawnSync('claude', ['mcp', 'list'], {
+    const result = runSync('claude', ['mcp', 'list'], {
       cwd,
       encoding: 'utf8',
       timeout: 60_000,
@@ -345,7 +344,7 @@ interface SafetyLike {
 
 export function defaultListIgnored(root: string): string[] | null {
   const args = ['ls-files', '--others', '--ignored', '--exclude-standard'];
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20_000 });
+  const result = runSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20_000 });
   if (result.status !== 0) return null;
   return result.stdout.split(/\r?\n/).filter(Boolean);
 }
