@@ -47,9 +47,9 @@ function IncompatibleCard() {
   return (
     <>
       <ServerCrash size={30} />
-      <h1>Core changed while Studio was open.</h1>
-      <p>This version of Studio can’t work with the new Core. Changes are paused.</p>
-      <p>On this computer, restart nativ studio with the version of nativ that runs Core.</p>
+      <h1>nativ changed while Studio was open.</h1>
+      <p>This version of Studio can’t work with the new nativ. Changes are paused.</p>
+      <p>On this computer, restart nativ studio with the version of nativ that is running.</p>
     </>
   )
 }

@@ -26,15 +26,15 @@ export function Changes({ task }: { task?: string | null }) {
       {trees.status}
       {options && options.length > 0 && (
         <Select label="Compare changes" value={branch} onChange={(e) => setBranch(e.target.value)}>
-          <option value="">{task ? `Task · ${task}` : 'Choose a worktree'}</option>
+          <option value="">{task ? `Task · ${task}` : 'Choose a copy of the code'}</option>
           {options.map((item) => (
             <option key={item.path} value={item.branch}>
-              Worktree · {item.branch}
+              Copy · {item.branch}
             </option>
           ))}
         </Select>
       )}
-      {!task && !options?.length && !trees.status && <EmptyState title="No worktrees available" />}
+      {!task && !options?.length && !trees.status && <EmptyState title="No copies available" />}
       {changes.status}
       {result && (
         <>

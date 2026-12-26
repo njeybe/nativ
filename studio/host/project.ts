@@ -116,6 +116,15 @@ function plainOutcome(value: string | undefined): string | null {
   return display(value, '') || null
 }
 
+// A finish date the team gave, kept as written; anything that is not a real calendar day becomes null.
+function plainDate(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const day = value.trim().slice(0, 10)
+  const time = Date.parse(day)
+  if (!Number.isFinite(time)) return null
+  return new Date(time).toISOString().slice(0, 10) === day ? day : null
+}
+
 // A review entry in the acceptance map marks a criterion that a person must judge.
 function hasReviewCriterion(raw: Loose): boolean {
   const map = isRecord(raw.acceptanceMap) ? raw.acceptanceMap : {}
@@ -139,7 +148,15 @@ function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
     tripped: isRecord(breaker) && breaker.tripped === true,
     outcomeTitle: plainOutcome(raw.outcome?.title),
     outcomeResult: plainOutcome(raw.outcome?.result),
+    outcomeProblem: plainOutcome(raw.outcome?.problem),
+    outcomeExpectedAt: plainDate(raw.outcome?.expectedAt),
   }
+}
+
+// A milestone may carry an outcome the team dated; Core's schema does not declare it, so it is read loosely.
+function milestoneExpectedAt(raw: Plan['milestones'][number]): string | null {
+  if (!isRecord(raw.outcome)) return null
+  return plainDate(raw.outcome.expectedAt)
 }
 
 function readPlan(plan: Plan) {
@@ -151,6 +168,7 @@ function readPlan(plan: Plan) {
       completed: text(m.status, 'milestone status') === 'completed',
       archived: !!m.archived,
       outcomeName: plainOutcome(m.outcomeName),
+      outcomeExpectedAt: milestoneExpectedAt(m),
       tasks: m.tasks.map(readTask),
     })),
   }
@@ -212,6 +230,8 @@ export function projectData(plan: Plan) {
       verify: t.verify === null ? null : display(t.verify, '') || null,
       outcomeTitle: t.outcomeTitle,
       outcomeResult: t.outcomeResult,
+      outcomeProblem: t.outcomeProblem,
+      outcomeExpectedAt: t.outcomeExpectedAt,
       waiting:
         t.status === 'pending' && t.isAvailable === false
           ? t.dependencies.filter((id) => !finished.has(id))
@@ -233,6 +253,7 @@ export function projectData(plan: Plan) {
     completed: m.completed,
     archived: m.archived,
     outcomeName: m.outcomeName,
+    outcomeExpectedAt: m.outcomeExpectedAt,
   }))
   const active =
     milestones.find((m) => m.id === activeMilestoneId) ??

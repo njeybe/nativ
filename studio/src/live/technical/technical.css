@@ -1,0 +1,372 @@
+.technical-page {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 76rem;
+  min-width: 0;
+}
+
+/* The page heading and the focused label are not controls, so they show no ring when script focuses them. */
+.technical-page [tabindex='-1']:focus {
+  outline: none;
+}
+
+.technical-bar,
+.technical-actions,
+.technical-row-actions,
+.technical-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.technical-bar,
+.technical-row-actions,
+.technical-intro {
+  justify-content: space-between;
+}
+
+/* Changes stays left; Remove and Merge are pushed to the right edge on one line. */
+.technical-row-actions > .button {
+  flex: none;
+}
+
+.technical-row-actions .technical-remove {
+  margin-inline-start: auto;
+}
+
+.technical-page h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.875rem;
+  overflow-wrap: anywhere;
+}
+
+.technical-page .button {
+  width: auto;
+  min-height: var(--target);
+  padding-inline: var(--space-3);
+}
+
+.technical-page .line {
+  min-height: var(--target);
+  max-width: 100%;
+}
+
+.technical-page .button {
+  white-space: nowrap;
+  font-size: 0.9375rem;
+}
+
+.technical-kicker {
+  margin: var(--space-2) 0 0;
+  color: var(--soft);
+  font-size: 1rem;
+}
+
+.technical-intro {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.technical-intro > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.technical-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.technical-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.technical-panel-head h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.technical-panel-head small {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.technical-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.technical-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.technical-list .line {
+  width: 100%;
+  min-height: 88px;
+  padding-inline: 0;
+}
+
+.technical-stack {
+  display: grid;
+  gap: var(--gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.technical-fields {
+  display: grid;
+  gap: var(--gap);
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.technical-list .line .grow {
+  flex: 1 1 auto;
+}
+
+/* A panel already draws its rule under the head, so its list adds none. */
+.technical-panel .technical-list {
+  border-top: 0;
+}
+
+.technical-list .line b {
+  font-size: 1.0625rem;
+}
+
+.technical-row {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  min-width: 0;
+}
+
+.technical-row + .technical-row {
+  border-top: 1px solid var(--line);
+}
+
+.technical-row p,
+.technical-row small,
+.technical-row b {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.technical-row b {
+  font-size: 1.0625rem;
+}
+
+.technical-row p {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.technical-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.technical-number {
+  color: var(--soft);
+  font-weight: normal;
+}
+
+.tech-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+
+.tech-tone::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.tech-tone[data-tone='ok'] {
+  color: var(--teal);
+}
+
+.tech-tone[data-tone='wait'] {
+  color: var(--gold);
+}
+
+.tech-tone[data-tone='ink'] {
+  color: var(--ink);
+}
+
+.tech-tone[data-tone='bad'] {
+  color: var(--coral);
+}
+
+.technical-dialog {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 26rem;
+}
+
+.technical-dialog h2 {
+  font-size: var(--text-heading);
+  margin: 0;
+}
+
+.technical-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The phone sheet hides keys; a tool's steps need them shown, as the Settings page does. */
+.technical-page kbd {
+  display: inline;
+  margin-left: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.8rem;
+}
+
+.technical-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 420px) {
+  .technical-row-actions .technical-actions .button {
+    padding-inline: 10px;
+  }
+}
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.usage-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.usage-panel-head h2 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.usage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, auto) minmax(3.5rem, auto);
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.usage-panel-head .switcher > div,
+.usage-panel-head .switcher button {
+  border: 0;
+  background: transparent;
+}
+
+.usage-panel-head .switcher button[aria-pressed='true'] {
+  background: var(--line);
+}
+
+.usage-head {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.usage-head > span:not(:first-child) {
+  text-align: end;
+}
+
+.usage-name {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.usage-name b {
+  font-size: 17px;
+}
+
+.usage-name small {
+  color: var(--soft);
+}
+
+.usage-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.usage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.usage-value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-total {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.usage-total > p {
+  margin: 0;
+}
+
+.usage-total h2 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.usage-figure {
+  margin: 0;
+  color: var(--ink);
+  font-size: 2.25rem;
+  font-weight: 600;
+}
+
+.usage-note {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 720px) {
+  .usage-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

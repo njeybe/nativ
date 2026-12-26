@@ -11,7 +11,7 @@ import {
   signedOutAfterWrite,
   startJob,
 } from './jobs.ts'
-import { isRecord } from './project.ts'
+import { checkedId, display, isRecord, projectData, text as textValue } from './project.ts'
 
 export type ActionInput = {
   core: Core
@@ -165,7 +165,7 @@ const digestView = (entry: z.infer<(typeof STUDIO_API_SCHEMAS)['GET /api/pipelin
 })
 
 const providerView = (p: z.infer<(typeof STUDIO_API_SCHEMAS)['POST /api/pipeline/providers/refresh']>['providers'][number]) => ({
-  ...named(p, ['id', 'label', 'state', 'fetchedAt']),
+  ...named(p, ['id', 'label', 'state', 'fetchedAt', 'keySource']),
   models: p.models.map((m) => named(m, ['id', 'label', 'efforts', 'tier', 'locked'])),
 })
 
@@ -247,8 +247,17 @@ async function readRisk(input: ActionInput) {
     ...named(risk, ['version', 'ids', 'base', 'note', 'generatedAt']),
     tasks: risk.tasks.map((task) => named(task, ['id', 'title', 'status'])),
     summary: named(risk.summary, ['high', 'medium', 'low']),
-    files: risk.files.map((file) => named(file, ['path', 'score', 'level', 'tasks', 'added', 'removed'])),
+    files: risk.files.map((file) => ({
+      ...named(file, ['path', 'score', 'level', 'tasks', 'added', 'removed']),
+      reasons: file.reasons.map(riskReasonText),
+    })),
   }
+}
+
+// The team's words for a risk reason, filtered like every other text; a reason with no text is refused.
+function riskReasonText(reason: unknown) {
+  const raw = isRecord(reason) ? reason.text : undefined
+  return display(textValue(raw, 'risk reason'), 'The team has not written this in plain words yet.')
 }
 
 async function readDigest(input: ActionInput) {
@@ -323,12 +332,44 @@ async function evaluateTriage(input: ActionInput) {
   return { ok: true, job }
 }
 
+// The escalations that wait for a triage run; one that already needs the person is marked so.
+async function waitingEscalations(input: ActionInput) {
+  const pending = await call(input, 'GET /api/pipeline/escalations', {
+    query: 'status=pending_review',
+    failure: READ,
+  })
+  const plan = await call(input, 'GET /api/pipeline/tasks', { failure: READ })
+  const names = new Map(projectData(plan).tasks.map((task) => [task.id, task.outcomeTitle]))
+  return pending.escalations
+    .filter((item) => !item.humanDecision)
+    .map((item) => ({
+      id: checkedId(item.id, 'escalation id'),
+      summary: display(item.summary ?? '', 'The team has not written this in plain words yet.'),
+      taskName: names.get(item.taskId) ?? null,
+      needsPerson: needsPerson(item),
+    }))
+}
+
+type NeedsPersonInput = {
+  type: string
+  classification?: string | null
+  triage?: { classification?: string | null } | null
+}
+
+// The same rule Needs you uses: a human-decision classification or a missing credential.
+function needsPerson(item: NeedsPersonInput) {
+  const classification = item.triage?.classification ?? item.classification
+  return classification === 'REQUIRE_HUMAN_DECISION' || item.type === 'missing_credential'
+}
+
 async function readTriageStatus(input: ActionInput) {
   const reply = await call(input, 'GET /api/pipeline/triage/status', { failure: READ })
+  const waiting = await waitingEscalations(input)
   return {
     ok: true,
     ...named(reply, ['provider', 'model', 'autoTriageEnabled', 'riskThreshold', 'hasApiKey']),
     stats: named(reply.stats, ['totalEvaluated', 'autoResolved', 'escalatedToHuman']),
+    waiting,
   }
 }
 
@@ -348,6 +389,39 @@ async function readUsage(input: ActionInput) {
     ok: true,
     usage: named(reply.usage, ['windowStart', 'freshTokens', 'observedLimit', 'share', 'basis', 'lastHitAt']),
     resetsAt: reply.resetsAt,
+  }
+}
+
+const USAGE_COUNTS = ['inputTokens', 'outputTokens', 'estimateUsd', 'unpricedRecords', 'records'] as const
+const usageBreakdownQuery = z.strictObject({
+  period: z.enum(['this-week', 'last-week', 'last-30-days']),
+  timeZone: z.string().regex(/^[A-Za-z0-9_+/-]{1,64}$/).nullish(),
+})
+
+// Named fields only: each row keeps the day, model or role name as Core recorded it.
+async function readUsageBreakdown(input: ActionInput) {
+  const query = parse(
+    usageBreakdownQuery,
+    { period: input.query.get('period'), timeZone: input.query.get('timeZone') },
+    'Invalid usage period.',
+  )
+  const params = new URLSearchParams({ period: query.period })
+  if (query.timeZone) params.set('timeZone', query.timeZone)
+  const { breakdown } = await call(input, 'GET /api/pipeline/usage/breakdown', {
+    query: params.toString(),
+    failure: READ,
+  })
+  return {
+    ok: true,
+    breakdown: {
+      period: breakdown.period,
+      from: breakdown.from,
+      to: breakdown.to,
+      total: named(breakdown.total, USAGE_COUNTS),
+      days: breakdown.days.map((row) => named(row, ['day', ...USAGE_COUNTS])),
+      models: breakdown.models.map((row) => named(row, ['model', ...USAGE_COUNTS])),
+      roles: breakdown.roles.map((row) => named(row, ['role', ...USAGE_COUNTS])),
+    },
   }
 }
 
@@ -459,6 +533,7 @@ export const ACTIONS: Record<string, Action> = {
   'GET /api/triage/status': readTriageStatus,
   'POST /api/triage/config': configTriage,
   'GET /api/usage': readUsage,
+  'GET /api/usage/breakdown': readUsageBreakdown,
   'GET /api/studio/home/stats': readHomeStats,
   'GET /api/telemetry/detailed': readTelemetry,
   'GET /api/benchmarks': readBenchmarks,

@@ -1,30 +1,49 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
-  ArrowRight,
   Clock3,
   CloudOff,
   Eye,
   PackageX,
   RefreshCw,
+  RotateCw,
   Search,
   Unplug,
-  UsersRound,
 } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
-import { FilterSelect } from '../components/ui/FilterSelect'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/shadcn/Tabs'
-import { RoleMark } from './RoleMark'
-import { RoleGroup, EffortBars, type RoleRow } from './models/RoleGroup'
-import { ProviderCounts, providerCounts } from './models/ProviderCounts'
-import { inheritedRoles, label, settingFor } from './summary'
+import { ListRow } from '../components/ui/ListRow'
+import { Skeleton } from '../components/ui/Skeleton'
+import { ApiError } from './client'
+import { openWeekReport, readWeek, type WeekState } from './overview/BusinessPanel'
+import { RoleGroup, type RoleRow } from './models/RoleGroup'
+import { jobOf } from './role-names'
+import { inheritedRoles, settingFor } from './summary'
 import type { Session } from './contract'
-import type { View } from './view'
+import { goTo, type View } from './view'
+import './models/models-page.css'
 
-const groups = ['Subagents', 'Agents'] as const
+// Settings → Technical → Providers and keys, where a missing provider is connected.
+function openProviders() {
+  goTo({
+    page: 'Settings',
+    tasksTab: 'board',
+    filter: 'All',
+    technical: 'providers',
+    stack: [],
+  })
+}
+
 const primary = [
-  'worker', 'architect', 'pm', 'main', 'verifier', 'explorer', 'researcher', 'documenter', 'triage',
+  'worker',
+  'architect',
+  'pm',
+  'main',
+  'verifier',
+  'explorer',
+  'researcher',
+  'documenter',
+  'triage',
 ]
 
 interface Props {
@@ -40,6 +59,7 @@ interface Reason {
   title?: string
   text: string
   refresh?: boolean
+  connect?: boolean
 }
 
 // One precise reason at a time: the Studio signal first, then the generic ones.
@@ -61,7 +81,8 @@ function accessReason(session: Session, offline: boolean): Reason | undefined {
     return {
       icon: <Unplug size={21} />,
       title: 'No provider connected.',
-      text: 'Connect a provider in the terminal to change models.',
+      text: 'Choose a provider to connect your first model.',
+      connect: true,
     }
   if (session.providers === undefined)
     return { icon: <Clock3 size={21} />, text: 'Checking which models are available.' }
@@ -87,42 +108,82 @@ function ModelNotice({ reason, refresh }: { reason: Reason; refresh: () => unkno
           Refresh
         </Button>
       )}
+      {reason.connect && (
+        <Button variant="link" onClick={openProviders}>
+          Providers and keys
+        </Button>
+      )}
     </div>
   )
 }
 
-function DefaultCard({ row, count, canEdit, open }: DefaultProps) {
-  return (
-    <Card className="default-model" onClick={() => open('worker')}>
-      <span className="default-title">
-        <RoleMark role="worker" />
-        Worker default
-      </span>
-      <span className="default-choice">
-        <b>{row.model ?? 'Provider default'}</b>
-        <EffortBars effort={row.effort} />
-      </span>
-      <span className="inheritance-count">
-        {count} {count === 1 ? 'subagent uses' : 'subagents use'} this default.
-      </span>
-      <span className="link">
-        {canEdit ? 'Edit' : 'View'} default <ArrowRight size={16} />
-      </span>
-    </Card>
-  )
+// A forbidden read means this view has no report; any other failure can be retried.
+function failedWeek(error: unknown): WeekState {
+  return error instanceof ApiError && error.status === 403
+    ? { status: 'unavailable' }
+    : { status: 'error' }
 }
 
-interface DefaultProps {
-  row: RoleRow
-  count: number
-  canEdit: boolean
-  open: (role: string) => void
+function money(usd: number) {
+  return usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+}
+
+function CostLine({ week, onRetry }: { week: WeekState; onRetry: () => void }) {
+  if (week.status === 'loading') return <Skeleton label="Loading" rows={1} />
+  if (week.status === 'unavailable') return <p>The cost is not available here.</p>
+  if (week.status === 'error')
+    return (
+      <div className="cost-error">
+        <p>Couldn’t load the cost.</p>
+        <Button variant="link" onClick={onRetry}>
+          <RotateCw size={16} /> Try again
+        </Button>
+      </div>
+    )
+  const { cost } = week.report
+  const unpriced = cost.unpricedRecords > 0 ? 'Some AI use has no price yet.' : ''
+  if (cost.usd === null)
+    return (
+      <ListRow className="cost-line" description={unpriced || undefined} onClick={openWeekReport}>
+        <b>No cost estimate is available.</b>
+      </ListRow>
+    )
+  return (
+    <ListRow
+      className="cost-line"
+      description={['Based on recorded use. Your bill may differ.', unpriced].join(' ').trim()}
+      onClick={openWeekReport}
+    >
+      <b>{money(cost.usd)} this week</b>
+    </ListRow>
+  )
 }
 
 export function LiveModels({ view, session, query, clear, refresh }: Props) {
   const { data, offline } = view
-  const [group, setGroup] = useState<string>('Subagents')
-  const [provider, setProvider] = useState('')
+  const [week, setWeek] = useState<WeekState>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (offline) return
+    let current = true
+    readWeek()
+      .then((report) => {
+        if (current) setWeek({ status: 'ready', report })
+      })
+      .catch((error: unknown) => {
+        if (current) setWeek(failedWeek(error))
+      })
+    return () => {
+      current = false
+    }
+  }, [offline, data.at, attempt])
+
+  function retry() {
+    setWeek({ status: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+
   if (!data.roles.length)
     return (
       <Card>
@@ -134,7 +195,6 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
         </EmptyState>
       </Card>
     )
-  const canEdit = !offline && session.owner && session.canEdit
   const reason = accessReason(session, offline)
   const notice = reason && <ModelNotice reason={reason} refresh={refresh} />
   const open = (role: string) => view.open({ kind: 'model', role })
@@ -146,125 +206,38 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
   const all = [...set.filter((row) => primary.includes(row.role)), ...custom, ...inherited]
   const search = query.trim().toLowerCase().replace(/^#/, '')
   const text = (row: RoleRow) =>
-    [row.role, label(row.role), row.model, row.provider, row.effort].join(' ').toLowerCase()
-  const tabRows = (name: string) =>
-    name === 'Agents' ? set.filter((row) => primary.includes(row.role)) : [...custom, ...inherited]
-  const members = search ? all : tabRows(group)
-  const matches = members.filter((row) => text(row).includes(search))
-  const counts = providerCounts(
-    [...data.models.map((m) => m.provider), ...all.map((row) => row.provider)],
-    matches,
-  )
-  const rows = matches.filter((row) => !provider || row.provider === provider)
-  const agents = rows.filter((row) => primary.includes(row.role))
-  const customRows = rows.filter((row) => !row.inherited && !primary.includes(row.role))
-  const inheritedRows = rows.filter((row) => row.inherited)
-  const showDefault = group === 'Subagents' && !search
-  const list = rows.length ? (
-    <>
-      {notice}
-      {!!agents.length && <RoleGroup title="Agents" rows={agents} canEdit={canEdit} open={open} />}
-      {!!customRows.length && (
-        <RoleGroup title="Custom" rows={customRows} canEdit={canEdit} open={open} />
-      )}
-      {(!!inheritedRows.length || (showDefault && !provider)) && (
-        <RoleGroup title="From Worker" rows={inheritedRows} canEdit={canEdit} open={open} inherited />
-      )}
-    </>
-  ) : (
-    <>
-      {notice}
-      <EmptyState icon={<Search />} title="No matching roles">
-      <p>Try another search or clear your filters.</p>
-      <Button
-        variant="link"
-        onClick={() => {
-          setProvider('')
-          clear()
-        }}
-      >
-        Clear filters
-      </Button>
-    </EmptyState>
-    </>
-  )
-  const body: ReactNode = search ? (
-    <>
-      <header>
-        <h2>
-          Matching roles <span className="agent-count">{rows.length}</span>
-        </h2>
-      </header>
-      {list}
-    </>
-  ) : (
-    <Tabs
-      value={group}
-      onValueChange={(value) => {
-        setGroup(value)
-        setProvider('')
-      }}
-    >
-      <header>
-        <TabsList variant="line" aria-label="Role group">
-          {groups.map((name) => (
-            <TabsTrigger value={name} key={name}>
-              {name}
-              <span>{tabRows(name).length}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </header>
-      {groups.map((name) => (
-        <TabsContent value={name} key={name}>
-          {group === name && list}
-        </TabsContent>
-      ))}
-    </Tabs>
-  )
+    [row.role, jobOf(row.role).name, row.model, row.provider, row.effort].join(' ').toLowerCase()
+  const rows = all.filter((row) => text(row).includes(search))
   return (
     <div className="dashboard model-board models">
       <div className="dashboard-meta">
-        <span>
-          <Clock3 size={16} />
-          Future runs only
-        </span>
-        {canEdit ? (
-          <span className="desktop-meta">
-            <UsersRound size={16} />
-            Project settings
-          </span>
-        ) : (
-          <span className="desktop-meta">
-            <Eye size={16} />
-            View only
-          </span>
+        {session.owner && (
+          <Button variant="link" onClick={openProviders}>
+            Manage providers
+          </Button>
         )}
-        <FilterSelect
-          label="Filter roles by provider"
-          value={provider}
-          onChange={(e) => setProvider(e.target.value)}
-        >
-          <option value="">All providers</option>
-          {counts.map(({ name }) => (
-            <option key={name}>{name}</option>
-          ))}
-        </FilterSelect>
       </div>
+      {notice}
       <Card className="assignments">
-        {body}
-      </Card>
-      <div className="dashboard-side">
-        {showDefault && (
-          <DefaultCard
-            row={fromWorker('worker')}
-            count={inherited.length}
-            canEdit={canEdit}
-            open={open}
-          />
+        <header>
+          <span className="panel-kicker">Models used for new work</span>
+          <h2>Which AI does each job?</h2>
+        </header>
+        {rows.length ? (
+          <RoleGroup rows={rows} open={open} />
+        ) : (
+          <EmptyState icon={<Search />} title="No matching roles">
+            <p>Try another search or clear your filters.</p>
+            <Button variant="link" onClick={clear}>
+              Clear filters
+            </Button>
+          </EmptyState>
         )}
-        <ProviderCounts counts={counts} selected={provider} select={setProvider} />
-      </div>
+      </Card>
+      <section className="model-cost" aria-labelledby="model-cost-title">
+        <h2 id="model-cost-title">Estimated cost</h2>
+        <CostLine week={week} onRetry={retry} />
+      </section>
     </div>
   )
 }

@@ -331,6 +331,7 @@ await test('agent, inbox, triage, status and usage routes return bodies the sche
     validate('POST /api/pipeline/triage/evaluate', { status: 200, body: triageView(verdict) });
     await call('GET', '/api/pipeline/status');
     await call('GET', '/api/pipeline/usage');
+    await call('GET', '/api/pipeline/usage/breakdown?period=last-30-days');
     await call('GET', '/api/pipeline/studio/home/stats');
     await call('GET', '/api/pipeline/telemetry/detailed');
     await call('GET', '/api/pipeline/benchmarks');

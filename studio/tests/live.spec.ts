@@ -1,17 +1,30 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { PROJECT_SETTINGS } from '../src/live/project-settings.ts'
-import { fixture, finishedActivity } from './fixture.ts'
+import { fixture } from './fixture.ts'
 
 const settingsShots = fileURLToPath(new URL('../test-results/settings/', import.meta.url))
 mkdirSync(settingsShots, { recursive: true })
 
 let host: Awaited<ReturnType<typeof fixture>>
 
+// Plain names the team wrote for the fixture tasks; the technical title stays in the inspector.
+const plainNames: Record<string, { id: string; plain: string }> = {
+  'Validate worktree IDs': { id: 'task-87', plain: 'Worktree IDs stay unique' },
+  'Show escalation notes': { id: 'task-88', plain: 'Escalation notes are readable' },
+  'Stabilize worker tests': { id: 'task-89', plain: 'Test runs stay reliable' },
+  'Add dev link CLI': { id: 'task-90', plain: 'Developers can link a device' },
+  'Write the changelog': { id: 'task-86', plain: 'The changelog is up to date' },
+  'Migrate pairing store': { id: 'task-91', plain: 'Pairing data is kept safely' },
+}
+
 test.beforeEach(async () => {
   host = await fixture()
+  for (const { id, plain } of Object.values(plainNames)) {
+    host.state.outcomes[id] = { title: plain } as { problem?: string }
+  }
 })
 test.afterEach(() => host.close())
 
@@ -25,114 +38,80 @@ function nav(page: Page, name: string) {
   return page.getByRole('navigation').getByRole('button', { name })
 }
 
+// Tasks show the plain name; the technical title is named by the test and found through it.
+function taskRow(page: Page | Locator, title: string) {
+  return page.locator('.task-entry', { hasText: plainNames[title]?.plain ?? title }).locator('.line')
+}
+
+// A task panel shows plain words; the technical part stays closed until a test opens it.
+function openTechnical(scope: Page | Locator) {
+  return scope.getByText('Technical details', { exact: true }).click()
+}
+
 test('live progress refreshes, reports changes since the last visit and separates retries from owner requests', async ({
   page,
 }) => {
+  host.state.outcomes['task-89'] = { problem: 'Three checks timed out.' }
   await connect(page)
-  await expect(page.locator('.check-in')).toContainText('No decisions waiting')
-  await expect(page.locator('.progress')).toContainText('1 of 5 done')
-  await expect(page.locator('.warning')).toContainText('Three checks timed out')
-  host.state.tasks[1].status = 'completed'
+  await expect(page.locator('.business-panel')).toContainText('You’re all caught up.')
+  await expect(page.locator('.business-panel')).toContainText('Not available here.')
+  await expect(page.locator('.business-panel')).toContainText('Three checks timed out.')
+  await expect(page.locator('.business-panel')).toContainText('No finish date yet.')
+  host.state.outcomes['task-87'] = { expectedAt: '2027-01-15' }
   host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
   await page.reload()
-  await expect(page.locator('.since')).toContainText('1 completed · 1 new request')
-  await page.getByRole('button', { name: 'Review request' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Review on this computer')
+  await expect(page.locator('.business-panel')).toContainText('Friday, 15 January')
+  await expect(page.locator('.business-panel')).not.toContainText('You’re all caught up.')
+  await expect(page.locator('.needs-you strong')).toHaveText('1')
+  const requests = page.getByRole('region', { name: 'Needs you' })
+  await page.locator('.request-link').click()
+  await expect(requests).toContainText('Review on this computer')
   await expect(page.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0)
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: /Stabilize worker tests/ })
-    .click()
-  await expect(page.getByRole('dialog')).toContainText('Why it’s blocked')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
+  await requests.locator('.decision-row').first().click()
+  await requests.locator('details.technical summary').click()
+  await requests.getByRole('button', { name: /Stabilize worker tests/ }).click()
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('No plain description yet')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(requests.locator('.decision-card')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(requests.locator('.decision-row')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(requests).toHaveCount(0)
   host.state.escalations[0].status = 'resolved'
-  await expect(page.locator('.check-in')).toContainText('No decisions waiting', { timeout: 10000 })
+  await expect(page.locator('.needs-you strong')).toHaveText('0', { timeout: 10000 })
   await nav(page, 'Activity').click()
-  await expect(page.locator('.activity')).toContainText('Retrying')
-  await page.keyboard.press('Control+k')
-  await expect(page.getByRole('searchbox')).toBeFocused()
-  await page.getByRole('searchbox').fill('Retrying')
-  await expect(page.locator('.activity .event-row')).toHaveCount(1)
+  await expect(page.locator('.activity-card')).toContainText('Trying again')
+
+  await page.getByRole('searchbox').fill('Trying again')
+  await expect(page.locator('.activity-card .update-row')).toHaveCount(1)
   await page.getByRole('searchbox').fill('')
   await nav(page, 'Tasks').click()
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('/')
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.getByRole('searchbox').fill('90')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks .line')).toContainText('Waiting on task-87')
+  await expect(page.locator('.task-entry .line')).toHaveCount(1)
+  await expect(page.locator('.task-entry .line')).toContainText('Waiting on another task.')
 })
 
-test('owner saves through Core and the current run keeps its original model', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Models').click()
-  await page
-    .locator('.models')
-    .getByRole('button', { name: /Backend/ })
-    .click()
-  await expect(page.getByRole('dialog')).toContainText('Also affects Backend')
-  const models = page.getByLabel('Provider and model')
-  await expect(models.locator('option')).toHaveCount(2)
-  await models.selectOption({ label: 'claude-cli · sonnet' })
-  await page.getByLabel('Reasoning effort').selectOption('medium')
-  await page.getByRole('button', { name: 'Save for future runs' }).click()
-  await expect(page.getByRole('status')).toContainText('Worker will use sonnet')
-  await nav(page, 'Agents').click()
-  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
-  await expect(page.locator('dd')).toHaveText(['gpt-5.2 · high', 'sonnet'])
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+test('other pages and the decision list keep their own page title', async ({ page }) => {
+  await connect(page)
   await nav(page, 'Tasks').click()
-  await page.getByRole('searchbox').fill('sonnet')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks .line')).toContainText('task-90')
-  await page.getByRole('searchbox').fill('gpt-5.2')
-  await expect(page.locator('.tasks .line')).toHaveCount(2)
-  expect(host.state.writes).toBe(1)
-  expect(host.state.current.effort).toBe('medium')
-  expect(host.state.unauthorizedWrites).toBe(0)
+  await expect(page.locator('h1')).toHaveText('Tasks')
+  await nav(page, 'Activity').click()
+  await expect(page.locator('h1')).toHaveText('Activity')
+  await nav(page, 'Overview').click()
+  await page.locator('.request-link').click()
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
+  await expect(page.locator('h1')).toHaveText('Overview')
 })
 
-test('a lost reply is reconciled without a second save', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Models').click()
-  await page
-    .locator('.models')
-    .getByRole('button', { name: /Backend/ })
-    .click()
-  await page.getByLabel('Provider and model').selectOption({ label: 'claude-cli · sonnet' })
-  host.state.lostResponse = true
-  await page.getByRole('button', { name: 'Save for future runs' }).click()
-  await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Save for future runs' })).toBeDisabled()
-  expect(host.state.writes).toBe(1)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Backend/ })).toContainText('sonnet')
-})
-
-test('the progress ring has 80 ticks and the phone header keeps its counts on one line', async ({
-  page,
-}) => {
+test('the Overview panel keeps five rows and fits a 320 px phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await connect(page)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(page.locator('.release-chart path')).toHaveCount(80)
-  await page.setViewportSize({ width: 320, height: 700 })
-  const compact = page.locator('.release-panel .release-compact')
-  const box = await compact.boundingBox()
-  const parts = await compact
-    .locator('span, b')
-    .evaluateAll((els) =>
-      els.map((e) => {
-        const r = e.getBoundingClientRect()
-        return r.y + r.height / 2
-      }),
-    )
-  expect(box).not.toBeNull()
-  expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
+  await expect(page.locator('.business-row')).toHaveCount(5)
+  const fits = await page.locator('.business-panel').evaluate((el) => el.scrollWidth <= el.clientWidth)
+  expect(fits).toBe(true)
 })
 
 test('when Core is asleep snapshots stay readable,writes stop and revocation clears the sign-in', async ({
@@ -141,10 +120,10 @@ test('when Core is asleep snapshots stay readable,writes stop and revocation cle
   await connect(page, true)
   host.state.offline = true
   await page.getByRole('button', { name: 'Refresh project' }).click()
-  await expect(page.getByRole('status')).toContainText('Studio can’t reach nativ Core.')
+  await expect(page.getByRole('status')).toContainText('Studio can’t reach nativ on this computer.')
   await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.getByRole('button', { name: /Developer/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Reconnect to change models')
   await expect(page.getByRole('button', { name: 'Save for future runs' })).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -165,7 +144,7 @@ test('a fresh sign-in never shows another project, even offline, and keeps appea
   host.state.offline = true
   await page.goto(host.address + '/?opened=1&keep=2#section')
   await expect(page.locator('.project-stamp')).toHaveCount(0)
-  await expect(page.locator('body')).toContainText('Studio can’t reach nativ Core.')
+  await expect(page.locator('body')).toContainText('Studio can’t reach nativ on this computer.')
   const address = new URL(page.url())
   expect(address.searchParams.has('opened')).toBe(false)
   expect(address.searchParams.get('keep')).toBe('2')
@@ -205,7 +184,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
       }
     }
   }
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.getByRole('button', { name: /Developer/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Read-only')
   await expect(page.locator('dialog select')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -217,7 +196,8 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
 
 async function openReview(page: Page) {
   await nav(page, 'Tasks').click()
-  await page.getByRole('button', { name: /Show escalation notes/ }).click()
+  await taskRow(page, 'Show escalation notes').click()
+  await openTechnical(page)
   await page.getByRole('tab', { name: 'Evidence' }).click()
 }
 
@@ -230,7 +210,9 @@ test('viewers and disconnected owners are told why review is unavailable and not
 }) => {
   await connect(page)
   await openReview(page)
-  await expect(page.getByRole('dialog')).toContainText('Read-only. To review evidence, run nativ studio in a terminal.')
+  await expect(page.getByRole('dialog')).toContainText(
+    'Read-only. To review evidence, run nativ studio in a terminal.',
+  )
   await expect(page.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
   expect(host.state.proofReads).toBe(0)
 })
@@ -289,147 +271,81 @@ test('review closes when connectivity or owner access is lost and reloads eviden
   expect(writes.filter((url) => url.includes('/api/proofs/decide'))).toHaveLength(0)
 })
 
-test('Blocked tasks opens every milestone filtered to Blocked and keeps its scope through details', async ({
-  page,
-}) => {
+test('Paused tasks opens from Overview and keeps its filter through details', async ({ page }) => {
   await connect(page)
-  await expect(page.locator('.warning')).toContainText('2 blocked tasks')
-  await page.locator('.warning').click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
-  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /At risk/ })).toContainText('1 more at risk')
+  await page.getByRole('button', { name: /At risk/ }).click()
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.task-entry .line')).toHaveCount(2)
   await page.getByRole('searchbox').fill('pairing')
-  await page.locator('.tasks .line').click()
+  await page.locator('.task-entry .line').first().click()
   await expect(page.getByRole('dialog')).toContainText('Migrate pairing store')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByLabel('Milestone')).toHaveValue('')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.getByRole('searchbox')).toHaveValue('pairing')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.task-entry .line')).toHaveCount(1)
 })
 
-test('Up next opens Queued for the active milestone only and progress keeps that scope', async ({
-  page,
-}) => {
+test('waiting tasks open from Tasks and the filters keep their choice', async ({ page }) => {
   host.state.tasks[2].status = 'completed'
   host.state.later[0].status = 'pending'
   await connect(page)
-  await page.getByRole('tab', { name: /Up next/ }).click()
-  await expect(page.getByRole('tab', { name: /Up next/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('.work-feed')).toContainText('Add dev link CLI')
-  await page.getByRole('button', { name: 'View all queued tasks' }).click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks')).toContainText('Add dev link CLI')
-  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
-  await page.locator('.tasks .line').click()
+  await nav(page, 'Tasks').click()
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.task-list')).toContainText('Developers can link a device')
+  await expect(page.locator('.task-list')).not.toContainText('Pairing data is kept safely')
+  await taskRow(page, 'Add dev link CLI').click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
-
-  await nav(page, 'Overview').click()
-  await page.locator('.progress .totals .Done').click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
+  await page.getByRole('button', { name: 'Finished', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Finished', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
 })
 
-test('ordinary Tasks navigation starts with the active milestone and every status', async ({ page }) => {
-  await connect(page)
-  await nav(page, 'Tasks').click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('All')
-  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
-})
-
-test('finished runs and criterion decisions stay in history after the future model changes', async ({
+test('ordinary Tasks navigation starts with the active milestone and keeps an address milestone on reload', async ({
   page,
 }) => {
-  const activity = finishedActivity()
-  const now = Date.now()
-  const endedAt = new Date(now - 26 * 60000).toISOString()
-  const finished = activity.lanes.find((lane) => lane.id === 'sensitive-done')
-  const finishedRun = activity.events.find(
-    (event) => event.kind === 'run' && event.lane.id === 'sensitive-done',
-  )
-  expect(finished).toBeTruthy()
-  expect(finishedRun).toBeTruthy()
-  // The finished run ends 26 minutes ago, inside the widest (30 minute) window.
-  finished!.lastAt = endedAt
-  finishedRun!.at = endedAt
-  Object.assign(host.state, activity)
-  await page.clock.setFixedTime(now)
-  await connect(page, true)
-  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
-  await page.reload()
-  await expect(page.locator('.source-menu:visible')).toHaveText('Live')
-  await nav(page, 'Agents').click()
-  await expect(page.locator('.run-summary')).toContainText('2 running')
-  await expect(page.locator('.timeline-row').first()).toContainText('Started')
-  await expect(page.locator('.monitor-runs')).not.toContainText('Completed')
-  await page.getByRole('button', { name: '30m' }).click()
-  await expect(page.locator('.monitor-runs')).toContainText('Completed')
-  await expect(page.locator('.monitor-runs')).toContainText('Aborted')
-  await expect(page.locator('.monitor-runs')).toContainText('Stopped')
-  await expect(page.locator('.run-state.Working')).toHaveCount(2)
-  await page.getByRole('button', { name: /Write the changelog/ }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Finished run')
-  await expect(dialog).toContainText('gpt-4.1 · low')
-  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
-  await expect(dialog).not.toContainText('Criterion decisions')
-  await dialog.getByRole('tab', { name: 'Evidence' }).click()
-  await expect(dialog).toContainText('Criterion AC-01 passed · Actor unknown')
-  await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
-  await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('button', { name: /Aborted/ }).click()
-  await expect(dialog).toContainText('Not reported')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await connect(page)
   await nav(page, 'Tasks').click()
-  await page.getByRole('searchbox').fill('gpt-4.1')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks .line')).toContainText('task-86')
-  await page.getByRole('searchbox').fill('gpt-5.2')
-  await expect(page.locator('.tasks .line')).toHaveCount(2)
-  await nav(page, 'Activity').click()
-  await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
-  await expect(page.locator('.activity')).toContainText('Actor unknown')
-  await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.tasks')).not.toContainText('Pairing data is kept safely')
+  await page.goto(host.address + '/#page=Tasks&milestone=m3')
+  await expect(page.locator('.task-entry').first()).toBeVisible()
+  const shown = await page.locator('.task-entry').count()
+  await page.reload()
+  await expect(page.locator('.task-entry')).toHaveCount(shown)
 })
 
-test('Activity keeps the chart, agent counts and feed in agreement', async ({ page }) => {
+test('Activity updates follow the search and never show internal ids', async ({ page }) => {
   await connect(page)
   await nav(page, 'Activity').click()
-  const rows = page.locator('.activity [role=tabpanel] .event-row')
+  const rows = page.locator('.activity-card .update-row')
   const total = await rows.count()
   expect(total).toBeGreaterThan(2)
-  await expect(page.getByRole('tab', { name: /^All/ })).toContainText(String(total))
-  await page.getByRole('tab', { name: /^Failures/ }).click()
-  const failed = await rows.count()
-  expect(failed).toBeGreaterThan(0)
-  expect(failed).toBeLessThan(total)
-  for (const text of await rows.allInnerTexts()) expect(text).toMatch(/Check failed|failed/)
-  await page.getByRole('tab', { name: /^All/ }).click()
-  const backend = page.locator('.agent-filter .facet', { hasText: 'Backend' })
-  const count = Number(await backend.locator('span').last().innerText())
-  await backend.click()
-  await expect(rows).toHaveCount(count)
-  await page.locator('.agent-filter').getByRole('button', { name: 'Clear' }).click()
-  await expect(rows).toHaveCount(total)
-  await page.getByRole('searchbox').fill('no such event')
-  await expect(page.locator('.activity')).toContainText('No matching events')
-  await page.getByRole('button', { name: 'Clear filters' }).click()
-  await expect(rows).toHaveCount(total)
-  const bar = page.locator('.event-bar:not(:disabled)').last()
-  const label = (await bar.getAttribute('aria-label')) ?? ''
-  await bar.click()
-  await expect(rows).toHaveCount(Number(/· (\d+) event/.exec(label)?.[1]))
-  await page.getByRole('button', { name: 'Clear time filter' }).click()
+  for (const text of await rows.allInnerTexts())
+    expect(text).not.toMatch(/Criterion AC-|Actor unknown|task-\d/)
+  await page.getByRole('searchbox').fill('no such update')
+  await expect(page.locator('.activity-card')).toContainText('No matching updates')
+  await page.locator('.activity-card').getByRole('button', { name: 'Clear search' }).click()
   await expect(rows).toHaveCount(total)
 })
 
@@ -446,29 +362,27 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
     seen: 'x',
   })
   await connect(page)
-  const badge = page.locator('.check-in strong')
-  const dialog = page.getByRole('dialog')
+  const badge = page.locator('.needs-you strong')
+  const dialog = page.getByRole('region', { name: 'Needs you' })
   await expect(badge).toHaveText('0')
   await page.locator('.request-link').click()
   await expect(dialog).toContainText('No decisions waiting')
-  const history = dialog.getByRole('tab', { name: /Decision history/ })
-  await expect(history).toHaveAttribute('aria-selected', 'false')
-  await history.press('Enter')
+  await dialog.getByRole('button', { name: 'Past decisions' }).press('Enter')
   await expect(dialog).toContainText('lesson/les-2 · Rejected')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
   Object.assign(host.state.escalations[0], {
     taskId: 'task-999',
     classification: 'REQUIRE_HUMAN_DECISION',
   })
   await page.reload()
   await expect(badge).toHaveText('1')
-  await expect(badge).toHaveAttribute('title', 'No matching task')
-  await expect(page.locator('.since')).toContainText('1 new request')
+  await expect(page.locator('.needs-you')).toHaveAttribute('title', 'No matching task')
   const review = page.locator('.request-link')
   await review.press('Enter')
-  await expect(dialog).toContainText('Your decisions · 1 open')
+  await expect(dialog.locator('.decision-row')).toHaveCount(1)
   await expect(dialog).toContainText('No matching task')
+  await dialog.locator('.decision-row').first().click()
   await expect(dialog).toContainText('The proposed change needs owner review.')
   await expect(dialog).toContainText('Task task-999 stays blocked')
   await expect(dialog).toContainText('Review on this computer')
@@ -478,7 +392,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
   await page.keyboard.press('Escape')
-  await expect(review).toBeFocused()
+  await expect(dialog.locator('.decision-row').first()).toBeFocused()
 })
 
 function ownerRequest() {
@@ -500,28 +414,47 @@ function proposedChanges() {
   )
 }
 
-for (const choice of ['Approve', 'Reject']) {
+const outcomes = [
+  ['Continue', 'Approval recorded', 'task-89 is waiting'],
+  ['Wait', 'Rejection recorded', 'task-89 is still blocked'],
+] as const
+
+for (const [choice, recorded, state] of outcomes) {
   test(choice + ' records a decision separately from the task state', async ({ page }) => {
     ownerRequest()
     await connect(page, true)
     await page.locator('.request-link').click()
-    const dialog = page.getByRole('dialog')
-    const review = dialog.getByRole('button', { name: 'Review', exact: true })
-    await review.press('Enter')
+    const dialog = page.getByRole('region', { name: 'Needs you' })
+    const row = dialog.locator('.decision-row').first()
+    await row.press('Enter')
     await expect(dialog).toContainText('Use the older package.')
-    await dialog.getByRole('button', { name: 'Leave pending' }).click()
-    await review.click()
-    await dialog.getByRole('button', { name: choice }).click()
-    expect(host.state.forwarded).toEqual([])
-    await dialog.getByRole('button', { name: /Confirm/ }).click()
-    await expect(dialog).toContainText(choice === 'Approve' ? 'Approval recorded' : 'Rejection recorded')
-    await expect(dialog).toContainText(
-      choice === 'Approve' ? 'task-89 is waiting' : 'task-89 is still blocked',
-    )
+    await page.keyboard.press('Escape')
+    await expect(row).toBeFocused()
+    await row.click()
+    await dialog.getByRole('button', { name: choice, exact: true }).click()
+    await expect(dialog).toContainText(recorded)
+    await expect(dialog).toContainText(state)
     await expect(dialog).toContainText('No decisions waiting')
     expect(host.state.forwarded).toEqual(['escalations/resolve'])
   })
 }
+
+test('a high-risk decision asks for confirmation that starts on Cancel', async ({ page }) => {
+  ownerRequest()
+  host.state.risk = 'high'
+  await connect(page, true)
+  await page.locator('.request-link').click()
+  const dialog = page.getByRole('region', { name: 'Needs you' })
+  await dialog.locator('.decision-row').first().click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  expect(host.state.forwarded).toEqual([])
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+  await dialog.getByRole('button', { name: /Confirm/ }).click()
+  await expect(dialog).toContainText('Approval recorded')
+  expect(host.state.forwarded).toEqual(['escalations/resolve'])
+})
 
 test('only the detailed low-risk list allows selection and a batch can be undone', async ({ page }) => {
   proposedChanges()
@@ -529,9 +462,9 @@ test('only the detailed low-risk list allows selection and a batch can be undone
   await page.setViewportSize({ width: 320, height: 640 })
   await connect(page, true)
   await page.locator('.request-link').click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('region', { name: 'Needs you' })
   await expect(dialog).toContainText('Review on this computer')
-  await expect(dialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(4)
+  await expect(dialog.locator('.decision-row')).toHaveCount(5)
   await expect(dialog.getByRole('checkbox')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /Approve/ })).toHaveCount(0)
   await dialog.getByRole('button', { name: /Review low-risk/ }).click()
@@ -545,7 +478,7 @@ test('only the detailed low-risk list allows selection and a batch can be undone
   await dialog.getByRole('button', { name: /Confirm approval/ }).click()
   await dialog.getByRole('button', { name: 'Undo' }).click()
   await expect(dialog).toContainText('3 reverted')
-  await expect(dialog).toContainText('5 open')
+  await expect(dialog.locator('.decision-row')).toHaveCount(5)
   expect(host.state.forwarded).toEqual(['review/bulk', 'review/bulk/undo'])
 })
 
@@ -557,11 +490,15 @@ for (const owner of [false, true]) {
     if (owner) {
       host.state.offline = true
       await signal(page, 'offline')
-      await expect(page.getByRole('dialog')).toContainText('Last update')
+      await expect(page.getByRole('region', { name: 'Needs you' })).toContainText('Last update')
     }
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('region', { name: 'Needs you' })
+    await dialog.locator('.decision-row').first().click()
     await expect(dialog).toContainText('Check the link.')
-    await expect(dialog.getByRole('button', { name: /Review|Approve|Reject|Undo/ })).toHaveCount(0)
+    await expect(dialog.locator('.decision-row:enabled')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: /Continue|Wait|Approve|Reject|Undo/ })).toHaveCount(
+      0,
+    )
     expect(host.state.forwarded).toEqual([])
   })
 }
@@ -570,11 +507,10 @@ test('a lost approval reply triggers a fresh read without replaying the write', 
   ownerRequest()
   await connect(page, true)
   await page.locator('.request-link').click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: 'Review', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Approve' }).click()
+  const dialog = page.getByRole('region', { name: 'Needs you' })
+  await dialog.locator('.decision-row').first().click()
   host.state.lostResponse = true
-  await dialog.getByRole('button', { name: /Confirm approval/ }).click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('Reply lost')
   await expect(dialog).toContainText('No decisions waiting')
   expect(host.state.forwarded).toEqual(['escalations/resolve'])
@@ -593,12 +529,6 @@ test('shared plan controls follow the queue and confirm each stop separately', a
   await expect(button('Stop plan')).toHaveCount(0)
   await button('Run plan').click()
   await expect(area).toContainText('Plan running')
-  await nav(page, 'Agents').click()
-  await expect(page.getByRole('button', { name: /Pause/ })).toHaveCount(1)
-  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
-  await expect(dialog.getByRole('button', { name: /Pause|Stop|Claim|Run task/ })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await button('Pause plan').click()
   await expect(area).toContainText('Plan paused')
   await button('Resume plan').click()
@@ -671,8 +601,9 @@ test('task actions distinguish a claim, a background run and a scoped stop', asy
   host.state.tasks[0].status = 'pending'
   await connect(page, true)
   await nav(page, 'Tasks').click()
-  await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+  await taskRow(page, 'Validate worktree IDs').click()
   const dialog = page.getByRole('dialog')
+  await openTechnical(dialog)
   const claim = dialog.getByRole('button', { name: 'Claim task' })
   host.state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
   await claim.click()
@@ -693,7 +624,7 @@ test('task actions distinguish a claim, a background run and a scoped stop', asy
   ])
 })
 
-test('phone owners can find plan controls and copy Add task guidance', async ({ page }) => {
+test('phone owners can find plan controls on Tasks', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await connect(page, true)
   await nav(page, 'Tasks').click()
@@ -704,16 +635,6 @@ test('phone owners can find plan controls and copy Add task guidance', async ({ 
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const add = page.getByRole('button', { name: 'Add task' })
-  await add.click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('architect')
-  await expect(dialog).toContainText('terminal')
-  await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
-  await dialog.getByRole('button', { name: 'Copy command' }).click()
-  await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
-  await page.keyboard.press('Escape')
-  await expect(add).toBeFocused()
 })
 
 for (const owner of [false, true]) {
@@ -730,8 +651,7 @@ for (const owner of [false, true]) {
       owner ? /Plan was \w+/ : /Plan \w+/,
     )
     await expect(page.getByRole('button', { name: /Run plan|Pause plan|Resume plan/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
-    await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    await taskRow(page, 'Validate worktree IDs').click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Task controls' })).toHaveCount(0)
   })
@@ -740,14 +660,23 @@ for (const owner of [false, true]) {
 async function inspectTask(page: Page, owner = true, title = 'Validate worktree IDs') {
   await connect(page, owner)
   await nav(page, 'Tasks').click()
-  await page.getByRole('button', { name: new RegExp(title) }).click()
-  return page.getByRole('dialog')
+  await taskRow(page, title).click()
+  const dialog = page.getByRole('dialog')
+  await openTechnical(dialog)
+  return dialog
 }
 
-test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({ page }) => {
+test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({
+  page,
+}) => {
   const dialog = await inspectTask(page)
   await expect(dialog.getByRole('tab')).toHaveText([
-    'Overview', 'Transcript', 'Changes', 'Checks', 'Evidence', 'Decisions',
+    'Overview',
+    'Transcript',
+    'Changes',
+    'Checks',
+    'Evidence',
+    'Decisions',
   ])
   await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
   await expect(dialog).toContainText('Model assignment')
@@ -810,7 +739,8 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   const reads: string[] = []
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname
-    const details = /^(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff|scorecard|proofs)$/
+    const details =
+      /^(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff|scorecard|proofs)$/
     if (details.test(path.split('/').at(-1)!)) reads.push(path)
   })
   const dialog = await inspectTask(page, false)
@@ -822,8 +752,6 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  await expect(page.getByRole('tabpanel')).toContainText('Read-only')
   expect(reads).toEqual([])
 })
 
@@ -863,7 +791,10 @@ test('Evidence loads all four artifact kinds on demand', async ({ page }) => {
   expect(host.state.proofReads).toBe(0)
   await dialog.getByRole('tab', { name: 'Evidence' }).click()
   await expect(dialog.getByRole('img', { name: 'screen.png' })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: 'Download recording' })).toHaveAttribute('download', files[1])
+  await expect(dialog.getByRole('link', { name: 'Download recording' })).toHaveAttribute(
+    'download',
+    files[1],
+  )
   await expect(dialog.getByRole('link', { name: 'Request log' })).toHaveAttribute('download', files[2])
   await expect(dialog.getByRole('link', { name: 'Console log' })).toHaveAttribute('download', files[3])
 })
@@ -871,8 +802,18 @@ test('Evidence loads all four artifact kinds on demand', async ({ page }) => {
 test('Decisions scopes proposals and recorded outcomes to the inspected task', async ({ page }) => {
   ownerRequest()
   proposedChanges()
-  const proposal = { taskId: 'task-89', createdAt: host.state.startedAt, seen: 'original', status: 'proposed' }
-  const approved = { ...proposal, status: 'approved', decidedBy: 'Morgan', decidedAt: proposal.createdAt }
+  const proposal = {
+    taskId: 'task-89',
+    createdAt: host.state.startedAt,
+    seen: 'original',
+    status: 'proposed',
+  }
+  const approved = {
+    ...proposal,
+    status: 'approved',
+    decidedBy: 'Morgan',
+    decidedAt: proposal.createdAt,
+  }
   const plan = { change: { notes: 'Update the test.' }, reason: 'Avoid a timeout.' }
   host.state.changes.push(
     { ...proposal, ...plan, id: 'pc-4' },
@@ -896,7 +837,8 @@ test('Decisions scopes proposals and recorded outcomes to the inspected task', a
   await expect(dialog.locator('time')).toHaveCount(5)
   await expect(dialog).not.toContainText(/pc-6|Check the link|Run the focused test/)
   await dialog.getByRole('button', { name: 'View requests' }).click()
-  await expect(dialog).toContainText('Needs you')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
 })
 
 test('Checks, Evidence and Decisions explain empty task histories', async ({ page }) => {
@@ -912,173 +854,51 @@ test('Checks, Evidence and Decisions explain empty task histories', async ({ pag
   }
 })
 
-test('Agents, Tasks, Activity and Needs you open the same task inspector', async ({ page }) => {
+test('Tasks, Activity and Needs you open the same task inspector', async ({ page }) => {
   Object.assign(host.state.escalations[0], {
     classification: 'REQUIRE_HUMAN_DECISION',
     taskId: 'task-87',
   })
   await connect(page)
   const dialog = page.getByRole('dialog')
-  for (const screen of ['Agents', 'Tasks', 'Activity', 'Overview']) {
+  const requests = page.getByRole('region', { name: 'Needs you' })
+  for (const screen of ['Tasks', 'Activity', 'Overview']) {
     await nav(page, screen).click()
-    if (screen === 'Overview') await page.getByRole('button', { name: 'Review request' }).click()
-    const source = screen === 'Overview' ? dialog : page
-    await source.getByRole('button', { name: /Validate worktree IDs/ }).click()
-    await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
+    if (screen === 'Overview') {
+      await page.locator('.request-link').click()
+      await requests.locator('.decision-row').first().click()
+      await requests.locator('details.technical summary').click()
+    }
+    const source = screen === 'Overview' ? requests : page
+    // Activity names the task by what happened, so its row is found by that wording.
+    const rows: Record<string, () => ReturnType<typeof taskRow>> = {
+      Activity: () => source.locator('.update-row', { hasText: 'Work started' }),
+      Tasks: () => taskRow(page, 'Validate worktree IDs'),
+    }
+    const target = rows[screen]?.() ?? source.getByRole('button', { name: /Validate worktree IDs/ })
+    await target.click()
+    await expect(dialog).toHaveAccessibleName('Worktree IDs stay unique')
+    await openTechnical(dialog)
+    await expect(dialog).toContainText('Validate worktree IDs')
     await expect(dialog).toContainText('m2 · task-87')
     await expect(dialog.getByRole('tab')).toHaveText([
-      'Overview', 'Transcript', 'Changes', 'Checks', 'Evidence', 'Decisions',
+      'Overview',
+      'Transcript',
+      'Changes',
+      'Checks',
+      'Evidence',
+      'Decisions',
     ])
     await dialog.getByRole('tab', { name: 'Decisions' }).click()
     await expect(dialog).toContainText('The proposed change needs owner review.')
     await page.goBack()
     if (screen === 'Overview') {
-      await expect(dialog).toHaveAccessibleName('Needs you')
+      await expect(requests.locator('.decision-card')).toBeVisible()
+      await page.goBack()
       await page.goBack()
     }
     await expect(dialog).toHaveCount(0)
-  }
-})
-
-test('a Tasks link restores the milestone, filter, task and inspector tab across Back and Forward', async ({
-  page,
-}) => {
-  await connect(page)
-  await nav(page, 'Tasks').click()
-  await page.getByLabel('Milestone').selectOption('m3')
-  await page.getByLabel('Filter tasks').selectOption('Blocked')
-  await page.getByRole('button', { name: /Migrate pairing store/ }).click()
-  const dialog = page.getByRole('dialog')
-  const evidence = dialog.getByRole('tab', { name: 'Evidence' })
-  await evidence.click()
-  const link = page.url()
-  expect(link).toContain('tasks=board')
-  await page.reload()
-  await expect(page.locator('h1')).toHaveText('Tasks')
-  await expect(dialog).toHaveAccessibleName('Migrate pairing store')
-  await expect(evidence).toHaveAttribute('aria-selected', 'true')
-  await page.goBack()
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
-  await page.goForward()
-  await expect(page).toHaveURL(link)
-  await expect(evidence).toHaveAttribute('aria-selected', 'true')
-})
-
-test('a taskless Activity event opens the same run as the Agents lane', async ({ page }) => {
-  const at = host.state.startedAt
-  const lane = { id: 'inspector-session', role: 'verifier' }
-  host.state.lanes.push({
-    ...lane, kind: 'subagent', status: 'active', model: 'gpt-4.1', task: null, startedAt: at, lastAt: at,
-  })
-  host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
-  await connect(page)
-  await nav(page, 'Agents').click()
-  await page.locator('.timeline-row', { hasText: 'Verifier' }).click()
-  const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
-  expect(run).toBeTruthy()
-  await page.goBack()
-  await nav(page, 'Activity').click()
-  await page.getByRole('button', { name: /Run started/ }).click()
-  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')).toBe(run)
-  await page.reload()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveAccessibleName('Run started')
-  await expect(dialog).toContainText('This run · Verifier')
-  await expect(dialog).toContainText('gpt-4.1')
-})
-
-test('Tasks keeps the selected milestone, filters and task focus across views', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Tasks').click()
-  await page.getByLabel('Milestone').selectOption('m3')
-  await page.getByLabel('Filter tasks').selectOption('Blocked')
-  await page.getByRole('searchbox').fill('pairing')
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  await expect(page).toHaveURL(/tasks=worktrees&filter=Blocked&milestone=m3/)
-  await page.getByRole('tab', { name: 'Flow' }).click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
-  await expect(page.getByRole('searchbox')).toHaveValue('pairing')
-  const task = page.getByRole('button', { name: /Migrate pairing store/ })
-  await task.click()
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Migrate pairing store')
-  await expect(page).toHaveURL(/tasks=flow&filter=Blocked&milestone=m3&task=task-91/)
-  await page.keyboard.press('Escape')
-  await expect(task).toBeFocused()
-  await page.getByRole('tab', { name: 'Board' }).click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
-  await expect(task).toBeVisible()
-})
-
-test('Flow links a waiting task to its prerequisite and opens either in the inspector', async ({ page }) => {
-  await connect(page)
-  await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Flow' }).click()
-  await expect(page.getByText('Migrate pairing store')).toHaveCount(0)
-  const group = page.getByRole('region', { name: 'Waiting on Validate worktree IDs' })
-  for (const title of ['Validate worktree IDs', 'Add dev link CLI']) {
-    await page.getByRole('searchbox').fill(title)
-    await expect(group.getByRole('button')).toHaveCount(2)
-    await group.getByRole('button', { name: new RegExp(title) }).click()
-    await expect(page.getByRole('dialog')).toHaveAccessibleName(title)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-  }
-})
-
-test('worktrees open task changes or the running transcript without loading raw logs', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  const dialog = page.getByRole('dialog')
-  await page.getByRole('button', { name: /agent\/task-86/ }).click()
-  await expect(dialog).toHaveAccessibleName('Write the changelog')
-  await expect(dialog.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog).toContainText('+checkedId')
-  expect(host.state.detailReads).toContain('tasks/changes?taskId=task-86&full=true')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('button', { name: /agent\/task-87/ }).click()
-  await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
-  await expect(dialog.getByRole('tab', { name: 'Transcript' })).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog).toContainText('Checking IDs')
-  await expect(dialog.getByRole('switch', { name: 'Raw log' })).not.toBeChecked()
-  expect(host.state.detailReads.some((path) => path.startsWith('tasks/logs'))).toBe(false)
-})
-
-test('a branch-only worktree loads its own changes and can retry in place', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  const row = page.getByRole('button', { name: /feature\/notes/ })
-  host.state.failing.add('worktrees/diff')
-  await row.click()
-  const dialog = page.getByRole('dialog', { name: 'Changes · feature/notes' })
-  await expect(dialog.getByRole('alert')).toContainText('Could not load branch changes')
-  host.state.failing.clear()
-  await dialog.getByRole('button', { name: 'Retry' }).click()
-  await expect(dialog).toContainText('notes.md')
-  await expect(dialog).toContainText('+branch notes')
-  expect(host.state.detailReads.at(-1)).toBe('worktrees/diff?branch=feature%2Fnotes')
-  await page.keyboard.press('Escape')
-  await expect(row).toBeFocused()
-})
-
-test('each Tasks deep link restores its tab and focused task on reload', async ({ page }) => {
-  await connect(page, true)
-  for (const name of ['Board', 'Flow', 'Worktrees']) {
-    const params = 'tasks=' + name.toLowerCase() + '&milestone=m2&task=task-87&tab=checks'
-    await page.goto(host.address + '/#page=Tasks&' + params)
-    await page.reload()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
-    await expect(dialog.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true')
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tabpanel', { name })).toBeVisible()
+    await expect(requests).toHaveCount(0)
   }
 })
 
@@ -1088,6 +908,12 @@ async function openSettings(page: Page, owner = true) {
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page).toHaveURL(/#page=Settings$/)
+}
+
+async function openTool(page: Page, tool: string, owner = true) {
+  await openSettings(page, owner)
+  await page.goto(host.address + `/#page=Settings&technical=${tool}`)
+  await expect(page.locator('h1')).toHaveText('Settings')
 }
 
 for (const theme of ['dark', 'light'] as const) {
@@ -1128,11 +954,9 @@ test('live Settings shares browser preferences, keeps five destinations and rest
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openSettings(page)
-  const browser = page.getByRole('region', { name: 'This browser' })
+  const browser = page.getByRole('region', { name: 'Appearance' })
   await expect(browser).toContainText('Appearance stays in this browser')
-  await expect(page.getByRole('region', { name: 'Project', exact: true })).toContainText(
-    'Changes apply to everyone',
-  )
+  await expect(page.locator('.settings-panel')).toContainText('Technical')
   await expect(page.locator('nav button')).toHaveCount(5)
   await expect(page.locator('nav [aria-current]')).toHaveCount(0)
   await browser.getByRole('radio', { name: 'Light' }).check()
@@ -1151,7 +975,6 @@ test('live Settings shares browser preferences, keeps five destinations and rest
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page.locator('.studio')).toHaveClass(/light solid reduce-motion/)
   expect(await page.evaluate(() => localStorage.getItem('nativ-studio.demo.appearance.v1'))).toBeNull()
-  await expect(page.getByLabel('Density')).toHaveValue('comfortable')
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(
@@ -1162,7 +985,7 @@ test('live Settings shares browser preferences, keeps five destinations and rest
 })
 
 test('project settings validate bounds and confirm only the changed values', async ({ page }) => {
-  await openSettings(page)
+  await openTool(page, 'limits')
   const field = page.getByRole('spinbutton', { name: 'Parallel tasks' })
   const save = page.getByRole('button', { name: 'Save project settings' })
   await expect(page.getByRole('spinbutton')).toHaveCount(PROJECT_SETTINGS.length)
@@ -1191,7 +1014,7 @@ test('project settings validate bounds and confirm only the changed values', asy
 })
 
 test('Home layout saves density and tile choices for everyone', async ({ page }) => {
-  await openSettings(page)
+  await openTool(page, 'previous')
   const density = page.getByLabel('Density')
   await density.selectOption('compact')
   await page.getByRole('switch', { name: 'Agents' }).click()
@@ -1214,22 +1037,21 @@ test('viewers can read project values without requesting the owner-only layout',
   page.on('request', (request) => {
     if (request.url().endsWith('/api/home')) reads.push(request.url())
   })
-  await openSettings(page, false)
+  await openTool(page, 'limits', false)
   await expect(page.getByText(/Read-only\. To change project settings/)).toBeVisible()
   await expect(page.getByLabel('Parallel tasks')).toHaveValue('2')
   await expect(page.getByLabel('Parallel tasks')).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
+  await page.goto(host.address + '/#page=Settings&technical=previous')
   await expect(
     page.getByText('Read-only. To view or change the Home layout, run nativ studio in a terminal.'),
   ).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Reduce transparency' })).toBeEnabled()
   expect(reads).toEqual([])
   expect(host.state.writes).toBe(0)
 })
 
 test('offline owners keep the saved values and cannot submit a pending change', async ({ page }) => {
-  await openSettings(page)
-  await expect(page.getByLabel('Density')).toHaveValue('comfortable')
+  await openTool(page, 'limits')
   const tasks = page.getByLabel('Parallel tasks')
   await tasks.fill('3')
   await page.getByRole('button', { name: 'Save project settings' }).click()
@@ -1239,8 +1061,7 @@ test('offline owners keep the saved values and cannot submit a pending change', 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(tasks).toBeDisabled()
   await expect(tasks).toHaveValue('2')
-  await expect(page.getByLabel('Density')).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Save Home layout' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save project settings' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Reload', exact: true })).toHaveCount(0)
   host.state.offline = false
   await signal(page, 'online')
@@ -1249,7 +1070,7 @@ test('offline owners keep the saved values and cannot submit a pending change', 
 })
 
 test('a lost project save reply requires a fresh read before editing again', async ({ page }) => {
-  await openSettings(page)
+  await openTool(page, 'limits')
   const tasks = page.getByLabel('Parallel tasks')
   await tasks.fill('5')
   await page.getByRole('button', { name: 'Save project settings' }).click()
@@ -1272,8 +1093,7 @@ for (const owner of [true, false]) {
       const path = new URL(request.url()).pathname
       if (database.test(path)) requests.push(path)
     })
-    await openSettings(page, owner)
-    await expect(page.getByLabel('Parallel tasks')).toBeVisible()
+    await openTool(page, 'previous', owner)
     const tools = page.getByRole('region', { name: 'Computer tools' })
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 })
@@ -1308,7 +1128,6 @@ test('the gear opens Settings and Done, Esc and the shortcut return to the same 
 }) => {
   await connect(page, true)
   await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Flow' }).click()
   const hash = new URL(page.url()).hash
   for (const leave of ['Done', 'Escape', 'Control+,']) {
     await gear(page).click()
@@ -1320,7 +1139,6 @@ test('the gear opens Settings and Done, Esc and the shortcut return to the same 
     else await page.keyboard.press(leave)
     await expect(page.locator('h1')).toHaveText('Tasks')
     expect(new URL(page.url()).hash).toBe(hash)
-    await expect(page.getByRole('tab', { name: 'Flow' })).toHaveAttribute('aria-selected', 'true')
   }
   await page.keyboard.press('Control+,')
   await expect(page.locator('h1')).toHaveText('Settings')
@@ -1343,7 +1161,8 @@ test('on a phone the gear sits in the header and a right swipe leaves Settings',
       target.dispatchEvent(
         new TouchEvent(type, {
           bubbles: true,
-          touches: type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
+          touches:
+            type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
           changedTouches: [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
         }),
       )
@@ -1370,35 +1189,64 @@ for (const width of [320, 390, 820, 1440]) {
   })
 }
 
-test('Agents directory lists reported roles, finds tasks and shows only future models', async ({
-  page,
-}) => {
+test('Agents directory lists its jobs and opens one job’s message box', async ({ page }) => {
   await connect(page, true)
   await nav(page, 'Agents').click()
-  await expect(page.locator('.next-models')).toContainText('Manage')
-  await expect(page.locator('.next-models')).toContainText('Inherited')
-  await page.getByRole('tab', { name: /Directory/ }).click()
-  const search = page.getByLabel('Search directory')
-  await expect(page.locator('.role-groups .line')).toHaveCount(5)
-  await search.fill('#87')
-  await expect(page.locator('.role-groups .line')).toHaveCount(1)
-  await expect(page.locator('.role-groups .line')).toContainText('task-87')
-  await expect(page.locator('.role-groups .line')).not.toContainText('#task-87')
-  await page.locator('.role-groups .line').click()
-  await expect(page.getByRole('dialog')).toContainText('task-87')
+  await expect(page.getByRole('heading', { name: /Who’s working on/ })).toBeVisible()
+  await expect(page.locator('.agent-list .line')).toHaveCount(5)
+  await page.locator('.agent-list .line', { hasText: 'Writer' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Updates the written guides')
+  await expect(page.getByRole('dialog')).not.toContainText('task-87')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await search.fill('no such agent')
-  await expect(page.getByText('No matching agents')).toBeVisible()
-  await page.getByRole('button', { name: 'Clear search' }).click()
-  await expect(page.locator('.role-groups .line')).toHaveCount(5)
-  await page.locator('.role-groups .line', { hasText: 'Documenter' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Documenter')
 })
 
-test('Agents hides Manage from viewers', async ({ page }) => {
+test('a Tasks link restores the filter, task and inspector tab across Back and Forward', async ({
+  page,
+}) => {
   await connect(page)
-  await nav(page, 'Agents').click()
-  await expect(page.locator('.next-models')).toBeVisible()
-  await expect(page.locator('.next-models').getByRole('button', { name: /Manage/ })).toHaveCount(0)
+  await nav(page, 'Tasks').click()
+  const paused = page.getByRole('button', { name: 'Paused', exact: true })
+  await paused.click()
+  await expect(paused).toHaveAttribute('aria-pressed', 'true')
+  await taskRow(page, 'Stabilize worker tests').click()
+  const dialog = page.getByRole('dialog')
+  await openTechnical(dialog)
+  const evidence = dialog.getByRole('tab', { name: 'Evidence' })
+  await evidence.click()
+  const link = page.url()
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(paused).toHaveAttribute('aria-pressed', 'true')
+  await page.goForward()
+  await expect(page).toHaveURL(link)
+  await expect(dialog).toHaveAccessibleName('Test runs stay reliable')
+  await expect(evidence).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a taskless Activity event opens its run and keeps it on reload', async ({ page }) => {
+  const at = host.state.startedAt
+  const lane = { id: 'inspector-session', role: 'verifier' }
+  host.state.lanes.push({
+    ...lane,
+    kind: 'subagent',
+    status: 'active',
+    model: 'gpt-4.1',
+    task: null,
+    startedAt: at,
+    lastAt: at,
+  })
+  host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
+  await connect(page)
+  await nav(page, 'Activity').click()
+  await page.getByRole('button', { name: /A work session started/ }).click()
+  const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
+  expect(run).toBeTruthy()
+  await page.reload()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName('Checker')
+  await openTechnical(dialog)
+  await expect(dialog).toContainText('Run started')
+  await expect(dialog).toContainText('This run · Verifier')
+  await expect(dialog).toContainText('gpt-4.1')
 })

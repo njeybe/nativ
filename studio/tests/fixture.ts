@@ -172,7 +172,9 @@ function movedWrite(state: MovedState, path: string, input: Row) {
     const models = [{ id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], tier: null, locked: false }]
     const provider = { id: 'codex-cli', family: 'codex', label: 'Codex', via: null, state: 'connected',
       expiresAt: null, models, fetchedAt: at, error: undefined }
-    return { status: 200, body: { ok: true, providers: [provider] } }
+    const envKey = { id: 'openai-api', family: 'openai', label: 'OpenAI API', via: null, state: 'connected',
+      expiresAt: null, keySource: 'environment', models: [], fetchedAt: at, error: undefined }
+    return { status: 200, body: { ok: true, providers: [provider, envKey] } }
   }
   const report = { version: '1', timestamp: at, summary: { secret: 'internal-only' }, measures: {}, scenarios: [] }
   return { status: 200, body: { ok: true, report } }
@@ -314,23 +316,33 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
 }
 
+// Written the way nativ stores them: plain sentences about a small online shop, checked by advice.test.mjs.
+export const shopExplanation = {
+  question: 'Should the online shop keep taking orders while the new prices are checked?',
+  yesEffect: 'Customers keep ordering at the current prices, and orders ship as usual.',
+  noEffect: 'New orders wait until the prices are checked, so customers may wait longer.',
+  yesLabel: 'Continue',
+  noLabel: 'Wait',
+  riskLevel: 'low',
+  riskReason: 'A wrong price can be refunded to the customer.',
+  reversible: 'yes',
+  reversibleNote: 'The shop can stop taking orders again at any time.',
+  advice: 'yes',
+  adviceReason: 'The last price checks passed.',
+}
+
+export const fixtureExplanations = [shopExplanation]
+
 // The saved explanation Core returns for a record, or its none and stale states.
-function explanationItem(saved: 'none' | 'stale' | undefined, id: string, at: string) {
+function explanationItem(
+  saved: 'none' | 'stale' | undefined,
+  id: string,
+  at: string,
+  risk: 'low' | 'high',
+) {
   const base = { id, pending: false, failure: null }
   if (saved) return { ...base, state: saved, explanation: null, author: null }
-  const explanation = {
-    question: 'Should the team continue with ' + id + '?',
-    yesEffect: 'The team continues with the work.',
-    noEffect: 'The work waits until someone decides.',
-    yesLabel: 'Continue',
-    noLabel: 'Wait',
-    riskLevel: 'low',
-    riskReason: 'The change can be undone.',
-    reversible: 'yes',
-    reversibleNote: 'Undo removes the change.',
-    advice: 'Continue',
-    adviceReason: 'The checks passed.',
-  }
+  const explanation = { ...shopExplanation, riskLevel: risk }
   return { ...base, state: 'current', explanation, author: { role: 'pm', from: 'review', savedAt: at } }
 }
 
@@ -412,12 +424,18 @@ export async function fixture(options: Options = {}) {
     proofReads: 0,
     // Tasks whose acceptance map holds a review criterion, and the style rules still waiting.
     reviewTasks: [] as string[],
+    // Plain outcome the team wrote per task id, and for the active milestone; absent by default.
+    outcomes: {} as Record<string, { expectedAt?: string; problem?: string }>,
+    milestoneOutcome: null as { expectedAt?: string } | null,
     styleDecisions: [] as Record<string, unknown>[],
     // Explanation state per request record id; a record not listed has a current explanation.
     explanations: {} as Record<string, 'none' | 'stale'>,
+    // The risk of every saved explanation; a high one asks for confirmation before it is sent.
+    risk: 'low' as 'low' | 'high',
     // Explanation requests that reached Core as 'kind id', and report reads as query strings.
     explanationAsks: [] as string[],
     reportQueries: [] as string[],
+    breakdownQueries: [] as string[],
     detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
@@ -518,7 +536,7 @@ export async function fixture(options: Options = {}) {
     }
     if (req.method === 'GET' && path === 'explanations') {
       const ids = (url.searchParams.get('ids') ?? '').split(',')
-      const explanations = ids.map((id) => explanationItem(state.explanations[id], id, at))
+      const explanations = ids.map((id) => explanationItem(state.explanations[id], id, at, state.risk))
       res.end(JSON.stringify({ ok: true, kind: url.searchParams.get('kind'), explanations }))
       return
     }
@@ -609,6 +627,7 @@ export async function fixture(options: Options = {}) {
     if (req.method === 'GET' && state.hang.includes(path)) return
     if (req.method === 'GET' && path === 'settings') state.settingsQueries.push(url.search)
     if (req.method === 'GET' && path === 'report') state.reportQueries.push(url.search)
+    if (req.method === 'GET' && path === 'usage/breakdown') state.breakdownQueries.push(url.search)
     if (req.method !== 'GET') state.unauthorizedWrites++
     if (path === 'proofs/artifact' && human) {
       const file = url.searchParams.get('file')
@@ -651,7 +670,7 @@ export async function fixture(options: Options = {}) {
         tasks: [{ id: 'task-87', title: 'Validate worktree IDs', status: 'in_progress' }],
         summary: { high: 0, medium: 1, low: 0 },
         files: [{ path: 'ids.ts', score: 2, level: 'medium', tasks: ['task-87'], added: 1, removed: 1,
-          reasons: [{ internal: 'risk reason' }] }],
+          reasons: [{ text: 'Changes how the IDs are checked.', internal: 'risk reason' }] }],
       },
       digest: { entries: [digestEntry], unread: 1 },
       status: {
@@ -675,6 +694,21 @@ export async function fixture(options: Options = {}) {
         usage: { windowStart: null, freshTokens: 0, observedLimit: null, share: null, basis: 'not-measured',
           lastHitAt: null },
         resetsAt: null,
+      },
+      'usage/breakdown': {
+        ok: true,
+        breakdown: {
+          period: 'this-week', from: '2026-12-21', to: '2026-12-26',
+          total: { inputTokens: 12, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 1, records: 2,
+            cacheRead: 99, rawPrompt: 'private prompt' },
+          days: [{ day: '2026-12-25', inputTokens: 12, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 1,
+            records: 2 }],
+          models: [{ model: 'claude-x', inputTokens: 10, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 0,
+            records: 1 }, { model: null, inputTokens: 2, outputTokens: 0, estimateUsd: null, unpricedRecords: 1,
+            records: 1 }],
+          roles: [{ role: null, inputTokens: 12, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 1,
+            records: 2 }],
+        },
       },
       'studio/home/stats': {
         spend: { weekUsd: 1.5, highestDay: { day: '2026-12-25', usd: 1.5 }, unpricedEvents: 0,
@@ -721,6 +755,7 @@ export async function fixture(options: Options = {}) {
             name: 'Private project access',
             status: 'in_progress',
             progressPercentage: 40,
+            ...(state.milestoneOutcome ? { outcome: state.milestoneOutcome } : {}),
             tasks: tasks.map((t) => ({
               isAvailable: true,
               ...t,
@@ -731,6 +766,7 @@ export async function fixture(options: Options = {}) {
               ...(state.reviewTasks.includes(t.id)
                 ? { acceptanceMap: { criteria: { 'AC-01': { review: { by: 'owner' } } } } }
                 : {}),
+              ...(state.outcomes[t.id] ? { outcome: state.outcomes[t.id] } : {}),
             })),
           },
           {

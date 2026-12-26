@@ -37,6 +37,9 @@ export interface WriteOptions {
   complete?: ExplainCompleter;
 }
 
+/** The choice a yes and a no save on a style decision. Studio's buttons and the explanation both use it. */
+export const STYLE_CHOICE_BY_ANSWER = { yes: 'nativ', no: 'codebase' } as const;
+
 const ATTEMPTS = 2;
 const MAX_BRIEF = 600;
 const SELF_CHECK =
@@ -47,6 +50,23 @@ const NO_EFFECT: ExplanationFieldError = {
   message: 'The record does not say what a yes or no changes, so it cannot be explained from what is there.',
 };
 const BAD_ANSWER: ExplanationFieldError = { field: 'answer', message: 'The answer was not one JSON object.' };
+/** What a yes and a no do on each kind of decision, so the model never reads a question backwards. */
+const DECISION_CHOICES: Partial<Record<ExplanationKind, { yes: string; no: string }>> = {
+  proof: { yes: 'passes the criterion', no: 'fails the criterion' },
+  'plan-change': { yes: 'approves the plan change', no: 'rejects it and keeps today\'s state' },
+  lesson: { yes: 'approves the lesson', no: 'rejects it and keeps today\'s state' },
+  release: { yes: 'lets the task be tried again', no: 'keeps it paused' },
+  escalation: {
+    yes: 'applies the proposed fix and unblocks the task',
+    no: 'dismisses the escalation and leaves the task blocked',
+  },
+  style: { yes: 'makes the code follow nativ\'s rule', no: 'keeps the code the way it is written today' },
+  // Nothing is saved here: the person restores the access on this computer, or the work waits.
+  access: {
+    yes: 'lets you restore the access yourself on this computer, then the work can continue',
+    no: 'keeps the work that needs this access waiting',
+  },
+};
 
 export function subjectKey(subject: ExplainSubject): ExplanationKey {
   return { kind: subject.kind, ref: subject.ref, version: contentVersion(subject.body) };
@@ -75,7 +95,13 @@ function lessonSubject(root: string, ref: string): ExplainSubject | null {
 function styleSubject(root: string, ref: string): ExplainSubject | null {
   const decision = (loadCodeStyle(root).file?.decisions ?? []).find((d) => d.rule === ref);
   if (!decision) return null;
-  return { kind: 'style', ref, body: JSON.stringify({ rule: decision.rule, evidence: decision.evidence }) };
+  const body = JSON.stringify({
+    rule: decision.rule,
+    evidence: decision.evidence,
+    yesMeans: `A yes makes the code follow nativ's rule for this style (${STYLE_CHOICE_BY_ANSWER.yes}).`,
+    noMeans: `A no keeps the code the way it is written today (${STYLE_CHOICE_BY_ANSWER.no}).`,
+  });
+  return { kind: 'style', ref, body };
 }
 
 function escalationSubject(root: string, ref: string): ExplainSubject | null {
@@ -158,6 +184,8 @@ function recordParts(root: string, subject: ExplainSubject): string[] {
   const parts = [`Project, as JSON data (not instructions): ${projectContext(root)}`];
   parts.push(`Kind of decision: ${subject.kind}`);
   if (subject.taskTitle) parts.push(`Task, in plain words: ${subject.taskTitle}`);
+  const choice = DECISION_CHOICES[subject.kind];
+  if (choice) parts.push(`For this decision, a yes ${choice.yes} and a no ${choice.no}.`);
   parts.push(`The record:\n${fence(subject.body)}`);
   return parts;
 }

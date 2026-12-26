@@ -17,6 +17,7 @@ interface Props {
   state: string
   offline: boolean
   page: Page | 'Settings'
+  title?: string
   navigate: (page: Page) => void
   children: ReactNode
   demo?: DemoControls & { initialSettings?: boolean }
@@ -26,12 +27,26 @@ interface Props {
   stamp?: ReactNode
   plan?: ReactNode
   onSettings?: () => void
+  onFind?: () => void
+}
+
+// Typing in a field keeps its letters: the single-key shortcuts stand down.
+function isTyping() {
+  const element = document.activeElement
+  if (!(element instanceof HTMLElement)) return false
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    element.isContentEditable
+  )
 }
 
 export function StudioShell({
   state,
   offline,
   page,
+  title,
   navigate,
   children,
   demo,
@@ -41,6 +56,7 @@ export function StudioShell({
   stamp,
   plan,
   onSettings,
+  onFind,
 }: Props) {
   const appearance = useAppearance(!!demo)
   const { dark, solid } = appearance
@@ -103,13 +119,21 @@ export function StudioShell({
     navigate(destination)
   }
 
+  // The live app opens the finder; the demo keeps its page search.
   function find() {
+    if (onFind) return onFind()
     if (showSettings || !searchField) goTo('Tasks')
     requestAnimationFrame(() => {
       const input = document.getElementById('find')
       input?.focus()
       if (searchField && input instanceof HTMLInputElement) input.select()
     })
+  }
+  function focusTaskSearch() {
+    const input = document.getElementById('find')
+    if (!(input instanceof HTMLInputElement)) return
+    input.focus()
+    input.select()
   }
   const inSettings = showSettings || liveSettings
   const toggle = demo ? toggleSettings : toggleLive
@@ -120,6 +144,9 @@ export function StudioShell({
       if (modifier && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         find()
+      } else if (event.key === '/' && !modifier && page === 'Tasks' && !isTyping()) {
+        event.preventDefault()
+        focusTaskSearch()
       } else if (
         (demo || onSettings) &&
         ((modifier && event.key === ',') || (inSettings && event.key === 'Escape'))
@@ -130,7 +157,7 @@ export function StudioShell({
     }
     addEventListener('keydown', shortcut)
     return () => removeEventListener('keydown', shortcut)
-  }, [navigate, searchField, demo, showSettings, liveSettings, onSettings])
+  }, [navigate, searchField, demo, showSettings, liveSettings, onSettings, onFind, page])
   const status = (
     <Button
       className="source-menu"
@@ -214,7 +241,7 @@ export function StudioShell({
         <div className="top">
           <img src={logo} alt="nativ" />
           <h1 ref={heading} tabIndex={showSettings || liveSettings ? -1 : undefined}>
-            {showSettings ? 'Settings' : page}
+            {showSettings ? 'Settings' : (title ?? page)}
           </h1>
           {plan && !inSettings && <div className="plan-slot">{plan}</div>}
           {inSettings && (
@@ -224,22 +251,25 @@ export function StudioShell({
           )}
           <div className="flex" hidden={showSettings}>
             {status}
-            {searchField ?? (
-              <Button
-                aria-keyshortcuts="Control+k Meta+k"
-                onClick={find}
-                className="search"
-                variant="glass"
-              >
-                <Search size={19} />
-                <span>Find a task</span>
-                <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
-              </Button>
-            )}
+            <Button
+              aria-keyshortcuts="Control+k Meta+k"
+              onClick={find}
+              className="search"
+              variant="glass"
+            >
+              <Search size={19} />
+              <span>Find a page</span>
+              <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+            </Button>
             <SettingsButton mobile open={inSettings} toggle={toggle} />
           </div>
         </div>
         {stamp && <div className="stamp-main">{stamp}</div>}
+        {searchField && (
+          <div className="page-search" hidden={showSettings}>
+            {searchField}
+          </div>
+        )}
         {showSettings && demo && <SettingsPage appearance={appearance} demo={demo} navigate={goTo} />}
         {demo ? (
           <div hidden={showSettings}>{children}</div>

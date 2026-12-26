@@ -810,6 +810,26 @@ const reportSchema = open({
 
 export const reportResponse = open({ ok: z.literal(true), report: reportSchema });
 
+const usageCounts = {
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  estimateUsd: z.number().nullable(),
+  unpricedRecords: z.number(),
+  records: z.number(),
+};
+
+const usageBreakdownSchema = open({
+  period: z.string(),
+  from: z.string(),
+  to: z.string(),
+  total: open(usageCounts),
+  days: z.array(open({ ...usageCounts, day: z.string() })),
+  models: z.array(open({ ...usageCounts, model: z.string().nullable() })),
+  roles: z.array(open({ ...usageCounts, role: z.string().nullable() })),
+});
+
+export const usageBreakdownResponse = open({ ok: z.literal(true), breakdown: usageBreakdownSchema });
+
 export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/version': versionResponse,
   'GET /api/pipeline/explanations': explanationsResponse,
@@ -873,6 +893,7 @@ export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/benchmarks/summary': benchmarksSummaryResponse,
   'POST /api/pipeline/benchmarks/run': benchmarksRunResponse,
   'GET /api/pipeline/usage': usageResponse,
+  'GET /api/pipeline/usage/breakdown': usageBreakdownResponse,
   'GET /api/pipeline/studio/home/stats': homeStatsResponse,
   'GET /api/pipeline/telemetry/detailed': telemetryDetailedResponse,
 } as const;

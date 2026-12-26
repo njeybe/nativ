@@ -28,6 +28,10 @@ const task = z.object({
   // The plain outcome the team wrote; null when none exists, never the technical title.
   outcomeTitle: text.nullable().optional(),
   outcomeResult: text.nullable().optional(),
+  // What is wrong when the task is blocked, in the team's words; null when none was written.
+  outcomeProblem: text.nullable().optional(),
+  // The finish date the team gave as YYYY-MM-DD; null when none was given or it is not a real date.
+  outcomeExpectedAt: text.nullable().optional(),
 })
 const lane = z.object({
   id: text,
@@ -73,12 +77,14 @@ export const explanationSchema = z.object({
   noEffect: text,
   yesLabel: text,
   noLabel: text,
-  riskLevel: text,
-  riskReason: text,
-  reversible: text,
-  reversibleNote: text,
-  advice: text,
-  adviceReason: text,
+  riskLevel: z.enum(['low', 'medium', 'high', 'unknown']),
+  // Empty only when the level is unknown, so there is no reason to give.
+  riskReason: z.string().max(512),
+  reversible: z.enum(['yes', 'partly', 'no', 'unknown']),
+  reversibleNote: z.string().max(512),
+  advice: z.enum(['yes', 'no', 'none']),
+  // Empty only when the advice is none.
+  adviceReason: z.string().max(512),
 })
 
 const request = z.object({
@@ -142,6 +148,8 @@ export const snapshotSchema = z.object({
       completed: z.boolean(),
       archived: z.boolean(),
       outcomeName: text.nullable().optional(),
+      // The finish date the team gave for the milestone, or null.
+      outcomeExpectedAt: text.nullable().optional(),
     }),
   ),
   tasks: z.array(task),

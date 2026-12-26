@@ -154,7 +154,34 @@ test('the read routes answer named fields and drop Core extras', async (t) => {
     assert.doesNotMatch(JSON.stringify(body), /internal|secret|private prompt|contract text/, path)
   }
   const risk = await request('GET', 'risk')
-  assert.equal(risk.body.files[0].reasons, undefined)
+  assert.deepEqual(risk.body.files[0].reasons, ['Changes how the IDs are checked.'])
+  assert.doesNotMatch(JSON.stringify(risk.body), /internal/)
+})
+
+test('the triage status lists waiting escalations with named fields only', async (t) => {
+  const { request } = await signedHost(t)
+  const { body } = await request('GET', 'triage/status')
+  assert.deepEqual(body.waiting, [
+    { id: 'esc-1', summary: 'The proposed change needs owner review.', taskName: null, needsPerson: false },
+  ])
+})
+
+test('the usage breakdown forwards the period and zone, names its rows and drops Core extras', async (t) => {
+  const { f, request } = await signedHost(t)
+  const { status, body } = await request('GET', 'usage/breakdown?period=this-week&timeZone=Asia%2FManila')
+  assert.equal(status, 200)
+  assert.deepEqual(f.state.breakdownQueries, ['?period=this-week&timeZone=Asia%2FManila'])
+  assert.deepEqual(Object.keys(body.breakdown.total).sort(), [
+    'estimateUsd', 'inputTokens', 'outputTokens', 'records', 'unpricedRecords',
+  ])
+  assert.deepEqual(Object.keys(body.breakdown.models[0]).sort(), [
+    'estimateUsd', 'inputTokens', 'model', 'outputTokens', 'records', 'unpricedRecords',
+  ])
+  assert.equal(body.breakdown.models[1].model, null)
+  assert.doesNotMatch(JSON.stringify(body), /private prompt|cacheRead/)
+  const refused = await request('GET', 'usage/breakdown?period=milestone')
+  assert.equal(refused.status, 400)
+  assert.equal(f.state.breakdownQueries.length, 1)
 })
 
 test('a read with Core down answers core-unavailable', async (t) => {
@@ -292,6 +319,14 @@ test('a benchmark run that Core reports as BENCHMARK_FAILED names that failure i
   await request('POST', 'benchmarks/run', {})
   const job = await settle(request, 'benchmarks', 'project')
   assert.deepEqual(job, { state: 'failed', message: 'The benchmark run failed. Check the terminal.' })
+})
+
+test('a provider key from the environment keeps its key source through the host', async (t) => {
+  const { request } = await signedHost(t)
+  await request('POST', 'providers/refresh', {})
+  const job = await settle(request, 'refresh', 'all')
+  const envKey = job.result.providers.find((provider) => provider.id === 'openai-api')
+  assert.equal(envKey.keySource, 'environment')
 })
 
 test('a provider refresh with an unreachable credential store names that store, not Core', async (t) => {

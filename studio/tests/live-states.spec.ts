@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { fixture, finishedActivity } from './fixture.ts'
+import { fixture } from './fixture.ts'
 
 const cacheKey = 'nativ-studio.live.snapshot.v1'
 const sizes = [
@@ -66,8 +66,8 @@ for (const size of sizes) {
       await refresh(page)
       const notice = page.locator('.connection-notice')
       await expect(notice).toContainText('Can’t reach Studio.')
-      await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
-      await expect(page.locator('.progress')).toContainText('Private project access')
+      await expect(notice).toContainText('Updated less than a minute ago. Changes are paused.')
+      await expect(page.locator('.business-panel')).toContainText('The cost is not available here.')
       await expectNoDemo(page)
       await page.unroute(snapshot)
       await notice.getByRole('button', { name: 'Try again' }).click()
@@ -96,8 +96,8 @@ for (const size of sizes) {
       host.state.offline = true
       await refresh(page)
       const notice = page.locator('.connection-notice')
-      await expect(notice).toContainText('Studio can’t reach nativ Core.')
-      await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
+      await expect(notice).toContainText('Studio can’t reach nativ on this computer.')
+      await expect(notice).toContainText('Updated less than a minute ago. Changes are paused.')
       await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
       await expectNoDemo(page)
       host.state.offline = false
@@ -110,7 +110,7 @@ for (const size of sizes) {
       await forgetSnapshot(page)
       host.state.offline = true
       await page.reload()
-      await expect(page.locator('.connect h1')).toHaveText('Studio can’t reach nativ Core.')
+      await expect(page.locator('.connect h1')).toHaveText('Studio can’t reach nativ on this computer.')
       await expect(page.locator('.connect')).toContainText(
         'No saved project in this browser. Changes are paused.',
       )
@@ -154,12 +154,12 @@ for (const size of sizes) {
       await connect(page)
       await reply(page, 503, 'core-incompatible')
       await refresh(page)
-      await expect(page.locator('.connect h1')).toHaveText('Core changed while Studio was open.')
+      await expect(page.locator('.connect h1')).toHaveText('nativ changed while Studio was open.')
       await expect(page.locator('.connect')).toContainText(
-        'This version of Studio can’t work with the new Core. Changes are paused.',
+        'This version of Studio can’t work with the new nativ. Changes are paused.',
       )
       await expect(page.locator('.connect')).toContainText(
-        'On this computer, restart nativ studio with the version of nativ that runs Core.',
+        'On this computer, restart nativ studio with the version of nativ that is running.',
       )
       await expect(page.getByRole('navigation')).toHaveCount(0)
       await expect(page.locator('.connect button')).toHaveCount(0)
@@ -227,18 +227,16 @@ test('on a phone Try again sits under the text and is not full width', async ({ 
   expect(button && notice && button.width < notice.width / 2).toBe(true)
 })
 
-test('the age line follows the saved time and uses the date for a skewed clock', async ({
-  page,
-}) => {
+test('the age line follows the saved time and uses the date for a skewed clock', async ({ page }) => {
   const now = Date.now()
   await page.clock.setFixedTime(now)
   await connect(page)
   await page.route(snapshot, (route) => route.abort())
   const minute = 60000
   const cases: [number, string][] = [
-    [-12 * minute, 'Snapshot from 12 min ago. Changes are paused.'],
-    [-3 * 60 * minute, 'Snapshot from 3 hours ago. Changes are paused.'],
-    [-2 * 24 * 60 * minute, 'Snapshot from 2 days ago. Changes are paused.'],
+    [-12 * minute, 'Updated 12 min ago. Changes are paused.'],
+    [-3 * 60 * minute, 'Updated 3 hours ago. Changes are paused.'],
+    [-2 * 24 * 60 * minute, 'Updated 2 days ago. Changes are paused.'],
   ]
   for (const [offset, text] of cases) {
     await saveAt(page, now + offset)
@@ -260,59 +258,8 @@ test('the age line updates each minute', async ({ page }) => {
   const notice = page.locator('.connection-notice')
   await expect(notice).toContainText('less than a minute ago')
   await page.clock.fastForward('02:30')
-  await expect(notice).toContainText('Snapshot from 2 min ago')
+  await expect(notice).toContainText('Updated 2 min ago')
 })
-
-test('Agents bars follow each window and keep the legend note', async ({ page }) => {
-  Object.assign(host.state, finishedActivity())
-  // Pinned after the run times are made, so a run that started 15 minutes ago never lands ahead.
-  await page.clock.setFixedTime(Date.now())
-  await connect(page)
-  await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
-  const bar = page.locator('.timeline-row').filter({ hasText: 'Stopped' }).locator('.time-bar')
-  const leftIn = async (window: string) => {
-    await page.getByRole('button', { name: window, exact: true }).click()
-    return bar.evaluate((el) => (el as HTMLElement).style.left)
-  }
-  const fifteen = await leftIn('15m')
-  const thirty = await leftIn('30m')
-  expect(parseFloat(fifteen)).toBe(0)
-  expect(parseFloat(thirty)).toBeGreaterThan(40)
-  await expect(page.locator('.timeline-row').filter({ hasText: 'Stopped' })).toContainText(
-    'Ended',
-  )
-  const label = page.locator('.time-axis time').first()
-  const box = await label.boundingBox()
-  expect(box!.height).toBeLessThan(30)
-  await expect(page.locator('.time-key')).toContainText('Start to last report')
-  await expect(page.locator('.time-key')).toContainText('A bar includes any pauses')
-})
-
-for (const size of sizes) {
-  test(`Agents rows put the icon left of three stacked lines at ${size.name}`, async ({ page }) => {
-    Object.assign(host.state, finishedActivity())
-    await page.setViewportSize({ width: size.width, height: size.height })
-    await connect(page)
-    await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
-    const rows = page.locator('.timeline-row .run-identity')
-    await expect(rows.first()).toBeVisible()
-    for (const row of await rows.all()) {
-      const icon = (await row.locator('.mark').boundingBox())!
-      const lines = await row.locator('.run-text > *').all()
-      expect(lines).toHaveLength(3)
-      const boxes = await Promise.all(lines.map((line) => line.boundingBox()))
-      for (const box of boxes) {
-        expect(box!.x).toBeGreaterThanOrEqual(icon.x + icon.width)
-        expect(box!.x).toBeCloseTo(boxes[0]!.x, 0)
-      }
-      expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
-      expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y)
-    }
-    const card = (await page.locator('.monitor-runs').boundingBox())!
-    const note = (await page.locator('.time-key p').boundingBox())!
-    expect(note.y + note.height).toBeLessThan(card.y + card.height - 8)
-  })
-}
 
 test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
   await connect(page)
@@ -336,11 +283,10 @@ test.describe('Tasks board states', () => {
   test('an archived milestone with no tasks offers every task again', async ({ page }) => {
     await connect(page)
     await page.goto(host.address + '/#page=Tasks&milestone=m1')
-    await expect(page.getByText('Milestone archived')).toBeVisible()
-    await expect(page.getByText('No tasks from this milestone are in the snapshot.')).toBeVisible()
+    await expect(page.getByText('This goal is closed')).toBeVisible()
+    await expect(page.getByText('There are no tasks from this goal to show.')).toBeVisible()
     await page.getByRole('button', { name: 'Show all tasks' }).click()
-    await expect(page.getByLabel('Milestone')).toHaveValue('')
-    await expect(page.locator('.tasks .line').first()).toBeVisible()
+    await expect(page.locator('.task-entry .line').first()).toBeVisible()
   })
 
   test('a search with no match keeps through Settings and clears back to the board', async ({
@@ -357,42 +303,16 @@ test.describe('Tasks board states', () => {
     await expect(search).toHaveValue('zzz-nothing')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await expect(search).toHaveValue('')
-    await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-    await expect(page.locator('.tasks .line').first()).toBeVisible()
+    await expect(page.locator('.task-entry .line').first()).toBeVisible()
   })
 
-  test('completed tasks stay folded until asked for', async ({ page }) => {
+  test('finished tasks are listed under Finished only', async ({ page }) => {
     await connect(page)
     await page.goto(host.address + '/#page=Tasks&milestone=m2')
-    await expect(page.getByText('Write the changelog')).toHaveCount(0)
-    await page.getByRole('button', { name: /Show 1 completed task/ }).click()
-    await expect(page.getByText('Write the changelog')).toBeVisible()
+    await page.getByRole('button', { name: 'Finished', exact: true }).click()
+    await expect(page.locator('.task-entry', { hasText: 'Work finished.' })).toHaveCount(1)
+    await expect(page.locator('.task-entry .task-state', { hasText: 'Finished' })).toHaveCount(1)
   })
-})
-
-test('Worktrees is project-wide and explains viewer access without a private read', async ({
-  page,
-}) => {
-  await connect(page)
-  await page.goto(host.address + '/#page=Tasks&tasks=worktrees')
-  await expect(page.getByText('Project worktrees')).toBeVisible()
-  await expect(page.getByText('Read-only. To view worktrees, run nativ studio in a terminal.')).toBeVisible()
-  await expect(page.getByText('You can still browse Board and Flow.')).toBeVisible()
-  await expect(page.getByLabel('Milestone')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
-  await expect(page.getByLabel('Filter tasks')).toHaveCount(0)
-  expect(host.state.detailReads.some((path) => path.startsWith('worktrees'))).toBe(false)
-})
-
-test('Flow keeps the prerequisite when only the waiting task matches the search', async ({
-  page,
-}) => {
-  await connect(page)
-  await page.goto(host.address + '/#page=Tasks&tasks=flow&milestone=m2')
-  await page.getByRole('searchbox').fill('task-90')
-  const group = page.locator('.dependency-group')
-  await expect(group.getByText('task-87')).toBeVisible()
-  await expect(group.getByText('task-90')).toBeVisible()
 })
 
 async function connectOwner(page: Page) {
@@ -411,7 +331,7 @@ test.describe('Models states', () => {
     await expect(models).toContainText('Couldn’t load providers.')
     await expect(models).toContainText('Assignments are still visible. Model changes are paused.')
     await expect(models.getByRole('button', { name: 'Refresh' })).toBeVisible()
-    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ })).toBeVisible()
     await expect(models).not.toContainText('No provider connected.')
   })
 
@@ -425,9 +345,12 @@ test.describe('Models states', () => {
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('No provider connected.')
-    await expect(models).toContainText('Connect a provider in the terminal to change models.')
+    await expect(models).toContainText('Choose a provider to connect your first model.')
+    await expect(
+      models.locator('.model-notice').getByRole('button', { name: 'Providers and keys' }),
+    ).toBeVisible()
     await expect(models).not.toContainText('Couldn’t load providers.')
-    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ })).toBeVisible()
   })
 
   test('an unknown reason with no models says no models are available', async ({ page }) => {
@@ -441,7 +364,7 @@ test.describe('Models states', () => {
     const models = page.locator('.models')
     await expect(models).toContainText('No models available.')
     await expect(models).toContainText('Check providers in the terminal to change models.')
-    await expect(models.getByRole('button', { name: /View default/ }).first()).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ }).first()).toBeVisible()
   })
 
   test('an owner whose provider check is still running sees that models are being checked', async ({
@@ -455,9 +378,7 @@ test.describe('Models states', () => {
     await expect(models).not.toContainText('No models available.')
   })
 
-  test('an owner with no role settings is not told that models are being checked', async ({
-    page,
-  }) => {
+  test('an owner with no role settings is not told that models are being checked', async ({ page }) => {
     await page.route('**/api/snapshot', async (route) => {
       const response = await route.fetch()
       const body = await response.json()
@@ -473,18 +394,13 @@ test.describe('Models states', () => {
     await expect(page.getByText('Checking which models are available.')).toHaveCount(0)
   })
 
-  test('a viewer sees the viewer wording and provider counts that describe assignments', async ({
-    page,
-  }) => {
+  test('a viewer sees the viewer wording and the jobs without changing them', async ({ page }) => {
     await connect(page)
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('Read-only. To change models, run nativ studio in a terminal.')
-    await expect(models.locator('.default-model')).toContainText('View default')
-    const counts = models.locator('.provider-filter')
-    await expect(counts).toContainText('By provider')
-    await expect(counts.getByRole('button', { name: /codex-cli/ })).toContainText('3')
-    await expect(counts.getByRole('button', { name: /claude-cli/ })).toContainText('0')
+    await expect(models.getByRole('button', { name: /Builder/ })).toBeVisible()
+    await expect(models.locator('.provider-filter')).toHaveCount(0)
   })
 
   test('a search with no match offers to clear the filters', async ({ page }) => {
@@ -494,9 +410,33 @@ test.describe('Models states', () => {
     const models = page.locator('.models')
     await expect(models).toContainText('No matching roles')
     await models.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ })).toBeVisible()
   })
 })
+
+for (const size of sizes) {
+  test.describe(`no decoration behind the pages at ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } })
+
+    test('the ribbons stay hidden on every main page and on Needs you', async ({ page }) => {
+      await connectOwner(page)
+      for (const name of ['Overview', 'Agents', 'Tasks', 'Activity', 'Models', 'Settings']) {
+        await page.evaluate((hash) => (location.hash = 'page=' + hash), name)
+        await expect(page.locator('h1')).toHaveText(name)
+        await expect(page.locator('.ribbons')).toBeHidden()
+      }
+      await page.evaluate(() => (location.hash = 'page=Overview&requests=1'))
+      await expect(page.locator('.requests-page')).toBeVisible()
+      await expect(page.locator('.ribbons')).toBeHidden()
+    })
+
+    test('the ribbons stay hidden on a technical tool', async ({ page }) => {
+      await connectOwner(page)
+      await page.goto(host.address + '/#page=Settings&technical=runs')
+      await expect(page.locator('.ribbons')).toBeHidden()
+    })
+  })
+}
 
 const pages = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models', 'Settings']
 const modes = ['owner', 'viewer', 'offline'] as const
@@ -510,9 +450,7 @@ async function signInAs(page: Page, owner: boolean) {
 
 for (const mode of modes) {
   for (const width of widths) {
-    test(`all six pages fit and pass axe as ${mode} at ${width} px in both themes`, async ({
-      page,
-    }) => {
+    test(`all six pages fit and pass axe as ${mode} at ${width} px in both themes`, async ({ page }) => {
       test.setTimeout(120000)
       await page.setViewportSize({ width, height: 844 })
       await signInAs(page, mode !== 'viewer')
@@ -536,7 +474,10 @@ for (const mode of modes) {
           expect(fits, `${name} ${theme} overflows`).toBe(true)
           const scan = await new AxeBuilder({ page }).analyze()
           const serious = scan.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))
-          expect(serious.map((v) => v.id + ' ' + v.nodes[0]?.target), `${name} ${theme}`).toEqual([])
+          expect(
+            serious.map((v) => v.id + ' ' + v.nodes[0]?.target),
+            `${name} ${theme}`,
+          ).toEqual([])
         }
       }
     })

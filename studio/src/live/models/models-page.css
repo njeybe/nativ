@@ -1,0 +1,61 @@
+.dashboard.model-board {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'meta' 'primary' 'cost';
+}
+.model-board .assignments header {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  padding-block: var(--space-4);
+}
+.panel-kicker {
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+.model-board .assignments h2 {
+  font-size: clamp(1.5rem, 2.4cqi, 1.9rem);
+  letter-spacing: -0.03em;
+}
+.job-row {
+  min-height: 76px;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--divider);
+  text-align: left;
+}
+.job-row .grow b,
+.cost-line b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+.job-row .grow small,
+.cost-line small {
+  display: block;
+  color: var(--soft);
+  font-size: 14px;
+}
+.job-model {
+  color: var(--ink);
+  font-size: var(--text-control);
+  white-space: nowrap;
+}
+.model-board .dashboard-meta {
+  justify-content: flex-end;
+}
+.model-cost {
+  grid-area: cost;
+  padding: 2rem var(--pad) 0;
+}
+.model-cost h2 {
+  font-size: clamp(1.2rem, 1.9cqi, 1.5rem);
+  letter-spacing: -0.02em;
+}
+.cost-line {
+  min-height: 76px;
+  border-top: 1px solid var(--divider);
+  text-align: left;
+}
+.cost-error {
+  padding-block: var(--space-3);
+}

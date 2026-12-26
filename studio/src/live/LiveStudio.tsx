@@ -1,29 +1,43 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { StudioShell } from '../components/StudioShell'
 import { Inspector } from '../components/Inspector'
 import { Notice } from '../components/ui/Notice'
 import { DashboardSearch } from '../components/ui/DashboardSearch'
 import { Connect } from './Connect'
+import { Palette } from './Palette'
+import { findItems, type FindActions } from './palette-search'
+import { openWeekReport } from './overview/BusinessPanel'
 import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
 import { ProjectStamp } from './ProjectStamp'
 import { Overview } from './Overview'
-import { Runs } from './Runs'
+import { LiveDirectory } from './agents/LiveDirectory'
 import { LiveActivity } from './LiveActivity'
 import { LiveTasks } from './LiveTasks'
 import { LiveModels } from './LiveModels'
 import { ModelEditor } from './ModelEditor'
 import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
+import { InboxPanel } from './Inbox'
 import { LiveSettings } from './LiveSettings'
 import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
-import { readRoute, routeHash, type Filter, type Route, type View } from './view'
+import {
+  goTo,
+  readRoute,
+  routeHash,
+  type Destination,
+  type Filter,
+  type Requests,
+  type Route,
+  type View,
+} from './view'
 import type { Page } from '../pages'
 import './live.css'
+import './agents/agents.css'
 
-const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }
+const titles = { task: 'Task', lane: 'Agent', model: 'Models' }
 
 function failure(cause?: Cause) {
   return cause === 'core' || cause === 'unknown' ? cause : 'host'
@@ -39,11 +53,16 @@ export default function LiveStudio() {
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
   const { status, cause, baseline, refresh, cacheFailed } = monitor
   const [route, setRoute] = useState(readRoute)
-  const { page, tasksTab, filter, milestone, stack } = route
+  const { page, tasksTab, filter, milestone, requests, stack } = route
   const [notice, setNotice] = useState('')
+  // The decision closed last is focused again when its row returns to the list.
+  const [returnTo, setReturnTo] = useState<string>()
+  const decision = requests?.decision
+  const previousDecision = useRef(decision)
   // Lives here so the search survives a visit to Settings.
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
+  const [finding, setFinding] = useState(false)
   const data = session.snapshot
   const offline = status !== 'live'
   const panel = stack.at(-1)
@@ -62,16 +81,37 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   function visit(next: Route, replace = false) {
     const hash = routeHash(next)
     if (hash === location.hash) return
-    if (replace) history.replaceState(history.state, '', hash)
+    const state = { requests: !!next.requests }
+    if (replace) history.replaceState({ ...history.state, ...state }, '', hash)
     else {
       const depth = Math.min(next.stack.length, (history.state?.depth ?? 0) + 1)
-      history.pushState({ depth }, '', hash)
+      history.pushState({ depth, ...state }, '', hash)
     }
     setRoute(next)
   }
 
+  // One step back inside Needs you: a decision to the list, the list to Overview.
+  function leaveRequests() {
+    if (history.state?.requests) return history.back()
+    const parent: Requests | undefined = requests?.decision || requests?.lowRisk ? {} : undefined
+    visit({ ...route, requests: parent, stack: [] }, true)
+  }
+
+  function openRequests(next: Requests) {
+    visit({ ...route, requests: next, stack: [] })
+  }
+
+  function overviewFromRequests() {
+    navigate('Overview')
+  }
+
+  function open(destination: Destination) {
+    if (destination.kind === 'requests') return openRequests({})
+    visit({ ...route, stack: [...stack, destination] })
+  }
+
   function navigate(next: Page, filter: Filter = 'All', scope?: string) {
-    const milestone = next === 'Tasks' ? scope ?? data.active ?? '' : undefined
+    const milestone = next === 'Tasks' ? (scope ?? data.active ?? '') : undefined
     visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
     setNotice('')
     setQuery('')
@@ -96,6 +136,24 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     if (history.state?.depth >= count) history.go(-count)
     else visit({ ...route, stack: stack.slice(0, -count) }, true)
   }
+
+  const onRequests = !!requests
+  useEffect(() => {
+    const before = previousDecision.current
+    previousDecision.current = decision
+    // Only leaving a decision names the row to focus; opening or leaving the page clears it.
+    setReturnTo(before && !decision ? before : undefined)
+  }, [decision, onRequests])
+
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !requests || stack.length) return
+      if (document.querySelector('dialog[open]')) return
+      leaveRequests()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [route])
 
   useEffect(() => {
     // Give a fresh inspector link a page to return to, without adding entries on reload.
@@ -132,11 +190,24 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     }
   }
 
-  const view: View = {
-    data,
-    offline,
-    navigate,
-    open: (panel) => visit({ ...route, stack: [...stack, panel] }),
+  const view: View = { data, offline, navigate, open }
+  const findActions: FindActions = {
+    go: (next) => navigate(next),
+    settings: toggleSettings,
+    needsYou: () => openRequests({}),
+    decision: (id) => openRequests({ decision: id }),
+    task: (id) => open({ kind: 'task', id }),
+    technical: (tool) =>
+      goTo({ page: 'Settings', tasksTab: 'board', filter: 'All', technical: tool, stack: [] }),
+    reports: openWeekReport,
+    searchTasks: () => {
+      navigate('Tasks')
+      requestAnimationFrame(() => document.getElementById('find')?.focus())
+    },
+    refresh: async () => {
+      await refresh()
+      setNotice('Project refreshed.')
+    },
   }
   const state = offline
     ? status === 'checking'
@@ -149,10 +220,12 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     <StudioShell
       inspecting={!!panel}
       page={page}
+      title={decision ? 'Needs you' : undefined}
       navigate={navigate}
       state={state}
       offline={offline}
       onSettings={toggleSettings}
+      onFind={() => setFinding(true)}
       plan={
         session.owner && !offline ? (
           <PlanControls plan={data.plan} refresh={refresh} />
@@ -161,32 +234,16 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         )
       }
       searchField={
-        page === 'Activity' ? (
-          <DashboardSearch
-            label="Search activity"
-            placeholder="Search events, tasks, agents"
-            query={query}
-            setQuery={setQuery}
-          />
-        ) : page === 'Models' ? (
+        page === 'Models' ? (
           <DashboardSearch
             label="Search model assignments"
             placeholder="Search roles, models, providers"
             query={query}
             setQuery={setQuery}
           />
-        ) : page === 'Tasks' && tasksTab !== 'worktrees' ? (
-          <DashboardSearch
-            label="Search tasks, agents, models"
-            placeholder="Search tasks, agents, models"
-            query={query}
-            setQuery={setQuery}
-          />
         ) : undefined
       }
-      stamp={
-        <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
-      }
+      stamp={<ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />}
       preferences={() =>
         session.owner ? null : <p>Read-only. To make changes, run nativ studio in a terminal.</p>
       }
@@ -198,10 +255,26 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div key={page} className="page">
-        {page === 'Settings' && <LiveSettings session={session} offline={offline} />}
-        {page === 'Overview' && <Overview view={view} baseline={baseline} />}
-        {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
-        {page === 'Tasks' && (
+        {requests && (
+          <InboxPanel
+            view={view}
+            owner={session.owner}
+            requests={requests}
+            returnTo={returnTo}
+            onReturned={() => setReturnTo(undefined)}
+            open={openRequests}
+            leave={leaveRequests}
+            overview={overviewFromRequests}
+          />
+        )}
+        {!requests && page === 'Settings' && <LiveSettings session={session} offline={offline} />}
+        {!requests && page === 'Overview' && <Overview view={view} baseline={baseline} />}
+        {!requests && page === 'Agents' && (
+          <div className="dashboard agent-board">
+            <LiveDirectory view={view} query={query} clear={() => setQuery('')} />
+          </div>
+        )}
+        {!requests && page === 'Tasks' && (
           <LiveTasks
             owner={session.owner}
             view={view}
@@ -210,13 +283,13 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             tab={tasksTab}
             query={query}
             setQuery={setQuery}
-            onChange={(filter, milestone, tab) =>
-              visit({ ...route, filter, milestone, tasksTab: tab })
-            }
+            onChange={(filter, milestone, tab) => visit({ ...route, filter, milestone, tasksTab: tab })}
           />
         )}
-        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />}
-        {page === 'Models' && (
+        {!requests && page === 'Activity' && (
+          <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />
+        )}
+        {!requests && page === 'Models' && (
           <LiveModels
             view={view}
             session={session}
@@ -226,9 +299,12 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           />
         )}
       </div>
+      {finding && (
+        <Palette items={findItems(data, offline, findActions)} close={() => setFinding(false)} />
+      )}
       {panel && (
         <Inspector
-          label={parent ? titles[parent.kind] : page}
+          label={parent ? titles[parent.kind] : requests ? 'Needs you' : page}
           editing={!!role}
           close={() => {
             if (!busy) dismiss(stack.length)
@@ -246,6 +322,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
               panel={panel}
               view={view}
               owner={session.owner}
+              reviewDecision={(id) => openRequests({ decision: id })}
               onTabChange={(tab) => {
                 if (panel.kind !== 'task' && panel.kind !== 'lane') return
                 visit({ ...route, stack: [...stack.slice(0, -1), { ...panel, tab }] }, true)
