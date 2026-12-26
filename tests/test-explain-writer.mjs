@@ -83,7 +83,7 @@ assert.equal(storedExplanation(root, subjectKey(subject)).author.from, 'review')
 const jargon = { ...plain, yesEffect: 'Calls mergeCarts() on sign-in.' };
 const retry = fakeComplete([JSON.stringify(jargon), JSON.stringify(plain), JSON.stringify(plain)]);
 const retried = await writeExplanation(root, { ...subject, ref: 'esc-02' }, {
-  from: 'request', complete: retry.complete,
+  from: 'review', complete: retry.complete,
 });
 assert.equal(retried.saved, true);
 assert.equal(retry.calls.length, 3);
@@ -93,35 +93,36 @@ assert.match(retry.calls[1].req.prompt, /yesEffect: A code name in camelCase/);
 const shorterEffect = { ...plain, yesEffect: 'Items from the guest cart join the saved cart.' };
 const better = fakeComplete([JSON.stringify(plain), JSON.stringify(shorterEffect)]);
 const improved = await writeExplanation(root, { ...subject, ref: 'esc-05' }, {
-  from: 'request', complete: better.complete,
+  from: 'review', complete: better.complete,
 });
 assert.equal(improved.entry.explanation.yesEffect, shorterEffect.yesEffect);
 const worse = fakeComplete([JSON.stringify(plain), JSON.stringify({ ...plain, yesEffect: 'Calls mergeCarts().' })]);
 const kept = await writeExplanation(root, { ...subject, ref: 'esc-06' }, {
-  from: 'request', complete: worse.complete,
+  from: 'review', complete: worse.complete,
 });
 assert.equal(kept.entry.explanation.yesEffect, plain.yesEffect);
 assert.equal(worse.calls.length, 2);
 
-// An unknown risk is refused when the author is a request, and saved when a review wrote it.
+// nativ may say the risk is not known: a review and a rewrite both save unknown levels.
 const unknownRisk = { ...plain, riskLevel: 'unknown', riskReason: '', reversible: 'unknown', reversibleNote: '' };
-const requested = fakeComplete([JSON.stringify(unknownRisk), JSON.stringify(unknownRisk)]);
-const refusedUnknown = await writeExplanation(root, { ...subject, ref: 'esc-07' }, {
-  from: 'request', complete: requested.complete,
-});
-assert.equal(refusedUnknown.saved, false);
-assert.equal(requested.calls.length, 2);
 const reviewed = fakeComplete([JSON.stringify(unknownRisk), JSON.stringify(unknownRisk)]);
-const acceptedUnknown = await writeExplanation(root, { ...subject, ref: 'esc-08' }, {
+const acceptedUnknown = await writeExplanation(root, { ...subject, ref: 'esc-07' }, {
   from: 'review', complete: reviewed.complete,
 });
 assert.equal(acceptedUnknown.saved, true);
 assert.equal(acceptedUnknown.entry.explanation.riskLevel, 'unknown');
+assert.equal(acceptedUnknown.entry.author.from, 'review');
+const rewritten = fakeComplete([JSON.stringify(unknownRisk), JSON.stringify(unknownRisk)]);
+const rewrittenUnknown = await writeExplanation(root, { ...subject, ref: 'esc-08' }, {
+  from: 'rewrite', previous: plain, complete: rewritten.complete,
+});
+assert.equal(rewrittenUnknown.saved, true);
+assert.equal(rewrittenUnknown.entry.explanation.reversible, 'unknown');
 
 // Two bad answers save nothing and say why.
 const bad = fakeComplete(['not json', JSON.stringify({ ...plain, advice: 'maybe' })]);
 const given = await writeExplanation(root, { ...subject, ref: 'esc-03' }, {
-  from: 'request', complete: bad.complete,
+  from: 'review', complete: bad.complete,
 });
 assert.equal(given.saved, false);
 assert.equal(bad.calls.length, 2);
@@ -131,7 +132,7 @@ assert.equal(storedExplanation(root, subjectKey({ ...subject, ref: 'esc-03' })),
 // A record with no effect to explain gives no explanation and one call only.
 const none = fakeComplete(['{"cannotExplain":true}']);
 const nothing = await writeExplanation(root, { ...subject, ref: 'esc-04' }, {
-  from: 'request', complete: none.complete,
+  from: 'review', complete: none.complete,
 });
 assert.equal(nothing.saved, false);
 assert.equal(none.calls.length, 1);

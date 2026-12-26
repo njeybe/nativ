@@ -29,7 +29,8 @@ export type ExplainCompleter = (role: ProviderRole, root: string, req: CompleteR
 }>;
 
 export interface WriteOptions {
-  from: ExplanationAuthor['from'];
+  /** A request is written by its author, never by nativ, so the writer has no request value. */
+  from: Exclude<ExplanationAuthor['from'], 'request'>;
   /** The explanation being made simpler; only the rewrite path sets it. */
   previous?: Explanation;
   complete?: ExplainCompleter;
