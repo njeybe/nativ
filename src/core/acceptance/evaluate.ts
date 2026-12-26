@@ -2,6 +2,9 @@ import { kindSatisfies, taskCriteria } from '../../modules/plan/index.js';
 import type {
   AcceptanceCheck, AcceptanceMap, CriterionRequirement, EvidenceEntry, MasterPlanTask,
 } from '../../modules/state/index.js';
+import {
+  failedPropertyReason, fewRunsNext, fewRunsReason, tooFewRuns, type PropertyRun,
+} from './property-run.js';
 import { kindMeets, type TaskPolicy } from './policy.js';
 import type { TestCase } from './reports.js';
 
@@ -28,6 +31,8 @@ export interface CheckRun {
   cases: TestCase[] | null;
   durationMs: number;
   seed?: number;
+  /** Set for a property check: its seed, run count and any failure it showed. */
+  property?: PropertyRun;
   /** Set when the tool the check needs is not installed: the criterion is missing, not failed. */
   missing?: string;
 }
@@ -131,7 +136,15 @@ function judgeRegression(
 
 function withRerun(judged: Judgement, run: CheckRun | undefined, check: AcceptanceCheck): Judgement {
   if (judged.outcome !== 'failed' || run?.seed === undefined) return judged;
+  if (run.property) return { ...judged, reason: failedPropertyReason(judged.reason, run.property, check) };
   return { ...judged, reason: `${judged.reason} Rerun: NATIV_TEST_SEED=${run.seed} ${check.run}` };
+}
+
+/** A property check that passed with fewer generated inputs than the project minimum is weak. */
+function withFewRuns(judged: Judgement, name: string, run: CheckRun | undefined): Judgement {
+  const property = run?.property;
+  if (judged.outcome !== 'passed' || !property || !tooFewRuns(property)) return judged;
+  return { ...build('missing', fewRunsReason(name, property), name), next: fewRunsNext(name, property) };
 }
 
 function judgeEntry(
@@ -141,9 +154,9 @@ function judgeEntry(
   runs: CheckRun[],
   regressions: RegressionRun[],
 ): Judgement {
-  const now = judgeNow(entry, req, checks, runs);
   const check = checks[entry.check];
   const run = runs.find((r) => r.name === entry.check);
+  const now = withFewRuns(judgeNow(entry, req, checks, runs), entry.check, run);
   if (!check || now.outcome !== 'passed' || !entry.regression) return withRerun(now, run, check);
   const reg = regressions.find((r) => r.name === entry.check);
   return judgeRegression(entry, check, entry.tests ?? req.tests, reg);
