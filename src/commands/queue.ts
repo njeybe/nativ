@@ -255,12 +255,18 @@ function fail(message: string): void {
   process.exitCode = 1;
 }
 
-function detach(root: string, options: QueueStartOptions): void {
-  const held = readQueueState(root);
-  if (held && queueOwnsLoop(root)) return fail('The queue is already running (see nativ queue status).');
-  const args = [process.argv[1], 'queue', 'start'];
+/** The argv of the detached child: `nativ run` with the same options, started in the project root. */
+export function detachArgs(script: string, options: QueueStartOptions): string[] {
+  const args = [script, 'run'];
   if (options.concurrency !== undefined) args.push('--concurrency', String(options.concurrency));
   if (options.engine) args.push('--engine', options.engine);
+  return args;
+}
+
+function detach(root: string, options: QueueStartOptions): void {
+  const held = readQueueState(root);
+  if (held && queueOwnsLoop(root)) return fail('The queue is already running (see nativ run status).');
+  const args = detachArgs(process.argv[1], options);
   fs.mkdirSync(path.dirname(statePath(resolveState(root), 'queueLog')), { recursive: true });
   const log = fs.openSync(statePath(resolveState(root), 'queueLog'), 'a');
   const child = spawn(process.execPath, args, {
@@ -270,7 +276,7 @@ function detach(root: string, options: QueueStartOptions): void {
   console.log(`The queue started in the background (pid ${child.pid}). Log: .nativ/queue.log`);
 }
 
-/** `nativ queue start`: hosts the supervisor and the queue loop in this process. */
+/** `nativ run`: hosts the supervisor and the queue loop in this process. */
 export async function runQueueStart(targetDirArg?: string, options: QueueStartOptions = {}): Promise<void> {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
   let config: QueueConfig;

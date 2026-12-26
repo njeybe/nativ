@@ -14,7 +14,7 @@ export type PlanCheck = (plan: MasterPlan, task: MasterPlanTask, root: string) =
 export type QueueOwnsLoop = (root: string) => boolean;
 
 export const QUEUE_REFUSAL =
-  'The queue runner is working through the plan. Stop it with nativ queue stop, or watch it in the Studio.';
+  'The queue runner is working through the plan. Stop it with nativ run stop, or watch it in the Studio.';
 
 export interface Refused { ok: false; code: string; reason: string }
 export const refused = (code: string, reason: string): Refused => ({ ok: false, code, reason });
