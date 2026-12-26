@@ -433,7 +433,7 @@ test('a later provider refresh keeps the last known models until the new list ar
     if (!url.includes('/providers')) return undefined
     return gate.then(async () => {
       const reply = await (await realFetch(url)).json()
-      reply.providers[0].models.push({ id: 'gpt-6', label: 'GPT 6', efforts: ['low'], locked: false })
+      reply.providers[0].models.push({ id: 'gpt-6', label: 'GPT 6', efforts: ['low'], tier: null, locked: false })
       return Response.json(reply)
     })
   })
@@ -1474,7 +1474,10 @@ test('the removed code and device routes answer 404, signed in or not', async (t
 
 const providerList = (state) => ({
   ok: true,
-  providers: [{ id: 'codex-cli', family: 'codex', label: 'Codex', state, models: [] }],
+  providers: [{
+    id: 'codex-cli', family: 'codex', label: 'Codex', via: null, state, expiresAt: null,
+    fetchedAt: new Date().toISOString(), models: [],
+  }],
 })
 
 // Changes what Core answers or whether it can be reached; undefined passes the call through.

@@ -170,6 +170,16 @@ const writeRoutes = [
   ['POST', 'task'],
   ['PUT', 'home'],
   ['PUT', 'settings'],
+  ['POST', 'worktrees/action'],
+  ['POST', 'inbox'],
+  ['POST', 'tasks/release'],
+  ['POST', 'triage/evaluate'],
+  ['POST', 'triage/config'],
+  ['POST', 'style/decide'],
+  ['POST', 'digest/undo'],
+  ['POST', 'digest/seen'],
+  ['POST', 'providers/refresh'],
+  ['POST', 'benchmarks/run'],
 ] as const
 
 function noHostWrites() {

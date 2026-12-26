@@ -82,7 +82,88 @@ function controlReply(
   return { ok: true, run }
 }
 
+const MOVED_WRITES = [
+  'worktrees/action',
+  'inbox',
+  'tasks/release',
+  'triage/evaluate',
+  'triage/config',
+  'style/decide',
+  'digest/undo',
+  'digest/seen',
+  'providers/refresh',
+  'benchmarks/run',
+]
+
+// The agent Core reports as live; the browser only ever sees agentRef of this key.
+export const liveAgent = 'sensitive-session/task-87'
+const at = new Date().toISOString()
+const digestEntry = {
+  id: 'dig-1',
+  at,
+  kind: 'lesson',
+  ref: 'lesson-1',
+  taskId: 'task-87',
+  summary: 'Lesson saved.',
+  decision: 'approved',
+  decider: { name: 'internal-person' },
+  undo: { status: 'available', before: 'contract text', restores: 'The approval of lesson-1' },
+}
+
 type Row = Record<string, unknown>
+type Moved = { status: number; code: string; message: string }
+type MovedState = { moved: string[]; movedRefuse: Record<string, Moved>; inbox: Row[] }
+
+function movedWrite(state: MovedState, path: string, input: Row) {
+  const refusal = state.movedRefuse[path]
+  if (refusal) return { status: refusal.status, body: { ok: false, code: refusal.code, error: refusal.message } }
+  if (path === 'worktrees/action') {
+    return { status: 200, body: { ok: true, message: input.action + ' ' + input.taskId + ' done.' } }
+  }
+  if (path === 'inbox') {
+    const message = { id: 'msg-' + (state.inbox.length + 1), at, from: 'owner', text: input.text,
+      deliveredAt: null, deliveredStep: null, via: null, internal: 'x' }
+    state.inbox.push(message)
+    return { status: 200, body: { ok: true, message } }
+  }
+  if (path === 'tasks/release') {
+    const change = { id: 'plan-9', status: 'approved', taskId: input.taskId, change: {}, reason: 'why',
+      createdAt: at }
+    return { status: 200, body: { ok: true, change, message: input.taskId + ' released.' } }
+  }
+  if (path === 'triage/evaluate') {
+    const reply = { ok: true, escalationId: input.escalationId, provider: 'codex-cli', model: 'gpt-5.2',
+      source: 'deterministic', latencyMs: 12, classification: 'AUTO_RESOLVE', reasoning: 'Additive.',
+      autoPatchApplied: false, humanCard: { secret: 'internal-card' } }
+    return { status: 200, body: reply }
+  }
+  if (path === 'triage/config') {
+    const config = { autoTriageEnabled: input.autoTriageEnabled, riskThreshold: input.riskThreshold ?? 'safe_contracts_only',
+      model: 'gpt-5.2', extra: 'internal' }
+    return { status: 200, body: { ok: true, config } }
+  }
+  if (path === 'style/decide') {
+    const decisions = [{ rule: input.rule, before: 'contract text' }]
+    return { status: 200, body: { ok: true, decisions, message: input.rule + ': follow ' + input.follow + '.' } }
+  }
+  if (path === 'digest/undo') {
+    const undo = { status: 'undone', before: 'contract text', restores: 'The approval of lesson-1', undoneAt: at }
+    const entry = { ...digestEntry, undo }
+    return { status: 200, body: { ok: true, entry, message: 'Undid ' + input.id + '.' } }
+  }
+  if (path === 'digest/seen') {
+    return { status: 200, body: { ok: true, marked: input.ids === 'all' ? 2 : (input.ids as string[]).length } }
+  }
+  if (path === 'providers/refresh') {
+    const models = [{ id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], tier: null, locked: false }]
+    const provider = { id: 'codex-cli', family: 'codex', label: 'Codex', via: null, state: 'connected',
+      expiresAt: null, models, fetchedAt: at, error: undefined }
+    return { status: 200, body: { ok: true, providers: [provider] } }
+  }
+  const report = { version: '1', timestamp: at, summary: { secret: 'internal-only' }, measures: {}, scenarios: [] }
+  return { status: 200, body: { ok: true, report } }
+}
+
 type ReviewState = {
   tasks: Row[]
   escalations: Row[]
@@ -158,7 +239,7 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
   const tree = {
     head: 'abc123', isAgentWorktree: true, taskStatus: null, mergeEligible: false,
-    mergeBlockedReason: null, agent: null, provider: null, model: null, filesChanged: 1,
+    mergeBlockedReason: null, removeBlockedReason: null, agent: null, provider: null, model: null, filesChanged: 1,
     aheadOfDev: 0, baseBranch: 'dev', gitError: null, state: 'working',
   }
   const recorded = runId === 'run-87' || runId === 'run-older'
@@ -331,6 +412,11 @@ export async function fixture(options: Options = {}) {
     },
     changes: [] as Record<string, unknown>[],
     learnings: [] as Record<string, unknown>[],
+    // Moved-job writes that reached Core as 'path body', refusals by path, and replies held back.
+    moved: [] as string[],
+    movedRefuse: {} as Record<string, Moved>,
+    slow: {} as Record<string, number>,
+    inbox: [] as Row[],
     escalations: [
       {
         id: 'esc-1',
@@ -431,6 +517,18 @@ export async function fixture(options: Options = {}) {
       res.end(JSON.stringify(controlReply(state, path, input)))
       return
     }
+    if (req.method === 'POST' && human && MOVED_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.moved.push(path + ' ' + JSON.stringify(input))
+      // A held reply never answers, so the host's own limit is what ends the request.
+      if (state.hang.includes(path)) return
+      await new Promise((resolve) => setTimeout(resolve, state.slow[path] ?? 0))
+      const reply = movedWrite(state, path, input)
+      res.writeHead(reply.status).end(JSON.stringify(reply.body))
+      return
+    }
     if (req.method === 'GET' && state.failing.has(path)) {
       res.writeHead(500).end('{}')
       return
@@ -464,6 +562,72 @@ export async function fixture(options: Options = {}) {
     const routes: Record<string, unknown> = {
       ...details,
       'studio/home': state.home,
+      agents: {
+        agents: [
+          {
+            key: liveAgent, role: 'worker', taskId: 'task-87', runId: 'run-87', provider: 'codex-cli',
+            model: 'gpt-5.2', effort: 'high', state: 'working', step: 3, doing: 'Editing files',
+            stats: { tasks: 1, firstTryRate: null, costUsd: null, runs: 1 }, secret: 'internal-only',
+          },
+        ],
+        notRecorded: 0,
+      },
+      inbox: { messages: state.inbox, agentStep: 0 },
+      risk: {
+        version: 1, ids: ['task-87'], base: 'dev', note: null, generatedAt: at,
+        tasks: [{ id: 'task-87', title: 'Validate worktree IDs', status: 'in_progress' }],
+        summary: { high: 0, medium: 1, low: 0 },
+        files: [{ path: 'ids.ts', score: 2, level: 'medium', tasks: ['task-87'], added: 1, removed: 1,
+          reasons: [{ internal: 'risk reason' }] }],
+      },
+      digest: { entries: [digestEntry], unread: 1 },
+      status: {
+        pipeline: {
+          version: '3.10.0', contracts: { api_contracts: true },
+          styleDecisions: [{ rule: 'no-raw-sql', title: 'No raw SQL', count: 2, files: ['core.ts'],
+            command: 'nativ style scan', secret: 'contract text' }],
+          milestones: { total: 3, completed: 1, inProgress: 1, pending: 1 },
+          tasks: { total: 7, completed: 1, inProgress: 3, pending: 2, blocked: 1, dropped: 0,
+            progressPercentage: 14 },
+          telemetry: { totalTokens: 1, estimatedCostUsd: 0.1, actualSpendUsd: null, cacheReadTokens: 0,
+            cacheCreationTokens: 0, thinkingTokens: 0, cacheHitRate: null, totalTasksTracked: 1,
+            passRate: 1, circuitBreakerTrips: 0 },
+        },
+      },
+      'triage/status': {
+        provider: 'codex-cli', model: 'gpt-5.2', autoTriageEnabled: false,
+        riskThreshold: 'safe_contracts_only', hasApiKey: false,
+        stats: { totalEvaluated: 0, autoResolved: 0, escalatedToHuman: 0 },
+      },
+      usage: {
+        usage: { windowStart: null, freshTokens: 0, observedLimit: null, share: null, basis: 'not-measured',
+          lastHitAt: null },
+        resetsAt: null,
+      },
+      'studio/home/stats': {
+        spend: { weekUsd: 1.5, highestDay: { day: '2026-12-25', usd: 1.5 }, unpricedEvents: 0,
+          days: [{ day: '2026-12-25', usd: 1.5 }] },
+        mix: { since: at, providers: [{ provider: 'codex-cli', steps: 4, share: 1 }], notRecorded: 0 },
+      },
+      'telemetry/detailed': {
+        summary: {
+          projectName: 'nativ', tasksTracked: 1, totalTasksCompleted: 1, totalDurationMs: 1000,
+          estimated: { totalTokens: 1, costUsd: 0.1 },
+          actual: { turns: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0,
+            thinkingTokens: 0, spendUsd: null, unpricedRuns: 0, cacheHitRate: null, cacheSavingsUsd: null,
+            rawPrompt: 'private prompt' },
+          byModel: [], verification: { passRate: 1, runs: 1, passed: 1 }, circuitBreakerTrips: 0,
+        },
+        taskBreakdowns: [{ taskId: 'task-87', tokens: 1 }],
+      },
+      benchmarks: { report: { version: '1', timestamp: at, summary: { secret: 'internal-only' } } },
+      'benchmarks/summary': {
+        measures: [{ id: 'speed', value: 0.8, target: 0.9, last: 0.7, verdict: 'below', checked: 5, needed: 2, raw: 'internal' }],
+        rows: [{ label: 'Speed', passed: 4, total: 5, rate: 0.8, medianWallMs: 1200, raw: 'internal' }],
+        notRecorded: 0,
+        trend: [{ milestoneId: 'm2', rate: 0.8 }],
+        suggestion: null,
+      },
       session: { human, ...shape('session') },
       queue: { queue: queueView(state.queue) },
       tasks: {
@@ -550,19 +714,25 @@ export async function fixture(options: Options = {}) {
             id: 'codex-cli',
             family: 'codex',
             label: 'Codex',
+            via: null,
             state: 'connected',
+            expiresAt: null,
+            fetchedAt: at,
             models: [
-              { id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], locked: false },
-              { id: 'private-locked', label: 'Locked', efforts: ['low'], locked: true },
+              { id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], tier: null, locked: false },
+              { id: 'private-locked', label: 'Locked', efforts: ['low'], tier: null, locked: true },
             ],
           },
           {
             id: 'claude-cli',
             family: 'claude',
             label: 'Claude',
+            via: null,
             state: 'connected',
+            expiresAt: null,
+            fetchedAt: at,
             models: [
-              { id: 'sonnet', label: 'Sonnet', efforts: ['medium', 'high'], locked: false },
+              { id: 'sonnet', label: 'Sonnet', efforts: ['medium', 'high'], tier: null, locked: false },
             ],
           },
         ],
