@@ -205,6 +205,9 @@ function readMarker(text: string, at: number, cmdStart: number, inQuote: boolean
   };
 }
 
+// Most heredocs one command may hold and still be judged as notes.
+const MAX_HEREDOCS = 16;
+
 // Real heredoc markers: outside quotes, comments and arithmetic (one quoted commit form).
 function findHeredocs(text: string): Heredoc[] {
   const docs: Heredoc[] = [];
@@ -212,7 +215,7 @@ function findHeredocs(text: string): Heredoc[] {
   let arith = 0;
   let cmdStart = 0;
   let i = 0;
-  while (i < text.length && docs.length < 2) {
+  while (i < text.length && docs.length < MAX_HEREDOCS) {
     const c = text[i];
     if (c === '\\') {
       i += quote === "'" ? 1 : 2;
@@ -345,12 +348,12 @@ function hiddenPath(target: string): boolean {
   return target.split(/[\\/]/).some((part) => part.startsWith('.') && part !== '.' && part !== '..');
 }
 
-// Several heredocs pass only when each is a closed, quoted note that reads as no pipe into a shell,
-// and every other run is a plain step.
+// Several heredocs pass only when each is a closed, quoted note and every other run is a plain step.
+// Nothing can run the notes then, so their text does not matter.
 function isNotesOnly(command: string, docs: Heredoc[]): boolean {
+  if (docs.length >= MAX_HEREDOCS) return false;
   const notes = docs.every((doc) => doc.closed && doc.quoted && doc.target !== null
-    && NOTE_ONLY.test(doc.target)
-    && !PIPE_TO_INTERP.test(command.slice(doc.lineEnd, doc.bodyEnd).replace(/['"]/g, '')));
+    && NOTE_ONLY.test(doc.target));
   if (!notes) return false;
   const runs = withoutBodies(command, docs).replace(MARKERS, '').split(RUN_BREAK)
     .map((run) => run.trim())

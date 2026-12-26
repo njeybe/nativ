@@ -234,13 +234,45 @@ assert.match(homeReason, /MCP tools/);
 assert.doesNotMatch(homeReason, /Reading the system credential store/);
 const keyReason = guard.credentialReadReason('echo $NATIV_OPENAI_API_KEY');
 assert.equal(keyReason.split(' Rule matched:')[0], REASON, 'other refusals keep the credentials sentence');
-// A note that reads as a pipe into bash is not a plain note: with an env word it is refused, as in 3.9.0.
+// A note with a table row that reads as a pipe into bash passes beside a note with an env word,
+// alone or with plain git steps: nothing in the command can run the notes.
 const bashRowWithEnv = [
   "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF",
   "cat > b.md <<'EOF'\na list of env words\nEOF\ncat > a.md <<'EOF'\n| bash | runs code |\nEOF",
+  "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF"
+    + '\ngit add -A && git status',
+  "cat > b.md <<'EOF'\na list of env words\nEOF\ncat > a.md <<'EOF'\n| bash | runs code |\nEOF"
+    + '\ngit commit -m "notes on env"',
 ];
-for (const c of bashRowWithEnv) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
-assert.equal(credentialReadReason("cat > a.md <<'EOF'\n| bash | runs code |\nEOF"), null);
+for (const c of bashRowWithEnv) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+const bashRowNote = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF";
+assert.equal(credentialReadReason(bashRowNote), null);
+// Three notes pass, with the same plain steps.
+const threeNotes = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF"
+  + "\ncat > c.md <<'EOF'\nset the value\nEOF";
+assert.equal(credentialReadReason(threeNotes), null, 'three notes pass');
+assert.equal(credentialReadReason(`${threeNotes}\ngit add -A && git status`), null, 'three notes then git');
+assert.equal(credentialReadReason(`${threeNotes}\ngit commit -m "three notes"`), null, 'three notes commit');
+// The same two notes beside any run outside the plain steps are refused, as in 3.9.0.
+const twoEnvNotes = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF\n";
+const notesOutside = [
+  'gh pr list',
+  "python3 - <<'EOF'\nprint(1)\nEOF",
+  'git add $F',
+  'bash b.md',
+  "bash <<'EOF'\nset\nEOF",
+];
+for (const run of notesOutside) {
+  const c = `${twoEnvNotes}${run}`;
+  assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+}
+// Sixteen heredocs reach the limit, so the notes are not judged as notes and the command is refused.
+const manyNotes = (count) => Array.from({ length: count }, (_, n) => (n === 0
+  ? "cat > n0.md <<'EOF'\n| bash | runs code |\nEOF\n"
+  : `cat > n${n}.md <<'EOF'\nenv words\nEOF\n`)).join('');
+assert.equal(credentialReadReason(`${manyNotes(15)}git status`), null, 'fifteen notes pass');
+assert.equal(credentialReadReason(`${manyNotes(16)}git status`), REASON, 'sixteen notes hit the limit');
+assert.equal(credentialReadReason(`${manyNotes(17)}git status`), REASON, 'seventeen notes are refused');
 // A python heredoc beside a note passes, as in 3.9.0.
 const notesWithPython = "cat > notes.md <<'EOF'\nenv words\nEOF\npython3 - <<'EOF'\nprint(1)\nEOF";
 assert.equal(credentialReadReason(notesWithPython), null, 'python beside notes passes');
