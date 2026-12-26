@@ -4,8 +4,11 @@ import { baselinePath, saveBaseline, type BaselineEntry } from './rule-baseline.
 
 export const loadRuleEngine = () => import('./run-rules.js');
 
-export { checkModuleMap, loadModuleMap, moduleOf, overlaps } from './module-map.js';
+export { checkModuleMap, isEntry, loadModuleMap, moduleOf, overlaps } from './module-map.js';
 export type { ModuleMap, ModuleProblem, ModuleSpec } from './module-map.js';
+export { loadBaseline } from './rule-baseline.js';
+export type { BaselineEntry } from './rule-baseline.js';
+export type { RuleFiles } from './rule-files.js';
 
 /**
  * Drops the entries of these files that no longer match a hit, under the baseline lock.
