@@ -13,7 +13,9 @@ import { api, ApiError } from './client'
 import { HostTools } from './HostTools'
 import { NumberSetting } from './NumberSetting'
 import { PROJECT_SETTINGS, settingError } from './project-settings'
+import { Technical } from './technical/Technical'
 import type { Session } from './contract'
+import { goTo, readRoute } from './view'
 
 const settings = z.object({
   values: z
@@ -81,18 +83,19 @@ function useProjectSection<T>(path: string, schema: z.ZodType<T>, enabled: boole
     }
   }
 
-  const feedback = error && enabled ? (
-    <Notice error>
-      {error}
-      <Button variant="link" disabled={!enabled} onClick={() => setAttempt(attempt + 1)}>
-        Reload
-      </Button>
-    </Notice>
-  ) : result ? (
-    <Notice onDismiss={() => setResult('')}>{result}</Notice>
-  ) : !saved && enabled ? (
-    <Skeleton rows={6} />
-  ) : null
+  const feedback =
+    error && enabled ? (
+      <Notice error>
+        {error}
+        <Button variant="link" disabled={!enabled} onClick={() => setAttempt(attempt + 1)}>
+          Reload
+        </Button>
+      </Notice>
+    ) : result ? (
+      <Notice onDismiss={() => setResult('')}>{result}</Notice>
+    ) : !saved && enabled ? (
+      <Skeleton rows={6} />
+    ) : null
 
   return { saved, save, busy, feedback, clear: () => setResult(''), failed: !!error }
 }
@@ -136,6 +139,14 @@ export function LiveSettings({ session, offline }: Props) {
       const patch = Object.fromEntries(changed.map(({ key }) => [key, Number(draft[key])]))
       void project.save({ values: patch }, 'Project settings saved for everyone.')
     }
+  }
+
+  // The closed Technical area replaces these sections only while its link is open.
+  const technical = readRoute().technical
+  if (technical) {
+    return (
+      <Technical screen={technical} data={session.snapshot} owner={session.owner} offline={offline} />
+    )
   }
 
   return (
@@ -197,7 +208,9 @@ export function LiveSettings({ session, offline }: Props) {
             <div style={stack}>
               <h3>Home layout</h3>
               {!owner && (
-                <small>Read-only. To view or change the Home layout, run nativ studio in a terminal.</small>
+                <small>
+                  Read-only. To view or change the Home layout, run nativ studio in a terminal.
+                </small>
               )}
               {owner && offline && !current && <small>Reconnect to load the Home layout.</small>}
               {owner && current && (
@@ -246,6 +259,18 @@ export function LiveSettings({ session, offline }: Props) {
             </div>
           </Card>
         </div>
+      </section>
+      <section aria-labelledby="technical-entry-heading">
+        <h2 id="technical-entry-heading">Technical</h2>
+        <p>Worktrees, code changes, runs and logs for developers on this computer.</p>
+        <Button
+          variant="secondary"
+          onClick={() =>
+            goTo({ page: 'Settings', tasksTab: 'board', filter: 'All', technical: 'list', stack: [] })
+          }
+        >
+          Open technical tools
+        </Button>
       </section>
       <HostTools />
       {confirm && !locked && (
