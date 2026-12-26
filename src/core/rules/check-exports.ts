@@ -1,14 +1,25 @@
+import { isEntry } from './module-map.js';
+import { isScript } from './rule-files.js';
 import type { RuleCheck, RuleHit } from './rule-types.js';
 
 // Each name an entry exports must be declared by its module; a declared name no entry exports is a note.
-export const checkExports: RuleCheck = ({ rule, map, files, graph, notes }) => {
+// An entry may be a glob: every project script it matches is an entry file.
+export const checkExports: RuleCheck = ({ rule, map, files, source, graph, notes }) => {
   if (!map) return [];
   const hits: RuleHit[] = [];
   for (const [moduleName, spec] of Object.entries(map.modules)) {
-    if (spec.exports === undefined || spec.entry === undefined) continue;
+    const patterns = spec.entry;
+    if (patterns === undefined) continue;
+    const entryFiles = source.list.filter((file) => isScript(file) && isEntry(patterns, file));
+    for (const pattern of patterns) {
+      if (!source.list.some((file) => isEntry([pattern], file))) {
+        notes.push(`${rule.id} entry ${pattern} for module ${moduleName} matches no file.`);
+      }
+    }
+    if (spec.exports === undefined) continue;
     const declared = new Set(spec.exports);
     const exported = new Set<string>();
-    for (const entry of spec.entry) {
+    for (const entry of entryFiles) {
       const names = graph.exportNames(entry);
       for (const name of names) exported.add(name);
       if (!files.includes(entry)) continue;
