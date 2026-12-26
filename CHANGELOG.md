@@ -18,9 +18,20 @@
 - Business report: `nativ scorecard --report this-week|last-week|milestone` prints results, quality, cost, open risks and what is missing, from stored records only, with no model call. `--json` is available. See [`nativ scorecard`](docs/reference.md#nativ-scorecard)
 - Studio API 1.7.0 carries explanations, outcome fields and the business report. The change is additive
 - Agent instructions ask for plain words in every request, every finished task and every blocked task, written for a business owner
+- Studio for a business owner (#104): Overview is a weekly report with Needs you, Finished, In progress, At risk and Cost. Needs you is a page of questions, each with a decision card: what a yes and a no change, the risk, the advice, and a closed Technical details. Activity has Updates, Past decisions (with undo where Core allows it) and Reports (with Copy report). An agent can be messaged from Agents → Directory. See [Studio for a business owner](docs/reference.md#the-new-studio)
+- Settings → Technical (#104) is one closed area with worktrees (merge and remove), code changes and file risk, usage, benchmarks (run with a confirmation), transcripts and raw logs, the agent run timeline, providers and keys (refresh all), triage, project limits, database and previous Studio, and add task
+- Ctrl K or Cmd K opens Find a page on every page: pages, reports, waiting decisions, tasks and Technical tools by name, and Refresh project. / focuses the task search on Tasks (#104)
+- Provider keys can be added, replaced and removed in Studio. Each change needs the 6-digit code that `nativ studio` prints in its terminal, valid for 2 minutes. Three wrong codes wait 30 seconds, then 2 minutes, then 10 minutes (#116). See [Providers](docs/reference.md#providers)
+- `tests/test-studio-deprecation.mjs` checks that the previous Studio shows its deprecation line once and still serves its dashboard
+
+### Changed
+
+- Studio pages use plain business names and the approved business design (#104, #111). Ctrl K no longer focuses the page search; it opens Find a page
+- Settings shows your project name, Appearance and one Technical row; the project limits, Home layout and database tools moved under Technical (#104)
 
 ### Deprecated
 
+- The previous Studio (`nativ studio --legacy` and `nativ db ui`) is deprecated. It shows one line on every page saying so, and it still works. Removal needs your explicit approval in issue #104; `nativ studio --legacy` keeps working until then. See [migration](studio/docs/migration.md)
 - Eight old command names still work and print one line on stderr: `tasks` (use `task list`), `task verify` (`verify`), `runs replay` (`runs show`), `worktree cleanup` (`worktree remove`), `queue start` (`run`), `queue status` (`run status`), `queue pause` (`run pause`) and `queue stop` (`run stop`). They keep the same output and exit codes, and will be removed in the next major release, not before (#79). See [Deprecated command names](docs/reference.md#deprecated-command-names)
 
 ### Fixes
@@ -42,6 +53,7 @@
 - A key set in a `NATIV_` variable is never changed by Studio. Saving or removing a key there is refused, and the message says to unset the variable (#116)
 - Every Studio route that changes something needs a person. Without the owner launch cookie it answers `403 HUMAN_KEY_REQUIRED` and changes nothing (#104)
 - A worktree whose task is running cannot be removed from Studio (#104)
+- A provider key that Studio reported as working had not been tried with the provider. Studio now checks a key with the provider before it saves it, and a key the provider refuses is never saved (#116). See [Saving a key](docs/reference.md#providers)
 
 ## 3.9.0 - 2026-12-26
 
