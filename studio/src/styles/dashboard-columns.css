@@ -34,11 +34,11 @@
   border-bottom: 1px solid var(--divider);
   min-height: 68px;
 }
-:is(.assignments, .activity-board) .tabs-content:focus-visible {
+.assignments .tabs-content:focus-visible {
   border-radius: var(--radius-control);
   outline-offset: -2px;
 }
-:is(.activity-board, .model-board) .empty {
+.model-board .empty {
   padding-block: var(--space-6);
   min-height: clamp(240px, 32cqi, 380px);
   text-align: center;
@@ -47,9 +47,6 @@
   .dashboard.model-board {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'meta' 'side' 'primary';
-  }
-  .model-board:has(.dashboard-side > :only-child) {
-    grid-template-areas: 'meta' 'primary';
   }
 }
 @container dashboard (max-width: 635px) {
@@ -66,7 +63,7 @@
   }
 }
 @container dashboard (max-width: 338px) {
-  :is(.activity-board, .model-board) {
+  .model-board {
     --pad: var(--space-3);
   }
   .dashboard-meta > span svg {
