@@ -16,6 +16,7 @@ const OWNERS = {
   escalations: ['src/modules/governance/escalation-store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
   rulesBaseline: ['src/core/rules/rule-baseline.ts'],
+  baselineHistory: ['src/core/rules/baseline-history.ts'],
   checkProofs: ['src/core/packs/pack-proof.ts'],
   proofArtifacts: ['src/core/acceptance/journey-artifacts.ts'],
   learnings: ['src/core/learnings.ts'],

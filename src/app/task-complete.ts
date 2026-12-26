@@ -20,6 +20,7 @@ import { checkIntegrity, runGate } from './task-gate.js';
 import { runProjectChecks } from './project-checks.js';
 import { checkTaskChange, checkTaskScope, snapshotDirtyFiles, gateOutput } from './task-change-check.js';
 import { propertyHint } from './property-hint.js';
+import { shrinkTaskBaseline } from './baseline-shrink.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
 function changedDuringVerification(
@@ -144,6 +145,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;
   if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent, undefined, changes);
+  // A worktree's fix is not in the main checkout yet; its merge shrinks the baseline instead.
+  if (done.written && workDir === targetDir) await shrinkTaskBaseline(targetDir, task);
   CircuitBreaker.recordSuccess(targetDir, taskId);
   CircuitBreaker.clearBaseline(targetDir, taskId);
   const closed = closeEscalationsForTask(targetDir, taskId, 'Closed automatically: the task was completed.');
