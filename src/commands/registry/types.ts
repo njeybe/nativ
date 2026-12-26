@@ -16,6 +16,10 @@ export interface CliSpec {
   usage: string;
   description: string;
   aliases?: string[];
+  // The new command name when this whole record is deprecated, e.g. 'run status'.
+  replacedBy?: string;
+  // The new command name for each deprecated alias, e.g. { replay: 'runs show' }.
+  aliasReplacedBy?: Record<string, string>;
   // The subcommand a bare group runs, e.g. digest list.
   isDefault?: boolean;
   options: OptionSpec[];

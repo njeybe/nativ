@@ -53,6 +53,11 @@ export const CORE_GROUPS: GroupSpec[] = [
 ];
 
 const SKILLS_FILES: OptionSpec = { flags: '--files <globs>', help: 'Comma-separated file globs', required: true };
+// The old name keeps its handler; only its cli spec says which command replaces it.
+function deprecatedAs(rec: CommandRecord, replacement: string): CommandRecord {
+  return { ...rec, cli: { ...rec.cli!, replacedBy: replacement } };
+}
+
 const SKILLS_ROLE: OptionSpec = { flags: '--role <role>', help: 'Only tasks of this role' };
 const planEditRoles = () => ROLE_TABLE.filter((r) => r.verbs.includes('plan edit')).map((r) => r.id);
 
@@ -408,7 +413,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     ],
     load: async () => (await import('../validate.js')).runValidate as Fn,
   }),
-  record({ id: 'tasks', path: ['tasks'], usage: 'tasks [targetDir]', ...TASK_LIST }),
+  deprecatedAs(record({ id: 'tasks', path: ['tasks'], usage: 'tasks [targetDir]', ...TASK_LIST }), 'task list'),
   record({ id: 'verify', path: ['verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY }),
   record({
     id: 'bench', path: ['bench'], usage: 'bench [targetDir]',

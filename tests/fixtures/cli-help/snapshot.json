@@ -1663,7 +1663,7 @@
   {
     "name": "nativ tasks",
     "aliases": [],
-    "description": "List all project tasks with optional filters (--available, --status, --milestone, --json)",
+    "description": "List all project tasks with optional filters (--available, --status, --milestone, --json) (deprecated: use task list)",
     "arguments": [
       {
         "name": "targetDir",
@@ -1754,7 +1754,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ tasks [options] [targetDir]\n\nList all project tasks with optional filters (--available, --status,\n--milestone, --json)\n\nOptions:\n  -a, --available        Show only available unblocked tasks ready for\n                         execution\n  -s, --status <status>  Filter tasks by status (pending, in_progress,\n                         completed, blocked)\n  -m, --milestone <id>   Filter tasks by milestone ID or name\n  --fast-path            Show only fast-path tasks\n  --json                 Output filtered tasks as JSON (a summary per task)\n  --full                 With --json, include every task field\n  -h, --help             display help for command\n"
+    "help": "Usage: nativ tasks [options] [targetDir]\n\nList all project tasks with optional filters (--available, --status,\n--milestone, --json) (deprecated: use task list)\n\nOptions:\n  -a, --available        Show only available unblocked tasks ready for\n                         execution\n  -s, --status <status>  Filter tasks by status (pending, in_progress,\n                         completed, blocked)\n  -m, --milestone <id>   Filter tasks by milestone ID or name\n  --fast-path            Show only fast-path tasks\n  --json                 Output filtered tasks as JSON (a summary per task)\n  --full                 With --json, include every task field\n  -h, --help             display help for command\n"
   },
   {
     "name": "nativ verify",
@@ -1988,7 +1988,7 @@
     "description": "Manage task lifecycle and JIT context slicing in .ai/master_plan.json",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                      display help for command\n\nCommands:\n  list [options] [targetDir]                      List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]               Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  quick [options] <goal> [targetDir]              Add a fast-path task with its files and check, and start it in one step\n  next [options] [targetDir]                      Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]             Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]            Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]         Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]           Execute task verification commands to prevent regressions and validate build health\n  ask <taskId> <question> [targetDir]             Record a question on a task you are working on and wait for the answer\n  answer [options] <taskId> <answer> [targetDir]  PM only: answer the pending question of a task\n  reclaim [options] [taskId] [targetDir]          Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]            Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]         Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]    Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]           Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                  display help for command\n"
+    "help": "Usage: nativ task [options] [command]\n\nManage task lifecycle and JIT context slicing in .ai/master_plan.json\n\nOptions:\n  -h, --help                                      display help for command\n\nCommands:\n  list [options] [targetDir]                      List all project tasks with optional filters (--available, --status, --milestone, --json)\n  add [options] <title> [targetDir]               Append a task to .ai/master_plan.json with an auto-incremented ID (planned or --fast-path track)\n  quick [options] <goal> [targetDir]              Add a fast-path task with its files and check, and start it in one step\n  next [options] [targetDir]                      Inspect the next executable task and its JIT contract slice\n  show [options] <taskId> [targetDir]             Show one task in full, from the plan or from its archive file\n  start [options] <taskId> [targetDir]            Claim a pending task whose dependencies are done and mark it in_progress\n  complete [options] <taskId> [targetDir]         Mark a task as completed (executes verification command unless --no-verify is passed)\n  verify [options] [taskId] [targetDir]           Execute task verification commands to prevent regressions and validate build health (deprecated: use verify)\n  ask <taskId> <question> [targetDir]             Record a question on a task you are working on and wait for the answer\n  answer [options] <taskId> <answer> [targetDir]  PM only: answer the pending question of a task\n  reclaim [options] [taskId] [targetDir]          Put in_progress tasks whose agent stopped back to pending (claims older than --older-than hours)\n  block [options] <taskId> [targetDir]            Mark a task as blocked with a required reason\n  escalate [options] <taskId> [targetDir]         Escalate an architectural/contract blocker to the Architect role (.ai/escalation.json)\n  propose-patch [options] <taskId> [targetDir]    Propose a modification to .ai/db_schema.json or .ai/api_contracts.json through the Contract Governor\n  unlock [options] <taskId> [targetDir]           Emergency override: let the task edit files outside its targetFiles (contracts and secrets stay protected)\n  help [command]                                  display help for command\n"
   },
   {
     "name": "nativ task list",
@@ -2731,7 +2731,7 @@
   {
     "name": "nativ task verify",
     "aliases": [],
-    "description": "Execute task verification commands to prevent regressions and validate build health",
+    "description": "Execute task verification commands to prevent regressions and validate build health (deprecated: use verify)",
     "arguments": [
       {
         "name": "taskId",
@@ -2843,7 +2843,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
+    "help": "Usage: nativ task verify [options] [taskId] [targetDir]\n\nExecute task verification commands to prevent regressions and validate build\nhealth (deprecated: use verify)\n\nOptions:\n  -a, --all             Run verification commands for all completed tasks in\n                        the project\n  -m, --milestone <id>  Run verification commands for all tasks in a specific\n                        milestone\n  --json                Output verification telemetry as JSON\n  --timeout <ms>        Execution timeout in milliseconds per command (default\n                        120000)\n  --isolation <mode>    Run checks in place (none) or in a clean copy (clean)\n  --clean               Short for --isolation clean\n  --seed <n>            Reuse this seed for every acceptance check with seed:\n                        true\n  -h, --help            display help for command\n"
   },
   {
     "name": "nativ task ask",
@@ -4478,12 +4478,12 @@
     "description": "Run the plan in the background: parallel workers, merges, milestone checks",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ queue [options] [command]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n\nOptions:\n  -h, --help                    display help for command\n\nCommands:\n  start [options] [targetDir]   Start the queue (holds the orchestrator lock\n                                until it stops)\n  stop [options] [targetDir]    Ask the running queue to stop\n  pause [options] [targetDir]   Pause the running queue after its active runs,\n                                or resume it\n  status [options] [targetDir]  Show the running queue\n  help [command]                display help for command\n"
+    "help": "Usage: nativ queue [options] [command]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n\nOptions:\n  -h, --help                    display help for command\n\nCommands:\n  start [options] [targetDir]   Start the queue (holds the orchestrator lock\n                                until it stops) (deprecated: use run)\n  stop [options] [targetDir]    Ask the running queue to stop (deprecated: use\n                                run stop)\n  pause [options] [targetDir]   Pause the running queue after its active runs,\n                                or resume it (deprecated: use run pause)\n  status [options] [targetDir]  Show the running queue (deprecated: use run\n                                status)\n  help [command]                display help for command\n"
   },
   {
     "name": "nativ queue start",
     "aliases": [],
-    "description": "Start the queue (holds the orchestrator lock until it stops)",
+    "description": "Start the queue (holds the orchestrator lock until it stops) (deprecated: use run)",
     "arguments": [
       {
         "name": "targetDir",
@@ -4535,12 +4535,12 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ queue start [options] [targetDir]\n\nStart the queue (holds the orchestrator lock until it stops)\n\nOptions:\n  --concurrency <n>  Workers at once, 1 to 8\n  --engine <engine>  cli or native\n  --detach           Run as a background process and return its pid\n  -h, --help         display help for command\n"
+    "help": "Usage: nativ queue start [options] [targetDir]\n\nStart the queue (holds the orchestrator lock until it stops) (deprecated: use\nrun)\n\nOptions:\n  --concurrency <n>  Workers at once, 1 to 8\n  --engine <engine>  cli or native\n  --detach           Run as a background process and return its pid\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ queue stop",
     "aliases": [],
-    "description": "Ask the running queue to stop",
+    "description": "Ask the running queue to stop (deprecated: use run stop)",
     "arguments": [
       {
         "name": "targetDir",
@@ -4566,12 +4566,12 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ queue stop [options] [targetDir]\n\nAsk the running queue to stop\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
+    "help": "Usage: nativ queue stop [options] [targetDir]\n\nAsk the running queue to stop (deprecated: use run stop)\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ queue pause",
     "aliases": [],
-    "description": "Pause the running queue after its active runs, or resume it",
+    "description": "Pause the running queue after its active runs, or resume it (deprecated: use run pause)",
     "arguments": [
       {
         "name": "targetDir",
@@ -4623,10 +4623,98 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ queue pause [options] [targetDir]\n\nPause the running queue after its active runs, or resume it\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ queue pause [options] [targetDir]\n\nPause the running queue after its active runs, or resume it (deprecated: use\nrun pause)\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ queue status",
+    "aliases": [],
+    "description": "Show the running queue (deprecated: use run status)",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--json",
+        "description": "Output as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ queue status [options] [targetDir]\n\nShow the running queue (deprecated: use run status)\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+  },
+  {
+    "name": "nativ run",
+    "aliases": [],
+    "description": "Run the plan in the background: parallel workers, merges, milestone checks",
+    "arguments": [
+      {
+        "name": "targetDir",
+        "required": false,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--concurrency <n>",
+        "description": "Workers at once, 1 to 8",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--engine <engine>",
+        "description": "cli or native",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--detach",
+        "description": "Run as a background process and return its pid",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ run [options] [command] [targetDir]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n\nOptions:\n  --concurrency <n>             Workers at once, 1 to 8\n  --engine <engine>             cli or native\n  --detach                      Run as a background process and return its pid\n  -h, --help                    display help for command\n\nCommands:\n  status [options] [targetDir]  Show the running queue\n  pause [options] [targetDir]   Pause the run after its active tasks, or resume\n                                it\n  stop [options] [targetDir]    Ask the run to stop (nativ stop is for chat\n                                agents)\n  help [command]                display help for command\n"
+  },
+  {
+    "name": "nativ run status",
     "aliases": [],
     "description": "Show the running queue",
     "arguments": [
@@ -4654,100 +4742,12 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ queue status [options] [targetDir]\n\nShow the running queue\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
-  },
-  {
-    "name": "nativ run",
-    "aliases": [],
-    "description": "Run the plan in the background: parallel workers, merges, milestone checks (queue start)",
-    "arguments": [
-      {
-        "name": "targetDir",
-        "required": false,
-        "variadic": false,
-        "description": "",
-        "defaultValue": null,
-        "choices": null
-      }
-    ],
-    "options": [
-      {
-        "flags": "--concurrency <n>",
-        "description": "Workers at once, 1 to 8",
-        "required": true,
-        "optional": false,
-        "mandatory": false,
-        "negate": false,
-        "variadic": false,
-        "hidden": false,
-        "defaultValue": null,
-        "defaultValueDescription": null,
-        "choices": null
-      },
-      {
-        "flags": "--engine <engine>",
-        "description": "cli or native",
-        "required": true,
-        "optional": false,
-        "mandatory": false,
-        "negate": false,
-        "variadic": false,
-        "hidden": false,
-        "defaultValue": null,
-        "defaultValueDescription": null,
-        "choices": null
-      },
-      {
-        "flags": "--detach",
-        "description": "Run as a background process and return its pid",
-        "required": false,
-        "optional": false,
-        "mandatory": false,
-        "negate": false,
-        "variadic": false,
-        "hidden": false,
-        "defaultValue": null,
-        "defaultValueDescription": null,
-        "choices": null
-      }
-    ],
-    "help": "Usage: nativ run [options] [command] [targetDir]\n\nRun the plan in the background: parallel workers, merges, milestone checks\n(queue start)\n\nOptions:\n  --concurrency <n>             Workers at once, 1 to 8\n  --engine <engine>             cli or native\n  --detach                      Run as a background process and return its pid\n  -h, --help                    display help for command\n\nCommands:\n  status [options] [targetDir]  Show the running queue (queue status)\n  pause [options] [targetDir]   Pause the run after its active tasks, or resume\n                                it (queue pause)\n  stop [options] [targetDir]    Ask the run to stop (queue stop; nativ stop is\n                                for chat agents)\n  help [command]                display help for command\n"
-  },
-  {
-    "name": "nativ run status",
-    "aliases": [],
-    "description": "Show the running queue (queue status)",
-    "arguments": [
-      {
-        "name": "targetDir",
-        "required": false,
-        "variadic": false,
-        "description": "",
-        "defaultValue": null,
-        "choices": null
-      }
-    ],
-    "options": [
-      {
-        "flags": "--json",
-        "description": "Output as JSON",
-        "required": false,
-        "optional": false,
-        "mandatory": false,
-        "negate": false,
-        "variadic": false,
-        "hidden": false,
-        "defaultValue": null,
-        "defaultValueDescription": null,
-        "choices": null
-      }
-    ],
-    "help": "Usage: nativ run status [options] [targetDir]\n\nShow the running queue (queue status)\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
+    "help": "Usage: nativ run status [options] [targetDir]\n\nShow the running queue\n\nOptions:\n  --json      Output as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ run pause",
     "aliases": [],
-    "description": "Pause the run after its active tasks, or resume it (queue pause)",
+    "description": "Pause the run after its active tasks, or resume it",
     "arguments": [
       {
         "name": "targetDir",
@@ -4799,12 +4799,12 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ run pause [options] [targetDir]\n\nPause the run after its active tasks, or resume it (queue pause)\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
+    "help": "Usage: nativ run pause [options] [targetDir]\n\nPause the run after its active tasks, or resume it\n\nOptions:\n  --resume      Clear the pause request\n  --after-step  Also stop live agents after their current step\n  --json        Output as JSON\n  -h, --help    display help for command\n"
   },
   {
     "name": "nativ run stop",
     "aliases": [],
-    "description": "Ask the run to stop (queue stop; nativ stop is for chat agents)",
+    "description": "Ask the run to stop (nativ stop is for chat agents)",
     "arguments": [
       {
         "name": "targetDir",
@@ -4830,7 +4830,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ run stop [options] [targetDir]\n\nAsk the run to stop (queue stop; nativ stop is for chat agents)\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
+    "help": "Usage: nativ run stop [options] [targetDir]\n\nAsk the run to stop (nativ stop is for chat agents)\n\nOptions:\n  --now       Abort the active runs instead of waiting\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ learn",
