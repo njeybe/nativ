@@ -1,7 +1,6 @@
 import fs from 'node:fs';
-import { resolveState, STATE_NAMES, LEGACY_DIRS } from '../../modules/state/index.js';
+import { execText, resolveState, STATE_NAMES, LEGACY_DIRS } from '../../modules/state/index.js';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 
 /** One nativ command: its own flags and its subcommands. */
 export interface CommandSpec {
@@ -57,9 +56,8 @@ function codeText(root: string): string {
   if (hit !== undefined) return hit;
   let files: string[] = [];
   try {
-    const opts = { cwd: root, encoding: 'utf8' as const, stdio: ['ignore', 'pipe', 'ignore'] as const };
-    files = execFileSync('git', ['ls-files'], { ...opts, stdio: [...opts.stdio] })
-      .split(/\r?\n/).filter((f) => CODE_EXTS.test(f));
+    const out = execText('git', ['ls-files'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
+    files = out.split(/\r?\n/).filter((f) => CODE_EXTS.test(f));
   } catch {
     files = [];
   }

@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process';
 import type { CheckPack } from './pack-schema.js';
+import { runSync } from '../../modules/state/index.js';
 import { detectPackageManager, detectPacks, matchesDetect } from './pack-detect.js';
 
 export interface QuickResult {
@@ -9,7 +9,7 @@ export interface QuickResult {
   pass: boolean;
 }
 
-/** Quotes one path for the shell spawnSync uses: cmd.exe on win32, else POSIX. */
+/** Quotes one path for the shell that runs the check: cmd.exe on win32, else POSIX. */
 export function shellQuote(file: string, platform: string = process.platform): string {
   if (platform === 'win32') return `"${file.replaceAll('"', '""')}"`;
   return `'${file.replaceAll("'", "'\\''")}'`;
@@ -18,7 +18,7 @@ export function shellQuote(file: string, platform: string = process.platform): s
 /** Changed and untracked files from git; throws when git fails. */
 export function gitChangedFiles(root: string): string[] {
   const run = (args: string[]) => {
-    const res = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    const res = runSync('git', args, { cwd: root, encoding: 'utf8' });
     if (res.error || res.status !== 0) {
       const why = res.error?.message ?? res.stderr?.trim() ?? `exit ${res.status}`;
       throw new Error(`git ${args[0]} failed: ${why}`);
@@ -45,7 +45,7 @@ export function runQuickChecks(
       if (check.requires && !matchesDetect(root, check.requires)) continue;
       const command = check.command.replaceAll('{pm}', pm).replaceAll('{files}', quoted);
       const timeout = check.timeoutSeconds ? check.timeoutSeconds * 1000 : undefined;
-      const run = spawnSync(command, { cwd: root, shell: true, stdio: 'inherit', timeout });
+      const run = runSync(command, [], { cwd: root, shell: true, stdio: 'inherit', timeout });
       out.push({ pack: pack.id, check: check.id, command, pass: run.status === 0 });
     }
   }
