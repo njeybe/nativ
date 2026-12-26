@@ -16,6 +16,7 @@ const dist = (p) => pathToFileURL(path.join(repoRoot, 'dist', p)).href;
 const { generateContractTests, buildEndpointSuite, TestGenError } = await import(dist('core/test-generator.js'));
 const { parseFieldDescriptor } = await import(dist('core/test-generator-types.js'));
 const { startStudioServer } = await import(dist('server/studio-server.js'));
+const { createStudioSession } = await import(dist('server/studio-session.js'));
 const ts = (await import('typescript')).default;
 
 const execFileAsync = promisify(execFile);
@@ -422,10 +423,13 @@ try {
   check('nativ test gen: --dry-run --json returns the contract shape; invalid framework exits 1 with a JSON error');
 
   // 9. Studio endpoint
-  studio = await startStudioServer({ port: 0, cwd: project, connections: { dev: null, prod: null } });
+  const human = createStudioSession();
+  const humanKey = new URL(human.launchUrl('http://127.0.0.1:1/')).searchParams.get('key');
+  studio = await startStudioServer({ port: 0, cwd: project, connections: { dev: null, prod: null }, human });
   const studioUrl = `http://localhost:${studio.server.address().port}/api/tests/generate`;
   const post = async (body) => {
-    const res = await fetch(studioUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const headers = { 'Content-Type': 'application/json', Cookie: `nativ_studio_key=${humanKey}` };
+    const res = await fetch(studioUrl, { method: 'POST', headers, body: JSON.stringify(body) });
     return { status: res.status, body: await res.json() };
   };
   const dry = await post({ dryRun: true, framework: 'pytest' });
