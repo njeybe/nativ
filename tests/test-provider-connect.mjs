@@ -35,6 +35,20 @@ function deps(store, extra = {}) {
   return { spawn, hasBinary: () => true, env: {}, refuse, saveKey, keySource, fetch: accepting, ...extra };
 }
 
+// Records the order of provider checks and saves, so a save ahead of the check shows up.
+function recorded(store, events, fetch) {
+  return deps(store, {
+    fetch: (...args) => {
+      events.push('check');
+      return fetch(...args);
+    },
+    saveKey: (provider, value) => {
+      events.push('save');
+      return store.saveKey(provider, value);
+    },
+  });
+}
+
 function storeError(code) {
   const err = new Error('fixed');
   err.code = code;
@@ -178,14 +192,25 @@ const verdicts = [
 const NEW = 'fake-new-key-777';
 for (const [label, fetch, code] of verdicts) {
   const store = fakeStore({ 'openai-api': OLD });
-  const result = await connect(root5, 'openai-api', { apiKey: NEW }, deps(store, { fetch }));
+  const events = [];
+  const result = await connect(root5, 'openai-api', { apiKey: NEW }, recorded(store, events, fetch));
   assert.equal(result.state, 'failed', label);
   assert.equal(result.code, code, label);
   assert.equal(result.checkError, undefined, `${label} is a refused key, not a failed check`);
+  assert.deepEqual(events, ['check'], `${label} is checked and never saved`);
   assert.equal(store.map.get('openai-api'), OLD, `${label} kept the saved key`);
   const text = JSON.stringify(result);
   assert.ok(!text.includes(NEW) && !text.includes(OLD) && !text.includes('fake network'), label);
 }
+
+// An accepted key is checked first and saved exactly once.
+const acceptedEvents = [];
+const acceptedStore = fakeStore();
+const acceptedDeps = recorded(acceptedStore, acceptedEvents, accepting);
+const acceptedResult = await connect(root5, 'openai-api', { apiKey: NEW }, acceptedDeps);
+assert.equal(acceptedResult.state, 'connected');
+assert.equal(acceptedEvents.filter((event) => event === 'save').length, 1);
+assert.ok(acceptedEvents.indexOf('check') < acceptedEvents.indexOf('save'));
 
 // A slow provider past the limit is unreachable; one inside the limit is accepted.
 const slowStore = fakeStore({ 'openai-api': OLD });
@@ -213,14 +238,20 @@ const countingFetch = async () => {
   return accepting();
 };
 const badKeys = ['has space inside', 'tab\there', 'ctrl\u0007char', 'ключ-non-ascii', 'x'.repeat(513)];
+let saveCalls = 0;
 for (const value of badKeys) {
   const store = fakeStore();
-  const result = await connect(root5, 'openai-api', { apiKey: value }, deps(store, { fetch: countingFetch }));
+  const saveKey = (provider, saved) => {
+    saveCalls++;
+    return store.saveKey(provider, saved);
+  };
+  const result = await connect(root5, 'openai-api', { apiKey: value }, deps(store, { fetch: countingFetch, saveKey }));
   assert.equal(result.code, 'KEY_INVALID_FORMAT');
   assert.equal(store.map.size, 0);
   assert.ok(!JSON.stringify(result).includes(value));
 }
 assert.equal(providerCalls, 0);
+assert.equal(saveCalls, 0);
 const trimmed = fakeStore();
 const padded = await connect(root5, 'openai-api', { apiKey: '  fake-trimmed-key-1  ' }, deps(trimmed));
 assert.equal(padded.state, 'connected');
