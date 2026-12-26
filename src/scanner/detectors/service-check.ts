@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { detectEcosystems, NO_ECOSYSTEM_CHECK } from './ecosystem-detector.js';
+import { isSafeName, quoteName } from './native-ecosystems.js';
 import { listServiceFolders, matchesWorkspace } from './workspace-detector.js';
 
 export interface ServiceCheckInput {
@@ -18,20 +19,15 @@ interface CheckPart {
   check: string;
 }
 
-// Only letters, digits, spaces and . _ - @ + reach the command, so double quotes are safe.
-const SAFE_SEGMENT = /^[\p{L}\p{Nd} ._@+-]+$/u;
-
-// A folder with another character, or a segment starting with a dash, is left out of the command.
+// A folder with a segment that is not a safe name is left out of the command.
 function isSafeFolder(folder: string): boolean {
-  return folder.split('/').every((segment) => SAFE_SEGMENT.test(segment) && !segment.startsWith('-'));
+  return folder.split('/').every(isSafeName);
 }
 
-// Plain names stay bare; names with a space are double-quoted.
-function quoteSegment(segment: string): string {
-  return /^[\w.@+-]+$/.test(segment) ? segment : `"${segment}"`;
-}
-
-function checkFolder(root: string, folder: string): { manifests: string[]; check: string } {
+function checkFolder(
+  root: string,
+  folder: string,
+): { manifests: string[]; check: string; note?: string } {
   const absolute = path.join(root, folder);
   const profile = detectEcosystems(
     absolute,
@@ -39,7 +35,11 @@ function checkFolder(root: string, folder: string): { manifests: string[]; check
     (relPath) => fs.existsSync(path.join(absolute, relPath)),
     (filePath) => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''),
   );
-  return { manifests: profile.ecosystemManifests, check: profile.verificationCommand };
+  return {
+    manifests: profile.ecosystemManifests,
+    check: profile.verificationCommand,
+    note: profile.verificationNote,
+  };
 }
 
 const NATIVE_SHELL_FOLDERS = ['android', 'ios', 'macos', 'windows', 'linux'];
@@ -81,7 +81,7 @@ function joinParts(parts: CheckPart[]): string {
   for (const part of parts) {
     const target = part.folder ? part.folder.split('/') : [];
     for (let level = 0; level < inside.length; level++) steps.push('cd ..');
-    for (const segment of target) steps.push(`cd ${quoteSegment(segment)}`);
+    for (const segment of target) steps.push(`cd ${quoteName(segment)}`);
     steps.push(part.check);
     inside = target;
   }
@@ -96,11 +96,13 @@ export function buildServiceCheck(root: string, input: ServiceCheckInput): Servi
 
   const parts: CheckPart[] = rootHasCheck ? [{ folder: '', check: rootCheck }] : [];
   const unknownFolders: string[] = [];
+  const notes: string[] = [];
   for (const folder of listServiceFolders(root)) {
     if (isNativeShellOfMobileApp(root, folder)) continue;
     if (isCoveredByRootCheck(root, folder, declaredWorkspaces)) continue;
-    const { manifests, check } = checkFolder(root, folder);
+    const { manifests, check, note } = checkFolder(root, folder);
     if (manifests.length === 0) continue;
+    if (note) notes.push(`${folder}: ${note}`);
     if (check === NO_ECOSYSTEM_CHECK || !isSafeFolder(folder)) {
       unknownFolders.push(folder);
     } else {
@@ -108,9 +110,10 @@ export function buildServiceCheck(root: string, input: ServiceCheckInput): Servi
     }
   }
 
-  const note = unknownFolders.length > 0
-    ? `No known check for ${unknownFolders.join(', ')}, so they are not checked.`
-    : undefined;
+  if (unknownFolders.length > 0) {
+    notes.unshift(`No known check for ${unknownFolders.join(', ')}, so they are not checked.`);
+  }
+  const note = notes.length > 0 ? notes.join(' ') : undefined;
   if (parts.length === 0) return { command: NO_ECOSYSTEM_CHECK, note };
   return { command: joinParts(parts), note };
 }

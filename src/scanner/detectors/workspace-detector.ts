@@ -25,12 +25,21 @@ export interface WorkspaceDetectionResult {
 const SKIPPED_ROOT_ITEMS = ['node_modules', 'vendor', 'dist', 'build', 'templates', 'bin', 'public'];
 const NESTED_SERVICE_PARENTS = ['apps', 'packages', 'services'];
 
+// A broken symbolic link or an unreadable entry is not a folder; the scan skips it.
+function isDirectory(entry: string): boolean {
+  try {
+    return fs.statSync(entry).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function listChildDirs(dir: string): string[] {
-  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return [];
+  if (!isDirectory(dir)) return [];
   return fs
     .readdirSync(dir)
     .filter((name) => !name.startsWith('.'))
-    .filter((name) => fs.statSync(path.join(dir, name)).isDirectory())
+    .filter((name) => isDirectory(path.join(dir, name)))
     .sort();
 }
 
@@ -98,7 +107,7 @@ export function detectWorkspacesAndServices(
   const candidateWorkspaceDirs = ['apps', 'packages', 'services', 'libs', 'modules'];
   for (const wDir of candidateWorkspaceDirs) {
     const fullWDir = path.join(resolvedTarget, wDir);
-    if (fs.existsSync(fullWDir) && fs.statSync(fullWDir).isDirectory()) {
+    if (isDirectory(fullWDir)) {
       keyDirectories.push(wDir);
       if (!monorepoWorkspaces.includes(`${wDir}/*`)) {
         monorepoWorkspaces.push(`${wDir}/*`);
@@ -107,7 +116,7 @@ export function detectWorkspacesAndServices(
         const children = fs.readdirSync(fullWDir);
         for (const child of children) {
           const childPath = path.join(fullWDir, child);
-          if (fs.statSync(childPath).isDirectory()) {
+          if (isDirectory(childPath)) {
             if (
               fs.existsSync(path.join(childPath, 'package.json')) ||
               fs.existsSync(path.join(childPath, 'go.mod')) ||
@@ -143,7 +152,7 @@ export function detectWorkspacesAndServices(
       }
 
       const itemPath = path.join(resolvedTarget, item);
-      if (fs.existsSync(itemPath) && fs.statSync(itemPath).isDirectory()) {
+      if (isDirectory(itemPath)) {
         const subPathItem = (filename: string) => fs.existsSync(path.join(itemPath, filename));
 
         const subManifests: string[] = [];
