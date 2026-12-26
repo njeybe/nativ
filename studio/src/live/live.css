@@ -125,6 +125,10 @@
 .live .detail {
   overflow-wrap: anywhere;
 }
+/* A heading focused by script is not a control, so it shows no frame. */
+.live :is(h1, h2)[tabindex='-1']:focus-visible {
+  outline: none;
+}
 .live .card :is(b, small) {
   line-height: 1.4;
 }

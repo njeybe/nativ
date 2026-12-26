@@ -234,14 +234,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         )
       }
       searchField={
-        page === 'Activity' ? (
-          <DashboardSearch
-            label="Search activity"
-            placeholder="Search events, tasks, agents"
-            query={query}
-            setQuery={setQuery}
-          />
-        ) : page === 'Models' ? (
+        page === 'Models' ? (
           <DashboardSearch
             label="Search model assignments"
             placeholder="Search roles, models, providers"

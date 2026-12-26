@@ -171,6 +171,28 @@ test('a read-only viewer sees how to view reports in Reports', async ({ page }) 
   ).toBeVisible()
 })
 
+test('the Activity search sits at the right of the tabs line at 1440 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connect(page)
+  await nav(page, 'Activity').click()
+  const tabs = await page.getByRole('tablist', { name: 'Activity sections' }).boundingBox()
+  const search = await page.getByRole('searchbox').boundingBox()
+  if (!tabs || !search) throw new Error('Activity tabs or search are not laid out')
+  expect(search.x).toBeGreaterThanOrEqual(tabs.x + tabs.width)
+  expect(search.y < tabs.y + tabs.height && tabs.y < search.y + search.height).toBe(true)
+})
+
+test('the Activity search opens as a field under the tabs at 390 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  const tabs = await page.getByRole('tablist', { name: 'Activity sections' }).boundingBox()
+  const search = await page.getByRole('searchbox').boundingBox()
+  if (!tabs || !search) throw new Error('Activity tabs or search are not laid out')
+  expect(search.y).toBeGreaterThanOrEqual(tabs.y + tabs.height)
+  expect(search.width).toBeGreaterThan(200)
+})
+
 test('the Activity sections fit a 390 px phone without horizontal scroll', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await connect(page, true)

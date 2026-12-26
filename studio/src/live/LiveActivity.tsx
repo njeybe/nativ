@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DashboardSearch } from '../components/ui/DashboardSearch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
 import { PastDecisions } from './activity/PastDecisions'
 import { Reports } from './activity/Reports'
@@ -52,11 +53,19 @@ export function LiveActivity({ view, query, setQuery }: Props) {
   return (
     <div className="activity-page">
       <Tabs value={section} onValueChange={(value) => choose(value as Section)}>
-        <TabsList variant="line" aria-label="Activity sections">
-          <TabsTrigger value="updates">Updates</TabsTrigger>
-          <TabsTrigger value="decisions">Decisions</TabsTrigger>
-          <TabsTrigger value="reports">Reports</TabsTrigger>
-        </TabsList>
+        <div className="activity-bar">
+          <TabsList variant="line" aria-label="Activity sections">
+            <TabsTrigger value="updates">Updates</TabsTrigger>
+            <TabsTrigger value="decisions">Decisions</TabsTrigger>
+            <TabsTrigger value="reports">Reports</TabsTrigger>
+          </TabsList>
+          <DashboardSearch
+            label="Search activity"
+            placeholder="Search events, tasks, agents"
+            query={query}
+            setQuery={setQuery}
+          />
+        </div>
         <TabsContent value="updates">
           <Updates view={view} query={query} setQuery={setQuery} />
         </TabsContent>
