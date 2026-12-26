@@ -81,20 +81,6 @@
   height: auto;
   grid-area: 1 / 1;
 }
-.preview-Dark {
-  --preview-canvas: #101010;
-  --preview-panel: #1a1a1a;
-  --preview-edge: #303030;
-  --preview-ink: #fff;
-  --preview-line: #585858;
-}
-.preview-Light {
-  --preview-canvas: #f5f5f5;
-  --preview-panel: #fff;
-  --preview-edge: #dedede;
-  --preview-ink: #525252;
-  --preview-line: #c8c8c8;
-}
 .theme-preview svg + svg {
   clip-path: inset(0 0 0 50%);
 }
@@ -138,42 +124,6 @@
 }
 .appearance-card .switch small {
   margin-left: 31px;
-}
-.settings-page .dashboard-side {
-  grid-template-rows: auto 1fr;
-}
-.demo-select {
-  position: relative;
-  font-size: var(--text-control);
-  font-weight: 510;
-}
-.workspace-settings .demo-select {
-  margin: var(--space-3) 0;
-}
-.demo-select > svg {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--soft);
-}
-.demo-select select {
-  appearance: none;
-  padding-inline: 12px 32px;
-  font-weight: 460;
-  font-size: var(--text-small);
-}
-.workspace-settings p {
-  font-size: var(--text-small);
-  margin-bottom: var(--space-4);
-}
-.workspace-settings .link {
-  border-top: 1px solid var(--line);
-  width: 100%;
-  justify-content: space-between;
-  padding-top: 8px;
-  min-height: 52px;
 }
 .shortcuts dl {
   margin: 6px 0;
@@ -220,16 +170,8 @@
   .settings-page:has(.message) {
     grid-template-areas: 'meta' 'warning' 'appearance' 'side';
   }
-  .settings-page .dashboard-side {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto;
-  }
 }
 @container dashboard (max-width: 600px) {
-  .settings-page .dashboard-side {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .settings-page .switch {
     min-height: 80px;
     padding-block: var(--space-4);
@@ -245,9 +187,6 @@
   }
   .theme-label {
     font-size: var(--text-caption);
-  }
-  .demo-select select {
-    font-size: var(--text-body);
   }
 }
 @media (max-width: 680px) {
@@ -267,9 +206,6 @@
   :is(.demo, .live) .top .source-menu {
     padding-inline: 11px;
     gap: 6px;
-  }
-  .settings-page .dashboard-side {
-    grid-template-columns: minmax(0, 1fr);
   }
   .settings-done {
     grid-area: 1 / 2;
@@ -292,12 +228,6 @@
   }
   .settings-page .color-schemes {
     padding-block: 10px 16px;
-  }
-  .settings-page .demo-select {
-    margin-block: 5px;
-  }
-  .settings-page .workspace-settings p {
-    margin-block: 8px;
   }
 }
 @media (max-width: 355px) {

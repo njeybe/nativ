@@ -6,17 +6,8 @@
   .dashboard .card {
     border-radius: 19px;
   }
-  .phase-line {
-    grid-template-columns: minmax(0, 1fr) 9.25rem;
-  }
-  .run-track {
-    gap: 2px;
-  }
   .feed-list .line {
     padding-block: 9px;
-  }
-  .blocker-owner {
-    padding-top: 16px;
   }
 }
 @container dashboard (max-width: 730px) {
@@ -24,17 +15,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: 'summary summary' 'agents agents' 'release blocked' 'feed feed';
   }
-  .brief {
-    padding-block: 15px;
-  }
   .dashboard .link {
     font-size: var(--text-caption);
   }
   .dashboard .card header {
     gap: 4px;
-  }
-  .blocker-reason {
-    font-size: var(--text-small);
   }
   .feed-list .line {
     min-height: 52px;
@@ -42,40 +27,6 @@
   .feed-list .line .grow small {
     display: inline;
     margin-left: 10px;
-  }
-}
-@container release (max-width: 345px) {
-  .distribution {
-    grid-template-columns: minmax(0, 1.3fr) minmax(106px, 1fr);
-    gap: 4%;
-  }
-  .distribution .totals button {
-    font-size: var(--text-caption);
-    gap: 6px;
-    padding-inline: 4px;
-  }
-  .distribution .totals b {
-    font-size: var(--text-small);
-  }
-  .distribution .totals i {
-    width: 7px;
-    height: 7px;
-  }
-}
-@container release (max-width: 270px) {
-  .distribution {
-    grid-template-columns: minmax(0, 1fr) 99px;
-    gap: 10px;
-  }
-  .release-amount small {
-    font-size: 0.68rem;
-  }
-  .release-amount strong {
-    font-size: 1.56rem;
-  }
-  .distribution .totals button {
-    font-size: 0.75rem;
-    gap: 4px;
   }
 }
 @media (max-width: 680px) {
@@ -99,11 +50,6 @@
   .dashboard .card h2 {
     font-size: 1.06rem;
   }
-  .checkin {
-    display: grid;
-    gap: 0;
-    font-size: 0.81rem;
-  }
   .changes {
     justify-content: start;
     gap: 6px;
@@ -111,20 +57,6 @@
   .decisions {
     gap: 6px;
     margin-block: -4px 4px;
-  }
-  .brief {
-    column-gap: 9px;
-    padding-block: 13px;
-  }
-  .agent-label {
-    gap: 5px 8px;
-  }
-  .agent-label b {
-    font-size: 0.97rem;
-  }
-  .model-name {
-    padding: 1px 5px;
-    font-size: 0.72rem;
   }
   .agent-task {
     font-size: var(--text-small);
@@ -139,89 +71,8 @@
   .row-arrow {
     width: 14px;
   }
-  .phase-line {
-    grid-template-columns: minmax(0, 1fr) 7.9rem;
-    margin-top: 5px;
-    gap: 9px;
-  }
-  .phase-text {
-    font-size: 0.73rem;
-  }
-  .run-track {
-    height: 11px;
-    gap: 1px;
-  }
-  .run-track i {
-    height: 5px;
-  }
   .overview .warning {
     padding-block: var(--space-4);
-  }
-  .blocker-heading {
-    font-size: var(--text-small);
-  }
-  .blocker-task {
-    padding-top: 9px;
-    margin-bottom: 4px;
-    font-size: 1rem;
-  }
-  .blocker-reason {
-    font-size: 0.84rem;
-    line-height: 1.45;
-  }
-  .blocker-owner {
-    display: none;
-  }
-  .overview .release-panel {
-    padding-block: 6px;
-  }
-  .release-panel .release-link,
-  .release-panel .release-chart {
-    display: none;
-  }
-  .release-compact {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--soft);
-    font-weight: 440;
-  }
-  .release-compact b {
-    color: var(--ink);
-  }
-  .distribution {
-    display: block;
-  }
-  .release-strip {
-    display: flex;
-    gap: 4px;
-    margin-block: 5px 6px;
-  }
-  .release-strip i {
-    flex: 1;
-    height: 12px;
-    background: var(--tone);
-    border-radius: 3px;
-  }
-  .release-strip .Queued {
-    background: color-mix(in srgb, var(--soft) 45%, var(--surface));
-  }
-  .distribution .totals {
-    flex-direction: row;
-    gap: 1px;
-  }
-  .distribution .totals button {
-    padding: 0;
-    font-size: 0.76rem;
-    gap: 4px;
-  }
-  .distribution .totals i {
-    margin: 0;
-    width: 6px;
-    height: 6px;
-  }
-  .distribution .totals b {
-    font-size: var(--text-caption);
   }
   .dashboard .link {
     min-width: var(--target);
@@ -235,9 +86,6 @@
   .overview {
     --gap: 16px;
   }
-  .brief {
-    padding-block: 18px;
-  }
   .overview .warning {
     padding-block: 19px;
   }
@@ -246,23 +94,8 @@
   .dashboard {
     --pad: 12px;
   }
-  .checkin {
-    font-size: 0.76rem;
-  }
   .changes > svg:last-child {
     display: none;
-  }
-  .brief {
-    column-gap: 7px;
-  }
-  .agent-label {
-    gap: 5px;
-  }
-  .agent-label b {
-    font-size: 0.91rem;
-  }
-  .model-name {
-    font-size: 0.7rem;
   }
   .agent-task {
     font-size: 0.81rem;
@@ -270,49 +103,13 @@
   .agent-task small {
     margin-left: 1px;
   }
-  .phase-text {
-    font-size: 0.7rem;
-  }
-  .phase-line {
-    grid-template-columns: minmax(0, 1fr) 7.9rem;
-  }
-  .release-panel .release-compact {
-    font-size: 0.74rem;
-    gap: 5px;
-  }
-  .distribution .totals i {
-    display: none;
-  }
 }
 @media (max-width: 348px) {
-  .brief {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'icon role duration' 'icon task task' '. phase phase';
-  }
   .row-arrow {
-    display: none;
-  }
-  .overview .release-panel h2 {
-    font-size: 0.92rem;
-  }
-  .release-panel .link {
-    gap: 3px;
-  }
-  .distribution .totals button {
-    font-size: 0.71rem;
-  }
-  .distribution .totals b {
-    color: var(--tone);
-  }
-  .run-track i:nth-child(even) {
     display: none;
   }
   .changes > svg:first-child {
     display: none;
-  }
-  .agent-count {
-    height: 20px;
-    min-width: 20px;
   }
 }
 @media (max-width: 680px) and (max-height: 730px) {
@@ -325,16 +122,7 @@
   .overview {
     --gap: 9px;
   }
-  .overview .agent-panel {
-    padding-block: 3px;
-  }
-  .brief {
-    padding-block: 9px;
-  }
   .overview .warning {
     padding-block: 12px;
-  }
-  .blocker-task {
-    padding-top: 6px;
   }
 }

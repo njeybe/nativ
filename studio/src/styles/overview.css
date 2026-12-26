@@ -6,22 +6,10 @@
     'agents release'
     'feed blocked';
 }
-.checkin,
-.decisions,
-.elapsed,
-.phase-line,
-.blocker-owner,
-.blocker-heading {
+.decisions, .elapsed {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-.checkin {
-  grid-area: summary;
-  justify-content: space-between;
-  color: var(--soft);
-  font-size: var(--text-small);
-  padding-inline: 3px;
 }
 .changes {
   min-height: var(--target);
@@ -37,167 +25,11 @@
 .overview .clear > svg {
   color: var(--teal);
 }
-
-.agent-panel {
-  grid-area: agents;
-  display: flex;
-  flex-direction: column;
-}
-.brief {
-  flex: 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas:
-    'icon role duration arrow'
-    'icon task task arrow'
-    '. phase phase phase';
-  gap: 4px 12px;
-  width: 100%;
-  align-content: center;
-  padding-block: clamp(16px, 1.85cqi, 24px);
-}
-.brief + .brief {
-  border-top: 1px solid var(--divider);
-}
-.blocker-task small {
-  margin-left: 5px;
-}
 .elapsed {
   grid-area: duration;
   color: var(--soft);
   gap: 5px;
   white-space: nowrap;
-}
-.brief:hover :is(.row-arrow, .agent-label b) {
-  color: var(--accent);
-}
-.phase-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 11rem;
-  grid-area: phase;
-  gap: 14px;
-  margin-top: 9px;
-}
-.run-track {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  width: 100%;
-  height: 16px;
-}
-.run-track i {
-  flex: 1;
-  height: 7px;
-  border-radius: 2px;
-  background: var(--line);
-}
-.brief [data-step='check'] {
-  --phase: var(--teal);
-}
-.brief [data-step='work'] {
-  --phase: var(--blue);
-}
-.brief [data-step='fail'] {
-  --phase: var(--coral);
-}
-.run-track i[data-step] {
-  height: 100%;
-  background: var(--phase);
-}
-.phase-text {
-  color: var(--phase);
-  font-size: var(--text-caption);
-}
-.agent-panel .empty {
-  flex: 1;
-}
-
-.release-panel {
-  grid-area: release;
-  display: flex;
-  flex-direction: column;
-  container: release / inline-size;
-}
-.release-strip,
-.release-compact {
-  display: none;
-}
-.distribution {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 1.35fr 1fr;
-  align-items: center;
-  gap: 7%;
-}
-.release-chart {
-  display: grid;
-  position: relative;
-  width: 100%;
-  max-width: 230px;
-  justify-self: center;
-  border-radius: 50%;
-  justify-content: stretch;
-}
-.release-chart svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-.release-chart g {
-  stroke: var(--tone);
-  stroke-width: 4.2;
-  stroke-linecap: round;
-  transition: opacity var(--speed-fast);
-}
-.release-chart .Queued {
-  stroke: color-mix(in srgb, var(--soft) 45%, var(--surface));
-}
-.release-amount {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  gap: 3px;
-}
-.release-amount strong {
-  font-size: clamp(2rem, 11cqi, 3.15rem);
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-}
-.release-amount strong span {
-  font-size: 0.72em;
-}
-.release-amount small {
-  font-size: clamp(0.78rem, 3.65cqi, 0.92rem);
-}
-.release-chart:hover strong {
-  color: var(--accent);
-}
-.distribution .totals {
-  flex-direction: column;
-  gap: 2px;
-}
-.distribution .totals button {
-  justify-content: start;
-  color: var(--soft);
-  padding: 0 8px;
-  gap: 8px;
-  font-size: var(--text-small);
-  border-radius: 10px;
-}
-.distribution .totals button:hover {
-  color: var(--ink);
-  background-color: var(--subtle);
-}
-.distribution .totals b {
-  margin-left: auto;
-  font-size: var(--text-body);
-}
-.distribution .totals i {
-  display: block;
-  width: 9px;
-  height: 9px;
 }
 
 .overview .work-feed {
@@ -250,41 +82,6 @@
 }
 .overview .warning:hover {
   background: color-mix(in srgb, var(--coral) 11%, var(--panel-fill));
-}
-.blocker-heading {
-  width: 100%;
-  color: var(--coral);
-  font-weight: var(--weight-strong);
-  font-size: var(--text-body);
-}
-.blocker-heading svg:last-child {
-  margin-left: auto;
-}
-.blocker-task {
-  font-size: clamp(1.1rem, 1.85cqi, 1.35rem);
-  letter-spacing: -0.025em;
-  margin: auto 0 8px;
-  padding-top: 20px;
-}
-.blocker-reason,
-.blocker-task small,
-.blocker-owner span:not(.mark) {
-  color: color-mix(in srgb, var(--ink) 74%, var(--alert));
-}
-.blocker-reason {
-  font-size: var(--text-control);
-  line-height: 1.55;
-  max-width: 43ch;
-}
-.blocker-owner {
-  gap: 10px;
-  margin-top: auto;
-  padding-top: 24px;
-  font-size: var(--text-small);
-  font-weight: 560;
-}
-.blocker-owner span:not(.mark) {
-  font-weight: 440;
 }
 .overview .clear h2 {
   margin-top: 14px;
