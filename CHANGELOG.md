@@ -61,6 +61,12 @@
 - A worktree whose task is running cannot be removed from Studio (#104)
 - A provider key that Studio reported as working had not been tried with the provider. Studio now checks a key with the provider before it saves it, and a key the provider refuses is never saved (#116). See [Saving a key](docs/reference.md#providers)
 
+- Codex sandbox (#124): git and other commands no longer fail when they really worked. The sandbox reports an error after a run that finished, and nativ now reads the exit status. When the sandbox blocks nativ's data folder, nativ prints a short message that says to use the nativ MCP tools instead, not an error dump. A check that never ran, because the data folder was blocked or the job was still running, is not counted as an attempt
+- API drift for other backends (#131): for Python, Java, Kotlin, Go, Ruby, PHP, C# and Rust backends, the drift report says API drift is not checked and lists no missing routes. Evidence and `nativ doctor` say the same. Routes served but not in the contract are still listed for JavaScript and TypeScript code
+- Effort for chat agents (#123): an agent started from a Claude Code chat gets its role's effort on Claude Code 2.1.292 and later. On an older or unknown version nativ leaves the effort out and says why. The milestone check passes the role's effort to Claude Code too. The activity log records the effort an agent really ran with
+- Target files outside the project (#133): `task add`, `task quick`, `plan propose` and `plan edit` refuse a target file outside the project and name the path. `nativ validate` reports such a target in an open task
+- Starter checks (#130): nativ suggests a starter check for Android, Kotlin Multiplatform, Swift packages, iOS with a shared scheme, .NET and Rails projects. Each service folder in a multi-service project gets its own check in that folder. When no real check was found, `nativ doctor` and `task next` warn and say how to set one with `nativ plan edit <taskId> --verify`
+
 ## 3.9.0 - 2026-12-26
 
 ### Added
