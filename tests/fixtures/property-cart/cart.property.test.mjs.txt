@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fc from 'fast-check';
+import { cartTotal } from './cart.mjs';
+
+const seed = Number(process.env.NATIV_TEST_SEED);
+const numRuns = Number(process.env.NATIV_PROPERTY_RUNS);
+
+const item = fc.record({
+  price: fc.integer({ min: 0, max: 10000 }),
+  quantity: fc.integer({ min: 0, max: 10 }),
+});
+const discount = fc.integer({ min: 0, max: 60 });
+
+test('AC-7 a cart total is never negative', () => {
+  const cart = fc.array(item, { maxLength: 5 });
+  const discounts = fc.array(discount, { maxLength: 5 });
+  fc.assert(
+    fc.property(cart, discounts, (items, percents) => {
+      assert.ok(cartTotal(items, percents) >= 0);
+    }),
+    { seed, numRuns },
+  );
+});
