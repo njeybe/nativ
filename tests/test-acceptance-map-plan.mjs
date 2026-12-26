@@ -8,6 +8,7 @@ import {
   decidePlanChange, editPlanDirect, isRefusal, loadPlanChanges, proposePlanChange,
 } from '../dist/core/plan-changes.js';
 import { runReviews } from '../dist/core/review/review-run.js';
+import { EXPLAIN_SYSTEM, SYSTEM_PROMPTS } from '../dist/core/review/rubric.js';
 import { bulkApprove, lowRiskItems } from '../dist/core/review/bulk.js';
 import { listDigest } from '../dist/core/review-digest.js';
 import { undoDigestEntry } from '../dist/core/review/undo.js';
@@ -52,7 +53,13 @@ const writePlan = (tasks) => fs.writeFileSync(ai('master_plan.json'), JSON.strin
 }));
 const noCheck = () => null;
 const approveAll = { calls: 0 };
-const complete = async () => {
+const reviewerPrompts = new Set(Object.values(SYSTEM_PROMPTS));
+const complete = async (_role, _root, req) => {
+  if (!reviewerPrompts.has(req.system)) {
+    assert.equal(req.system, EXPLAIN_SYSTEM, 'only the explanation prompt is not a reviewer prompt');
+    // An empty explanation must change nothing about the hold.
+    return { provider: 'fake', model: 'sonnet', text: '' };
+  }
   approveAll.calls += 1;
   return {
     provider: 'fake', model: 'sonnet', text: JSON.stringify({ verdict: 'approve', reason: 'fits', note: 'ok' }),
@@ -149,7 +156,7 @@ try {
     return filed.id;
   });
   const held = await runReviews(root, { deps: { complete } });
-  assert.equal(approveAll.calls, 0, 'no model call for a loosening map');
+  assert.equal(approveAll.calls, 0, 'no reviewer call for a loosening map');
   for (const id of loose) {
     const out = held.find((o) => o.ref === id);
     assert.equal(out.result, 'held', id);

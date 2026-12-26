@@ -179,7 +179,7 @@ const text = (res) => res.content.map((c) => c.text).join('\n');
 
   const missing = await tools.learn_propose({ insight: 'Keep carts tidy' });
   assert.notEqual(missing.isError, true);
-  assert.match(text(missing), /No plain explanation yet/);
+  assert.match(JSON.parse(text(missing)).explanationNote, /No plain explanation yet/);
   assert.equal(learnings(), before + 2);
 }
 
@@ -199,7 +199,7 @@ const text = (res) => res.content.map((c) => c.text).join('\n');
 
   const missing = await tools.plan_propose({ ...change, taskId: 'p6' });
   assert.notEqual(missing.isError, true);
-  assert.match(text(missing), /No plain explanation yet/);
+  assert.match(JSON.parse(text(missing)).explanationNote, /No plain explanation yet/);
   assert.equal(changes(), before + 2);
 }
 

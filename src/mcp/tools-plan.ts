@@ -8,7 +8,7 @@ import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
   proposeLesson, proposeRule, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
   buildEvidence, renderEvidenceMarkdown, renderRiskText, addVerdict, VERDICT_RESULTS,
-  checkExplainValue, lessonRequest, planChangeRequest, recordExplanation,
+  checkExplainValue, lessonRequest, planChangeRequest, recordExplanation, withExplanationNote,
 } from '../modules/app/index.js';
 import type { Rendered } from '../modules/app/index.js';
 import { captureOutput } from './capture.js';
@@ -92,10 +92,9 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
           printRendered(renderRefused(res));
           return;
         }
-        printJson(res.learning);
         const root = resolveMainRoot(path.resolve(targetDir));
         const note = recordExplanation(root, lessonRequest(res.learning), checked.explanation);
-        if (note) console.error(note);
+        printJson(withExplanationNote(res.learning, note));
       }),
   );
 
@@ -235,7 +234,7 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
       }
       const root = resolveMainRoot(path.resolve(targetDir));
       const note = recordExplanation(root, planChangeRequest(result), checked.explanation);
-      const text = [JSON.stringify(result, null, 2), note].filter(Boolean).join('\n');
+      const text = JSON.stringify(withExplanationNote(result, note), null, 2);
       return { content: [{ type: 'text' as const, text }] };
     },
   );
