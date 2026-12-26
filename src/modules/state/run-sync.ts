@@ -19,6 +19,12 @@ export class CommandError extends Error {
   }
 }
 
+export function runSync(
+  file: string, args: string[], options: SpawnSyncOptions & { encoding: 'utf8' }, spawn?: SpawnFn,
+): SpawnSyncReturns<string>;
+export function runSync(
+  file: string, args: string[], options?: SpawnSyncOptions, spawn?: SpawnFn,
+): SpawnSyncReturns<string | Buffer>;
 // A number status means the process ran and exited, so an error after it is not a failure.
 export function runSync(
   file: string, args: string[], options: SpawnSyncOptions = {}, spawn: SpawnFn = spawnSync,
@@ -51,8 +57,9 @@ export function execText(
 ): string {
   const result = runSync(file, args, { ...options, encoding: 'utf8' }, spawn);
   if (result.status === null) throw nullStatusError(file, args, result.error);
-  const stdout = result.stdout.toString();
-  const stderr = result.stderr.toString();
+  // Node reports null for a stream that was ignored or inherited, so it has no text.
+  const stdout = result.stdout?.toString() ?? '';
+  const stderr = result.stderr?.toString() ?? '';
   if (result.status !== 0) {
     const message = `"${commandLabel(file, args)}" exited with status ${result.status}: ${stderr.trim()}`;
     throw new CommandError(message, result.status, stderr);

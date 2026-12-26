@@ -65,4 +65,37 @@ function fakeSpawn(result) {
   assert.equal(calls[0].options.cwd, '/repo');
 }
 
+// Real child processes: an ignored or inherited stream has no output, so it is treated as empty.
+{
+  assert.equal(execText(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'ignore' }), '');
+  assert.equal(execText(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'inherit' }), '');
+  assert.equal(
+    execText(process.execPath, ['-e', 'console.log("out")'], { stdio: ['ignore', 'pipe', 'ignore'] }),
+    'out\n',
+  );
+}
+
+// Real child processes: a failed run throws CommandError with its status, and an ignored stderr is empty.
+{
+  assert.throws(
+    () => execText(process.execPath, ['-e', 'process.exit(3)'], { stdio: 'ignore' }),
+    (err) => err.name === 'CommandError' && err.status === 3 && err.stderr === '',
+  );
+  assert.throws(
+    () => execText(
+      process.execPath,
+      ['-e', 'console.error("boom"); process.exit(2)'],
+      { stdio: ['ignore', 'pipe', 'ignore'] },
+    ),
+    (err) => err.name === 'CommandError' && err.status === 2 && err.stderr === '',
+  );
+}
+
+// runSync with encoding utf8 returns string output from a real child process.
+{
+  const result = runSync(process.execPath, ['-e', 'console.log("text")'], { encoding: 'utf8' });
+  assert.equal(typeof result.stdout, 'string');
+  assert.equal(result.stdout, 'text\n');
+}
+
 console.log('test-run-sync: all assertions passed');
