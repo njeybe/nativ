@@ -1,9 +1,10 @@
-import { execSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import type { MasterPlan } from '../modules/state/index.js';
 import {
+  execText,
+  runSync,
   resolveProjectRoot,
   resolveState,
   worktreeDirFor,
@@ -23,7 +24,7 @@ function mountAi(external: boolean, worktreeDir: string, rootDir: string): boole
 
 export function isGitRepo(targetDir: string): boolean {
   try {
-    execSync('git rev-parse --is-inside-work-tree', { cwd: targetDir, stdio: 'ignore' });
+    execText('git', ['rev-parse', '--is-inside-work-tree'], { cwd: targetDir, stdio: 'ignore' });
     return true;
   } catch {
     return false;
@@ -51,10 +52,10 @@ export class Out {
 /** Runs git; in text mode its own output becomes lines, as the terminal showed it before. */
 export function runGit(o: Out, cmd: string, cwd: string, json?: boolean): void {
   if (json) {
-    execSync(cmd, { cwd, stdio: 'pipe' });
+    execText(cmd, [], { cwd, shell: true });
     return;
   }
-  const res = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8' });
+  const res = runSync(cmd, [], { cwd, shell: true, encoding: 'utf8' });
   const trim = (t: string) => t.replace(/\n$/, '');
   if (res.stdout) o.log(trim(res.stdout));
   if (res.stderr) o.err(trim(res.stderr));
@@ -172,14 +173,18 @@ export async function worktreeCreate(
 
     // Prune stale git worktrees so git worktree add does not fail on orphaned records
     try {
-      execSync('git worktree prune', { cwd: rootDir, stdio: 'ignore' });
+      execText('git', ['worktree', 'prune'], { cwd: rootDir, stdio: 'ignore' });
     } catch {}
 
     // The agent branch outlives a manually deleted worktree folder; reuse it (keeping its commits)
     // instead of failing on "a branch named ... already exists".
     let branchExists = true;
     try {
-      execSync(`git rev-parse --verify --quiet "refs/heads/${branchName}"`, { cwd: rootDir, stdio: 'ignore' });
+      execText(
+        'git',
+        ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`],
+        { cwd: rootDir, stdio: 'ignore' },
+      );
     } catch {
       branchExists = false;
     }
@@ -271,7 +276,7 @@ export async function worktreeRemove(
         runGit(o, `git worktree remove "${worktreeDir}" --force`, rootDir, options.json);
       } catch {}
       try {
-        execSync('git worktree prune', { cwd: rootDir, stdio: 'ignore' });
+        execText('git', ['worktree', 'prune'], { cwd: rootDir, stdio: 'ignore' });
       } catch {}
       if (fs.existsSync(worktreeDir)) {
         try {
@@ -285,7 +290,7 @@ export async function worktreeRemove(
 
     // Delete branch
     try {
-      execSync(`git branch -D "${branchName}"`, { cwd: rootDir, stdio: 'ignore' });
+      execText('git', ['branch', '-D', branchName], { cwd: rootDir, stdio: 'ignore' });
       if (!options.json) {
         o.log(pc.dim(`  ✔ Discarded branch ${branchName}`));
       }
