@@ -8,7 +8,7 @@ import { z } from 'zod';
  * - Adding an optional field or a route is a MINOR bump.
  * - Removing or renaming a field or a route, or changing a type, is a MAJOR bump.
  */
-export const STUDIO_API_VERSION = '1.6.0';
+export const STUDIO_API_VERSION = '1.7.0';
 
 export const STUDIO_API_CHANGE_RULES = {
   minor: ['add an optional field', 'add a route'],
@@ -22,6 +22,14 @@ export const versionResponse = open({ api: z.string(), core: z.string() });
 
 export const sessionResponse = open({ ok: z.literal(true), human: z.boolean() });
 
+// Plain-words outcome of a task: every field optional, the date is one the team gave.
+const outcomeSchema = open({
+  title: z.string().optional(),
+  result: z.string().optional(),
+  problem: z.string().optional(),
+  expectedAt: z.string().optional(),
+});
+
 const taskSchema = open({
   id: z.string(),
   title: z.string(),
@@ -29,12 +37,14 @@ const taskSchema = open({
   isAvailable: z.boolean(),
   recommendedModel: z.string().nullable(),
   verificationCommand: z.string().nullable().optional(),
+  outcome: outcomeSchema.optional(),
 });
 
 const milestoneSchema = open({
   id: z.string(),
   name: z.string(),
   progressPercentage: z.number(),
+  outcomeName: z.string().optional(),
   tasks: z.array(taskSchema),
 });
 
@@ -735,8 +745,76 @@ export const telemetryDetailedResponse = open({
   taskBreakdowns: z.array(open({ taskId: z.string() })),
 });
 
+const explanationSchema = open({
+  question: z.string(),
+  yesEffect: z.string(),
+  noEffect: z.string(),
+  yesLabel: z.string(),
+  noLabel: z.string(),
+  riskLevel: z.string(),
+  riskReason: z.string(),
+  reversible: z.string(),
+  reversibleNote: z.string(),
+  advice: z.string(),
+  adviceReason: z.string(),
+});
+
+const explanationAuthorSchema = open({
+  role: z.string(),
+  model: z.string().optional(),
+  from: z.string(),
+  savedAt: z.string(),
+});
+
+const explanationItemSchema = open({
+  id: z.string(),
+  state: z.enum(['current', 'stale', 'none']),
+  pending: z.boolean(),
+  failure: z.string().nullable(),
+  explanation: explanationSchema.nullable(),
+  author: explanationAuthorSchema.nullable(),
+});
+
+export const explanationsResponse = open({
+  ok: z.literal(true),
+  kind: z.string(),
+  explanations: z.array(explanationItemSchema),
+});
+
+export const explanationRequestResponse = open({
+  ok: z.literal(true),
+  status: z.enum(['current', 'queued', 'running']),
+  kind: z.string(),
+  id: z.string(),
+});
+
+const reportResultSchema = open({ taskId: z.string(), text: z.string(), completedAt: z.string() });
+
+const reportSchema = open({
+  title: z.string(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  results: z.array(reportResultSchema),
+  quality: open({
+    finished: z.number(),
+    checked: z.number(),
+    passed: z.number(),
+    failed: z.number(),
+    unchecked: z.number(),
+    problems: open({ high: z.number(), medium: z.number(), low: z.number() }),
+  }),
+  cost: open({ usd: z.number().nullable(), pricedRecords: z.number(), unpricedRecords: z.number() }),
+  openRisks: z.array(open({ kind: z.string(), taskId: z.string().nullable(), text: z.string() })),
+  missing: z.array(z.string()),
+});
+
+export const reportResponse = open({ ok: z.literal(true), report: reportSchema });
+
 export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/version': versionResponse,
+  'GET /api/pipeline/explanations': explanationsResponse,
+  'POST /api/pipeline/explanations/request': explanationRequestResponse,
+  'GET /api/pipeline/report': reportResponse,
   'GET /api/pipeline/session': sessionResponse,
   'GET /api/pipeline/tasks': tasksResponse,
   'GET /api/pipeline/activity': activityResponse,

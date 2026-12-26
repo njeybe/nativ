@@ -164,7 +164,7 @@ const TSX_SUITES = [
   'parts-cli', 'session-parts', 'db-driver-missing',
   'playbook-parts-text', 'task-size-warning',
   'db-driver-prefix', 'eval-judge', 'eval-calibration', 'benchmark-evals', 'eval-wiring',
-  'studio-pipeline-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
+  'studio-pipeline-api', 'studio-explain-api', 'studio-light-ui', 'studio-shell', 'studio-home', 'studio-tasks-view', 'studio-flow',
   'studio-team', 'studio-e2e-shell', 'studio-e2e-tasks', 'studio-e2e-flow', 'studio-e2e-home', 'studio-e2e-agents',
   'studio-brand', 'studio-topbar', 'studio-frame', 'studio-inspector', 'studio-worktrees',
   'studio-activity-api', 'studio-activity-shell', 'studio-activity-inspector',
