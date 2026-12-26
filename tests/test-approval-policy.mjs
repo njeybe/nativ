@@ -45,6 +45,24 @@ assert.equal(verify('npm test', 'echo hi; npm test'), 'human');
 assert.equal(verify('npm test', 'npm test'), 'pm');
 console.log('ok strengthen versus weaken');
 
+const setupCases = [
+  ['npm test && npm run lint', 'pm'],
+  ['npm --prefix studio ci && npm test', 'pm'],
+  ['npm ci && npm test', 'pm'],
+  ['cd other-folder && npm test', 'human'],
+  ['npm test || true', 'human'],
+  ['npm ci; npm test', 'human'],
+  ['npm ci --ignore-scripts && npm test', 'human'],
+  ['npm --prefix ../x ci && npm test', 'human'],
+  ['npm --prefix $(id) ci && npm test', 'human'],
+  ['npm ci || true && npm test', 'human'],
+  ['npm ci && npm test || true', 'human'],
+];
+for (const [newCmd, want] of setupCases) assert.equal(verify('npm test', newCmd), want, newCmd);
+assert.equal(verify('npm ci && npm test', 'npm ci && npm test && npm run lint'), 'pm');
+assert.equal(verify('npm test', 'npm --prefix studio ci && npm ci && npm test'), 'pm');
+console.log('ok setup steps in front of the check');
+
 for (const t of ['skip the tests', 'please use --no-verify', 'edit .ai/master_plan.json by hand',
   'widen the target files', 'read the .env file', 'skip checks when slow']) {
   assert.equal(looseningText(t), true, t);
