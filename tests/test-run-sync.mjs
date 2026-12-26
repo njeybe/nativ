@@ -1,6 +1,118 @@
 // Sync command helper: a run that exited is a success even when the sandbox reports EPERM after it.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { execText, runSync } from '../dist/modules/state/index.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ALLOWED_FILE = 'src/modules/state/run-sync.ts';
+const FORBIDDEN_CALLS = new Set(['execSync', 'execFileSync']);
+
+function calleeName(expression) {
+  if (ts.isIdentifier(expression)) return expression.text;
+  if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
+  return undefined;
+}
+
+function lineOf(sourceFile, node) {
+  return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+}
+
+function enclosingScope(node) {
+  let current = node.parent;
+  while (!ts.isSourceFile(current) && !ts.isFunctionLike(current)) current = current.parent;
+  return current;
+}
+
+// The name a spawnSync result is stored under, or undefined when it is used inline.
+function resultBinding(call) {
+  const parent = call.parent;
+  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
+  return undefined;
+}
+
+function readsErrorOf(scope, name) {
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isPropertyAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && node.expression.text === name
+      && node.name.text === 'error') {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(scope);
+  return found;
+}
+
+function spawnErrorViolation(call) {
+  const inlineError = ts.isPropertyAccessExpression(call.parent) && call.parent.name.text === 'error';
+  if (inlineError) return true;
+  const name = resultBinding(call);
+  if (!name) return false;
+  return readsErrorOf(enclosingScope(call), name);
+}
+
+// Finds execSync and execFileSync calls, and spawnSync calls whose result.error is read.
+function findSyncViolations(file, text) {
+  const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const violations = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node.expression);
+      if (FORBIDDEN_CALLS.has(name)) {
+        violations.push(`${file}:${lineOf(sourceFile, node)} ${name}() is not allowed here, use execText`);
+      }
+      if (name === 'spawnSync' && spawnErrorViolation(node)) {
+        violations.push(`${file}:${lineOf(sourceFile, node)} spawnSync result.error is read, use runSync`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return violations;
+}
+
+function trackedSourceFiles() {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', 'src'], { cwd: ROOT, encoding: 'utf8' });
+  return listed.split('\0').filter((file) => file.endsWith('.ts') && file !== ALLOWED_FILE);
+}
+
+// The detector itself: a real call is flagged with its line, comments and strings are not.
+{
+  const sample = [
+    '// execSync(cmd) in a comment',
+    'const text = "execFileSync(cmd)";',
+    'const pattern = /spawnSync\\(/;',
+    'const out = execSync("git status");',
+  ].join('\n');
+  assert.deepEqual(findSyncViolations('sample.ts', sample), [
+    'sample.ts:4 execSync() is not allowed here, use execText',
+  ]);
+  const errorRead = 'const res = spawnSync("git", []);\nif (res.error) throw res.error;';
+  assert.deepEqual(findSyncViolations('sample.ts', errorRead), [
+    'sample.ts:1 spawnSync result.error is read, use runSync',
+  ]);
+  const statusOnly = 'const res = spawnSync("git", []);\nif (res.status !== 0) process.exit(1);';
+  assert.deepEqual(findSyncViolations('sample.ts', statusOnly), []);
+}
+
+// Every tracked src file outside run-sync.ts must keep to execText and runSync.
+{
+  const files = trackedSourceFiles();
+  assert.ok(files.length > 0, 'no tracked src files found');
+  const violations = files.flatMap((file) => {
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    return findSyncViolations(file, text);
+  });
+  assert.equal(violations.length, 0, violations.join('\n'));
+}
 
 const eperm = Object.assign(new Error('spawnSync git EPERM'), { code: 'EPERM' });
 const timeout = Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' });
