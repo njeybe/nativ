@@ -65,7 +65,7 @@ const NODE_SUITES = [
   'gate-attempts', 'gate-encoding', 'decider-records', 'activity-decision-event', 'plan-change-files', 'review-digest',
   'review-packet', 'review-packet-gate', 'review-run', 'review-undo', 'review-command', 'triage-digest',
   'studio-digest-api', 'studio-decide-api', 'review-wording', 'style-decider', 'plan-change-proposer',
-  'release-attempts', 'triage-digest-read-error', 'plan-edit', 'plan-agree', 'plan-modules',
+  'release-attempts', 'triage-digest-read-error', 'plan-edit', 'plan-agree',
   'plan-goals', 'drift-budget',
   'escalation-resolve', 'escalation-settle', 'escalation-pm-stage', 'milestone-activate', 'architect-verbs-guard',
   'documenter-role',
@@ -139,6 +139,7 @@ const NODE_SUITES = [
 ];
 const TSX_SUITES = [
   'hotspots',
+  'plan-modules',
   'property-invariants',
   'refactor-journey',
   'refactor-proposal',
