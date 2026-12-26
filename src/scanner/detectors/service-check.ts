@@ -1,0 +1,81 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { detectEcosystems, NO_ECOSYSTEM_CHECK } from './ecosystem-detector.js';
+import { listServiceFolders, matchesWorkspace } from './workspace-detector.js';
+
+export interface ServiceCheckInput {
+  rootCheck: string;
+  declaredWorkspaces: string[];
+}
+
+export interface ServiceCheck {
+  command: string;
+  note?: string;
+}
+
+interface CheckPart {
+  folder: string;
+  check: string;
+}
+
+// Plain names stay bare; anything else is double-quoted, which sh and cmd.exe both accept.
+function quoteSegment(segment: string): string {
+  return /^[\w.@+-]+$/.test(segment) ? segment : `"${segment}"`;
+}
+
+function checkFolder(root: string, folder: string): { manifests: string[]; check: string } {
+  const absolute = path.join(root, folder);
+  const profile = detectEcosystems(
+    absolute,
+    path.basename(absolute),
+    (relPath) => fs.existsSync(path.join(absolute, relPath)),
+    (filePath) => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''),
+  );
+  return { manifests: profile.ecosystemManifests, check: profile.verificationCommand };
+}
+
+function isCoveredByRootCheck(root: string, folder: string, declared: string[]): boolean {
+  const rootHasPackage = fs.existsSync(path.join(root, 'package.json'));
+  const folderHasPackage = fs.existsSync(path.join(root, folder, 'package.json'));
+  return rootHasPackage && folderHasPackage && matchesWorkspace(folder, declared);
+}
+
+// Each part leaves the folder it entered with "cd .." so the next one starts at the root.
+function joinParts(parts: CheckPart[]): string {
+  const steps: string[] = [];
+  let inside: string[] = [];
+  for (const part of parts) {
+    const target = part.folder ? part.folder.split('/') : [];
+    for (let level = 0; level < inside.length; level++) steps.push('cd ..');
+    for (const segment of target) steps.push(`cd ${quoteSegment(segment)}`);
+    steps.push(part.check);
+    inside = target;
+  }
+  return steps.join(' && ');
+}
+
+export function buildServiceCheck(root: string, input: ServiceCheckInput): ServiceCheck {
+  const { rootCheck, declaredWorkspaces } = input;
+  const rootHasCheck = rootCheck !== NO_ECOSYSTEM_CHECK;
+  const isWorkspaceRoot = fs.existsSync(path.join(root, 'package.json')) || declaredWorkspaces.length > 0;
+  if (rootHasCheck && !isWorkspaceRoot) return { command: rootCheck };
+
+  const parts: CheckPart[] = rootHasCheck ? [{ folder: '', check: rootCheck }] : [];
+  const unknownFolders: string[] = [];
+  for (const folder of listServiceFolders(root)) {
+    if (isCoveredByRootCheck(root, folder, declaredWorkspaces)) continue;
+    const { manifests, check } = checkFolder(root, folder);
+    if (manifests.length === 0) continue;
+    if (check === NO_ECOSYSTEM_CHECK) {
+      unknownFolders.push(folder);
+    } else {
+      parts.push({ folder, check });
+    }
+  }
+
+  const note = unknownFolders.length > 0
+    ? `No known check for ${unknownFolders.join(', ')}, so they are not checked.`
+    : undefined;
+  if (parts.length === 0) return { command: NO_ECOSYSTEM_CHECK, note };
+  return { command: joinParts(parts), note };
+}
