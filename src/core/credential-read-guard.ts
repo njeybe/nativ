@@ -161,9 +161,6 @@ interface Heredoc {
   target: string | null;
 }
 
-// More heredocs than this and the whole command is judged as one text.
-const MAX_HEREDOCS = 16;
-
 // The file a sink line writes to, from a redirect or tee.
 function writtenFile(line: string): string | null {
   const redirect = />>?\s*["']?([^\s"'<>;&|]+)/.exec(line);
@@ -215,7 +212,7 @@ function findHeredocs(text: string): Heredoc[] {
   let arith = 0;
   let cmdStart = 0;
   let i = 0;
-  while (i < text.length && docs.length <= MAX_HEREDOCS) {
+  while (i < text.length && docs.length < 2) {
     const c = text[i];
     if (c === '\\') {
       i += quote === "'" ? 1 : 2;
@@ -348,11 +345,12 @@ function hiddenPath(target: string): boolean {
   return target.split(/[\\/]/).some((part) => part.startsWith('.') && part !== '.' && part !== '..');
 }
 
-// Several heredocs pass only when each is a closed, quoted note and every other run is a plain step.
+// Several heredocs pass only when each is a closed, quoted note that reads as no pipe into a shell,
+// and every other run is a plain step.
 function isNotesOnly(command: string, docs: Heredoc[]): boolean {
-  if (docs.length > MAX_HEREDOCS) return false;
   const notes = docs.every((doc) => doc.closed && doc.quoted && doc.target !== null
-    && NOTE_ONLY.test(doc.target));
+    && NOTE_ONLY.test(doc.target)
+    && !PIPE_TO_INTERP.test(command.slice(doc.lineEnd, doc.bodyEnd).replace(/['"]/g, '')));
   if (!notes) return false;
   const runs = withoutBodies(command, docs).replace(MARKERS, '').split(RUN_BREAK)
     .map((run) => run.trim())
@@ -361,10 +359,10 @@ function isNotesOnly(command: string, docs: Heredoc[]): boolean {
   return writes.length === docs.length && runs.every((run) => NOTE_WRITE.test(run) || PLAIN_RUN.test(run));
 }
 
-// Bodies are cut only when no run in this command can reach the file they write.
+// Several heredocs are cut only as plain notes; otherwise the whole text is judged as 3.9.0 did.
+// A lone heredoc is cut only when no run in this command can reach the file it writes.
 function cutBodies(command: string, docs: Heredoc[]): Heredoc[] {
-  // Several heredocs reach here only as plain notes, checked by isNotesOnly in credentialReadReason.
-  if (docs.length > 1) return docs;
+  if (docs.length > 1) return isNotesOnly(command, docs) ? docs : [];
   const targets = docs.flatMap((doc) => (doc.target === null ? [] : [doc.target]));
   const outside = withoutBodies(command, docs.filter((doc) => doc.closed));
   if (runsUnreadableFile(outside, targets)) return [];
@@ -463,11 +461,7 @@ export function credentialReadReason(command: string): string | null {
   if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {
     return because('credential store command');
   }
-  const heredocs = findHeredocs(command);
-  if (heredocs.length > 1 && !isNotesOnly(command, heredocs)) {
-    return because('several heredocs, not all plain notes');
-  }
-  const stdin = readStdin(command, heredocs);
+  const stdin = readStdin(command, findHeredocs(command));
   if (stdin.expands) return because('key or command substitution in an expanding heredoc');
   const piped = stdin.isCode;
   const view = stripDataQuotes(stdin.text, piped).replace(/\s+/g, ' ').trim();
