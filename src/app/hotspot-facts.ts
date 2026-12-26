@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { readEvents, type ActivityEvent, type TaskChangesFact } from '../modules/insights/index.js';
 import { resolveState, statePath } from '../modules/state/index.js';
-import { loadModuleMap, moduleOf } from '../modules/guards/index.js';
+import { loadModuleMap, moduleOf, SOURCE_EXTENSIONS } from '../modules/guards/index.js';
 import { scoreHotspots, type HotspotFacts, type ScoredFile } from './hotspots.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,12 +35,13 @@ export function periodStart(now: Date, since?: string): Date | null {
   return Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== since ? null : start;
 }
 
-/** Paths that are not a hotspot: tests, generated output, build folders and lock files. */
+/** Source code only: not docs, data, lock files, tests, generated output or build folders. */
 export function countablePath(file: string): boolean {
+  if (!SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase())) return false;
   if (/(^|\/)(tests?|__tests__)\//.test(file)) return false;
   if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) return false;
-  if (/(^|\/)(generated|dist|build)\//.test(file)) return false;
-  return !/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|[^/]*\.lock)$/.test(file);
+  if (/\.(min|generated)\.[^/]+$|\.d\.ts$/.test(file)) return false;
+  return !/(^|\/)(generated|dist|build)\//.test(file);
 }
 
 function addCount(map: Map<string, Set<string>>, file: string, taskId: string): void {

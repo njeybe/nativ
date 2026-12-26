@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { scoreHotspots, HOTSPOT_LINE_LIMIT } from '../src/app/hotspots.ts';
-import { buildHotspotReport, periodStart } from '../src/app/hotspot-facts.ts';
+import { buildHotspotReport, countablePath, periodStart } from '../src/app/hotspot-facts.ts';
 import { renderHotspots } from '../src/commands/scorecard-render.ts';
+import { runReview } from '../src/commands/review.ts';
 import { appendEvent } from '../src/modules/insights/index.ts';
 import { resolveState, statePath } from '../src/modules/state/index.ts';
 
@@ -63,6 +64,15 @@ assert.equal(periodStart(now).toISOString(), '2026-11-26T12:00:00.000Z', 'defaul
 assert.equal(periodStart(now, '2026-12-01').toISOString(), '2026-12-01T00:00:00.000Z');
 assert.equal(periodStart(now, '2026-02-31'), null, 'an impossible day is refused');
 assert.equal(periodStart(now, 'yesterday'), null);
+
+console.log('--- countable paths ---');
+for (const file of ['CHANGELOG.md', 'docs/reference.md', 'data/surface.json', 'config/app.yaml',
+  'src/__snapshots__/a.snap', 'yarn.lock', 'src/types.d.ts', 'src/app/x.test.ts', 'tests/a.ts',
+  'src/generated/api.ts', 'src/app/x.min.js']) {
+  assert.equal(countablePath(file), false, `${file} is not a hotspot`);
+}
+assert.equal(countablePath('src/app/hotspot-facts.ts'), true);
+assert.equal(countablePath('src/web/theme.css'), true, 'style sheets stay in');
 
 console.log('--- rendering ---');
 const report = {
@@ -138,6 +148,25 @@ assert.equal(built.report.hotspots.some((f) => f.path === 'src/calm.ts'), false)
 
 const bad = buildHotspotReport(root, { now, since: '2026-13-01' });
 assert.ok('error' in bad);
+
+console.log('--- review output ---');
+const printed = async (options) => {
+  const lines = [];
+  const origLog = console.log;
+  const origError = console.error;
+  console.log = (...a) => lines.push(a.join(' '));
+  console.error = () => {};
+  try { await runReview([], root, options); } finally {
+    console.log = origLog;
+    console.error = origError;
+  }
+  return lines.join('\n');
+};
+const quiet = await printed({});
+assert.ok(quiet.includes('Nothing to review.'), quiet);
+assert.ok(!quiet.includes('HOTSPOT'), 'nothing reviewed, no hotspots');
+const asJson = await printed({ json: true });
+assert.ok(JSON.parse(asJson).length === 0 && !asJson.includes('HOTSPOT'), 'json stays plain');
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log('hotspots ok');

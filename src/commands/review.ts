@@ -71,16 +71,20 @@ export async function runReview(ids: string[], dir?: string, options: ReviewCliO
   }
   if (!outcomes.length) console.log(pc.dim('  Nothing to review.'));
   for (const o of outcomes) console.log(outcomeLine(o));
-  if (!options.dryRun) printTopHotspots(root(dir));
+  if (outcomes.length && !options.dryRun) printTopHotspots(root(dir));
 }
 
 const TOP_HOTSPOTS = 3;
 
-/** The worst three hotspots, so the owner sees where review keeps landing. */
+/** The worst three hotspots, so the owner sees where review keeps landing. A failure is a note only. */
 function printTopHotspots(projectRoot: string): void {
-  const result = buildHotspotReport(projectRoot, { now: new Date() });
-  if ('error' in result) return fail(result.error);
-  console.log(`\n${renderHotspots(result.report, TOP_HOTSPOTS)}`);
+  try {
+    const result = buildHotspotReport(projectRoot, { now: new Date() });
+    if ('error' in result) throw new Error(result.error);
+    console.log(`\n${renderHotspots(result.report, TOP_HOTSPOTS)}`);
+  } catch (err) {
+    console.log(pc.dim(`  Hotspots not shown: ${(err as Error).message}`));
+  }
 }
 
 /**
