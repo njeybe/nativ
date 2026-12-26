@@ -1,7 +1,9 @@
 // Checks, ids and routing the add use case uses.
 import fs from 'node:fs';
 import { checkAcceptanceMap } from '../modules/plan/index.js';
-import { isDocPath, FIX_REASONS, CHANGE_KINDS, validateMasterPlanTask } from '../modules/state/index.js';
+import {
+  isDocPath, FIX_REASONS, CHANGE_KINDS, validateMasterPlanTask, resolveTargetPath,
+} from '../modules/state/index.js';
 import type {
   MasterPlan, MasterPlanMilestone, MasterPlanTask, TaskFix, FixReason, TaskComplexity, VerificationKind,
   SubagentType, ChangeKind, AcceptanceMap, FeatureMap,
@@ -357,7 +359,19 @@ function mapForTask(
   return problems.length ? { error: problems.join('; ') } : arg;
 }
 
+/** Target files as the plan stores them, or the first one that leaves the project. */
+export function storedTargetFiles(root: string, value: string | string[] | undefined): string[] | AddFailure {
+  const stored: string[] = [];
+  for (const file of splitList(value)) {
+    const target = resolveTargetPath(root, file);
+    if (!target.ok) return failAdd('INVALID_TARGET_FILE', target.message);
+    stored.push(target.path);
+  }
+  return stored;
+}
+
 export function buildTask(
+  root: string,
   plan: MasterPlan,
   o: AddTaskOptions,
   agent: SubagentType,
@@ -382,7 +396,8 @@ export function buildTask(
   if (kind === 'manual' && !notes) {
     return failAdd('MANUAL_NEEDS_NOTES', 'A manual check needs --notes saying what the person must confirm');
   }
-  const files = splitList(o.files);
+  const files = storedTargetFiles(root, o.files);
+  if ('ok' in files) return files;
   const badDoc = agent === 'documenter' ? files.find((f) => !isDocPath(f)) : undefined;
   if (badDoc) {
     return failAdd('DOC_TARGET_REQUIRED', `A documenter task may only target docs; "${badDoc}" is not a doc path`);
