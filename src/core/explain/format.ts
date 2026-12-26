@@ -29,48 +29,62 @@ export interface ExplanationFieldError {
 
 export const EXPLANATION_LIMITS = { question: 120, effect: 200, label: 32, reason: 200 } as const;
 
+// Everyday brand names that look like camelCase; an optional plural s is allowed too.
+const PRODUCT_NAMES = [
+  'iPhone', 'iPad', 'iPod', 'iOS', 'iPadOS', 'iCloud', 'iMessage', 'eBay', 'eSIM', 'eBook',
+  'macOS', 'watchOS', 'tvOS',
+];
+
 const GENERIC_LABELS = ['approve', 'reject', 'yes', 'no'];
 
 const INTERNAL_WORDS = [
   'verify command', 'verification command', 'target files', 'worktree', 'regex', 'schema',
-  'endpoint', 'refactor', 'gate', 'baseline', 'CLI', 'API contract',
+  'endpoint', 'refactor', 'CLI', 'API contract',
 ];
+
+// "gate" and "baseline" are everyday business words, so only their internal uses are refused.
+const INTERNAL_PHRASES = [
+  'the gate (?:passes|passed|fails|failed)', 'quality gate', 'verification gate',
+  'completion gate', 'rules baseline', 'baseline violations', 'baseline file',
+];
+
+const CAMEL_CASE_RE = new RegExp(`\\b(?!(?:${PRODUCT_NAMES.join('|')})s?\\b)[a-z]+[A-Z]\\w*\\b`);
 
 const CODE_PATTERNS: { re: RegExp; what: string }[] = [
   { re: /\b(task|pc|esc|learn)-\d+\b/i, what: 'An id such as task-12' },
   { re: /\w\.(ts|tsx|js|jsx|mjs|cjs|json|md|py|sql|yml|yaml|css|html|sh)\b/i, what: 'A file name' },
-  { re: /[\w-]+\/[\w-]+\/[\w.-]+/, what: 'A file path' },
+  { re: /(?<![\w./-])[a-z][\w-]*\/[\w-]+\/[\w.-]+/i, what: 'A file path' },
   { re: /`/, what: 'A code quote' },
-  { re: /\b[a-z]+[A-Z]\w*\b/, what: 'A code name in camelCase' },
+  { re: CAMEL_CASE_RE, what: 'A code name in camelCase' },
   { re: /\b\w+_\w+\b/, what: 'A code name in snake_case' },
   { re: /(^|\s)--[a-z]/i, what: 'A command flag' },
   { re: /\w\([^)]*\)/, what: 'A function call' },
   { re: /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/, what: 'A commit hash' },
 ];
 
-const INTERNAL_WORD_RE = new RegExp(`\\b(${INTERNAL_WORDS.join('|')})\\b`, 'i');
+const INTERNAL_WORD_RE = new RegExp(
+  `\\b(${[...INTERNAL_WORDS, ...INTERNAL_PHRASES].join('|')})\\b`,
+  'i',
+);
 
 function checkWording(field: string, value: string): ExplanationFieldError[] {
   const pattern = CODE_PATTERNS.find((p) => p.re.test(value));
   if (pattern) {
-    return [{
-      field,
-      message: `${field}: ${pattern.what} is not readable here. Describe it in plain words instead.`,
-    }];
+    return [{ field, message: `${pattern.what} is not readable here. Describe it in plain words instead.` }];
   }
   const word = INTERNAL_WORD_RE.exec(value)?.[1];
   if (word) {
-    return [{ field, message: `${field}: "${word}" is an internal term. Say what it means for the business.` }];
+    return [{ field, message: `"${word}" is an internal term. Say what it means for the business.` }];
   }
   return [];
 }
 
 function checkText(field: string, value: unknown, limit: number): ExplanationFieldError[] {
   if (typeof value !== 'string' || !value.trim()) {
-    return [{ field, message: `${field} is missing. Write one plain sentence.` }];
+    return [{ field, message: 'Missing. Write one plain sentence.' }];
   }
   if (value.length > limit) {
-    return [{ field, message: `${field} is ${value.length} characters. Keep it under ${limit}.` }];
+    return [{ field, message: `${value.length} characters. Keep it under ${limit}.` }];
   }
   return checkWording(field, value);
 }
@@ -78,14 +92,14 @@ function checkText(field: string, value: unknown, limit: number): ExplanationFie
 function checkQuestion(value: unknown): ExplanationFieldError[] {
   const errors = checkText('question', value, EXPLANATION_LIMITS.question);
   if (errors.length || (value as string).trim().endsWith('?')) return errors;
-  return [{ field: 'question', message: 'question must end with a question mark.' }];
+  return [{ field: 'question', message: 'Must end with a question mark.' }];
 }
 
 function checkLabel(field: string, value: unknown): ExplanationFieldError[] {
   const errors = checkText(field, value, EXPLANATION_LIMITS.label);
   if (errors.length) return errors;
   if (!GENERIC_LABELS.includes((value as string).trim().toLowerCase())) return [];
-  return [{ field, message: `${field} is only "${(value as string).trim()}". Name the action instead.` }];
+  return [{ field, message: `Only "${(value as string).trim()}". Name the action instead.` }];
 }
 
 function checkLabels(yes: unknown, no: unknown): ExplanationFieldError[] {
@@ -93,12 +107,12 @@ function checkLabels(yes: unknown, no: unknown): ExplanationFieldError[] {
   if (errors.length || (yes as string).trim().toLowerCase() !== (no as string).trim().toLowerCase()) {
     return errors;
   }
-  return [{ field: 'noLabel', message: 'noLabel must differ from yesLabel. Name each action.' }];
+  return [{ field: 'noLabel', message: 'Must differ from the yes label. Name each action.' }];
 }
 
 function checkChoice(field: string, value: unknown, allowed: readonly string[]): ExplanationFieldError[] {
   if (allowed.includes(value as string)) return [];
-  return [{ field, message: `${field} must be one of: ${allowed.join(', ')}.` }];
+  return [{ field, message: `Must be one of: ${allowed.join(', ')}.` }];
 }
 
 function checkAdviceReason(advice: unknown, reason: unknown): ExplanationFieldError[] {
