@@ -1,0 +1,220 @@
+/* Benchmarks and Triage share this sheet: both are tools under Settings → Technical. */
+.benchmarks,
+.triage {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.benchmarks-intro,
+.triage-head,
+.triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.benchmarks-intro > p,
+.benchmarks-note,
+.triage-note {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.benchmarks .button,
+.triage .button {
+  width: auto;
+  min-height: 44px;
+  padding-inline: var(--space-4);
+  white-space: nowrap;
+}
+
+.benchmarks-grid,
+.triage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.benchmarks-main {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.benchmarks-panel,
+.benchmarks-latest,
+.triage-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.benchmarks-panel h2,
+.benchmarks-latest h2,
+.triage-panel h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.benchmarks-rows,
+.triage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.benchmarks-rows > li,
+.triage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 76px;
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.benchmarks-rows > li > div,
+.triage-row > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.benchmarks-rows b,
+.triage-row b {
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.benchmarks-rows small,
+.triage-row p {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.benchmarks-rows > li > span {
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmarks-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  height: 14rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.benchmarks-bars li {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  min-width: 0;
+}
+
+.benchmarks-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmarks-bar {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 3.5rem;
+  height: 100%;
+}
+
+.benchmarks-bar > span {
+  display: block;
+  width: 100%;
+  min-height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: var(--soft);
+}
+
+.benchmarks-bars li[data-current] .benchmarks-bar > span {
+  background: var(--ink);
+}
+
+.benchmarks-label {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.benchmarks-dialog,
+.triage-dialog {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 26rem;
+}
+
+.benchmarks-dialog h2,
+.triage-dialog h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+}
+
+.benchmarks-dialog p,
+.triage-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.benchmarks-actions,
+.triage-dialog .triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.triage-stats {
+  display: grid;
+  margin: 0;
+}
+
+.triage-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.triage-stats dt {
+  overflow-wrap: anywhere;
+}
+
+.triage-stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .benchmarks-grid,
+  .triage-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
