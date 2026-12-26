@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadSubject, storedExplanation, subjectKey, writeExplanation }
   from '../src/modules/execution/index.ts';
-import { readExplanation } from '../src/modules/governance/index.ts';
+import { criterionId } from '../src/core/acceptance-map/criteria.ts';
+import { raiseCard, readExplanation, resolveCard } from '../src/modules/governance/index.ts';
 import { resolveState, statePath } from '../src/modules/state/index.ts';
 import { runReviews } from '../src/core/review/review-run.ts';
 import { ProviderError } from '../src/providers/types.ts';
@@ -175,5 +176,42 @@ const heldLearning = JSON.parse(fs.readFileSync(path.join(heldRoot, '.ai', 'lear
 assert.equal(heldLearning.review.held, true);
 assert.equal(heldLearning.review.reason, 'reviewer-failed');
 assert.equal(heldLogs.filter((m) => m.startsWith('No plain explanation')).length, 1);
+
+// An open attention card explains itself; once resolved it has nothing to ask for.
+const access = raiseCard(root, {
+  kind: 'provider_auth', provider: 'example', message: 'Sign in to example before the next run.',
+  actions: [
+    { id: 'sign_in', label: 'Sign in', recommended: true },
+    { id: 'use_fallback', label: 'Use a fallback', recommended: false },
+  ],
+});
+const accessSubject = loadSubject(root, 'access', access.id);
+assert.equal(accessSubject.kind, 'access');
+assert.match(accessSubject.body, /Sign in to example before the next run\./);
+assert.match(accessSubject.body, /Use a fallback/);
+resolveCard(root, access.id);
+assert.equal(loadSubject(root, 'access', access.id), null);
+
+// A proof criterion waits for its judgement with its review text; a decided one has no subject.
+const proofRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'explain-proof-'));
+fs.mkdirSync(path.join(proofRoot, '.ai'));
+const criterionText = 'The checkout total is shown in euros.';
+const criterionKey = criterionId(criterionText);
+const proofTask = {
+  id: 'task-1', title: 'Show totals', status: 'in_progress', acceptanceCriteria: [criterionText],
+  outcome: { title: 'Shoppers see the total' },
+  acceptanceMap: { criteria: { [criterionKey]: { review: 'Does the total read clearly?' } }, checks: {} },
+};
+fs.writeFileSync(path.join(proofRoot, '.ai', 'master_plan.json'), JSON.stringify({
+  version: '1.0.0', projectName: 'proof', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [proofTask] }],
+}));
+const proofRef = `task-1/${criterionKey}`;
+const waiting = loadSubject(proofRoot, 'proof', proofRef);
+assert.equal(waiting.kind, 'proof');
+assert.match(waiting.body, /Does the total read clearly\?/);
+assert.match(waiting.body, /Shoppers see the total/);
+assert.equal(loadSubject(proofRoot, 'proof', 'task-1/AC-missing'), null);
+assert.equal(loadSubject(proofRoot, 'proof', 'no-slash'), null);
 
 console.log('explain writer tests passed');

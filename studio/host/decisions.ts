@@ -16,6 +16,11 @@ export function explanationKind(source: RequestCard['source']): string {
   return KINDS[source]
 }
 
+/** A card Core can explain; a proof that could not be read has no criterion to explain. */
+export function explainable(card: RequestCard): boolean {
+  return card.screen?.criterion !== null
+}
+
 /** The record id inside a request id such as review/esc-1, as Core knows it. */
 export function requestRaw(id: string): string {
   return id.slice(id.indexOf('/') + 1)

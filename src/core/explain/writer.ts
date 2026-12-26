@@ -8,8 +8,9 @@ import {
   changeContent, checkExplanation, contentVersion, EXPLAIN_EXAMPLES, EXPLAIN_SYSTEM,
   type Explanation, type ExplanationAuthor, type ExplanationFieldError, type ExplanationKey,
   type ExplanationKind, listPlanChanges, loadEscalationFile, readExplanationRecord, saveExplanation,
-  type ExplanationSave,
+  type ExplanationSave, listCards,
 } from '../../modules/governance/index.js';
+import { artifactKey, currentProof, loadProof } from '../../modules/gate/index.js';
 import { lessonContent, listLearnings } from '../../modules/learning/index.js';
 import { loadCodeStyle } from '../../modules/contracts/index.js';
 import { loadSettings, resolveRole } from '../../modules/settings/index.js';
@@ -91,13 +92,52 @@ function blockedTaskSubject(root: string, ref: string): ExplainSubject | null {
   return { kind: 'release', ref, body, taskTitle: task.title };
 }
 
-/** The record a kind and id name, or null. Proof and access records have no store yet, so they give null. */
+// A proof criterion waits for a person's judgement while it has no current decision: open, or stale.
+function proofSubject(root: string, ref: string): ExplainSubject | null {
+  const slash = ref.indexOf('/');
+  if (slash < 1) return null;
+  const taskId = ref.slice(0, slash);
+  const criterionId = ref.slice(slash + 1);
+  const task = planStore.readPlan(root)?.milestones.flatMap((m) => m.tasks).find((t) => t.id === taskId);
+  const review = task?.acceptanceMap?.criteria[criterionId]?.review;
+  if (!task || review === undefined) return null;
+  const criterion = currentProof(root, task).criteria.find((c) => c.id === criterionId);
+  if (!criterion || !(criterion.outcome === 'review' || criterion.stale)) return null;
+  const attempts = loadProof(root, taskId).attempts;
+  const latest = attempts[attempts.length - 1];
+  const body = JSON.stringify({
+    attempt: latest ? artifactKey(latest.at) : null,
+    criterion: criterion.text,
+    review: redactSecrets(review),
+    outcome: criterion.outcome,
+    stale: criterion.stale,
+    taskName: task.outcome?.title ?? null,
+  });
+  return { kind: 'proof', ref, body };
+}
+
+// An open attention card explains itself; a closed one has nothing left to decide.
+function accessSubject(root: string, ref: string): ExplainSubject | null {
+  const card = listCards(root).find((c) => c.id === ref);
+  if (!card) return null;
+  const body = JSON.stringify({
+    kind: card.kind,
+    provider: card.provider,
+    message: redactSecrets(card.message),
+    actions: card.actions.map((a) => a.label),
+  });
+  return { kind: 'access', ref, body };
+}
+
+/** The record a kind and id name, or null when there is no open record to explain. */
 export function loadSubject(root: string, kind: ExplanationKind, ref: string): ExplainSubject | null {
   if (kind === 'plan-change') return planChangeSubject(root, ref);
   if (kind === 'lesson') return lessonSubject(root, ref);
   if (kind === 'style') return styleSubject(root, ref);
   if (kind === 'escalation') return escalationSubject(root, ref);
   if (kind === 'release') return blockedTaskSubject(root, ref);
+  if (kind === 'proof') return proofSubject(root, ref);
+  if (kind === 'access') return accessSubject(root, ref);
   return null;
 }
 

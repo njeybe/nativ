@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionCards, explanationKind, requestRaw } from '../host/decisions.ts'
+import { decisionCards, explainable, explanationKind, requestRaw } from '../host/decisions.ts'
 import { plainExplanation, projectData, reviewTaskIds, screenItems, styleItems } from '../host/project.ts'
 import { tasksResponse } from '../../src/modules/studio-api/index.ts'
 
@@ -143,6 +143,14 @@ test('a proof that cannot be read is one card and hides no other card', () => {
   const cards = screenItems([{ taskId: 'task-2', proof: null }])
   assert.deepEqual(cards.map((c) => c.id), ['screen/task-2/unread'])
   assert.deepEqual(cards[0].screen, { criterion: null, attempt: null, picture: false })
+})
+
+test('a proof that cannot be read asks for no explanation, a judged criterion does', () => {
+  const [unread] = screenItems([{ taskId: 'task-2', proof: null }])
+  const screen = { criterion: 'AC-01', attempt: null, picture: false }
+  const judged = card('screen/task-1/AC-01', { source: 'screen', screen })
+  assert.equal(explainable(unread), false)
+  assert.equal(explainable(judged), true)
 })
 
 test('a style rule that waits for an answer is one card with its answers', () => {
