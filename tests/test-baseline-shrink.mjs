@@ -8,6 +8,7 @@ import { baselinePath, loadBaseline, saveBaseline } from '../dist/core/rules/rul
 import { readBaselineHistory } from '../dist/core/rules/baseline-history.js';
 import { shrinkBaseline } from '../dist/core/rules/engine.js';
 import { runProjectRules } from '../dist/core/rules/run-rules.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = fs.mkdtempSync(path.join(testHome, 'shrink-'));
@@ -83,6 +84,81 @@ const history = path.join(path.dirname(baselinePath(root)), 'baseline-history.js
 fs.appendFileSync(history, 'not json\n');
 assert.ok(readBaselineHistory(root).every((line) => typeof line.reason === 'string'));
 assert.ok(readBaselineHistory(root).length >= 2);
+
+// Identical accepted violations: each fixed one leaves exactly one entry, the rest stay.
+const acceptAll = (open) => saveBaseline(root, () => open.map((h) => ({
+  rule: rule.id, file, what: h.what, text: h.text, at: '2026-01-01T00:00:00.000Z', by: 'Owner',
+})));
+const openIn = (code) => {
+  saveBaseline(root, () => []);
+  write(file, code);
+  return runProjectRules(root, { targets: [file] }).open;
+};
+
+console.log('--- Identical entries ---');
+const pair = `${violation}\n${violation}`;
+acceptAll(openIn(pair));
+assert.equal(loadBaseline(root).length, 2);
+write(file, violation);
+assert.equal((await shrink()).length, 1);
+assert.equal(loadBaseline(root).length, 1);
+assert.deepEqual(runProjectRules(root, { targets: [file] }).open, []);
+
+acceptAll(openIn(pair));
+write(file, clean);
+assert.equal((await shrink()).length, 2);
+assert.deepEqual(loadBaseline(root), []);
+
+const triple = `${violation}\n${violation}\n${violation}`;
+acceptAll(openIn(triple));
+assert.equal(loadBaseline(root).length, 3);
+write(file, pair);
+assert.equal((await shrink()).length, 1);
+assert.equal(loadBaseline(root).length, 2);
+assert.deepEqual(runProjectRules(root, { targets: [file] }).open, []);
+
+// The history counts the baseline per module when the project has a module map.
+const entryIn = (name) => ({
+  rule: rule.id, file: name, what: 'pg', text: violation, at: '2026-01-01T00:00:00.000Z', by: 'Owner',
+});
+const mapFile = statePath(resolveState(root), 'moduleMap');
+const captureStderr = (run) => {
+  const chunks = [];
+  const original = process.stderr.write;
+  process.stderr.write = (chunk) => {
+    chunks.push(String(chunk));
+    return true;
+  };
+  try {
+    run();
+  } finally {
+    process.stderr.write = original;
+  }
+  return chunks.join('');
+};
+
+console.log('--- Module history ---');
+fs.mkdirSync(path.dirname(mapFile), { recursive: true });
+fs.writeFileSync(mapFile, JSON.stringify({
+  version: 1, layout: 'modular-monolith', modules: { services: { owns: ['src/services/**'], mayImport: '*' } },
+}));
+saveBaseline(root, () => []);
+saveBaseline(root, () => [entryIn(file), entryIn('src/loose/other.ts')]);
+assert.deepEqual(lastLine().byModule, { services: 1, '(none)': 1 });
+
+fs.rmSync(mapFile);
+saveBaseline(root, () => []);
+saveBaseline(root, () => [entryIn(file)]);
+assert.deepEqual(lastLine().byModule, { '(project)': 1 });
+
+fs.writeFileSync(mapFile, JSON.stringify({ version: 2 }));
+saveBaseline(root, () => []);
+const stderr = captureStderr(() => saveBaseline(root, () => [entryIn(file)]));
+assert.equal(loadBaseline(root).length, 1);
+assert.deepEqual(lastLine().byModule, { '(project)': 1 });
+assert.equal(stderr.split('\n').filter(Boolean).length, 1);
+assert.match(stderr, /Invalid module map, baseline history counts under \(project\)/);
+fs.rmSync(mapFile);
 
 // Only the saveBaseline callers may write the baseline; the shrink path only removes.
 const sources = execFileSync('git', ['ls-files', '--', 'src'], { cwd: repo, encoding: 'utf8' })

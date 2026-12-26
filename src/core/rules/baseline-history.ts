@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import type { BaselineEntry } from './rule-baseline.js';
+import { loadModuleMap, moduleOf, type ModuleMap } from './module-map.js';
 
 export type BaselineReason = 'shrink' | 'accept';
 
@@ -20,12 +21,35 @@ export interface BaselineHistoryLine {
 
 // Without a module map, every entry counts toward one project-wide total.
 const PROJECT_MODULE = '(project)';
+const NO_MODULE = '(none)';
 
 const historyPath = (root: string) => statePath(resolveState(root), 'baselineHistory');
 
 function countByRule(entries: BaselineEntry[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const entry of entries) counts[entry.rule] = (counts[entry.rule] ?? 0) + 1;
+  return counts;
+}
+
+// A bad module map must not block the baseline write; the history then counts the project as one.
+function readModuleMap(root: string): ModuleMap | null {
+  try {
+    return loadModuleMap(root);
+  } catch (error) {
+    const reason = (error as Error).message.split('\n')[0];
+    process.stderr.write(`Invalid module map, baseline history counts under ${PROJECT_MODULE}: ${reason}\n`);
+    return null; // nativ-allow-fallback: the history line is still written
+  }
+}
+
+function countByModule(root: string, entries: BaselineEntry[]): Record<string, number> {
+  const map = readModuleMap(root);
+  if (!map) return { [PROJECT_MODULE]: entries.length };
+  const counts: Record<string, number> = {};
+  for (const entry of entries) {
+    const name = moduleOf(map, entry.file) ?? NO_MODULE;
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
   return counts;
 }
 
@@ -36,7 +60,7 @@ export function appendBaselineHistory(root: string, change: BaselineChange, entr
     ...(change.taskId && { taskId: change.taskId }),
     reason: change.reason,
     byRule: countByRule(entries),
-    byModule: { [PROJECT_MODULE]: entries.length },
+    byModule: countByModule(root, entries),
   };
   const file = historyPath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
