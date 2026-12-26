@@ -214,4 +214,12 @@ for (const c of allowHome) {
   const reason = guard.credentialReadReason(c) ?? '';
   assert.doesNotMatch(reason, /NATIV_HOME may not be set/, `should allow: ${c}`);
 }
+// The state-folder refusal names the variable and both ways out, without the credentials sentence.
+const homeReason = guard.credentialReadReason('export NATIV_HOME=/tmp/x');
+assert.match(homeReason, /NATIV_HOME may not be set in an agent shell/);
+assert.match(homeReason, /without the `=`/);
+assert.match(homeReason, /MCP tools/);
+assert.doesNotMatch(homeReason, /Reading the system credential store/);
+const keyReason = guard.credentialReadReason('echo $NATIV_OPENAI_API_KEY');
+assert.equal(keyReason.split(' Rule matched:')[0], REASON, 'other refusals keep the credentials sentence');
 console.log('credential-read-guard: ok');

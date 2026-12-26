@@ -272,6 +272,10 @@ function readsKey(simple: string): boolean {
   return PRINTER.test(simple) || SECRET_FILE.test(simple) || SEARCH_ALL.test(simple);
 }
 
+// Names the variable and the ways out; no credentials sentence, since none applies here.
+const HOME_REASON = 'NATIV_HOME may not be set in an agent shell. If this is only text in a note, '
+  + 'write it without the `=`, or use the nativ MCP tools or a file tool, where no shell is involved.';
+
 // An agent shell may not point nativ at another state folder.
 const HOME_ASSIGN = /NATIV_HOME\b["']?\s*[=,]/i;
 const HOME_PARAM_ASSIGN = /\$\{\s*NATIV_HOME\s*:?=/i;
@@ -301,7 +305,7 @@ function readsStateSecret(simple: string): boolean {
 
 export function credentialReadReason(command: string): string | null {
   const raw = command.replace(/\s+/g, ' ').trim();
-  if (setsStateHome(command)) return because('NATIV_HOME may not be set in an agent shell');
+  if (setsStateHome(command)) return HOME_REASON;
   if (raw.split(/[;&|]+/).some(readsStateSecret)) return because('local settings or key file read');
   const full = normalize(command);
   if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {
