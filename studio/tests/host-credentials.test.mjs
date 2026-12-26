@@ -324,6 +324,7 @@ async function brokenCore(t, f, route, fault) {
         return res.destroy()
       }
       if (fault === 'text') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Saved, maybe.')
+      if (fault === 'redirect') return res.writeHead(302, { Location: '/elsewhere' }).end()
     }
     const upstream = await fetch(real + req.url, {
       method: req.method,
@@ -365,6 +366,17 @@ for (const write of keyWrites) {
     assert.equal(reply.body.code, 'core-unavailable')
   })
 
+  test(`a key ${write.name} that fails for no known network cause is unknown, with one line and no key`, async (t) => {
+    const { f, request } = await signedHost(t)
+    const lines = captureStderr(t)
+    await requestCode(request, write.action)
+    await brokenCore(t, f, write.route, 'redirect')
+    const reply = await write.send(request, codeFromTerminal(f))
+    assert.equal(reply.body.outcome, 'unknown')
+    assert.deepEqual(faultLines(lines), [`Studio host: write to POST /api/pipeline/${write.route} failed: TypeError\n`])
+    assert.equal(lines.join('').includes(marker), false)
+  })
+
   for (const fault of ['reset', 'half', 'text']) {
     test(`a key ${write.name} whose answer breaks (${fault}) is unknown and never retried`, async (t) => {
       const { f, request } = await signedHost(t)
@@ -379,3 +391,68 @@ for (const write of keyWrites) {
     })
   }
 }
+
+// Waits until a condition holds, so a test acts only once Core has the write.
+async function until(check) {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return
+    await sleep(5)
+  }
+  assert.fail('the condition never held')
+}
+
+// Captures stderr lines; the host writes its own fault lines there.
+function captureStderr(t) {
+  const lines = []
+  t.mock.method(process.stderr, 'write', (chunk) => {
+    lines.push(String(chunk))
+    return true
+  })
+  return lines
+}
+
+const faultLines = (lines) => lines.filter((line) => line.includes('write to'))
+
+test('a key save Core applied, with the session ended during it, says the change was made', async (t) => {
+  const keyRoute = async () => {
+    await sleep(100)
+    return { status: 200, body: { ok: true, source: 'system credential store', present: true } }
+  }
+  const { f, request } = await signedHost(t, { options: { keyRoute } })
+  await requestCode(request)
+  const pending = saveKey(request, codeFromTerminal(f))
+  await until(() => f.state.keyWrites.length === 1)
+  f.sessions.clear()
+  const reply = await pending
+  assert.equal(reply.status, 401)
+  assert.equal(reply.body.code, 'applied-signed-out')
+  assert.equal(reply.text.includes(marker), false)
+  assert.deepEqual(f.state.keyWrites, ['providers/key'])
+})
+
+test('a key save Core refused, with the session ended during it, keeps the plain sign-in answer', async (t) => {
+  const keyRoute = async () => {
+    await sleep(100)
+    return { status: 200, body: { ok: false, code: 'KEY_REJECTED', error: marker } }
+  }
+  const { f, request } = await signedHost(t, { options: { keyRoute } })
+  await requestCode(request)
+  const pending = saveKey(request, codeFromTerminal(f))
+  await until(() => f.state.keyWrites.length === 1)
+  f.sessions.clear()
+  const reply = await pending
+  assert.equal(reply.status, 401)
+  assert.equal(reply.body.code, undefined)
+  assert.equal(reply.text.includes(marker), false)
+})
+
+test('a key change that times out writes no stderr line', async (t) => {
+  const lines = captureStderr(t)
+  const { f, request } = await signedHost(t, {
+    options: { limits: { key: 50 }, keyRoute: () => new Promise(() => {}) },
+  })
+  await requestCode(request)
+  const reply = await saveKey(request, codeFromTerminal(f))
+  assert.equal(reply.body.outcome, 'unknown')
+  assert.deepEqual(faultLines(lines), [])
+})

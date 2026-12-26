@@ -1,4 +1,4 @@
-import { HostError } from './core.ts'
+import { HostError, signInAgain } from './core.ts'
 
 // Core work that can outlast a request: one job per kind and subject, which the browser polls.
 export const JOB_KINDS = ['benchmarks', 'triage', 'refresh', 'merge'] as const
@@ -33,8 +33,34 @@ export function neverReached(err: unknown) {
   return typeof cause.code === 'string' && NEVER_REACHED.includes(cause.code)
 }
 
+const NETWORK_CAUSES = ['ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET']
+export const APPLIED_SIGNED_OUT = 'The change was made. Sign in again to see it.'
+
+// The code of the error or its cause, never the message, which an HTTP client may fill with the request.
+function codeOf(err: Error) {
+  const cause = err.cause instanceof Error ? err.cause : undefined
+  if (cause && 'code' in cause && typeof cause.code === 'string') return cause.code
+  return 'code' in err && typeof err.code === 'string' ? err.code : ''
+}
+
+/** Logs one line for a write that failed inside Studio; timeouts and known network causes are routine. */
+export function reportWriteFault(route: string, err: unknown) {
+  if (err instanceof Error && err.name === 'TimeoutError') return
+  if (err instanceof Error && NETWORK_CAUSES.includes(codeOf(err))) return
+  const name = err instanceof Error ? err.name : 'unknown'
+  const label = [name, err instanceof Error ? codeOf(err) : ''].filter(Boolean).join(' ')
+  process.stderr.write('Studio host: write to ' + route + ' failed: ' + label + '\n')
+}
+
+// Core accepted the write, so the change stands; a refused write keeps the plain sign-in answer.
+export function signedOutAfterWrite(accepted: boolean) {
+  if (accepted) return new HostError(401, APPLIED_SIGNED_OUT, 'applied-signed-out')
+  return new HostError(401, signInAgain)
+}
+
 function failure(err: unknown): JobView {
   if (err instanceof HostError && err.code === 'core-timeout') return { state: 'unknown' }
+  if (err instanceof HostError && err.code === 'applied-signed-out') return { state: 'unknown' }
   const message = err instanceof HostError ? err.message : 'The job could not finish.'
   return { state: 'failed', message }
 }
