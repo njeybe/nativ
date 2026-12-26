@@ -73,12 +73,14 @@ export const explanationSchema = z.object({
   noEffect: text,
   yesLabel: text,
   noLabel: text,
-  riskLevel: text,
-  riskReason: text,
-  reversible: text,
-  reversibleNote: text,
-  advice: text,
-  adviceReason: text,
+  riskLevel: z.enum(['low', 'medium', 'high', 'unknown']),
+  // Empty only when the level is unknown, so there is no reason to give.
+  riskReason: z.string().max(512),
+  reversible: z.enum(['yes', 'partly', 'no', 'unknown']),
+  reversibleNote: z.string().max(512),
+  advice: z.enum(['yes', 'no', 'none']),
+  // Empty only when the advice is none.
+  adviceReason: z.string().max(512),
 })
 
 const request = z.object({

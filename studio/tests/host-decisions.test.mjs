@@ -14,8 +14,8 @@ const explanation = {
   riskReason: 'Undo removes the change.',
   reversible: 'yes',
   reversibleNote: 'Undo is available.',
-  advice: 'Continue',
-  adviceReason: 'Checks passed.',
+  advice: 'yes',
+  adviceReason: 'The checks passed.',
 }
 
 function card(id, extra = {}) {
@@ -100,7 +100,7 @@ test('a request id maps to its explanation kind and record id', () => {
 
 test('an explanation with a field the display rules refuse is not usable', () => {
   assert.deepEqual(plainExplanation(explanation), explanation)
-  const secret = { ...explanation, advice: 'Use api_key: abc123' }
+  const secret = { ...explanation, yesEffect: 'Use api_key: abc123' }
   assert.equal(plainExplanation(secret), null)
 })
 

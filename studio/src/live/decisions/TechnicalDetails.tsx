@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Monitor } from 'lucide-react'
 import { ListRow } from '../../components/ui/ListRow'
 import type { RequestCard } from '../contract'
@@ -6,7 +7,15 @@ import { stamp } from '../summary'
 import type { View } from '../view'
 import { hostOnly } from '../ReviewList'
 
-export function TechnicalDetails({ item, view }: { item: RequestCard; view: View }) {
+export function TechnicalDetails({
+  item,
+  view,
+  children,
+}: {
+  item: RequestCard
+  view: View
+  children?: ReactNode
+}) {
   return (
     <details className="technical">
       <summary>Technical details</summary>
@@ -64,6 +73,7 @@ export function TechnicalDetails({ item, view }: { item: RequestCard; view: View
         <br />
         {item.id}
       </p>
+      {children}
     </details>
   )
 }

@@ -520,14 +520,29 @@ for (const [choice, recorded, state] of outcomes) {
     await dialog.getByRole('button', { name: 'Leave pending' }).click()
     await row.click()
     await dialog.getByRole('button', { name: choice, exact: true }).click()
-    expect(host.state.forwarded).toEqual([])
-    await dialog.getByRole('button', { name: /Confirm/ }).click()
     await expect(dialog).toContainText(recorded)
     await expect(dialog).toContainText(state)
     await expect(dialog).toContainText('No decisions waiting')
     expect(host.state.forwarded).toEqual(['escalations/resolve'])
   })
 }
+
+test('a high-risk decision asks for confirmation that starts on Cancel', async ({ page }) => {
+  ownerRequest()
+  host.state.risk = 'high'
+  await connect(page, true)
+  await page.locator('.request-link').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('.decision-row').first().click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  expect(host.state.forwarded).toEqual([])
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+  await dialog.getByRole('button', { name: /Confirm/ }).click()
+  await expect(dialog).toContainText('Approval recorded')
+  expect(host.state.forwarded).toEqual(['escalations/resolve'])
+})
 
 test('only the detailed low-risk list allows selection and a batch can be undone', async ({ page }) => {
   proposedChanges()
@@ -566,7 +581,7 @@ for (const owner of [false, true]) {
       await expect(page.getByRole('dialog')).toContainText('Last update')
     }
     const dialog = page.getByRole('dialog')
-    await dialog.locator('.decision-row', { hasText: 'pc-1' }).click()
+    await dialog.locator('.decision-row').first().click()
     await expect(dialog).toContainText('Check the link.')
     await expect(dialog.locator('.decision-row:enabled')).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: /Continue|Wait|Approve|Reject|Undo/ })).toHaveCount(
@@ -582,9 +597,8 @@ test('a lost approval reply triggers a fresh read without replaying the write', 
   await page.locator('.request-link').click()
   const dialog = page.getByRole('dialog')
   await dialog.locator('.decision-row').first().click()
-  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
   host.state.lostResponse = true
-  await dialog.getByRole('button', { name: /Confirm/ }).click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('Reply lost')
   await expect(dialog).toContainText('No decisions waiting')
   expect(host.state.forwarded).toEqual(['escalations/resolve'])

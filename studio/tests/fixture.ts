@@ -314,23 +314,33 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
 }
 
+// Written the way nativ stores them: plain sentences about a small online shop, checked by advice.test.mjs.
+export const shopExplanation = {
+  question: 'Should the online shop keep taking orders while the new prices are checked?',
+  yesEffect: 'Customers keep ordering at the current prices, and orders ship as usual.',
+  noEffect: 'New orders wait until the prices are checked, so customers may wait longer.',
+  yesLabel: 'Continue',
+  noLabel: 'Wait',
+  riskLevel: 'low',
+  riskReason: 'A wrong price can be refunded to the customer.',
+  reversible: 'yes',
+  reversibleNote: 'The shop can stop taking orders again at any time.',
+  advice: 'yes',
+  adviceReason: 'The last price checks passed.',
+}
+
+export const fixtureExplanations = [shopExplanation]
+
 // The saved explanation Core returns for a record, or its none and stale states.
-function explanationItem(saved: 'none' | 'stale' | undefined, id: string, at: string) {
+function explanationItem(
+  saved: 'none' | 'stale' | undefined,
+  id: string,
+  at: string,
+  risk: 'low' | 'high',
+) {
   const base = { id, pending: false, failure: null }
   if (saved) return { ...base, state: saved, explanation: null, author: null }
-  const explanation = {
-    question: 'Should the team continue with ' + id + '?',
-    yesEffect: 'The team continues with the work.',
-    noEffect: 'The work waits until someone decides.',
-    yesLabel: 'Continue',
-    noLabel: 'Wait',
-    riskLevel: 'low',
-    riskReason: 'The change can be undone.',
-    reversible: 'yes',
-    reversibleNote: 'Undo removes the change.',
-    advice: 'Continue',
-    adviceReason: 'The checks passed.',
-  }
+  const explanation = { ...shopExplanation, riskLevel: risk }
   return { ...base, state: 'current', explanation, author: { role: 'pm', from: 'review', savedAt: at } }
 }
 
@@ -415,6 +425,8 @@ export async function fixture(options: Options = {}) {
     styleDecisions: [] as Record<string, unknown>[],
     // Explanation state per request record id; a record not listed has a current explanation.
     explanations: {} as Record<string, 'none' | 'stale'>,
+    // The risk of every saved explanation; a high one asks for confirmation before it is sent.
+    risk: 'low' as 'low' | 'high',
     // Explanation requests that reached Core as 'kind id', and report reads as query strings.
     explanationAsks: [] as string[],
     reportQueries: [] as string[],
@@ -518,7 +530,7 @@ export async function fixture(options: Options = {}) {
     }
     if (req.method === 'GET' && path === 'explanations') {
       const ids = (url.searchParams.get('ids') ?? '').split(',')
-      const explanations = ids.map((id) => explanationItem(state.explanations[id], id, at))
+      const explanations = ids.map((id) => explanationItem(state.explanations[id], id, at, state.risk))
       res.end(JSON.stringify({ ok: true, kind: url.searchParams.get('kind'), explanations }))
       return
     }

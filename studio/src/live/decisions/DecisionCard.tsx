@@ -1,18 +1,60 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
 import { Notice } from '../../components/ui/Notice'
-import { askExplanation, decide, requestKey, reviewStatus, subscribeReview } from '../client'
+import {
+  askExplanation,
+  decide,
+  decideScreen,
+  decideStyle,
+  requestKey,
+  reviewStatus,
+  subscribeReview,
+} from '../client'
 import type { Explanation, RequestCard } from '../contract'
-import { Proofs } from '../Proofs'
 import { unmatchedLabel } from '../request-list'
 import { hostOnly } from '../ReviewList'
 import type { View } from '../view'
+import {
+  adviceText,
+  advisedChoice,
+  answerNames,
+  riskColor,
+  riskDetail,
+  riskWord,
+  SCREEN_RESULT,
+  STYLE_FOLLOW,
+  type Choice,
+} from './advice'
+import { ScreenEvidence, useScreenEvidence } from './ScreenEvidence'
 import { TechnicalDetails } from './TechnicalDetails'
 import './decisions.css'
 
-type Choice = 'yes' | 'no'
+const NO_EXPLANATION_WARNING = 'There is no plain explanation saved for this request.'
 
-function Fact({ term, children }: { term: string; children: string }) {
+// Each kind of request reaches its own route; a style rule or a screen without its target has none.
+type Route =
+  | { kind: 'approval' }
+  | { kind: 'style'; rule: string }
+  | { kind: 'screen'; task: string; criterion: string }
+
+function routeOf(item: RequestCard): Route | null {
+  if (item.source === 'style') return item.style ? { kind: 'style', rule: item.style.rule } : null
+  if (item.source === 'screen') {
+    const task = item.tasks[0]
+    const criterion = item.screen?.criterion
+    return task && criterion ? { kind: 'screen', task, criterion } : null
+  }
+  return { kind: 'approval' }
+}
+
+function sendChoice(route: Route, item: RequestCard, choice: Choice, label: string, note: string) {
+  if (route.kind === 'style') return decideStyle(route.rule, STYLE_FOLLOW[choice], label)
+  if (route.kind === 'screen') return decideScreen(route.task, route.criterion, SCREEN_RESULT[choice], note)
+  return decide(item.id, choice === 'yes' ? 'approve' : 'reject', item.version)
+}
+
+function Fact({ term, children }: { term: ReactNode; children: string }) {
   return (
     <div className="fact">
       <dt>{term}</dt>
@@ -23,24 +65,19 @@ function Fact({ term, children }: { term: string; children: string }) {
 
 function Confirmation({
   label,
-  explanation,
+  warning,
   onConfirm,
   onCancel,
 }: {
   label: string
-  explanation: Explanation
+  warning: string
   onConfirm: () => void
   onCancel: () => void
 }) {
-  const high = explanation.riskLevel.toLowerCase() === 'high'
   return (
     <div className="confirm">
       <p>Confirm “{label}”?</p>
-      {high && (
-        <Notice>
-          {explanation.riskReason} {explanation.reversibleNote}
-        </Notice>
-      )}
+      <Notice>{warning}</Notice>
       <div className="actions">
         <Button autoFocus onClick={onCancel}>
           Cancel
@@ -53,20 +90,12 @@ function Confirmation({
   )
 }
 
-// The adviser's text must match one button exactly; otherwise both choices keep equal weight.
-function advisedChoice(explanation: Explanation | null | undefined): Choice | undefined {
-  if (!explanation) return undefined
-  if (explanation.advice === explanation.yesLabel) return 'yes'
-  if (explanation.advice === explanation.noLabel) return 'no'
-  return undefined
-}
-
 function NoExplanation({ item, ready }: { item: RequestCard; ready: boolean }) {
   const status = useSyncExternalStore(subscribeReview, reviewStatus)
   const asked = status.requested.includes(requestKey(item.id, item.version))
   return (
     <>
-      <p>There’s no plain explanation yet. We don’t know what either choice would mean for your shop.</p>
+      <p>There’s no plain explanation yet. We don’t know what either choice would mean for your product.</p>
       {asked ? (
         <Notice>Explanation requested. This decision is still open.</Notice>
       ) : (
@@ -95,13 +124,62 @@ export function DecisionCard({
 }) {
   const [seen, setSeen] = useState(item.version)
   const [choice, choose] = useState<Choice>()
+  const [note, setNote] = useState('')
   const explanation = item.explanation
   const changed = item.version !== seen
-  // A changed request discards the old confirmation before any new choice.
-  useEffect(() => choose(undefined), [item.version])
-  const allowed = ready && !hostOnly(item) && !!explanation && item.approvable !== false
-  const advised = advisedChoice(explanation)
-  const label = choice === 'yes' ? explanation?.yesLabel : explanation?.noLabel
+  // A changed request discards the old confirmation and note before any new choice.
+  useEffect(() => {
+    choose(undefined)
+    setNote('')
+  }, [item.version])
+  const route = routeOf(item)
+  const evidence = useScreenEvidence(
+    route?.kind === 'screen' ? route.task : null,
+    route?.kind === 'screen' ? route.criterion : null,
+  )
+  const open =
+    ready &&
+    !changed &&
+    !hostOnly(item) &&
+    !!route &&
+    (route.kind !== 'screen' || evidence.status === 'current')
+  const names = answerNames(item)
+  const labels = explanation ? { yes: explanation.yesLabel, no: explanation.noLabel } : names
+  // A high risk or a request with no explanation repeats its consequence first; others are sent at once.
+  const needsConfirm = !explanation || explanation.riskLevel === 'high'
+  const warning = explanation ? riskDetail(explanation) : NO_EXPLANATION_WARNING
+  const advised = explanation ? advisedChoice(explanation.advice) : undefined
+
+  function answer(next: Choice) {
+    if (!route) return
+    if (needsConfirm) return choose(next)
+    void sendChoice(route, item, next, labels[next], note)
+    back()
+  }
+  function confirm() {
+    if (!route || !choice) return
+    void sendChoice(route, item, choice, labels[choice], note)
+    back()
+  }
+
+  const noteField =
+    open && route?.kind === 'screen' ? (
+      <Input
+        label="Note (optional)"
+        maxLength={500}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+    ) : null
+  const confirmation = choice && needsConfirm && (
+    <Confirmation
+      label={labels[choice]}
+      warning={warning}
+      onCancel={() => choose(undefined)}
+      onConfirm={confirm}
+    />
+  )
+
   return (
     <section className="decision-card">
       <h3>{explanation?.question ?? 'Decision needed'}</h3>
@@ -114,53 +192,67 @@ export function DecisionCard({
             Read the latest request
           </Button>
         </>
-      ) : explanation ? (
+      ) : (
         <>
-          {item.screen && item.tasks[0] && <Proofs task={item.tasks[0]} />}
-          {!item.matched && <Notice>{unmatchedLabel}</Notice>}
-          <dl className="facts">
-            <Fact term="If you say yes">{explanation.yesEffect}</Fact>
-            <Fact term="If you say no">{explanation.noEffect}</Fact>
-            <Fact term={`${explanation.riskLevel} risk`}>
-              {`${explanation.riskReason} ${explanation.reversibleNote}`}
-            </Fact>
-            <Fact term="Advice">
-              {explanation.adviceReason
-                ? `${explanation.advice}. ${explanation.adviceReason}`
-                : explanation.advice}
-            </Fact>
-          </dl>
-          {hostOnly(item) && <Notice>Review on this computer. Nothing is decided here.</Notice>}
-          {allowed && !choice && (
-            <div className="actions">
-              <Button
-                variant={advised === 'yes' ? 'primary' : 'secondary'}
-                onClick={() => choose('yes')}
-              >
-                {explanation.yesLabel}
-              </Button>
-              <Button variant={advised === 'no' ? 'primary' : 'secondary'} onClick={() => choose('no')}>
-                {explanation.noLabel}
-              </Button>
-              <Button onClick={back}>Leave pending</Button>
-            </div>
-          )}
-          {allowed && choice && label && (
-            <Confirmation
-              label={label}
-              explanation={explanation}
-              onCancel={() => choose(undefined)}
-              onConfirm={() => {
-                void decide(item.id, choice === 'yes' ? 'approve' : 'reject', item.version)
-                back()
-              }}
-            />
+          {route?.kind === 'screen' && <ScreenEvidence evidence={evidence} />}
+          {explanation ? (
+            <>
+              {!item.matched && <Notice>{unmatchedLabel}</Notice>}
+              <dl className="facts">
+                <Fact term={riskTerm(explanation)}>{riskDetail(explanation)}</Fact>
+                <Fact term="If you say yes">{explanation.yesEffect}</Fact>
+                <Fact term="If you say no">{explanation.noEffect}</Fact>
+                <Fact term="Advice">{adviceText(explanation)}</Fact>
+              </dl>
+              {hostOnly(item) && <Notice>Review on this computer. Nothing is decided here.</Notice>}
+              {open && noteField}
+              {open && !choice && (
+                <div className="actions">
+                  <Button
+                    variant={advised === 'yes' ? 'primary' : 'secondary'}
+                    onClick={() => answer('yes')}
+                  >
+                    {explanation.yesLabel}
+                  </Button>
+                  <Button
+                    variant={advised === 'no' ? 'primary' : 'secondary'}
+                    onClick={() => answer('no')}
+                  >
+                    {explanation.noLabel}
+                  </Button>
+                  <Button onClick={back}>Leave pending</Button>
+                </div>
+              )}
+              {open && confirmation}
+            </>
+          ) : (
+            <NoExplanation item={item} ready={ready} />
           )}
         </>
-      ) : (
-        <NoExplanation item={item} ready={ready} />
       )}
-      <TechnicalDetails item={item} view={view} />
+      <TechnicalDetails item={item} view={view}>
+        {!changed && !explanation && open && (
+          <div>
+            {noteField}
+            {choice ? (
+              confirmation
+            ) : (
+              <div className="actions">
+                <Button variant="secondary" onClick={() => answer('yes')}>
+                  {names.yes}
+                </Button>
+                <Button variant="secondary" onClick={() => answer('no')}>
+                  {names.no}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </TechnicalDetails>
     </section>
   )
+}
+
+function riskTerm(explanation: Explanation): ReactNode {
+  return <span style={{ color: riskColor(explanation.riskLevel) }}>{riskWord(explanation.riskLevel)}</span>
 }
