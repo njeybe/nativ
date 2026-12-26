@@ -9,7 +9,9 @@ import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import { PlanCheck } from './task-shared.js';
 import { pathReasons, RISK_THRESHOLDS } from './risk.js';
 import { missingJourneyWarning } from './journey-warning.js';
+import { propertyHint } from './property-hint.js';
 import { hasPlaywright } from '../modules/gate/index.js';
+import { loadSettings } from '../modules/settings/index.js';
 import {
   AddTaskOptions, AddResult, TaskAddResult, AddFailure, failAdd, pickMilestone, checkLinks,
   fileRetiresProposal, buildTask,
@@ -26,6 +28,13 @@ function warnMissingJourney(targetDir: string, task: MasterPlanTask, options: Ad
   const warning = missingJourneyWarning(task.targetFiles ?? [], task.acceptanceMap);
   if (warning === null || options.origin === 'quick') return;
   if (hasPlaywright(targetDir)) console.error('Warning: ' + warning);
+}
+
+/** Prints the property suggestion on stderr; it never blocks and is off with acceptance mode off. */
+function suggestPropertyCheck(targetDir: string, task: MasterPlanTask): void {
+  if (loadSettings(targetDir).acceptance.mode === 'off') return;
+  const hint = propertyHint(task.acceptanceCriteria ?? [], task.acceptanceMap);
+  if (hint) console.error('Suggestion: ' + hint);
 }
 
 /** Size from the task's files, risk, past failures and findings, and its check. */
@@ -106,6 +115,7 @@ export async function addTask(
   if (!added) return failAdd('no_plan', 'The plan could not be edited.');
   if ('ok' in added) return added;
   warnMissingJourney(targetDir, added.result.task, options);
+  suggestPropertyCheck(targetDir, added.result.task);
   const retires = fileRetiresProposal(targetDir, added.result.task.id, added.retiresTests);
   return { ok: true, result: added.result, fastPath: options.fastPath === true, retires, size: added.size };
 }
