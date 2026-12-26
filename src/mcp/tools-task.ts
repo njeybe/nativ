@@ -185,12 +185,16 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
           checks: z.record(z.string(), z.unknown()),
           criteria: z.record(z.string(), z.unknown()),
         }).optional().describe('Which checks prove which acceptanceCriteria: { checks, criteria }'),
+        outcome: z.string().optional().describe('What the customer or business gets, in plain words'),
+        expected: z.string().optional().describe('Date the team gave, YYYY-MM-DD; never computed'),
+        milestoneOutcome: z.string().optional()
+          .describe('Plain-words name of the new milestone (with newMilestone)'),
       },
     },
     ({
       title, description, assignedSubagent, milestone, verificationCommand, targetFiles, dependencies, fastPath,
       specRefs, complexity, acceptanceCriteria, fixes, verificationKind, notes, newMilestone, verifyTimeoutMs,
-      changeKind, acceptanceMap,
+      changeKind, acceptanceMap, outcome, expected, milestoneOutcome,
     }) =>
       captureOutput(async () => {
         const options = {
@@ -211,6 +215,9 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
           verifyTimeout: verifyTimeoutMs,
           change: changeKind,
           acceptanceMap: acceptanceMap as AcceptanceMap | undefined,
+          outcome,
+          expected,
+          milestoneOutcome,
           };
         const out = await addTask({ title, root: targetDir, options }, { planCheck: planCheckRefusal });
         printRendered(renderAdd(out, true, getRoleGuide));
@@ -244,11 +251,12 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
         notes: z.string().optional().describe('Completion notes or summary'),
+        result: z.string().optional().describe('One plain sentence on what was achieved, in everyday words'),
         worktree: z.string().optional().describe('Gate .worktrees/task-<taskId> instead of the main checkout'),
         skipVerify: z.unknown().optional().describe('Not accepted: only a human at a terminal may skip'),
       },
     },
-    ({ taskId, notes, skipVerify, worktree }) =>
+    ({ taskId, notes, result, skipVerify, worktree }) =>
       captureOutput(async () => {
         if (skipVerify !== undefined) {
           throw new Error('skipVerify is not allowed over MCP. Only a human at a terminal can skip verification.');
@@ -256,7 +264,7 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         const dir = chooseCompleteDir(targetDir, taskId, worktree);
         const humanTerminal = Boolean(process.stdin.isTTY);
         const out = await completeTask({
-          taskId, root: dir, notes, humanTerminal, waitMs: MCP_COMPLETE_WAIT_MS,
+          taskId, root: dir, notes, result, humanTerminal, waitMs: MCP_COMPLETE_WAIT_MS,
         });
         printRendered(renderComplete(out, taskId));
         if (out.ok) printInbox(dir);
@@ -291,11 +299,12 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
       inputSchema: {
         taskId: z.string().min(1).describe('Task ID, e.g. task-12'),
         reason: z.string().min(1).describe('Why the task is blocked'),
+        problem: z.string().optional().describe('What is not working yet, in everyday words'),
       },
     },
-    ({ taskId, reason }) =>
+    ({ taskId, reason, problem }) =>
       captureOutput(async () => {
-        printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir })));
+        printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir, problem })));
       }),
   );
 

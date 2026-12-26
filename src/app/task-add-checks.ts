@@ -9,9 +9,17 @@ import type {
 import { configuredInvocation, cliString, resolveCliInvocation } from '../modules/setup/index.js';
 import { archivedTaskIds } from '../modules/gate/index.js';
 import type { SizeSuggestion } from '../modules/insights/index.js';
-import { isRefusal, proposePlanChange } from '../modules/governance/index.js';
+import {
+  isRefusal, proposePlanChange, checkOutcomeText, checkExpectedAt, describeOutcomeErrors, outcomeFrom,
+} from '../modules/governance/index.js';
 
 export interface AddTaskOptions {
+  /** Plain-words customer outcome of the task (--outcome). */
+  outcome?: string;
+  /** YYYY-MM-DD date the team gave (--expected). */
+  expected?: string;
+  /** Plain-words name of a new milestone (--milestone-outcome). */
+  milestoneOutcome?: string;
   milestone?: string;
   agent?: string;
   verify?: string;
@@ -151,8 +159,10 @@ export function pickMilestone(plan: MasterPlan, o: AddTaskOptions): Picked {
     return failAdd('MILESTONE_STILL_OPEN', `Milestone ${ids} is not completed yet. Finish it first, or pass --force`);
   }
   if (newName) {
+    const outcomeName = o.milestoneOutcome?.trim();
     const milestone: MasterPlanMilestone = {
       id: generateNextMilestoneId(plan), name: newName, status: 'in_progress', tasks: [],
+      ...(outcomeName ? { outcomeName } : {}),
     };
     plan.milestones.push(milestone);
     // An open active milestone keeps focus; the new one only takes over when none is open.
@@ -192,6 +202,20 @@ export function pickMilestone(plan: MasterPlan, o: AddTaskOptions): Picked {
     return failAdd('NO_OPEN_MILESTONE', `Every milestone is completed. ${how}`);
   }
   return { milestone, created: false };
+}
+
+/** Refuses bad outcome text or date before anything is written, naming what to write. */
+export function checkAddOutcome(o: AddTaskOptions): AddFailure | null {
+  const errors = [
+    ...checkOutcomeText('title', o.outcome),
+    ...checkExpectedAt(o.expected),
+    ...checkOutcomeText('outcomeName', o.milestoneOutcome),
+  ];
+  if (errors.length) return failAdd('INVALID_OUTCOME', describeOutcomeErrors(errors));
+  if (o.milestoneOutcome !== undefined && !o.newMilestone) {
+    return failAdd('MILESTONE_OUTCOME_NEEDS_NEW', '--milestone-outcome names a new milestone, so it needs --new-milestone');
+  }
+  return null;
 }
 
 type Checked = { deps: string[]; fixes: TaskFix[]; timeout?: number } | AddFailure;
@@ -360,6 +384,7 @@ export function buildTask(
   if (badDoc) {
     return failAdd('DOC_TARGET_REQUIRED', `A documenter task may only target docs; "${badDoc}" is not a doc path`);
   }
+  const outcome = outcomeFrom({ title: o.outcome?.trim(), expectedAt: o.expected?.trim() });
   let verify = (o.verify ?? '').trim();
   if (kind === 'docs' && !verify) verify = defaultDocsCheck(files);
   const task: MasterPlanTask = {
@@ -383,6 +408,7 @@ export function buildTask(
     ...(links.fixes.length ? { fixes: links.fixes } : {}),
     ...(acceptanceCriteria.length ? { acceptanceCriteria } : {}),
     ...(mapped ? { acceptanceMap: mapped.map } : {}),
+    ...(outcome ? { outcome } : {}),
   };
   const problems = validateMasterPlanTask(task);
   if (problems.length) return failAdd('INVALID_TASK', problems.join('; '));

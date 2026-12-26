@@ -1363,13 +1363,16 @@
         "--change <kind>",
         "--complexity <level>",
         "--deps <ids>",
+        "--expected <date>",
         "--fast-path",
         "--fixes <taskId:reason>",
         "--force",
         "--json",
         "--kind <kind>",
+        "--milestone-outcome <name>",
         "--new-milestone <name>",
         "--notes <text>",
+        "--outcome <title>",
         "--retires-tests <paths>",
         "--skills <names>",
         "--skip-plan-check",
@@ -1412,6 +1415,7 @@
         "targetDir?"
       ],
       "options": [
+        "--problem <sentence>",
         "-r, --reason <reason>"
       ]
     },
@@ -1427,6 +1431,7 @@
         "--isolation <mode>",
         "--no-verify",
         "--no-wait",
+        "--result <sentence>",
         "--timeout <ms>",
         "-n, --notes <notes>"
       ]
@@ -2422,6 +2427,11 @@
           "description": "What the task must accomplish",
           "type": "string"
         },
+        "expected": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Date the team gave, YYYY-MM-DD; never computed",
+          "type": "string"
+        },
         "fastPath": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Route to the fast-path track",
@@ -2458,6 +2468,11 @@
           "description": "Target milestone ID or name",
           "type": "string"
         },
+        "milestoneOutcome": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "Plain-words name of the new milestone (with newMilestone)",
+          "type": "string"
+        },
         "newMilestone": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Create the next milestone with this name and add the task to it",
@@ -2466,6 +2481,11 @@
         "notes": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Task notes; required for a manual check",
+          "type": "string"
+        },
+        "outcome": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "What the customer or business gets, in plain words",
           "type": "string"
         },
         "specRefs": {
@@ -2510,6 +2530,11 @@
     {
       "name": "nativ_task_block",
       "input": {
+        "problem": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "What is not working yet, in everyday words",
+          "type": "string"
+        },
         "reason": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "string",
@@ -2530,6 +2555,11 @@
         "notes": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "description": "Completion notes or summary",
+          "type": "string"
+        },
+        "result": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "description": "One plain sentence on what was achieved, in everyday words",
           "type": "string"
         },
         "skipVerify": {

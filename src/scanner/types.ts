@@ -133,6 +133,15 @@ export interface AcceptanceMap {
   criteria: Record<string, CriterionRequirement>;
 }
 
+/** Plain-words outcome of a task; every field is optional and no date is ever computed. */
+export interface TaskOutcome {
+  title?: string;
+  result?: string;
+  problem?: string;
+  /** A YYYY-MM-DD date the team really gave. */
+  expectedAt?: string;
+}
+
 export interface MasterPlanTask {
   id: string;
   title: string;
@@ -162,6 +171,8 @@ export interface MasterPlanTask {
   completedAt?: string;
   /** Plain-language "done when" lines. */
   acceptanceCriteria?: string[];
+  /** What the customer gets, the result and the problem, in everyday words. */
+  outcome?: TaskOutcome;
   /** Which checks prove which criteria; absent means no mapping. */
   acceptanceMap?: AcceptanceMap;
   /** Earlier tasks this one fixes, each with why. */
@@ -265,6 +276,22 @@ function isAcceptanceMapShape(value: unknown): boolean {
   return isPlainObject(map.checks) && isPlainObject(map.criteria);
 }
 
+const OUTCOME_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Shape of a saved task outcome: optional strings and a YYYY-MM-DD expectedAt. */
+function validateTaskOutcome(value: unknown): string[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ['"outcome" must be an object'];
+  const o = value as Record<string, unknown>;
+  const problems: string[] = [];
+  for (const field of ['title', 'result', 'problem', 'expectedAt'] as const) {
+    if (o[field] !== undefined && typeof o[field] !== 'string') problems.push(`"outcome.${field}" must be a string`);
+  }
+  if (typeof o.expectedAt === 'string' && !OUTCOME_DATE_RE.test(o.expectedAt)) {
+    problems.push('"outcome.expectedAt" must be a YYYY-MM-DD date');
+  }
+  return problems;
+}
+
 export function validateMasterPlanTask(task: unknown): string[] {
   if (!task || typeof task !== 'object' || Array.isArray(task)) return ['task must be an object'];
   const t = task as Record<string, unknown>;
@@ -318,6 +345,7 @@ export function validateMasterPlanTask(task: unknown): string[] {
   if (t.overrides !== undefined && !(Array.isArray(t.overrides) && t.overrides.every(isTaskOverride))) {
     errors.push(`${label}: "overrides" must be an array of { action, at, by? } entries`);
   }
+  if (t.outcome !== undefined) errors.push(...validateTaskOutcome(t.outcome).map((p) => `${label}: ${p}`));
   errors.push(...validateDrop(t, label));
   return errors;
 }
@@ -353,6 +381,8 @@ export interface MasterPlanMilestone {
   tasks: MasterPlanTask[];
   /** True for the milestone that collects fast-path tasks. */
   fastPath?: boolean;
+  /** Plain-words name of what the milestone delivers. */
+  outcomeName?: string;
   /** Set when the tasks live in an archive file; `tasks` is then empty. */
   archived?: MilestoneArchiveInfo;
 }
