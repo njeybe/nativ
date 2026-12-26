@@ -1,4 +1,4 @@
-import { inbox } from './inbox'
+import { inbox } from './request-list'
 import { useControl } from './PlanControls'
 import type { Work } from './contract'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'

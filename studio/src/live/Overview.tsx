@@ -1,4 +1,4 @@
-import { inbox } from './inbox'
+import { inbox } from './request-list'
 import { ArrowUpRight, BellDot, CircleCheck, Clock3, History } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Progress } from './Progress'
