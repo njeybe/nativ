@@ -28,22 +28,26 @@ function nav(page: Page, name: string) {
 test('live progress refreshes, reports changes since the last visit and separates retries from owner requests', async ({
   page,
 }) => {
+  host.state.outcomes['task-89'] = { problem: 'Three checks timed out.' }
   await connect(page)
-  await expect(page.locator('.check-in')).toContainText('No decisions waiting')
-  await expect(page.locator('.progress')).toContainText('1 of 5 done')
-  await expect(page.locator('.warning')).toContainText('Three checks timed out')
-  host.state.tasks[1].status = 'completed'
+  await expect(page.locator('.business-panel')).toContainText('You’re all caught up.')
+  await expect(page.locator('.business-panel')).toContainText('Not available here.')
+  await expect(page.locator('.business-panel')).toContainText('Three checks timed out.')
+  await expect(page.locator('.business-panel')).toContainText('No finish date yet.')
+  host.state.outcomes['task-87'] = { expectedAt: '2027-01-15' }
   host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
   await page.reload()
-  await expect(page.locator('.since')).toContainText('1 completed · 1 new request')
+  await expect(page.locator('.business-panel')).toContainText('Friday, 15 January')
+  await expect(page.locator('.business-panel')).not.toContainText('You’re all caught up.')
+  await expect(page.locator('.needs-you strong')).toHaveText('1')
   const requests = page.getByRole('region', { name: 'Needs you' })
-  await page.getByRole('button', { name: 'Review request' }).click()
+  await page.locator('.request-link').click()
   await expect(requests).toContainText('Review on this computer')
   await expect(page.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0)
   await requests.locator('.decision-row').first().click()
   await requests.locator('details.technical summary').click()
   await requests.getByRole('button', { name: /Stabilize worker tests/ }).click()
-  await expect(page.getByRole('dialog')).toContainText('Why it’s blocked')
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Stabilize worker tests')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(requests.locator('.decision-card')).toBeVisible()
@@ -52,9 +56,10 @@ test('live progress refreshes, reports changes since the last visit and separate
   await page.keyboard.press('Escape')
   await expect(requests).toHaveCount(0)
   host.state.escalations[0].status = 'resolved'
-  await expect(page.locator('.check-in')).toContainText('No decisions waiting', { timeout: 10000 })
+  await expect(page.locator('.needs-you strong')).toHaveText('0', { timeout: 10000 })
   await nav(page, 'Activity').click()
   await expect(page.locator('.activity')).toContainText('Retrying')
+
   await page.keyboard.press('Control+k')
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.getByRole('searchbox').fill('Retrying')
@@ -128,24 +133,12 @@ test('a lost reply is reconciled without a second save', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Backend/ })).toContainText('sonnet')
 })
 
-test('the progress ring has 80 ticks and the phone header keeps its counts on one line', async ({
-  page,
-}) => {
+test('the Overview panel keeps five rows and fits a 320 px phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await connect(page)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(page.locator('.release-chart path')).toHaveCount(80)
-  await page.setViewportSize({ width: 320, height: 700 })
-  const compact = page.locator('.release-panel .release-compact')
-  const box = await compact.boundingBox()
-  const parts = await compact.locator('span, b').evaluateAll((els) =>
-    els.map((e) => {
-      const r = e.getBoundingClientRect()
-      return r.y + r.height / 2
-    }),
-  )
-  expect(box).not.toBeNull()
-  expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
+  await expect(page.locator('.business-row')).toHaveCount(5)
+  const fits = await page.locator('.business-panel').evaluate((el) => el.scrollWidth <= el.clientWidth)
+  expect(fits).toBe(true)
 })
 
 test('when Core is asleep snapshots stay readable,writes stop and revocation clears the sign-in', async ({
@@ -308,8 +301,8 @@ test('Blocked tasks opens every milestone filtered to Blocked and keeps its scop
   page,
 }) => {
   await connect(page)
-  await expect(page.locator('.warning')).toContainText('2 blocked tasks')
-  await page.locator('.warning').click()
+  await expect(page.getByRole('button', { name: /At risk/ })).toContainText('1 more at risk')
+  await page.getByRole('button', { name: /At risk/ }).click()
   await expect(page.getByLabel('Milestone')).toHaveValue('')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
   await expect(page.locator('.tasks .line')).toHaveCount(2)
@@ -324,16 +317,14 @@ test('Blocked tasks opens every milestone filtered to Blocked and keeps its scop
   await expect(page.locator('.tasks .line')).toHaveCount(1)
 })
 
-test('Up next opens Queued for the active milestone only and progress keeps that scope', async ({
+test('queued tasks open from Tasks for the active milestone only and the filters keep that scope', async ({
   page,
 }) => {
   host.state.tasks[2].status = 'completed'
   host.state.later[0].status = 'pending'
   await connect(page)
-  await page.getByRole('tab', { name: /Up next/ }).click()
-  await expect(page.getByRole('tab', { name: /Up next/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('.work-feed')).toContainText('Add dev link CLI')
-  await page.getByRole('button', { name: 'View all queued tasks' }).click()
+  await nav(page, 'Tasks').click()
+  await page.getByLabel('Filter tasks').selectOption('Queued')
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
   await expect(page.locator('.tasks .line')).toHaveCount(1)
@@ -346,7 +337,8 @@ test('Up next opens Queued for the active milestone only and progress keeps that
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
 
   await nav(page, 'Overview').click()
-  await page.locator('.progress .totals .Done').click()
+  await nav(page, 'Tasks').click()
+  await page.getByLabel('Filter tasks').selectOption('Done')
   await expect(page.getByLabel('Milestone')).toHaveValue('m2')
   await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
 })
@@ -461,7 +453,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
     seen: 'x',
   })
   await connect(page)
-  const badge = page.locator('.check-in strong')
+  const badge = page.locator('.needs-you strong')
   const dialog = page.getByRole('region', { name: 'Needs you' })
   await expect(badge).toHaveText('0')
   await page.locator('.request-link').click()
@@ -476,8 +468,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   })
   await page.reload()
   await expect(badge).toHaveText('1')
-  await expect(badge).toHaveAttribute('title', 'No matching task')
-  await expect(page.locator('.since')).toContainText('1 new request')
+  await expect(page.locator('.needs-you')).toHaveAttribute('title', 'No matching task')
   const review = page.locator('.request-link')
   await review.press('Enter')
   await expect(dialog.locator('.decision-row')).toHaveCount(1)
@@ -981,7 +972,7 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
   for (const screen of ['Agents', 'Tasks', 'Activity', 'Overview']) {
     await nav(page, screen).click()
     if (screen === 'Overview') {
-      await page.getByRole('button', { name: 'Review request' }).click()
+      await page.locator('.request-link').click()
       await requests.locator('.decision-row').first().click()
       await requests.locator('details.technical summary').click()
     }

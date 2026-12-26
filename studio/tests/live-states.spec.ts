@@ -67,7 +67,7 @@ for (const size of sizes) {
       const notice = page.locator('.connection-notice')
       await expect(notice).toContainText('Can’t reach Studio.')
       await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
-      await expect(page.locator('.progress')).toContainText('Private project access')
+      await expect(page.locator('.business-panel')).toContainText('The cost is not available here.')
       await expectNoDemo(page)
       await page.unroute(snapshot)
       await notice.getByRole('button', { name: 'Try again' }).click()
@@ -227,9 +227,7 @@ test('on a phone Try again sits under the text and is not full width', async ({ 
   expect(button && notice && button.width < notice.width / 2).toBe(true)
 })
 
-test('the age line follows the saved time and uses the date for a skewed clock', async ({
-  page,
-}) => {
+test('the age line follows the saved time and uses the date for a skewed clock', async ({ page }) => {
   const now = Date.now()
   await page.clock.setFixedTime(now)
   await connect(page)
@@ -278,9 +276,7 @@ test('Agents bars follow each window and keep the legend note', async ({ page })
   const thirty = await leftIn('30m')
   expect(parseFloat(fifteen)).toBe(0)
   expect(parseFloat(thirty)).toBeGreaterThan(40)
-  await expect(page.locator('.timeline-row').filter({ hasText: 'Stopped' })).toContainText(
-    'Ended',
-  )
+  await expect(page.locator('.timeline-row').filter({ hasText: 'Stopped' })).toContainText('Ended')
   const label = page.locator('.time-axis time').first()
   const box = await label.boundingBox()
   expect(box!.height).toBeLessThan(30)
@@ -370,13 +366,13 @@ test.describe('Tasks board states', () => {
   })
 })
 
-test('Worktrees is project-wide and explains viewer access without a private read', async ({
-  page,
-}) => {
+test('Worktrees is project-wide and explains viewer access without a private read', async ({ page }) => {
   await connect(page)
   await page.goto(host.address + '/#page=Tasks&tasks=worktrees')
   await expect(page.getByText('Project worktrees')).toBeVisible()
-  await expect(page.getByText('Read-only. To view worktrees, run nativ studio in a terminal.')).toBeVisible()
+  await expect(
+    page.getByText('Read-only. To view worktrees, run nativ studio in a terminal.'),
+  ).toBeVisible()
   await expect(page.getByText('You can still browse Board and Flow.')).toBeVisible()
   await expect(page.getByLabel('Milestone')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
@@ -384,9 +380,7 @@ test('Worktrees is project-wide and explains viewer access without a private rea
   expect(host.state.detailReads.some((path) => path.startsWith('worktrees'))).toBe(false)
 })
 
-test('Flow keeps the prerequisite when only the waiting task matches the search', async ({
-  page,
-}) => {
+test('Flow keeps the prerequisite when only the waiting task matches the search', async ({ page }) => {
   await connect(page)
   await page.goto(host.address + '/#page=Tasks&tasks=flow&milestone=m2')
   await page.getByRole('searchbox').fill('task-90')
@@ -455,9 +449,7 @@ test.describe('Models states', () => {
     await expect(models).not.toContainText('No models available.')
   })
 
-  test('an owner with no role settings is not told that models are being checked', async ({
-    page,
-  }) => {
+  test('an owner with no role settings is not told that models are being checked', async ({ page }) => {
     await page.route('**/api/snapshot', async (route) => {
       const response = await route.fetch()
       const body = await response.json()
@@ -510,9 +502,7 @@ async function signInAs(page: Page, owner: boolean) {
 
 for (const mode of modes) {
   for (const width of widths) {
-    test(`all six pages fit and pass axe as ${mode} at ${width} px in both themes`, async ({
-      page,
-    }) => {
+    test(`all six pages fit and pass axe as ${mode} at ${width} px in both themes`, async ({ page }) => {
       test.setTimeout(120000)
       await page.setViewportSize({ width, height: 844 })
       await signInAs(page, mode !== 'viewer')
@@ -536,7 +526,10 @@ for (const mode of modes) {
           expect(fits, `${name} ${theme} overflows`).toBe(true)
           const scan = await new AxeBuilder({ page }).analyze()
           const serious = scan.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''))
-          expect(serious.map((v) => v.id + ' ' + v.nodes[0]?.target), `${name} ${theme}`).toEqual([])
+          expect(
+            serious.map((v) => v.id + ' ' + v.nodes[0]?.target),
+            `${name} ${theme}`,
+          ).toEqual([])
         }
       }
     })

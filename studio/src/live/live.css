@@ -490,51 +490,6 @@
 .connect p[role='alert'] {
   color: var(--coral);
 }
-.checkin .decisions {
-  min-height: var(--target);
-  gap: var(--space-2);
-  color: var(--soft);
-  font-size: inherit;
-}
-.checkin .decisions strong {
-  color: var(--ink);
-  font-size: var(--text-body);
-}
-.checkin .decisions.pending,
-.checkin .decisions.pending strong {
-  color: var(--gold);
-}
-.checkin .decisions:hover {
-  color: var(--ink);
-}
-.live .overview .brief {
-  text-align: left;
-}
-.overview :is(.agent-panel, .release-panel) .empty p {
-  margin: 0;
-  color: var(--soft);
-}
-.overview .release-panel .empty {
-  flex: 1;
-}
-@media (max-width: 680px) {
-  .release-panel.progress header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .release-panel.progress h2 {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .release-panel.progress .release-compact {
-    grid-column: 1 / -1;
-    justify-content: space-between;
-    margin: 0;
-    white-space: nowrap;
-  }
-}
 .time-bar {
   display: block;
   position: absolute;

@@ -1,0 +1,166 @@
+/* Overview: one business panel, then the latest activity in full-width rows. */
+.dashboard.overview {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: none;
+}
+
+.dashboard.overview > * {
+  grid-area: auto;
+  min-width: 0;
+}
+
+.overview-kicker {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.needs-you {
+  min-height: var(--target);
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+}
+
+.needs-you strong {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.needs-you.pending strong,
+.needs-you.pending svg {
+  color: var(--gold);
+}
+
+.business-panel {
+  padding: 1.5rem 1.875rem;
+}
+
+.business-head {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+}
+
+.business-head small {
+  color: var(--soft);
+}
+
+.business-panel .business-head h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.2vw, 2rem);
+  line-height: 1.15;
+}
+
+.business-panel .business-row {
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--target);
+  padding: 1.1rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.business-row:is(button):hover .business-title {
+  text-decoration: underline;
+}
+
+.business-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.business-kind.wait {
+  color: var(--gold);
+}
+
+.business-kind.ok {
+  color: var(--teal);
+}
+
+.business-kind.bad {
+  color: var(--coral);
+}
+
+.business-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.business-title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.business-text small {
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+
+.business-panel .business-row .row-arrow {
+  grid-area: auto;
+  grid-column: 3;
+  grid-row: 1;
+  color: var(--soft);
+}
+
+.business-row .button {
+  min-height: var(--target);
+}
+
+.latest-activity {
+  display: grid;
+  gap: 0;
+}
+
+.latest-activity header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.latest-activity h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+}
+
+.latest-activity .line {
+  min-height: var(--target);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 680px) {
+  .business-panel {
+    padding: 1rem 1.125rem;
+  }
+
+  .business-panel .business-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .business-kind {
+    grid-column: 1 / -1;
+  }
+
+  .business-panel .business-row .row-arrow {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
