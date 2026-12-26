@@ -205,28 +205,40 @@ export class CircuitBreaker {
     });
   }
 
-  /**
-   * Pins the commit a task started from. Restarting a blocked task keeps the
-   * original baseline so deletions made before the block still count.
-   */
+  /** Keeps the first start commit; after an approved release a restart sets the scope start. */
   static recordBaseline(targetDir: string, taskId: string, ref: string): void {
     tryMutateLedger(targetDir, (ledger) => {
       const entry = ledger[taskId] ?? newEntry();
-      if (entry.baselineRef) return;
+      if (entry.baselineRef) {
+        if (entry.freshStart) entry.scopeBaseRef = ref;
+        return;
+      }
       entry.baselineRef = ref;
       entry.baselineRecordedAt = new Date().toISOString();
       ledger[taskId] = entry;
     });
   }
 
-  /** Keeps the first snapshot, like the baseline, so a restart cannot absorb earlier edits. */
+  /** Keeps the first snapshot; an approved release replaces it and uses up the fresh start. */
   static recordStartSnapshot(targetDir: string, taskId: string, files: Record<string, string>): void {
     tryMutateLedger(targetDir, (ledger) => {
       const entry = ledger[taskId] ?? newEntry();
-      if (entry.startSnapshot) return;
+      if (entry.startSnapshot && !entry.freshStart) return;
       entry.startSnapshot = files;
+      delete entry.freshStart;
       ledger[taskId] = entry;
     });
+  }
+
+  /** A worktree start takes no snapshot, so it only uses up the fresh start. */
+  static consumeFreshStart(targetDir: string, taskId: string): void {
+    tryMutateLedger(targetDir, (ledger) => {
+      if (ledger[taskId]) delete ledger[taskId].freshStart;
+    });
+  }
+
+  static isFreshStart(targetDir: string, taskId: string): boolean {
+    return loadLedger(targetDir)[taskId]?.freshStart === true;
   }
 
   static getStartSnapshot(targetDir: string, taskId: string): Record<string, string> | null {
@@ -244,6 +256,8 @@ export class CircuitBreaker {
       delete entry.baselineRef;
       delete entry.baselineRecordedAt;
       delete entry.startSnapshot;
+      delete entry.scopeBaseRef;
+      delete entry.freshStart;
     });
   }
 

@@ -1,8 +1,23 @@
-import type { AcceptanceMap, CriterionRequirement, EvidenceEntry } from '../../modules/state/index.js';
+import type {
+  AcceptanceCheck, AcceptanceMap, CriterionRequirement, EvidenceEntry,
+} from '../../modules/state/index.js';
 import { kindSatisfies } from './criteria.js';
 
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+function propertyChanges(name: string, old: AcceptanceCheck, now: AcceptanceCheck): string[] {
+  const reasons: string[] = [];
+  if (old.kind === 'property' && now.kind !== 'property') {
+    reasons.push(`check ${name}: the kind was changed away from property`);
+  }
+  const oldRuns = old.property?.runs;
+  if (oldRuns === undefined) return reasons;
+  const nowRuns = now.property?.runs;
+  if (nowRuns === undefined) reasons.push(`check ${name}: the property runs were removed`);
+  else if (nowRuns < oldRuns) reasons.push(`check ${name}: the property runs were lowered`);
+  return reasons;
 }
 
 function checkChanges(name: string, before: AcceptanceMap, after: AcceptanceMap): string[] {
@@ -15,6 +30,7 @@ function checkChanges(name: string, before: AcceptanceMap, after: AcceptanceMap)
   if (!same(old.report, now.report)) reasons.push(`check ${name}: the report changed`);
   const kept = new Set(now.files ?? []);
   if ((old.files ?? []).some((f) => !kept.has(f))) reasons.push(`check ${name}: a file was removed`);
+  reasons.push(...propertyChanges(name, old, now));
   return reasons;
 }
 

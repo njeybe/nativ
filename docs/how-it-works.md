@@ -87,7 +87,7 @@ This section explains the parts of nativ and how one task moves through them. Th
 - **The MCP server.** MCP (Model Context Protocol) is the standard way an AI tool calls tools outside itself. nativ's MCP server offers `nativ_*` tools, such as `nativ_task_next`, so an agent can use nativ without a shell command.
 - **The Claude Code plugin.** The `plugin/` folder holds the role agents (explorer, architect, worker, verifier, researcher and documenter), the skills, the commands and the hooks for Claude Code.
 - **Studio.** The local web dashboard, opened with `nativ studio`. It runs on your machine.
-- **The queue runner.** `nativ queue start --detach` works through the plan in the background, with no chat open.
+- **The queue runner.** `nativ run --detach` works through the plan in the background, with no chat open.
 - **Hooks.** A hook is a command that an AI tool runs at a set moment, such as before a file change. The Claude Code hooks are listed in `plugin/hooks/hooks.json`:
 
 | When it runs | Command | What it does |

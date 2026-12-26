@@ -8,7 +8,7 @@ assert.equal(buildPlaybook(all), PM_PLAYBOOK, 'every part on keeps the text');
 
 const noQueue = buildPlaybook(all.filter((p) => p !== 'queue'));
 assert.ok(!noQueue.includes('## Queue mode'), 'queue section left out');
-assert.ok(!noQueue.includes('nativ queue start'), 'no queue commands');
+assert.ok(!noQueue.includes('nativ run --detach'), 'no queue commands');
 assert.ok(noQueue.includes('## Finished milestones'), 'next section kept');
 
 const noReview = buildPlaybook(all.filter((p) => p !== 'review'));

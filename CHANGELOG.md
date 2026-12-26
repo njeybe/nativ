@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Property checks (#91): an acceptance check of kind `property` runs a property test, such as fast-check or Hypothesis, with a recorded seed and run count. nativ passes the seed as `NATIV_TEST_SEED` and the run count as `NATIV_PROPERTY_RUNS`; the test must read them, and nativ installs no tool. A failing property shows `NATIV-PROP-001` with the seed and the smallest failing input, and `nativ verify <task> --seed <n>` reruns it. A pass with fewer runs than `acceptance.propertyMinRuns` (default 100) is `missing`. A criterion that states a rule gets a suggestion, which never blocks. A project with no property checks sees no change. See [Property checks](docs/evidence.md#property-checks)
+
+### Deprecated
+
+- Eight old command names still work and print one line on stderr: `tasks` (use `task list`), `task verify` (`verify`), `runs replay` (`runs show`), `worktree cleanup` (`worktree remove`), `queue start` (`run`), `queue status` (`run status`), `queue pause` (`run pause`) and `queue stop` (`run stop`). They keep the same output and exit codes, and will be removed in the next major release, not before (#79). See [Deprecated command names](docs/reference.md#deprecated-command-names)
+
 ### Fixes
 
 - Lessons are judged against a real baseline (#114). A baseline with fewer than 5 earlier tasks in the same role and area is unknown, shown as "vs unknown before", and is never stored as 0%. A real 0% on 5 or more tasks stays 0%
@@ -10,6 +18,12 @@
 - Lessons approved after this fix still expire for no gain as before, once they have 10 deliveries and no gain over a known baseline
 - An unreadable activity log no longer stops a lesson approval: the baseline is stored as unknown and one line on stderr names the lesson. Recalculating older lessons still stops on a read error and saves nothing
 - Rejecting a lesson reads no history
+- After an approved release of a blocked task, the next start takes a new start point for the scope check and the no-change check, so commits of other tasks made meanwhile no longer count as the task's change (#76). The check for deleted or weakened tests keeps the original start. A plain restart and `nativ task reclaim` change nothing
+- A check change that only puts `npm ci` or `npm --prefix <folder> ci` in front of the unchanged check no longer needs your approval. Any other step in front still does (#75)
+- The missing-field message of a lesson decision lists only the fields a lesson needs: `--source`, `--risk` and `--reason` (#67)
+- The refusal for setting the state-folder variable in an agent shell names what matched and the ways out. What is refused did not change (#48)
+- `nativ init` says what the user-level deny rules do, and that nothing is left to do after a yes (#112)
+- The code style rules tell workers to reuse existing helpers and to build only what the task asks for (#105)
 
 ## 3.9.0 - 2026-12-26
 

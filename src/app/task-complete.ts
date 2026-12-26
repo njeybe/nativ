@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
-import { resolveActiveProfileSettings } from '../modules/settings/index.js';
+import { loadSettings, resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { evaluateSkip } from '../modules/gate/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import {
@@ -19,6 +19,8 @@ import {
 import { checkIntegrity, runGate } from './task-gate.js';
 import { runProjectChecks } from './project-checks.js';
 import { checkTaskChange, checkTaskScope, snapshotDirtyFiles, gateOutput } from './task-change-check.js';
+import { propertyHint } from './property-hint.js';
+import { shrinkTaskBaseline } from './baseline-shrink.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
 function changedDuringVerification(
@@ -130,6 +132,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   recordGateLeftovers(targetDir, taskId, gateOutput(beforeGate, afterGate), pendingBase);
   if ('stop' in gate) return gate.stop;
   info.verification = gate.note;
+  const hint = propertyHintFor(task, targetDir);
+  if (hint) info.propertyHint = hint;
   if (gate.note?.kind === 'passed') {
     const project = await runProjectChecks(input, task, targetDir, workDir, priorFailures);
     if ('stop' in project) return project.stop;
@@ -141,6 +145,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;
   if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent, undefined, changes);
+  // A worktree's fix is not in the main checkout yet; its merge shrinks the baseline instead.
+  if (done.written && workDir === targetDir) await shrinkTaskBaseline(targetDir, task);
   CircuitBreaker.recordSuccess(targetDir, taskId);
   CircuitBreaker.clearBaseline(targetDir, taskId);
   const closed = closeEscalationsForTask(targetDir, taskId, 'Closed automatically: the task was completed.');
@@ -150,6 +156,12 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
     // Non-fatal telemetry recording
   }
   return { ok: true, task, info, milestone: done.milestone, closed };
+}
+
+/** The property suggestion for the task; null when acceptance mode is off. */
+function propertyHintFor(task: MasterPlanTask, targetDir: string): string | null {
+  if (loadSettings(targetDir).acceptance.mode === 'off') return null;
+  return propertyHint(task.acceptanceCriteria ?? [], task.acceptanceMap);
 }
 
 /** The task's changed paths for the complete event; null without git or a start commit. */

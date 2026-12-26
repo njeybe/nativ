@@ -1,0 +1,6 @@
+// The fix: the discounts are capped at the whole subtotal, so the total never goes below zero.
+export function cartTotal(items, discounts) {
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const percent = Math.min(100, discounts.reduce((sum, discount) => sum + discount, 0));
+  return subtotal - (subtotal * percent) / 100;
+}

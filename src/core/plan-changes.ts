@@ -13,7 +13,7 @@ import {
 } from './decider.js';
 import { checkPlanChange as checkBase, indexPlan, LIVE_PLAN_KEYS } from './plan-change-checks.js';
 import { isSettled } from './plan-status.js';
-import { recordLedgerSuccess } from './task-ledger.js';
+import { recordLedgerSuccess, requestFreshStart } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
 import { appendShadow, areaOf, predictDecision, type OwnerItem, type PastDecision } from '../modules/insights/index.js';
 import type { AcceptanceMap, ChangeKind, MasterPlan } from '../scanner/types.js';
@@ -426,6 +426,7 @@ const delegated = (r: PlanChange): boolean =>
 /** Side effects outside the plan, run after both locks are released. */
 function afterApprove(root: string, r: PlanChange): void {
   if (r.change.release) recordLedgerSuccess(root, r.taskId);
+  if (r.change.release) requestFreshStart(root, r.taskId);
   // A person's release or a delegated PM release clears the gate attempts; other agents keep the count.
   if (r.change.release && (r.decider?.kind === 'person' || delegated(r))) resetAttempts(root, r.taskId);
   if (r.change.drop) closeEscalationsForTask(root, r.taskId, `Closed: task dropped by ${r.id}`);

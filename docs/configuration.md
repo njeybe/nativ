@@ -27,7 +27,7 @@ switch them. The owner can change models with `nativ models set` and other suppo
 - **Profiles** set the overall pace: `prototype` for spikes and hackathons, `solo` for everyday work (the default) and `enterprise` for strict review. Switch with `nativ profile solo`.
 - **Enforcement** decides what happens when an agent steps outside its task. `block` (the default) stops the change and tells the agent why. `warn` lets it through with the reason, as the `prototype` profile does. The check cannot be switched off: a stored `off` reads as `warn`. The setting is `enforcement` in the project's config.json (in `local/` inside the state folder that `nativ where` prints; `.nativ/config.json` when the project keeps its state in the repo).
 - **Parts** let you switch off what you do not use, such as the database tools or Studio: `nativ parts off db`.
-- **Acceptance** (`acceptance.mode`) decides whether a task's acceptance criteria must be proven by tests. It starts at `warn`, which only shows results. Turn on `block` once the tasks that matter have a map. See [evidence.md](evidence.md) for how to map criteria, read results and switch the mode step by step.
+- **Acceptance** (`acceptance.mode`) decides whether a task's acceptance criteria must be proven by tests. It starts at `warn`, which only shows results. Turn on `block` once the tasks that matter have a map. See [evidence.md](evidence.md) for how to map criteria, read results and switch the mode step by step. `acceptance.propertyMinRuns` (default 100) is the fewest generated inputs a property check may run with; see [Property checks](evidence.md#property-checks).
 
 ## Models
 
@@ -60,7 +60,7 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 | `nativ risk <id>` | The changed files, riskiest first, with the reasons |
 | `nativ scorecard` | How often each role and model got it right the first time, and what it cost |
 | `nativ studio` | Open the dashboard |
-| `nativ run` | Start the queue, also available as `nativ queue start` |
+| `nativ run` | Start the queue |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
 | `nativ delegate grant` | Let the project manager decide held items for a set time (24 hours by default, 14 days at most); you run it in a terminal |
 

@@ -21,6 +21,8 @@ interface Def {
   description: string;
   options?: OptionSpec[];
   aliases?: string[];
+  replacedBy?: string;
+  aliasReplacedBy?: Record<string, string>;
   fn: keyof Wrappers;
 }
 
@@ -33,6 +35,8 @@ function record(def: Def): CommandRecord {
       usage: def.usage,
       description: def.description,
       aliases: def.aliases,
+      replacedBy: def.replacedBy,
+      aliasReplacedBy: def.aliasReplacedBy,
       options: def.options ?? [],
     },
     mcpTool: MCP_TOOLS[def.id] ?? null,
@@ -58,6 +62,7 @@ export const RUN_GROUPS: GroupSpec[] = [
 export const QUEUE_RECORDS: CommandRecord[] = [
   record({
     id: 'queue.start', path: ['queue', 'start'], usage: 'start [targetDir]', fn: 'runQueueStart',
+    replacedBy: 'run',
     description: 'Start the queue (holds the orchestrator lock until it stops)',
     options: [
       { flags: '--concurrency <n>', help: 'Workers at once, 1 to 8' },
@@ -67,11 +72,13 @@ export const QUEUE_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'queue.stop', path: ['queue', 'stop'], usage: 'stop [targetDir]', fn: 'runQueueStop',
+    replacedBy: 'run stop',
     description: 'Ask the running queue to stop',
     options: [{ flags: '--now', help: 'Abort the active runs instead of waiting' }],
   }),
   record({
     id: 'queue.pause', path: ['queue', 'pause'], usage: 'pause [targetDir]', fn: 'runQueuePause',
+    replacedBy: 'run pause',
     description: 'Pause the running queue after its active runs, or resume it',
     options: [
       { flags: '--resume', help: 'Clear the pause request' },
@@ -81,6 +88,7 @@ export const QUEUE_RECORDS: CommandRecord[] = [
   }),
   record({
     id: 'queue.status', path: ['queue', 'status'], usage: 'status [targetDir]', fn: 'runQueueStatus',
+    replacedBy: 'run status',
     description: 'Show the running queue', options: [JSON_OPT],
   }),
 ];
@@ -96,12 +104,13 @@ function requireFolder(dir?: string): boolean {
 function shortcut(id: string, sourceId: string, usage: string, description: string): CommandRecord {
   const source = QUEUE_RECORDS.find((r) => r.id === sourceId)!;
   const path = id.split('.');
-  const cli = { ...source.cli!, path, usage, description };
+  // The new names are not deprecated, so they must not inherit the queue record's replacedBy.
+  const cli = { ...source.cli!, path, usage, description, replacedBy: undefined };
   return { ...source, id, cli, mcpTool: null };
 }
 
 // A mistyped subcommand must not start the queue, so `run` accepts only an existing folder.
-function guarded(record: CommandRecord): CommandRecord {
+export function guarded(record: CommandRecord): CommandRecord {
   const load = async (): Promise<CommandHandler> => {
     const start = (await record.load()) as (dir?: string, options?: unknown) => unknown;
     return (dir?: string, options?: unknown) => (requireFolder(dir) ? start(dir, options) : undefined);
@@ -111,12 +120,12 @@ function guarded(record: CommandRecord): CommandRecord {
 
 export const SHORTCUT_RECORDS: CommandRecord[] = [
   guarded(shortcut('run', 'queue.start', 'run [targetDir]',
-    'Run the plan in the background: parallel workers, merges, milestone checks (queue start)')),
-  shortcut('run.status', 'queue.status', 'status [targetDir]', 'Show the running queue (queue status)'),
+    'Run the plan in the background: parallel workers, merges, milestone checks')),
+  shortcut('run.status', 'queue.status', 'status [targetDir]', 'Show the running queue'),
   shortcut('run.pause', 'queue.pause', 'pause [targetDir]',
-    'Pause the run after its active tasks, or resume it (queue pause)'),
+    'Pause the run after its active tasks, or resume it'),
   shortcut('run.stop', 'queue.stop', 'stop [targetDir]',
-    'Ask the run to stop (queue stop; nativ stop is for chat agents)'),
+    'Ask the run to stop (nativ stop is for chat agents)'),
 ];
 
 export const RUNS_RECORDS: CommandRecord[] = [
@@ -132,6 +141,7 @@ export const RUNS_RECORDS: CommandRecord[] = [
   record({
     id: 'runs.show', path: ['runs', 'show'], usage: 'show <run> [targetDir]', fn: 'runRunsShow',
     aliases: ['replay'],
+    aliasReplacedBy: { replay: 'runs show' },
     description: 'Replay one run: what the agent said, which tools it called and what came back '
       + '(a task id shows its latest run)',
     options: [

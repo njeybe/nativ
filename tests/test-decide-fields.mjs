@@ -50,6 +50,9 @@ try {
     root, kind: 'lesson', decision: 'approve', ...bare, ...over,
   });
   assert.equal(lessonOnly({}), null, 'a lesson needs only source, risk and reason');
+  for (const flag of ['source', 'risk', 'reason']) {
+    assert.equal(lessonOnly({ [flag]: '' }), `decide needs --${flag} (all of: --source --risk --reason).`);
+  }
   assert.ok(lessonOnly({ goal: 'G9' }), 'a lesson with a goal outside the agreement is refused');
   assert.ok(lessonOnly({ goal: 'G1', serves: 't9' }), 'a lesson with a task outside the agreement');
   const planChange = (over) => runDecideChecks({
@@ -76,7 +79,8 @@ try {
   await runDecide('lesson', l.id, 'approve', { grantKey });
   console.error = orig;
   process.exitCode = 0;
-  assert.ok(errs.join(' ').includes('--goal'), 'an injected grant key still runs the checks');
+  const missingSource = 'decide needs --source (all of: --source --risk --reason).';
+  assert.ok(errs.join(' ').includes(missingSource), 'an injected grant key still runs the checks');
   assert.equal(loadLearnings(root).learnings.find((x) => x.id === l.id).status, 'proposed');
   errs.length = 0;
   console.error = (m) => errs.push(String(m));

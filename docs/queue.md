@@ -17,9 +17,9 @@ nativ run pause [targetDir] [--resume] [--after-step] [--json]
 nativ run stop [targetDir] [--now]
 ```
 
-Existing scripts can keep using `nativ queue start`, `nativ queue status`, `nativ queue pause`
-and `nativ queue stop`. Both forms control the same queue. Use startup options only when starting
-the queue. For a project folder named `status`, `pause` or `stop`, pass its absolute path.
+Older `nativ queue` names still work; see [Deprecated command names](reference.md#deprecated-command-names).
+Use startup options only when starting the queue. A project folder named like a subcommand, such as
+`status`, is passed with a leading `./`.
 
 - `nativ run` holds the terminal and the orchestrator lock until the queue stops. Press Ctrl+C
   once to stop after the active runs finish or twice to stop now.
@@ -35,14 +35,14 @@ the queue. For a project folder named `status`, `pause` or `stop`, pass its abso
 - `status` shows the state, the milestone, active runs, holds and any pause. `--json` prints the
   queue state as JSON. It also prints "The queue is not running." when nothing holds the lock.
 
-The Studio's queue start, stop and pause routes, and its task abort route, need the owner key. A
+The Studio's routes for starting, stopping and pausing the queue, and its task abort route, need the owner key. A
 request without it is refused with `HUMAN_KEY_REQUIRED` (403).
 
 Only one queue runs per project. The Studio can start and stop the same queue; whichever host
 started it owns it until it stops.
 
 While the queue owns the plan, `nativ task start` refuses to claim tasks, with a message that names
-`nativ queue stop`. Queue workers are the exception.
+`nativ run stop`. Queue workers are the exception.
 
 ### Stopping chat agents
 

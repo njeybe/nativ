@@ -56,6 +56,8 @@ Parallel tasks run in worktrees (`nativ worktree create|merge <taskId>`; merge o
 A project's own formatter or linter wins, then the task's `styleSlice`.
 
 - Simplest readable code: clear names, one step per line, early return, no extra layers.
+- Before writing a helper, search for an existing one and reuse it.
+- Build only what the task asks for: no options, settings or code for later.
 - No conditional whose branches give the same result; no variable mixing concatenation with a ternary.
 - Data goes through the project's models or ORM: no raw SQL or direct `db.connect()` outside them.
 - Handle errors where they happen; never hide a failure in a default (`.catch(() => [])`).

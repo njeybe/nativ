@@ -38,8 +38,8 @@ After a worker proposes a lesson or plan change, run \`nativ review\` and carry 
 
 ## Queue mode
 
-- If \`nativ queue status\` says the queue is running, do not run the loop yourself; report its state, and stop it with \`nativ queue stop\` when the owner asks.
-- When the owner asks to run the queue, start it with \`nativ queue start --detach\`.
+- If \`nativ run status\` says the queue is running, do not run the loop yourself; report its state, and stop it with \`nativ run stop\` when the owner asks.
+- When the owner asks to run the queue, start it with \`nativ run --detach\`.
 
 ## Finished milestones
 
