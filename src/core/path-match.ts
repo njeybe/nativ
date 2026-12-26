@@ -18,14 +18,19 @@ function globToRegExp(glob: string): RegExp {
   let out = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
-    if (c === '*') {
-      if (glob[i + 1] === '*') {
-        out += '.*';
-        i++;
-        if (glob[i + 1] === '/') i++;
-      } else {
-        out += '[^/]*';
+    if (c === '*' && glob[i + 1] === '*') {
+      const wholePart = i === 0 || glob[i - 1] === '/';
+      // "**/" as a whole path part: zero or more whole folders, never part of a name.
+      if (wholePart && glob[i + 2] === '/') {
+        out += '(?:[^/]+/)*';
+        i += 2;
+        continue;
       }
+      out += '.*';
+      i++;
+      if (glob[i + 1] === '/') i++;
+    } else if (c === '*') {
+      out += '[^/]*';
     } else if (c === '?') out += '[^/]';
     else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
