@@ -209,7 +209,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
 
   // Pipeline endpoints read the project that owns .ai/ (climbing out of .worktrees/task-* when needed).
   const root = resolveProjectRoot(cwd);
-  // Tier 1 strategist: settings and counters live for this server session only.
+  // Tier 1 strategist: counters live for this server session; settings save to .nativ/config.json.
   const liaison = new Tier1Liaison(root, options.triage);
   const triageInFlight = new Map<string, Promise<ReturnType<typeof triageView>>>();
 
@@ -314,6 +314,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           requireHuman(req, human);
           return sendJson(res, 200, await handleDataDelete(session, cwd, await readJsonBody(req), req));
         case 'POST /api/tests/generate':
+          requireHuman(req, human);
           return sendJson(res, 200, handleTestGenerate(cwd, await readJsonBody(req)));
         case 'GET /api/events':
           events.subscribe(res);
@@ -355,6 +356,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
         case 'GET /api/pipeline/benchmarks':
           return sendJson(res, 200, handleBenchmarks(root));
         case 'POST /api/pipeline/benchmarks/run':
+          requireHuman(req, human);
           return sendJson(res, 200, { ok: true, report: await runBenchmarkSuite() });
         case 'GET /api/pipeline/telemetry/detailed':
           return sendJson(res, 200, handleTelemetryDetailed(root, supervisor));
@@ -386,11 +388,13 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           requireHuman(req, human);
           return sendJson(res, 200, handleDigestSeen(root, await readJsonBody(req)));
         case 'POST /api/pipeline/review/run':
+          requireHuman(req, human);
           return sendJson(res, 202, handleReviewRun(root, await readJsonBody(req)));
         case 'POST /api/pipeline/escalations/resolve':
           requireHuman(req, human);
           return sendJson(res, 200, await handleEscalationResolve(root, await readJsonBody(req)));
         case 'POST /api/pipeline/triage/evaluate':
+          requireHuman(req, human);
           return sendJson(res, 200, await handleTriageEvaluate(root, liaison, triageInFlight, await readJsonBody(req)));
         case 'GET /api/pipeline/triage/status':
           return sendJson(res, 200, liaison.getStatus());

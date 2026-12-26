@@ -250,7 +250,7 @@ export function handleTriageEvaluate(
 
 export const RISK_THRESHOLDS = ['safe_contracts_only', 'all_non_destructive'];
 
-/** POST /api/pipeline/triage/config: session-only auto-triage settings, validated before they reach the liaison. */
+/** POST /api/pipeline/triage/config: auto-triage settings, validated, then saved to .nativ/config.json. */
 export function handleTriageConfig(liaison: Tier1Liaison, body: Record<string, unknown>, onToggle?: () => void) {
   if (typeof body.autoTriageEnabled !== 'boolean') {
     throw new HttpError(400, 'VALIDATION_ERROR', '"autoTriageEnabled" must be a boolean');

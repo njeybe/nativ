@@ -107,7 +107,7 @@ const NODE_SUITES = [
   'owner-pause-step-wiring', 'owner-pause-step', 'review-bulk', 'runner-inbox',
   'supervisor-launch', 'transcript-capture', 'providers-key-source',
   'attention-move-provider', 'studio-refresh-provider', 'studio-route-gaps', 'studio-log-backfill',
-  'studio-worktree-guard',
+  'studio-worktree-guard', 'studio-route-guard',
   'transcript-check-status', 'transcript-writers', 'verify-full-suite-timeout', 'module-map', 'module-entries',
   'known-failures', 'dev-link', 'command-records', 'command-registry', 'role-consumers',
   'hook-read-matcher', 'public-surface', 'hook-selftest', 'cli-entry', 'task-change-snapshot',

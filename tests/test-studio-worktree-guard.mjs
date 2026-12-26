@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { startStudioServer } from '../dist/server/studio-server.js';
 import { STUDIO_KEY_COOKIE, createStudioSession } from '../dist/server/studio-session.js';
+import { handleWorktreeAction } from '../dist/server/routes/worktree-routes.js';
 import { raiseCard } from '../dist/core/attention.js';
 
 let failures = 0;
@@ -91,6 +93,39 @@ await test('worktree action with the key passes the guard', async () => {
     assert.equal(res.status, 400);
     assert.equal(res.body.code, 'WORKTREE_NOT_FOUND');
   });
+});
+
+// A repo with one agent worktree whose task is still in_progress in the plan.
+function makeRunningWorktreeRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-wt-running-'));
+  fs.mkdirSync(path.join(dir, '.ai'));
+  const task = {
+    id: 'task-9', title: 'Running', description: 'd', assignedSubagent: 'backend', status: 'in_progress',
+    dependencies: [], targetFiles: [], verificationCommand: 'true',
+  };
+  const plan = {
+    projectName: 'demo', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+    milestones: [{ id: 'm1', name: 'Milestone', status: 'in_progress', tasks: [task] }],
+  };
+  fs.writeFileSync(path.join(dir, '.ai', 'master_plan.json'), JSON.stringify(plan));
+  const run = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+  run(dir, 'init', '-q', '-b', 'dev');
+  run(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init');
+  run(dir, 'worktree', 'add', '-q', '-b', 'agent/task-task-9', `${dir}-task-9`);
+  return dir;
+}
+
+await test('remove is refused while the task is in progress', async () => {
+  const repo = makeRunningWorktreeRepo();
+  try {
+    await assert.rejects(
+      handleWorktreeAction(repo, { action: 'remove', taskId: 'task-9' }),
+      (err) => err.code === 'REMOVE_REJECTED' && err.message === 'An agent is still working in this worktree.',
+    );
+  } finally {
+    fs.rmSync(`${repo}-task-9`, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 await test('attention act publishes attention_change once', async () => {
