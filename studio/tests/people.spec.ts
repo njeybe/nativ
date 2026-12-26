@@ -61,7 +61,7 @@ test('the message box and the send button do not touch', async ({ page }) => {
   await page.locator('.agent-list .line', { hasText: 'Builder' }).click()
   const dialog = page.getByRole('dialog')
   const box = dialog.getByLabel('Message to Builder')
-  await expect(box).toHaveCSS('height', '48px')
+  await expect(box).toHaveCSS('height', '96px')
   const field = await box.boundingBox()
   const send = await dialog.getByRole('button', { name: 'Send message' }).boundingBox()
   if (!field || !send) throw new Error('The message box or the send button has no box')

@@ -1,11 +1,24 @@
 /* Tasks and Agents pages: neutral surfaces, status colour always paired with words. */
+.task-board .task-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
 .task-board .task-filters {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   flex-wrap: nowrap;
   gap: var(--space-2);
-  margin-top: var(--space-5);
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.task-board .task-toolbar .dashboard-query {
+  margin-left: auto;
 }
 
 .task-filters button {
@@ -149,8 +162,8 @@
 
 .agent-compose textarea {
   width: 100%;
-  height: 48px;
-  min-height: 48px;
+  height: 96px;
+  min-height: 96px;
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);

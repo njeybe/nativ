@@ -8,9 +8,10 @@ interface Props {
   placeholder: string
   query: string
   setQuery: (query: string) => void
+  shortcut?: string
 }
 
-export function DashboardSearch({ label, placeholder, query, setQuery }: Props) {
+export function DashboardSearch({ label, placeholder, query, setQuery, shortcut }: Props) {
   return (
     <GlassContainer className="dashboard-query">
       <Input
@@ -44,7 +45,7 @@ export function DashboardSearch({ label, placeholder, query, setQuery }: Props) 
           <X size={17} />
         </IconButton>
       ) : (
-        <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+        shortcut && <kbd>{shortcut}</kbd>
       )}
     </GlassContainer>
   )

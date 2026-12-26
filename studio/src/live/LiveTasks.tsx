@@ -1,6 +1,7 @@
 import { Archive, List, SearchX } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { DashboardSearch } from '../components/ui/DashboardSearch'
 import { EmptyState } from '../components/ui/EmptyState'
 import { TaskBoard, statusWords } from './tasks/TaskBoard'
 import { label } from './summary'
@@ -88,12 +89,23 @@ export function LiveTasks({ view, filter, milestone, tab, query, setQuery, onCha
   const heading = selected?.outcomeName ?? 'Project tasks'
   return (
     <div className="dashboard task-board">
-      <div className="task-filters" role="group" aria-label="Show tasks">
-        {filters.map(([value, text]) => (
-          <Button key={value} aria-pressed={filter === value} onClick={() => onChange(value, milestone, tab)}>
-            {text}
-          </Button>
-        ))}
+      <div className="task-toolbar">
+        <div className="task-filters" role="group" aria-label="Show tasks">
+          {filters.map(([value, text]) => (
+            <Button key={value} aria-pressed={filter === value} onClick={() => onChange(value, milestone, tab)}>
+              {text}
+            </Button>
+          ))}
+        </div>
+        {tab !== 'worktrees' && (
+          <DashboardSearch
+            label="Search tasks, agents, models"
+            placeholder="Search tasks, agents, models"
+            query={query}
+            setQuery={setQuery}
+            shortcut="/"
+          />
+        )}
       </div>
       <Card className="tasks">
         <h2>{heading}</h2>
