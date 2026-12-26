@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkExplanation, escalationStore, readExplanation, saveExplanation }
-  from '../src/modules/governance/index.ts';
+import {
+  checkExplanation, escalationStore, readExplanation, readExplanationRecord, saveExplanation,
+} from '../src/modules/governance/index.ts';
 
 const plain = {
   question: 'Should we keep both carts when a shopper signs in?',
@@ -135,6 +136,11 @@ const replaced = saveExplanation(root, { ...key, version: 'v2' }, plain, author)
 assert.equal(replaced.saved, true);
 assert.equal(readExplanation(root, key), 'stale');
 assert.deepEqual(readExplanation(root, { ...key, version: 'v2' }), plain);
+
+// The record reader returns the saved entry with its author for the same version only.
+assert.equal(readExplanationRecord(root, key), null);
+assert.equal(readExplanationRecord(root, { ...key, version: 'v2' }).author.from, 'request');
+assert.deepEqual(readExplanationRecord(root, { ...key, version: 'v2' }).explanation, plain);
 
 // Keys are separate per kind and ref; the store keeps the newest 500, newest first.
 assert.equal(readExplanation(root, { kind: 'lesson', ref: 'esc-01', version: 'v2' }), null);

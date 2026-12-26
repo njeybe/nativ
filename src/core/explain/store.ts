@@ -65,6 +65,12 @@ export function readExplanation(root: string, key: ExplanationKey): ExplanationR
   return entry.version === key.version ? entry.explanation : 'stale';
 }
 
+/** The saved entry for this exact version of the request, or null when none matches. */
+export function readExplanationRecord(root: string, key: ExplanationKey): StoredExplanation | null {
+  const sameVersion = (e: StoredExplanation) => sameRequest(e, key) && e.version === key.version;
+  return readEntries(explanationPath(root)).find(sameVersion) ?? null;
+}
+
 function checkKeyAndAuthor(key: ExplanationKey, author: ExplanationAuthor): ExplanationFieldError[] {
   const errors: ExplanationFieldError[] = [];
   if (!(EXPLANATION_KINDS as readonly string[]).includes(key.kind)) {
