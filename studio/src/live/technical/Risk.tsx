@@ -1,15 +1,13 @@
 import { useState } from 'react'
 import { ArrowRight, Layers } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
 import { Select } from '../../components/ui/Select'
 import { Sheet } from '../../components/ui/Sheet'
 import type { ChangesReply, Snapshot } from '../contract'
 import { codeStyle, useDetail } from '../RunLog'
-import { stamp } from '../summary'
-import { offlineText } from './job-texts'
+import { OfflineNotice, ReadOnlyNotice, TechnicalIntro, TechnicalPanel } from './Panel'
 import { taskName } from './WorktreeTools'
 
 export interface RiskFile {
@@ -72,16 +70,8 @@ export function Risk({ data, owner, offline }: Props) {
   const risk = useDetail<RiskReply>(live ? 'risk' : undefined, 'changed files')
   const [viewing, setViewing] = useState<Viewing>()
 
-  if (!owner) {
-    return <Notice>Read-only. To see changed files, run nativ studio in a terminal.</Notice>
-  }
-  if (offline) {
-    return (
-      <Notice error>
-        {offlineText} Showing the last update from {stamp(data.at)}. Changes are paused.
-      </Notice>
-    )
-  }
+  if (!owner) return <ReadOnlyNotice purpose="To see changed files" />
+  if (offline) return <OfflineNotice at={data.at} />
   if (!risk.data) return risk.status ?? null
   const files = [...risk.data.files].sort((a, b) => b.score - a.score)
   const titles = new Map(risk.data.tasks.map((task) => [task.id, task.title]))
@@ -92,18 +82,8 @@ export function Risk({ data, owner, offline }: Props) {
 
   return (
     <>
-      <div className="technical-intro">
-        <span>
-          <Layers size={17} aria-hidden="true" />
-          {intro}
-        </span>
-        <span>{count}</span>
-      </div>
-      <Card className="technical-panel">
-        <div className="technical-panel-head">
-          <h2>Changed files</h2>
-          <small>Highest risk first</small>
-        </div>
+      <TechnicalIntro icon={<Layers size={17} aria-hidden="true" />} text={intro} aside={count} />
+      <TechnicalPanel title="Changed files" note="Highest risk first">
         {files.map((file) => {
           const taskId = file.tasks[0]
           const names = file.tasks.map((id) =>
@@ -132,7 +112,7 @@ export function Risk({ data, owner, offline }: Props) {
             </article>
           )
         })}
-      </Card>
+      </TechnicalPanel>
       {viewing && (
         <RiskChanges viewing={viewing} titles={titles} onClose={() => setViewing(undefined)} />
       )}

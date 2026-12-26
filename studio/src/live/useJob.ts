@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, readJob, startJobRequest } from './client'
-import type { JobKind } from './contract'
+import type { JobKind, JobView } from './contract'
 import {
   type Entry,
   firstPollMs,
+  type JobStatus,
   needsPoll,
   nextEntry,
   pollMs,
@@ -13,8 +14,18 @@ import {
 
 export type { JobStatus } from './job-status'
 
-export function useJob(kind: JobKind, subject: string) {
-  const [entry, setEntry] = useState<Entry>()
+// A job that is already starting or running is never started again.
+function canStartJob(status: JobStatus) {
+  return status.state !== 'starting' && status.state !== 'running'
+}
+
+// Reads a background job until it settles; start sends its request and keeps the reply.
+export function useJobState<View extends { state: string }>(
+  read: (subject: string) => Promise<View>,
+  subject: string,
+  canStart: (status: JobStatus<View>) => boolean,
+) {
+  const [entry, setEntry] = useState<Entry<View>>()
   const status = statusFor(entry, subject)
 
   useEffect(() => {
@@ -24,7 +35,7 @@ export function useJob(kind: JobKind, subject: string) {
     let timer: ReturnType<typeof setTimeout> | undefined
     async function check() {
       try {
-        const view = await readJob(kind, subject)
+        const view = await read(subject)
         if (!stopped) setEntry(nextEntry(subject, view))
       } catch {
         if (!stopped) timer = setTimeout(check, pollMs)
@@ -35,13 +46,13 @@ export function useJob(kind: JobKind, subject: string) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [entry, kind, subject])
+  }, [entry, read, subject])
 
-  async function start(path: string, body: unknown) {
-    if (!navigator.onLine || status.state === 'starting' || status.state === 'running') return
+  async function start(begin: () => Promise<View>) {
+    if (!navigator.onLine || !canStart(status)) return
     setEntry({ subject, status: { state: 'starting' } })
     try {
-      setEntry({ subject, status: await startJobRequest(path, body) })
+      setEntry({ subject, status: await begin() })
     } catch (error) {
       setEntry({ subject, status: startFailure(error) })
     }
@@ -50,12 +61,24 @@ export function useJob(kind: JobKind, subject: string) {
   return { status, start }
 }
 
+export function useJob(kind: JobKind, subject: string) {
+  const read = useCallback((id: string) => readJob(kind, id), [kind])
+  const job = useJobState<JobView>(read, subject, canStartJob)
+  return {
+    status: job.status,
+    start: (path: string, body: unknown) => job.start(() => startJobRequest(path, body)),
+  }
+}
+
 type Refresh = () => Promise<unknown>
 export type WriteResult = { message: string; error?: boolean }
 
-function writeFailure(error: unknown) {
+const lostReply = 'Reply lost. Check the latest state before trying again.'
+
+// A refusal says why; any other failure may still have happened on the host.
+export function writeFailure(error: unknown) {
   if (error instanceof ApiError && error.status < 500) return error.message
-  return 'Reply lost. Check the latest state before trying again.'
+  return lostReply
 }
 
 // A write that returns at once. Like useControl, it re-reads the state after every reply.
