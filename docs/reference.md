@@ -844,7 +844,7 @@ nativ verify --all --json
 | `--timeout <ms>` | Per command (default 120000) |
 | `--isolation <mode>` | In place, or in a clean copy with only the files git ships and a minimal environment |
 | `--clean` | Short for `--isolation clean` |
-| `--seed <n>` | Reuse this seed for every acceptance check with `seed: true`, to rerun a failed run. See [Evidence](evidence.md#seeds-and-regression) |
+| `--seed <n>` | Reuse this seed for every acceptance check with `seed: true` or of kind `property`, to rerun a failed run. See [Evidence](evidence.md#seeds-and-regression) |
 | `--json` | Output as JSON |
 
 **What runs, in order** (the same for `verify`, the `task complete` gatekeeper and Studio dispatch):
@@ -1654,6 +1654,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | `verify.timeoutMs` | none | Gate time limit in ms (1000 to 3600000) for every task without its own `--verify-timeout`. Without it, a full-suite command gets 15 minutes and other checks 2 minutes |
 | `acceptance.mode` | `warn` | `warn` shows and records acceptance results. `block` fails the check of a task with an acceptance map when a required criterion is not `passed`; a task without a map is only warned about. `off` runs no acceptance checks. See [Evidence](evidence.md#strict-mode-step-by-step) |
 | `acceptance.policy` | `[]` | Risk rules that raise the evidence a task needs when its target files match `files` or its `changeKind` matches. Each rule has a `name`, `files` or `changeKind`, and `require` with `kind`, `review`, `regression` or `mode`. See [Evidence](evidence.md#risk-policy) |
+| `acceptance.propertyMinRuns` | `100` | The fewest generated inputs a property check may run with. A property check that passes with fewer is `missing`. Whole number from 1 to 1000000. See [Evidence](evidence.md#property-checks) |
 | `journeys.drivers.web` and `journeys.drivers.api` | none | Journey driver settings: `start` (the command, with `{port}` for the port), `health` (the path to poll; `/` for web, `/health` for api) and `readyMs` (1000 to 300000, default 30000). Without `start`, web uses the `dev` script and api the `start` script. Edit `.nativ/config.json` directly; `nativ settings set` does not take these keys. See [Journeys](journeys.md#runtime-drivers) |
 | `journeys.limits` | `screenshotBytes` 2097152, `recordingBytes` 10485760, `logBytes` 524288, `totalBytes` 26214400 | Size limits for journey artifacts, in bytes. A screenshot or recording over its limit is dropped, a log is cut, and an attempt keeps at most 30 files and `totalBytes`. See [Journeys](journeys.md#reading-the-results) |
 

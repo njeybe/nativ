@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Property checks (#91): an acceptance check of kind `property` runs a property test, such as fast-check or Hypothesis, with a recorded seed and run count. nativ passes the seed as `NATIV_TEST_SEED` and the run count as `NATIV_PROPERTY_RUNS`; the test must read them, and nativ installs no tool. A failing property shows `NATIV-PROP-001` with the seed and the smallest failing input, and `nativ verify <task> --seed <n>` reruns it. A pass with fewer runs than `acceptance.propertyMinRuns` (default 100) is `missing`. A criterion that states a rule gets a suggestion, which never blocks. A project with no property checks sees no change. See [Property checks](docs/evidence.md#property-checks)
+
 ### Deprecated
 
 - Eight old command names still work and print one line on stderr: `tasks` (use `task list`), `task verify` (`verify`), `runs replay` (`runs show`), `worktree cleanup` (`worktree remove`), `queue start` (`run`), `queue status` (`run status`), `queue pause` (`run pause`) and `queue stop` (`run stop`). They keep the same output and exit codes, and will be removed in the next major release, not before (#79). See [Deprecated command names](docs/reference.md#deprecated-command-names)
