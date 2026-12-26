@@ -141,6 +141,7 @@ const TSX_SUITES = [
   'hotspots',
   'plan-modules',
   'property-invariants',
+  'refactor-completion',
   'refactor-journey',
   'refactor-proposal',
   'studio-new-launch',
