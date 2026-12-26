@@ -163,7 +163,7 @@ assert.equal(decided.status, 'approved');
 assert.equal(decided.effects.addedTaskId, REFACTOR_TASK);
 const refactorTask = planTasks().find((t) => t.id === REFACTOR_TASK);
 assert.equal(refactorTask.status, 'pending');
-assert.deepEqual(refactorTask.refactor, { file: ORDER, module: 'services' });
+assert.deepEqual(refactorTask.refactor, { file: ORDER, module: 'services', changeId: decided.id });
 assert.deepEqual(refactorTask.targetFiles, [ORDER, MODEL]);
 assert.equal(snapshot().map, settledState.map, 'the decision leaves the map alone');
 assert.equal(snapshot().baseline, settledState.baseline, 'the decision leaves the baseline alone');
