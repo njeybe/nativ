@@ -1107,7 +1107,7 @@ nativ digest seen <id|all>     # you only, interactive terminal
 - **Unsure means you.** A malformed, unsure or failed answer leaves the proposal waiting for you. A rejected or approved proposal is recorded with the decider's role, provider, model and reason. A proposal held with reason `unclear-answer` or `reviewer-failed` can be reviewed again with `nativ review`, and a readable answer settles it. Holds for any other reason stay final.
 - **The digest.** Every applied decision lands in `.ai/review_digest.json`: what changed, who decided, the reason and a short note. Read it with `nativ digest`, or on the Studio Review page, where unread entries are marked. Entries older than 90 days are removed.
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
-- **Still yours.** These wait for you, whatever an agent writes:
+- **Still yours.** The rule holds these for you when the wording matches:
   - Releasing a task blocked after three failed checks, and dropping a task.
   - A destructive database change: a drop, remove, purge, erase, wipe, clear, destroy, prune, empty or discard of a table, column, row, record, index, constraint, database, schema, migration, field, collection, view, order, customer, user, account or invoice, in one sentence.
   - Any deletion, except a plain order to delete one or more whole code files by path: `delete src/a.ts`, `delete the files src/a.ts, tests/b.mjs and tests/c.mjs`, ending the text or a full stop. Any other form, a passive (`src/a.ts is deleted`) or a clause after the paths is held.
@@ -1115,7 +1115,7 @@ nativ digest seen <id|all>     # you only, interactive terminal
   - A credential, and anything an agent cannot classify.
   - Owner overrides: `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide`.
 
-  The words are a safety net, not the only protection: the owner's review of each held item is the real check.
+  The rule looks for words, so some wordings can be missed. An item it misses goes through the normal agent review and appears in the digest, where you can undo it.
 
   An active [owner delegation](#owner-delegation) lets the project manager decide held plan changes and lessons and release a blocked task after three attempts. Those decisions carry the delegation in the digest.
 - **Reviews start on their own.** A few seconds after an agent files a proposal through a hooked CLI (Claude Code, Codex, Gemini, Cursor, OpenCode or Antigravity), a background `nativ review --auto` reviews what is waiting, with or without Studio open. It waits for a review already running rather than skip, and stays out while the queue runs the loop, which reviews on its own. Studio also starts reviews when a proposal file changes. `review.auto: false` in `.nativ/config.json` turns both off; then run `nativ review` yourself.

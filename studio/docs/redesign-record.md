@@ -87,6 +87,7 @@ Counted as one line per escalation ID raised during the #111 trial, including th
 - About files missing from a task: 10.
 - About a too strict test: 1 (esc-81).
 - No layout gap was escalated: workers settled those themselves.
+- The clean-up after the redesign raised two more, esc-92 and esc-93, both about files missing from a task.
 
 ## Changes asked for after the build
 
@@ -124,6 +125,11 @@ once.
 - Overview: the progress ring, Active runs and Blocked work are removed; the page is the Needs you button, the
   business panel and the latest activity.
 - Needs you: a full page with an Overview link and Escape; both return the focus to the control that opened it.
+- Activity: three sections, Updates, Decisions and Reports, with a search; the open section is kept in the page link.
+- Tasks: a board with the filters All tasks, Paused, In progress and Finished, a search, and a choice of goal (milestone).
+- Agents: a directory of who is working on the project, the next run models, a timeline, and a sheet to message an agent.
+- Models: one group for each role, primary roles first, with a search; a missing provider links to Settings, Providers and keys.
+- Settings: the project's settings card, the Appearance card, and a Technical list that opens one tool at a time.
 
 ## Changed test files
 
@@ -132,5 +138,6 @@ once.
 
 ## Result
 
-Counted as the number of the six pages (Overview, Needs you, Activity, Tasks, Agents, Models) that passed review
-without a change request, out of six. Not counted: the review result of each page is not in the trial facts.
+All six pages (Overview, Needs you, Activity, Tasks, Agents, Models) were merged on 2026-12-26 with PR #121. One
+change was asked for after the build and taken back. The review result of each page was not recorded, so it is not
+given. The decision to keep, change or revert the steps is the owner's and is open.
