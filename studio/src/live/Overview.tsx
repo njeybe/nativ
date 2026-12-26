@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
-import { BellDot, CircleCheck } from 'lucide-react'
+import { BellDot, CircleCheck, History } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { ApiError } from './client'
-import { BusinessPanel, readWeek, type WeekState } from './overview/BusinessPanel'
+import {
+  BusinessPanel,
+  openWeekReport,
+  readWeek,
+  type WeekState,
+} from './overview/BusinessPanel'
 import { LatestActivity } from './overview/LatestActivity'
 import { inbox } from './request-list'
 import type { Snapshot } from './contract'
@@ -41,6 +46,10 @@ export function Overview({ view }: { view: View; baseline?: Snapshot }) {
   return (
     <div className="dashboard overview">
       <div className="overview-kicker">
+        <Button className="weekly-report" onClick={openWeekReport}>
+          <History size={17} />
+          <span>Weekly report</span>
+        </Button>
         <Button
           className={'needs-you request-link' + (count ? ' pending' : '')}
           title={tooltip}
