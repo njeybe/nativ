@@ -1153,6 +1153,7 @@
       ],
       "options": [
         "--by <by>",
+        "--hotspots",
         "--json",
         "--milestone <id>",
         "--pm",
