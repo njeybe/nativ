@@ -7,7 +7,9 @@ import {
   snapshotAccessCache,
   type AccessResult,
 } from './access.js';
+import type { ApiProvider } from './api-key.js';
 import { listModels, type DiscoveredModel, type DiscoveryDeps } from './discovery.js';
+import { checkTypedKey, type KeyCheckDeps, type KeyCheckResult } from './key-check.js';
 import { startLogin, type LoginDeps, type LoginState } from './login.js';
 import type { CurrentProviderId } from './types.js';
 
@@ -16,7 +18,7 @@ export interface ConnectInput {
   apiKey?: string;
 }
 
-export interface ConnectDeps extends LoginDeps, DiscoveryDeps {
+export interface ConnectDeps extends LoginDeps, DiscoveryDeps, KeyCheckDeps {
   /** Injected credential store save; defaults to the system store. */
   saveKey?: (provider: string, value: string) => { undo: () => void };
 }
@@ -26,16 +28,51 @@ export interface ConnectResult {
   state: LoginState;
   access: AccessResult | null;
   models: DiscoveredModel[];
+  /** Fixed code naming why a connect failed. */
+  code?: string;
   /** Fixed text naming why a connect failed. Never a key. */
   reason?: string;
 }
 
 interface ApiOutcome {
   state: LoginState;
+  code?: string;
   reason?: string;
 }
 
+export interface DisconnectDeps extends ConnectDeps {
+  /** Injected credential store delete; true when a key was removed. */
+  deleteKey?: (provider: string) => boolean;
+}
+
 const API_IDS: readonly string[] = ['claude-api', 'openai-api', 'gemini-api'];
+const KEY_MAX_LENGTH = 512;
+const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
+// Providers with a key change in flight in this process; a second change is refused.
+const changesInFlight = new Set<CurrentProviderId>();
+
+const KEY_FORMAT_REASON =
+  'KEY_INVALID_FORMAT: the key must be 512 characters or fewer, with no spaces, control or non-ASCII characters.';
+const CHANGE_RUNNING_REASON = 'KEY_CHANGE_RUNNING: another change to this provider key is in progress.';
+const NOT_SAVED_REASON = 'KEY_NOT_SAVED: the key was not saved; the saved key was left as it was.';
+const UNDO_FAILED_REASON =
+  'KEY_NOT_SAVED: the key was not saved, and the previous key may not be back; check the saved key.';
+
+const VERDICT_OUTCOMES: Record<Exclude<KeyCheckResult, 'accepted'>, { code: string; reason: string }> = {
+  rejected: {
+    code: 'KEY_REJECTED',
+    reason: 'KEY_REJECTED: the provider did not accept this key; the saved key was left as it was.',
+  },
+  'rate-limited': {
+    code: 'KEY_RATE_LIMITED',
+    reason: 'KEY_RATE_LIMITED: the provider is rate-limiting requests; try later. '
+      + 'The saved key was left as it was.',
+  },
+  unreachable: {
+    code: 'KEY_UNREACHABLE',
+    reason: 'KEY_UNREACHABLE: the provider could not be reached to check this key. The saved key was left as it was.',
+  },
+};
 
 /** Connects a provider, then re-checks access and refreshes its models on success. */
 export async function connect(
@@ -47,13 +84,17 @@ export async function connect(
   const outcome: ApiOutcome = API_IDS.includes(id)
     ? await connectApi(root, id, input, deps)
     : { state: (await startLogin(root, id, deps)).state };
-  const { state, reason } = outcome;
-  if (state !== 'connected') {
-    return reason ? { id, state, access: null, models: [], reason } : { id, state, access: null, models: [] };
-  }
+  if (outcome.state !== 'connected') return { id, ...outcome, access: null, models: [] };
   const access = await checkAccess(root, id, { ...deps, fresh: true });
   const list = await listModels(root, id, { ...deps, refresh: true });
-  return { id, state, access, models: list.models };
+  return { id, state: outcome.state, access, models: list.models };
+}
+
+// Only a trimmed, printable ASCII key of at most 512 characters is checked or saved.
+function cleanKey(raw: string): string | null {
+  const key = raw.trim();
+  if (key.length === 0 || key.length > KEY_MAX_LENGTH) return null;
+  return PRINTABLE_ASCII.test(key) ? key : null;
 }
 
 // Fixed texts only: a store error message never carries the key.
@@ -73,31 +114,62 @@ async function connectApi(
   deps: ConnectDeps,
 ): Promise<ApiOutcome> {
   const refuse = deps.refuse ?? ((c: string) => refuseHeadless(c));
-  if (refuse(`connect ${id}`)) return { state: 'failed' };
-  if (typeof input.apiKey !== 'string') return { state: 'failed' };
+  if (refuse(`connect ${id}`)) {
+    return { state: 'failed', code: 'REFUSED', reason: 'REFUSED: only a person can save a key here.' };
+  }
+  if (typeof input.apiKey !== 'string') return { state: 'failed', code: 'KEY_INVALID_FORMAT', reason: KEY_FORMAT_REASON };
+  const variable = apiKeyVariable(id);
+  const env = deps.env ?? process.env;
+  if (variable && env[variable]) {
+    const reason = `KEY_FROM_ENVIRONMENT: ${variable} is set and is the key nativ uses; unset it to save here.`;
+    return { state: 'failed', code: 'KEY_FROM_ENVIRONMENT', reason };
+  }
+  const key = cleanKey(input.apiKey);
+  if (key === null) return { state: 'failed', code: 'KEY_INVALID_FORMAT', reason: KEY_FORMAT_REASON };
+  if (changesInFlight.has(id)) return { state: 'failed', code: 'KEY_CHANGE_RUNNING', reason: CHANGE_RUNNING_REASON };
+  changesInFlight.add(id);
+  try {
+    return await checkThenSave(root, id, key, deps);
+  } finally {
+    changesInFlight.delete(id);
+  }
+}
+
+// The key is saved only after the provider accepts it.
+async function checkThenSave(
+  root: string,
+  id: CurrentProviderId,
+  key: string,
+  deps: ConnectDeps,
+): Promise<ApiOutcome> {
+  const verdict = await checkTypedKey(root, id as ApiProvider, key, deps);
+  if (verdict !== 'accepted') return { state: 'failed', ...VERDICT_OUTCOMES[verdict] };
   const cacheBefore = snapshotAccessCache(root);
   let undo: () => void;
   try {
-    undo = (deps.saveKey ?? ((p, v) => saveApiKey(p, v)))(id, input.apiKey).undo;
+    undo = (deps.saveKey ?? ((p, v) => saveApiKey(p, v)))(id, key).undo;
   } catch (error) {
-    return { state: 'failed', reason: storeReason(error, id) };
+    return saveFailure(id, error);
   }
   let checked: AccessResult | null = null;
   try {
     checked = await checkAccess(root, id, { ...deps, fresh: true });
   } catch {
-    // Fixed reason below: the raw error may carry a key.
+    // The raw error may carry the key, so only the fixed text below is reported.
   }
   if (checked?.state === 'connected') return { state: 'connected' };
   const undone = rollbackKey(undo);
   restoreAccessCache(root, cacheBefore);
-  if (!undone) return { state: 'failed', reason: UNDO_FAILED };
-  if (checked === null) return { state: 'failed', reason: CHECK_FAILED };
-  return { state: 'failed' };
+  return { state: 'failed', code: 'KEY_NOT_SAVED', reason: undone ? NOT_SAVED_REASON : UNDO_FAILED_REASON };
 }
 
-const UNDO_FAILED = 'KEY_RESTORE_FAILED: the previous key may not be back; check the saved key.';
-const CHECK_FAILED = 'ACCESS_CHECK_FAILED: the check crashed; the previous key was put back.';
+function saveFailure(id: CurrentProviderId, error: unknown): ApiOutcome {
+  const code = (error as { code?: string }).code;
+  if (code === 'CREDENTIAL_STORE_UNAVAILABLE' || code === 'CREDENTIAL_STORE_INVALID') {
+    return { state: 'failed', code, reason: storeReason(error, id) };
+  }
+  return { state: 'failed', code: 'KEY_NOT_SAVED', reason: NOT_SAVED_REASON };
+}
 
 // Returns false when the undo itself failed, so the caller can say so.
 function rollbackKey(undo: () => void): boolean {
@@ -107,11 +179,6 @@ function rollbackKey(undo: () => void): boolean {
   } catch {
     return false;
   }
-}
-
-export interface DisconnectDeps extends ConnectDeps {
-  /** Injected credential store delete; true when a key was removed. */
-  deleteKey?: (provider: string) => boolean;
 }
 
 export type DisconnectCode =
