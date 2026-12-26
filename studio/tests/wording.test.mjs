@@ -21,16 +21,6 @@ const exceptions = [
     text: 'Decide sensitive requests at the computer’s terminal or in Core’s own pages.',
     reason: 'Shown only inside the technical area',
   },
-  {
-    file: 'studio/src/live/Progress.tsx',
-    text: 'No tasks from this milestone are in the snapshot.',
-    reason: 'File is used by nothing; task-554 deletes it',
-  },
-  {
-    file: 'studio/src/live/overview/BlockedWork.tsx',
-    text: 'Every task in the snapshot can proceed.',
-    reason: 'File is used by nothing; task-554 deletes it',
-  },
 ]
 
 const trackedScreenFiles = () =>

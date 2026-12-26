@@ -10,7 +10,6 @@ import {
 } from './overview/BusinessPanel'
 import { LatestActivity } from './overview/LatestActivity'
 import { inbox } from './request-list'
-import type { Snapshot } from './contract'
 import type { View } from './view'
 import './overview/overview.css'
 
@@ -21,7 +20,7 @@ function failedWeek(error: unknown): WeekState {
     : { status: 'error' }
 }
 
-export function Overview({ view }: { view: View; baseline?: Snapshot }) {
+export function Overview({ view }: { view: View }) {
   const { data, offline, open } = view
   const { count, tooltip } = inbox(data)
   const [week, setWeek] = useState<WeekState>({ status: 'loading' })
@@ -52,6 +51,7 @@ export function Overview({ view }: { view: View; baseline?: Snapshot }) {
         </Button>
         <Button
           className={'needs-you request-link' + (count ? ' pending' : '')}
+          data-opener="needs-you-button"
           title={tooltip}
           onClick={() => open({ kind: 'requests' })}
         >

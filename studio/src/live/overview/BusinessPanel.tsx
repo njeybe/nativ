@@ -85,10 +85,11 @@ interface RowProps {
   title: ReactNode
   desc?: string
   onOpen?: () => void
+  opener?: string
   action?: ReactNode
 }
 
-function BusinessRow({ icon, kind, tone, title, desc, onOpen, action }: RowProps) {
+function BusinessRow({ icon, kind, tone, title, desc, onOpen, opener, action }: RowProps) {
   const body = (
     <>
       <span className={('business-kind ' + (tone ?? '')).trim()}>
@@ -103,7 +104,7 @@ function BusinessRow({ icon, kind, tone, title, desc, onOpen, action }: RowProps
   )
   if (onOpen) {
     return (
-      <Button className="business-row" onClick={onOpen}>
+      <Button className="business-row" data-opener={opener} onClick={onOpen}>
         {body}
         <ChevronRight size={18} className="row-arrow" />
       </Button>
@@ -173,6 +174,7 @@ export function BusinessPanel({ data, week, view, onRetry }: Props) {
             : undefined
         }
         onOpen={() => open({ kind: 'requests' })}
+        opener="needs-you-row"
       />
       <BusinessRow
         icon={<CircleCheck size={18} />}
