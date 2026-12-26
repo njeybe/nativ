@@ -49,8 +49,6 @@ const INVALID = 'Invalid key request.'
 const NO_TERMINAL = 'Changing a key needs the terminal where nativ studio runs.'
 const NO_CODE = 'No code is open for this change. Ask for a new code.'
 const WRONG_CODE = 'That code is not right. Check the terminal for the code.'
-const ENDED = 'Too many wrong codes. Wait 30 seconds, then ask for a new code.'
-const WAITING = 'Wait 30 seconds before asking for a new code.'
 const UNKNOWN = 'Studio could not confirm the change. Check the provider list before trying again.'
 const KEY_FALLBACK = 'Core could not change this key.'
 const CLI_FAILED = 'The sign-in did not finish. Check the terminal.'
@@ -65,7 +63,23 @@ const KEY_TEXTS: Record<string, string> = {
   KEY_FROM_ENVIRONMENT: 'An environment variable sets this key, so Studio cannot change it.',
   KEY_CHANGE_RUNNING: 'Another change to this key is still running.',
   CREDENTIAL_STORE_UNAVAILABLE: 'Core cannot reach the system credential store on this computer.',
+  KEY_RESTORE_FAILED:
+    'The previous key may no longer work. Check the connection before starting more work.',
 }
+
+// A refusal the browser counts down; retryAfter is the whole seconds to wait.
+export class WaitError extends HostError {
+  retryAfter: number
+
+  constructor(message: string, retryAfter: number) {
+    super(429, message)
+    this.retryAfter = retryAfter
+  }
+}
+
+const tooMany = (seconds: number) =>
+  `Too many wrong codes. Wait ${seconds} seconds, then ask for a new code.`
+const waiting = (seconds: number) => `Wait ${seconds} seconds before asking for a new code.`
 
 function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
   const parsed = schema.safeParse(value)
@@ -80,9 +94,13 @@ function needTerminal(input: CredentialInput) {
 
 // Runs before anything is sent to Core, so a wrong code never reaches the store.
 function checkCode(input: CredentialInput, action: KeyAction, provider: string, given: string) {
-  const verdict = needTerminal(input).verify(input.session, action, provider, given)
+  const confirm = needTerminal(input)
+  const verdict = confirm.verify(input.session, action, provider, given)
   if (verdict === 'ok') return
-  if (verdict === 'ended') throw new HostError(429, ENDED)
+  if (verdict === 'wait' || verdict === 'ended') {
+    const seconds = confirm.waitSeconds()
+    throw new WaitError(tooMany(seconds), seconds)
+  }
   if (verdict === 'wrong') throw new HostError(422, WRONG_CODE)
   throw new HostError(422, NO_CODE)
 }
@@ -151,7 +169,8 @@ async function requestCode(input: CredentialInput) {
   const { action, provider } = parse(codeInput, input.payload)
   const confirm = needTerminal(input)
   if (!input.signed()) throw new HostError(401, signInAgain)
-  if (!confirm.request(input.session, action, provider)) throw new HostError(429, WAITING)
+  const seconds = confirm.request(input.session, action, provider)
+  if (seconds > 0) throw new WaitError(waiting(seconds), seconds)
   return { ok: true }
 }
 

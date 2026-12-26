@@ -58,8 +58,8 @@ const KEY_FORMAT_REASON =
   'KEY_INVALID_FORMAT: the key must be 512 characters or fewer, with no spaces, control or non-ASCII characters.';
 const CHANGE_RUNNING_REASON = 'KEY_CHANGE_RUNNING: another change to this provider key is in progress.';
 const NOT_SAVED_REASON = 'KEY_NOT_SAVED: the key was not saved; the saved key was left as it was.';
-const UNDO_FAILED_REASON =
-  'KEY_NOT_SAVED: the key was not saved, and the previous key may not be back; check the saved key.';
+const RESTORE_FAILED_REASON =
+  'KEY_RESTORE_FAILED: the key was not saved, and the previous key may not be back; check the saved key.';
 
 const VERDICT_OUTCOMES: Record<Exclude<KeyCheckResult, 'accepted'>, { code: string; reason: string }> = {
   rejected: {
@@ -178,8 +178,8 @@ async function checkThenSave(
   if (checked?.state === 'connected') return { state: 'connected' };
   const undone = rollbackKey(undo);
   restoreAccessCache(root, cacheBefore);
-  const reason = undone ? NOT_SAVED_REASON : UNDO_FAILED_REASON;
-  return { state: 'failed', code: 'KEY_NOT_SAVED', reason, checkError };
+  if (undone) return { state: 'failed', code: 'KEY_NOT_SAVED', reason: NOT_SAVED_REASON, checkError };
+  return { state: 'failed', code: 'KEY_RESTORE_FAILED', reason: RESTORE_FAILED_REASON, checkError };
 }
 
 function saveFailure(id: CurrentProviderId, error: unknown): ApiOutcome {

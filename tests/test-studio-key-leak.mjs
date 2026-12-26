@@ -120,6 +120,7 @@ async function runScenario(scenario) {
     const saved = await call('POST', 'providers/key', { provider: 'claude-api', key: MARKER, code });
     replies.push(saved.text);
     if (scenario.remove) {
+      f.state.clock += 5_000;
       const removeCode = await codeFor('remove');
       const removed = await call('POST', 'providers/remove', { provider: 'claude-api', code: removeCode });
       assert.equal(removed.status, 200);

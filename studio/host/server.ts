@@ -8,6 +8,7 @@ import { type Confirm } from './confirm.ts'
 import {
   CREDENTIAL_ROUTES,
   DEFAULT_LIMITS,
+  WaitError,
   credentialRoute,
   type ConnectJob,
 } from './credentials.ts'
@@ -341,6 +342,9 @@ export function studioHost({ core, sessions, dist, confirm, limits = DEFAULT_LIM
     handle(req, res)
       .then(() => failures.delete(route))
       .catch((err) => {
+        if (err instanceof WaitError) {
+          return json(res, { error: err.message, retryAfter: err.retryAfter }, err.status)
+        }
         if (err instanceof HostError) return json(res, { error: err.message, code: err.code }, err.status)
         logFailure(route, err)
         json(res, { error: 'Cannot read the current project from Core.' }, 503)
