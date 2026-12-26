@@ -1585,3 +1585,66 @@ test('the session says whether providers worked, found none or failed, for owner
   const reply = await (await viewer.request('snapshot')).json()
   assert.equal('providers' in reply, false)
 })
+
+test('the unified queue counts each request once and marks the ones with no current explanation', async (t) => {
+  const f = await host(t)
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  f.state.explanations['esc-1'] = 'none'
+  f.state.changes.push({
+    id: 'chg-1', status: 'proposed', taskId: 'task-89', change: { release: true }, reason: 'Try again.',
+    createdAt: new Date().toISOString(), seen: 'stamp-2', check: { ok: true, reason: null },
+    effects: { rewired: [] },
+  })
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  assert.equal(snapshot.requests.length, 1)
+  const [card] = snapshot.requests
+  assert.equal(card.id, 'review/esc-1')
+  assert.equal(card.approvable, false)
+  assert.equal(card.explanationState, 'none')
+  assert.equal(card.explanation, null)
+  assert.equal(card.allowed, 'computer')
+})
+
+test('a request with a current explanation is approvable and carries it', async (t) => {
+  const f = await host(t)
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const [card] = snapshot.requests
+  assert.equal(card.approvable, true)
+  assert.equal(card.explanationState, 'current')
+  assert.equal(card.explanation.yesLabel, 'Continue')
+})
+
+test('an explanation request reaches Core only for the owner and the current version', async (t) => {
+  const f = await host(t)
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  f.state.explanations['esc-1'] = 'stale'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const [card] = snapshot.requests
+  const stale = await f.request('explanations/request', { id: card.id, version: 'old-version' })
+  assert.equal(stale.status, 409)
+  const asked = await f.request('explanations/request', { id: card.id, version: card.version })
+  assert.equal(asked.status, 200)
+  assert.deepEqual(await asked.json(), { ok: true, status: 'queued', id: card.id })
+  assert.deepEqual(f.state.explanationAsks, ['escalation esc-1'])
+  await f.signIn(false)
+  const viewer = await f.request('explanations/request', { id: card.id, version: card.version })
+  assert.equal(viewer.status, 403)
+  assert.equal(f.state.explanationAsks.length, 1)
+})
+
+test('the business report is read for the owner, with a checked period and zone', async (t) => {
+  const f = await host(t)
+  await f.signIn(true)
+  const reply = await f.request('report?period=this-week&timeZone=Asia%2FManila')
+  assert.equal(reply.status, 200)
+  assert.equal((await reply.json()).report.title, 'This week')
+  assert.deepEqual(f.state.reportQueries, ['?period=this-week&timeZone=Asia%2FManila'])
+  assert.equal((await f.request('report?period=yesterday')).status, 400)
+  assert.equal((await f.request('report?period=this-week&timeZone=..%2Fx')).status, 400)
+  await f.signIn(false)
+  assert.equal((await f.request('report?period=this-week')).status, 403)
+})

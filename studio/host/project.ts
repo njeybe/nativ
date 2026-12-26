@@ -8,7 +8,17 @@ import type {
   planChangesResponse,
   tasksResponse,
 } from '../../src/modules/studio-api/index.ts'
-import type { DecidedItem, Entry, Lane, PastRun, RequestCard, Verdict, Work } from '../src/live/contract.ts'
+import {
+  explanationSchema,
+  type DecidedItem,
+  type Entry,
+  type Explanation,
+  type Lane,
+  type PastRun,
+  type RequestCard,
+  type Verdict,
+  type Work,
+} from '../src/live/contract.ts'
 
 type Plan = z.infer<typeof tasksResponse>
 type Cards = z.infer<typeof attentionResponse>
@@ -98,6 +108,12 @@ function taskStatus(value: unknown): keyof typeof states {
   return reject('task status')
 }
 
+// An outcome written by the team; a missing one stays null and is never replaced by a technical name.
+function plainOutcome(value: string | undefined): string | null {
+  if (value === undefined) return null
+  return display(value, '') || null
+}
+
 function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
   const breaker = raw.circuitBreaker
   return {
@@ -111,6 +127,8 @@ function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
     dependencies: idList(raw.dependencies, 'task dependencies'),
     isAvailable: raw.isAvailable,
     tripped: isRecord(breaker) && breaker.tripped === true,
+    outcomeTitle: plainOutcome(raw.outcome?.title),
+    outcomeResult: plainOutcome(raw.outcome?.result),
   }
 }
 
@@ -122,6 +140,7 @@ function readPlan(plan: Plan) {
       name: m.name,
       completed: text(m.status, 'milestone status') === 'completed',
       archived: !!m.archived,
+      outcomeName: plainOutcome(m.outcomeName),
       tasks: m.tasks.map(readTask),
     })),
   }
@@ -134,7 +153,7 @@ export function projectName(plan: Plan): string {
 }
 
 // Only these short display fields can contain project text. Never pass through a Core object.
-function display(text: string, fallback: string) {
+export function display(text: string, fallback: string) {
   const value = text
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -146,6 +165,17 @@ function display(text: string, fallback: string) {
   )
     return fallback
   return value.slice(0, 400) || fallback
+}
+
+const EXPLANATION_FIELDS = Object.keys(explanationSchema.shape) as (keyof Explanation)[]
+
+/** The saved explanation as the browser may show it; a field withheld by display rules makes it unusable. */
+export function plainExplanation(raw: Loose): Explanation | null {
+  const fields = Object.fromEntries(
+    EXPLANATION_FIELDS.map((key) => [key, display(text(raw[key], 'explanation ' + key), '')]),
+  )
+  const parsed = explanationSchema.safeParse(fields)
+  return parsed.success ? parsed.data : null
 }
 
 export function projectData(plan: Plan) {
@@ -163,6 +193,8 @@ export function projectData(plan: Plan) {
       status: states[t.status],
       planned: t.planned,
       verify: t.verify === null ? null : display(t.verify, '') || null,
+      outcomeTitle: t.outcomeTitle,
+      outcomeResult: t.outcomeResult,
       waiting:
         t.status === 'pending' && t.isAvailable === false
           ? t.dependencies.filter((id) => !finished.has(id))
@@ -183,6 +215,7 @@ export function projectData(plan: Plan) {
     name: display(m.name, m.id),
     completed: m.completed,
     archived: m.archived,
+    outcomeName: m.outcomeName,
   }))
   const active =
     milestones.find((m) => m.id === activeMilestoneId) ??
@@ -509,6 +542,7 @@ function planChangeItem(raw: PlanChanges['changes'][number]): Item {
     recommendation: refused ? 'Reject it; Core checked it and it does not apply.' : null,
     alternatives: ['Reject the change and keep the plan as it is'],
     version: stampVersion(raw.seen),
+    releasesTask: !!body.release,
   }
 }
 

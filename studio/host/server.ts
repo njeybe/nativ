@@ -24,6 +24,7 @@ const READS = {
   'GET /api/changes': (core: Core) => core.changes.bind(core),
   'GET /api/worktree-diff': (core: Core) => core.worktreeDiff.bind(core),
   'GET /api/scorecard': (core: Core) => core.scorecard.bind(core),
+  'GET /api/report': (core: Core) => core.report.bind(core),
 } as const
 
 const ownerRoutes = [
@@ -32,6 +33,7 @@ const ownerRoutes = [
   'GET /api/proof-file',
   'POST /api/proofs/decide',
   'POST /api/decide',
+  'POST /api/explanations/request',
   'POST /api/review/bulk',
   'POST /api/review/bulk/undo',
   'POST /api/plan',
@@ -294,6 +296,11 @@ export function studioHost({ core, sessions, dist, confirm, limits = DEFAULT_LIM
     }
     if (route === 'POST /api/decide') {
       const outcome = await core.decideRequest(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
+      return json(res, outcome)
+    }
+    if (route === 'POST /api/explanations/request') {
+      const outcome = await core.requestExplanation(auth, await body(req), signed)
       if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
