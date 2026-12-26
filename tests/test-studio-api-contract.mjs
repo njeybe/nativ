@@ -9,7 +9,8 @@ import { startStudioServer } from '../dist/server/studio-server.js';
 import { STUDIO_KEY_COOKIE, createStudioSession } from '../dist/server/studio-session.js';
 import { raiseCard } from '../dist/core/attention.js';
 import { appendEvent } from '../dist/core/activity/event-log.js';
-import { escalationStore } from '../dist/modules/governance/index.js';
+import { escalationStore, saveExplanation } from '../dist/modules/governance/index.js';
+import { loadSubject, subjectKey } from '../dist/modules/execution/index.js';
 import { proposeLearning } from '../dist/core/learnings.js';
 import { proposePlanChange } from '../dist/core/plan-changes.js';
 import { appendDigest } from '../dist/core/review-digest.js';
@@ -153,6 +154,8 @@ await test('every contract route returns a body the schemas accept', async () =>
         'POST', '/api/pipeline/proofs/decide',
         { cookie, body: { task: 'task-1', criterion: 'AC-01', result: 'pass' } },
       ],
+      ['GET', '/api/pipeline/explanations?kind=release&ids=task-1', {}],
+      ['GET', '/api/pipeline/report?period=this-week', {}],
     ];
     for (const [method, url, options] of routes) {
       const route = `${method} ${url.split('?')[0]}`;
@@ -374,11 +377,6 @@ await test('task release, style, digest and benchmark routes return bodies the s
 });
 
 
-await test('every schema was checked against a real Core reply', () => {
-  const missing = Object.keys(STUDIO_API_SCHEMAS).filter((route) => !covered.has(route));
-  assert.deepEqual(missing, []);
-});
-
 const laneSchema = activityResponse.shape.lanes.element;
 const eventSchema = activityResponse.shape.events.element;
 const escalationSchema = escalationsResponse.shape.escalations.element;
@@ -440,8 +438,53 @@ await test('a schema rejects a body missing a required field', () => {
   assert.equal(schema.safeParse({ ok: true, human: false, more: 1 }).success, true);
 });
 
+// A blocked task is the record the release explanation is about; the server reads the plan on each request.
+function blockFirstTask(dir) {
+  const file = path.join(dir, '.ai', 'master_plan.json');
+  const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+  plan.milestones[0].tasks[0].status = 'blocked';
+  fs.writeFileSync(file, JSON.stringify(plan));
+}
+
+const PLAIN_EXPLANATION = {
+  question: 'Should the blocked task be retried?',
+  yesEffect: 'The task runs again with the same checks.',
+  noEffect: 'The task stays blocked until someone changes it.',
+  yesLabel: 'Retry the task',
+  noLabel: 'Keep it blocked',
+  riskLevel: 'low',
+  riskReason: 'The checks still run before anything is kept.',
+  reversible: 'yes',
+  reversibleNote: 'A blocked task can be blocked again.',
+  advice: 'none',
+  adviceReason: '',
+};
+
+await test('a stored explanation answers a request at once and shows on the read', async () => {
+  await withStudio(async (studio, cwd, cookie) => {
+    blockFirstTask(cwd);
+    const subject = loadSubject(cwd, 'release', 'task-1');
+    const saved = saveExplanation(cwd, subjectKey(subject), PLAIN_EXPLANATION, { role: 'architect', from: 'review' });
+    assert.equal(saved.saved, true);
+    const read = await request(studio.url, 'GET', '/api/pipeline/explanations?kind=release&ids=task-1', {});
+    validate('GET /api/pipeline/explanations', read);
+    assert.equal(read.body.explanations[0].state, 'current');
+    assert.equal(read.body.explanations[0].author.role, 'architect');
+    const reply = await request(studio.url, 'POST', '/api/pipeline/explanations/request', {
+      cookie, body: { kind: 'release', id: 'task-1' },
+    });
+    validate('POST /api/pipeline/explanations/request', reply);
+    assert.equal(reply.body.status, 'current');
+  });
+});
+
+await test('every schema was checked against a real Core reply', () => {
+  const missing = Object.keys(STUDIO_API_SCHEMAS).filter((route) => !covered.has(route));
+  assert.deepEqual(missing, []);
+});
+
 await test('checkCompatibility follows the major and minor rule', () => {
-  assert.equal(STUDIO_API_VERSION, '1.6.0');
+  assert.equal(STUDIO_API_VERSION, '1.7.0');
   assert.deepEqual(checkCompatibility('1.5.0', '1.0.0'), { ok: true });
   assert.deepEqual(checkCompatibility('1.0.5', '1.0.0'), { ok: true });
   assert.equal(checkCompatibility('2.0.0', '1.0.0').ok, false);
