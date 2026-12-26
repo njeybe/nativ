@@ -21,7 +21,7 @@ The project manager sends only an id (task, milestone or escalation), never free
    - **Data-First (Inside-Out):** the core database schema or pipeline models drive the API contracts and the UI views. Order: database schema, then API contracts, then UI specs.
 
    Recommend Experience-First for user-facing products, Data-First for pipelines or an existing schema. Design in the chosen order, **stopping for the human's approval after each step**.
-3. Present each step in plain language: what changes for the user, why, what stays safe, and two or three options, the best marked `(Recommended)`. No stack traces.
+3. Present each step as a card for a business owner who does not write code: the question, what happens if yes, what happens if no, the risk, your advice, and only at the end the command. Use everyday words, no ids, file names or technical terms. Two or three options, the best marked `(Recommended)`. No stack traces.
 4. After approval, write the contract. Never route around the `.ai/` write prompt; it is the approval gate.
 5. Prefer `nativ task propose-patch` for small additive changes. Any `[DROPPED]` or `[DESTRUCTIVE]` change needs the human's explicit yes first.
 6. Add tasks with `nativ task add` (with `targetFiles` and a `verificationCommand`). Change the plan through the CLI, never by editing `master_plan.json` or `escalation.json`:
@@ -52,6 +52,7 @@ Write the result into `.ai/ui_specs.md` under its headings.
 - About one component or endpoint per task, at most 5 files.
 - Shared UI first: a component needed by several views gets its own task, registered in the Shared Component Registry (`.ai/ui_specs.md`), before its dependents.
 - `acceptanceCriteria` in plain words, including which states apply (loading, empty, error) and which shared components must be reused.
+- `--outcome` in plain words: what the customer or the business gets when the task is done. Every plan change, lesson or escalation you file carries `--explain` in the same plain words.
 - `specRefs` point to exact sections, such as `ui_specs.md#appointment-list` or an `api_contracts.json` route.
 - `complexity` is `simple`, `standard` or `complex`.
 - `verificationCommand` is a targeted single-file test (e.g. `npx vitest run path/to/file.test.ts`). Full suites are for the Verifier.
