@@ -671,11 +671,6 @@
     display: none;
   }
 }
-.live .dashboard-meta .meta-end {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
 .live .dashboard-meta .milestone {
   gap: 6px;
   color: var(--soft);
@@ -687,30 +682,11 @@
   }
 }
 
-.live-scope {
-  flex-wrap: wrap;
-  padding-inline: 0;
-}
-.milestone-picker {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: min(100%, 24rem);
-}
-.milestone-picker select {
-  text-overflow: ellipsis;
-  min-height: var(--target);
-}
-.milestone-picker select,
-.add-task {
-  border-radius: var(--radius-control);
-}
-.task-board:not(:has(.live-scope)) .tasks {
+.task-board .tasks {
   margin-top: var(--gap);
 }
-.scope-add {
-  margin-left: auto;
-}
 .add-task {
+  border-radius: var(--radius-control);
   gap: var(--space-2);
   padding-inline: var(--space-4);
   border: 1px solid var(--line);
@@ -719,47 +695,7 @@
 .add-task svg {
   flex: none;
 }
-.project-worktrees {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--target);
-  margin: 0;
-  color: var(--soft);
-  font-size: var(--text-small);
-}
-.live-tasks-head {
-  flex-wrap: wrap;
-}
-.all-complete {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--target);
-  margin: 0;
-  color: var(--teal);
-  font-size: var(--text-small);
-  font-weight: 560;
-}
-@container dashboard (max-width: 635px) {
-  .live-scope {
-    flex-wrap: nowrap;
-  }
-  .live-scope .completion-strip,
-  .live-scope .scope-count {
-    display: none;
-  }
-  .milestone-picker {
-    flex: 1 1 0;
-  }
-}
 @media (max-width: 680px) {
-  .milestone-picker > svg:first-child {
-    display: block;
-  }
-  .milestone-picker select {
-    padding-inline: 37px 30px;
-  }
   .tasks .dashboard-filter select:not([data-active]) {
     width: var(--target);
     min-height: var(--target);
@@ -775,25 +711,6 @@
     transform: translate(-50%, -50%);
   }
 }
-.live-history .event-row > time {
-  white-space: nowrap;
-}
-@container dashboard (min-width: 636px) {
-  .live-history .event-row {
-    grid-template-columns: 76px 18px minmax(0, 1fr) clamp(120px, 14cqi, 160px) 16px;
-  }
-}
-@container dashboard (max-width: 635px) {
-  .live-history .event-role {
-    display: block;
-    margin: 2px 0 0;
-  }
-  .live-history .event-icon {
-    display: block;
-    align-self: start;
-    margin-top: 8px;
-  }
-}
 .live .ribbons {
   display: none;
 }
@@ -807,13 +724,4 @@
 }
 .live-settings > :first-child {
   margin-top: var(--gap);
-}
-.dialog-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.dialog-heading h2 {
-  margin: 0;
 }

@@ -39,7 +39,7 @@ interface Viewing {
 }
 
 // Keeps the diff of one file out of the whole task diff; a section starts at each "diff --git".
-export function fileDiff(diff: string, path: string) {
+function fileDiff(diff: string, path: string) {
   return diff
     .split(/^(?=diff --git )/m)
     .find((section) => section.split('\n', 1)[0].endsWith(' b/' + path))

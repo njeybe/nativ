@@ -48,7 +48,7 @@ export function roleName(role: string | null) {
   return jobOf(role.replace(/^nativ:/, '')).name
 }
 
-export function dayName(day: string) {
+function dayName(day: string) {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',

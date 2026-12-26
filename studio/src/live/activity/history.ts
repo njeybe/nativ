@@ -1,8 +1,6 @@
 import type { Snapshot } from '../contract'
 
-export const INTERVAL = 5 * 60000
-export const INTERVALS = 6
-export const UNKNOWN_ACTOR = 'Actor unknown'
+const UNKNOWN_ACTOR = 'Actor unknown'
 
 export type State = 'Running' | 'Blocked' | 'Done' | 'Queued'
 
@@ -21,24 +19,7 @@ export interface Item {
   run?: string
 }
 
-export interface Bucket {
-  start: number
-  end: number
-  items: Item[]
-}
-
-export interface Filters {
-  query: string
-  agent: string
-}
-
-// One rule for chart, legend and feed: only a failed item is coral; a stopped run is work.
-export function tone(item: Item): State {
-  if (item.failed) return 'Blocked'
-  return item.state === 'Blocked' ? 'Running' : item.state
-}
-
-export function agentName(role: string) {
+function agentName(role: string) {
   if (role === 'pm' || role === 'main') return 'Project manager'
   if (role === 'qa' || role === 'qa-tester') return 'QA'
   return role.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())
@@ -86,38 +67,6 @@ export function mergeHistory(data: Snapshot): Item[] {
     }
   })
   return [...events, ...verdicts].sort((a, b) => b.at - a.at)
-}
-
-function matchesQuery(item: Item, query: string) {
-  const needle = query.trim().toLowerCase()
-  const text = [item.label, item.task, item.title, item.agent, item.who].join(' ')
-  return text.toLowerCase().includes(needle)
-}
-
-// Search and agent narrow every view; the interval and the tab apply after.
-export function narrow(items: Item[], { query, agent }: Filters) {
-  return items.filter((item) => matchesQuery(item, query) && (!agent || item.agent === agent))
-}
-
-// Six intervals of five minutes, the last one ending at the snapshot time.
-export function buckets(items: Item[], at: number): Bucket[] {
-  return Array.from({ length: INTERVALS }, (_, index) => {
-    const end = at - (INTERVALS - 1 - index) * INTERVAL
-    const start = end - INTERVAL
-    return { start, end, items: items.filter((item) => item.at > start && item.at <= end) }
-  })
-}
-
-export function inBucket(item: Item, bucket?: Bucket) {
-  return !bucket || (item.at > bucket.start && item.at <= bucket.end)
-}
-
-export function agentNames(items: Item[]) {
-  return [...new Set(items.map((item) => item.agent))].sort((a, b) => a.localeCompare(b))
-}
-
-export function countByAgent(items: Item[], agent: string) {
-  return items.filter((item) => item.agent === agent).length
 }
 
 export function sameDay(a: number, b: number) {
