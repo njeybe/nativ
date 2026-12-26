@@ -54,6 +54,128 @@ Task verification checks target files, even when the task skips its command. The
 milestone branch after integration. Use `off` to pause a rule. After removing legacy code, review stale
 entries with `nativ check rules --rule NATIV-ARCH-001 --accept` to retire those exceptions.
 
+## Module map
+
+A module map names a project's modules and says which modules each one may import. Two rules read it:
+`modules` checks imports between modules, and `exports` checks what a module's entry files export.
+Without a map nothing changes: both rules report no finding, and `nativ check rules` prints a note that
+the rule checks nothing because the project has no module map.
+
+### Print a first map
+
+```sh
+nativ plan suggest-modules
+```
+
+This prints a map as JSON and writes nothing, so anyone may run it. A project with workspaces, declared
+in package.json or in pnpm-workspace.yaml, gets the `monorepo` layout with one module per workspace
+package. Any other project gets `modular-monolith`, with one module per folder directly under src, app or lib
+(or under the root when none of them exists) that has script files. A module's entry is its index
+file when one exists. Its `mayImport` lists what the code imports today, so the suggestion copies any
+import that should not exist. For a monolith, nativ says so on stderr. Remove those imports before you save
+the map.
+
+### Write the map as the owner
+
+Only the owner writes the map, in a terminal:
+
+```sh
+nativ plan modules module-map.json
+```
+
+nativ checks the file, prints the modules added, removed and changed, and every loosening, then asks
+`Write this module map? [y/N]`. An invalid map is refused with each problem named. `-y` skips the question,
+and `--json` prints the change after the map is written. The map is saved as `.ai/module_map.json` in the
+project's state folder. An agent, or any run without a terminal, is refused.
+
+### A first map for the shop example
+
+In the shop example from issue #90, routes call services, services call models, and only the models use
+the `pg` driver:
+
+```json
+{
+  "version": 1,
+  "layout": "modular-monolith",
+  "modules": {
+    "routes": { "owns": ["src/routes/**"], "mayImport": ["services"] },
+    "services": { "owns": ["src/services/**"], "mayImport": ["models"] },
+    "models": {
+      "owns": ["src/models/**"],
+      "entry": ["src/models/index.ts"],
+      "exports": ["findUser", "saveUser"],
+      "mayImport": []
+    }
+  },
+  "packages": { "pg": ["models"] }
+}
+```
+
+Services import models through *src/models/index.ts*, not through a file inside the folder, such as
+*src/models/user.ts*. With this map, a route that imports a model is reported as `module routes may not import module models`, and a service that imports `pg` is reported as `module services may not import pg`.
+
+Turn on the two rules in the config. Each covers the code, and each starts in `warn` mode:
+
+```json
+{
+  "rules": [
+    {
+      "id": "SHOP-MOD-001",
+      "check": "modules",
+      "mode": "warn",
+      "files": ["src/**"],
+      "reason": "Modules import only the modules their map lists, through their entry files.",
+      "fix": "Import through the module's entry, or ask the owner to change the module map."
+    },
+    {
+      "id": "SHOP-EXP-001",
+      "check": "exports",
+      "mode": "warn",
+      "files": ["src/**"],
+      "reason": "A module's entry exports only the names its map declares.",
+      "fix": "Remove the export, or ask the owner to declare it in the module map."
+    }
+  ]
+}
+```
+
+Every file a `modules` rule covers must belong to exactly one module. A file no module owns is reported as
+`no module owns this file`, and a file two modules own as `modules a and b both own this file`. Map the
+folders that the rule covers, or narrow `files`.
+
+### Accept today's violations, then block
+
+Run `nativ check rules` and review the findings. Accept the ones you keep, for one rule at a time:
+
+```sh
+nativ check rules --rule SHOP-MOD-001 --accept --reason "Move the legacy lookups during the billing rewrite"
+```
+
+Only the owner at a terminal can accept. The baseline works as for every project rule: each entry covers one
+occurrence, and a new violation is reported even in a file that already has accepted ones. When the
+violations are gone, change `mode` to `block` and run `nativ check rules` again. Open blocking findings
+give exit code 1.
+
+### A monorepo example
+
+In a monorepo, each workspace package is a module, named after the package without its scope: `@shop/db`
+becomes `shop-db`. Point the rules at `packages/**`.
+
+```json
+{
+  "version": 1,
+  "layout": "monorepo",
+  "modules": {
+    "shop-api": { "owns": ["packages/api/**"], "entry": ["packages/api/src/index.ts"], "mayImport": ["shop-db"] },
+    "shop-db": { "owns": ["packages/db/**"], "entry": ["packages/db/src/index.ts"], "mayImport": [] }
+  },
+  "packages": { "pg": ["shop-db"] }
+}
+```
+
+The full format of the map and the rules for both checks are in
+[the project rules design](architecture/project-rules.md#module-map).
+
 ## Propose a rule from a lesson
 
 For a recurring mistake, supply inline JSON or a file path to the lesson command. This shell example
