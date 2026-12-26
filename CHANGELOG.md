@@ -5,6 +5,7 @@
 ### Added
 
 - Property checks (#91): an acceptance check of kind `property` runs a property test, such as fast-check or Hypothesis, with a recorded seed and run count. nativ passes the seed as `NATIV_TEST_SEED` and the run count as `NATIV_PROPERTY_RUNS`; the test must read them, and nativ installs no tool. A failing property shows `NATIV-PROP-001` with the seed and the smallest failing input, and `nativ verify <task> --seed <n>` reruns it. A pass with fewer runs than `acceptance.propertyMinRuns` (default 100) is `missing`. A criterion that states a rule gets a suggestion, which never blocks. A project with no property checks sees no change. See [Property checks](docs/evidence.md#property-checks)
+- Module map (#90): a project can describe its modules and what each may import, and two project rules check it. `modules` reports an import the map does not allow, an import past a module's entry file, a package imported outside the modules that may use it, a cycle between modules, and a covered file that no module or two modules own. `exports` reports an entry file that exports a name the map does not declare. Only the owner writes the map, with `nativ plan modules`; `nativ plan suggest-modules` prints a first one from the code and writes nothing. Both rules start in `warn` mode and can be accepted into the baseline. A project with no map sees no change. See [Module map](docs/rules.md#module-map)
 
 ### Deprecated
 

@@ -138,6 +138,8 @@ Use these commands when you want an additional step.
 | [`plan list`](#nativ-plan) | List plan changes by status or task | You, Agent |
 | [`plan approve` / `reject`](#nativ-plan) | Decide on a plan change | *You only* |
 | [`plan features`](#nativ-plan) | Write the feature map that journey checks name | *You only* |
+| [`plan modules`](#nativ-plan-modules) | Write the module map that the `modules` and `exports` rules read | *You only* |
+| [`plan suggest-modules`](#nativ-plan-suggest-modules) | Print a first module map from the code as JSON; writes nothing | You, Agent |
 | [`review`](#agent-review-and-the-digest) | Let another agent decide the waiting proposals | You, Agent |
 | [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
 | [`escalation resolve`](#nativ-escalation-resolve) | Settle an escalation with a note, recorded in the digest with undo | Architect |
@@ -460,7 +462,7 @@ Read the [CHANGELOG](../CHANGELOG.md) before upgrading across a major version.
 
 #### `nativ validate`
 
-Check that every `.ai/` contract parses and has the expected shape, that role guides exist, and that each task's `specRefs` resolve. A plan with a feature map is also checked: an invalid map, and a journey check that names a feature the map does not have, are reported. It exits with code 1 on duplicate task ids (archived milestones count) and on duplicate milestone ids, and names the id and where it appears.
+Check that every `.ai/` contract parses and has the expected shape, that role guides exist, and that each task's `specRefs` resolve. A plan with a feature map is also checked: an invalid map, and a journey check that names a feature the map does not have, are reported. An invalid module map is reported under *Module map:*, and the check exits with code 1. It exits with code 1 on duplicate task ids (archived milestones count) and on duplicate milestone ids, and names the id and where it appears.
 
 ```bash
 nativ validate [targetDir]
@@ -821,6 +823,26 @@ nativ plan features <file> [targetDir] [--yes] [--json]
 
 The file holds the map itself: `version` and `features`. nativ checks it, prints the features it adds and any loosening (a removed feature, a removed `code` path or a changed `reach`), and asks for a yes. `--yes` skips the question. nativ stamps `approvedAt` and `approvedBy`. Agents and runs without a terminal are refused, and the static guard denies the command to agents.
 
+#### `nativ plan modules`
+
+*You only, in an interactive terminal.* Writes the module map from a JSON file. The `modules` and `exports` [project rules](rules.md#module-map) read it. Without a map those rules check nothing.
+
+```bash
+nativ plan modules <file> [targetDir] [--yes] [--json]
+```
+
+nativ checks the file and refuses an invalid map, naming each problem. It prints the modules added, removed and changed, and each loosening: a removed module or package, a module that may now import another, a new entry, a new export, or a file moved out of `owns`. It then asks `Write this module map? [y/N]`. `--yes` skips the question, and `--json` prints the change as JSON after the map is written. The map is saved, under a file lock, as `.ai/module_map.json` in the project's state folder. Agents and runs without a terminal are refused, and the static guard denies the command to agents.
+
+The format of the map and the rules for both checks are in [project rules](architecture/project-rules.md#module-map).
+
+#### `nativ plan suggest-modules`
+
+Prints a first module map as JSON on stdout. It writes nothing, so agents may run it. A project with workspaces, declared in `package.json` or in pnpm-workspace.yaml, gets one module per workspace package and the `monorepo` layout. Any other project gets one module per folder directly under src, app or lib (or the root when none exists) that has script files, and the `modular-monolith` layout. The suggestion copies today's imports, so remove the ones that should not exist before you save it with `nativ plan modules`. For a monolith, nativ says on stderr that the map describes today's code.
+
+```bash
+nativ plan suggest-modules [targetDir]
+```
+
 [Back to contents](#contents)
 
 ---
@@ -870,7 +892,8 @@ The settings always come from the main checkout, never a task worktree's copy. I
 
 Run [project rules](rules.md) over the checkout. Use `--files` for comma-separated paths or globs,
 `--rule` for one ID and `--json` for structured output. The owner can review baseline changes with
-`--accept` and an optional `--reason` in a terminal.
+`--accept` and an optional `--reason` in a terminal. The `modules` and `exports` rules read the module map
+written by `nativ plan modules`; without one they report a note that they check nothing.
 
 #### `nativ check docs`
 
