@@ -8,6 +8,7 @@ import { checkTools, isPlaceholderCheck } from '../src/scanner/detectors/placeho
 import { checkReportLines } from '../src/tools/init.ts';
 
 const made = [];
+const gradleTest = process.platform === 'win32' ? 'gradlew.bat test' : './gradlew test';
 
 function makeProject(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-starter-'));
@@ -32,7 +33,7 @@ try {
     'settings.gradle.kts': '',
     gradlew: '',
     'app/build.gradle.kts': '',
-  });
+  }, { platform: 'linux' });
   assert.equal(android.framework, 'Android');
   assert.equal(android.projectType, 'Android Mobile App');
   assert.equal(android.verificationCommand, './gradlew test');
@@ -52,7 +53,7 @@ try {
     gradlew: '',
     'shared/build.gradle.kts': '',
     'app/build.gradle.kts': '',
-  });
+  }, { platform: 'linux' });
   assert.equal(kmp.framework, 'Kotlin Multiplatform');
   assert.equal(kmp.verificationCommand, './gradlew test');
 
@@ -141,7 +142,7 @@ try {
     'app/src/main/AndroidManifest.xml': '',
   });
   const info = detectProject(androidRoot);
-  assert.equal(info.verificationCommand, './gradlew test');
+  assert.equal(info.verificationCommand, gradleTest);
   assert.notEqual(info.repositoryType, 'Polyrepo / Multi-Service Workspace');
   assert.ok(!info.framework.startsWith('Services detected'));
 
@@ -267,7 +268,7 @@ try {
     'android/gradlew': '',
     'android/app/build.gradle.kts': '',
   }));
-  assert.equal(webWithNativeFolder.verificationCommand, 'npm test && cd android && ./gradlew test');
+  assert.equal(webWithNativeFolder.verificationCommand, `npm test && cd android && ${gradleTest}`);
 
   const appsFlutterShell = detectProject(makeProject({
     'apps/shop/pubspec.yaml': 'name: shop\n',
