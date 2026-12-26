@@ -43,6 +43,11 @@ function taskRow(page: Page | Locator, title: string) {
   return page.locator('.task-entry', { hasText: plainNames[title]?.plain ?? title }).locator('.line')
 }
 
+// A task panel shows plain words; the technical part stays closed until a test opens it.
+function openTechnical(scope: Page | Locator) {
+  return scope.getByText('Technical details', { exact: true }).click()
+}
+
 test('live progress refreshes, reports changes since the last visit and separates retries from owner requests', async ({
   page,
 }) => {
@@ -65,7 +70,7 @@ test('live progress refreshes, reports changes since the last visit and separate
   await requests.locator('.decision-row').first().click()
   await requests.locator('details.technical summary').click()
   await requests.getByRole('button', { name: /Stabilize worker tests/ }).click()
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Stabilize worker tests')
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('No plain description yet')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(requests.locator('.decision-card')).toBeVisible()
@@ -192,6 +197,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
 async function openReview(page: Page) {
   await nav(page, 'Tasks').click()
   await taskRow(page, 'Show escalation notes').click()
+  await openTechnical(page)
   await page.getByRole('tab', { name: 'Evidence' }).click()
 }
 
@@ -592,6 +598,7 @@ test('task actions distinguish a claim, a background run and a scoped stop', asy
   await nav(page, 'Tasks').click()
   await taskRow(page, 'Validate worktree IDs').click()
   const dialog = page.getByRole('dialog')
+  await openTechnical(dialog)
   const claim = dialog.getByRole('button', { name: 'Claim task' })
   host.state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
   await claim.click()
@@ -649,7 +656,9 @@ async function inspectTask(page: Page, owner = true, title = 'Validate worktree 
   await connect(page, owner)
   await nav(page, 'Tasks').click()
   await taskRow(page, title).click()
-  return page.getByRole('dialog')
+  const dialog = page.getByRole('dialog')
+  await openTechnical(dialog)
+  return dialog
 }
 
 test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({
@@ -863,7 +872,9 @@ test('Tasks, Activity and Needs you open the same task inspector', async ({ page
     }
     const target = rows[screen]?.() ?? source.getByRole('button', { name: /Validate worktree IDs/ })
     await target.click()
-    await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
+    await expect(dialog).toHaveAccessibleName('Worktree IDs stay unique')
+    await openTechnical(dialog)
+    await expect(dialog).toContainText('Validate worktree IDs')
     await expect(dialog).toContainText('m2 · task-87')
     await expect(dialog.getByRole('tab')).toHaveText([
       'Overview',
@@ -1195,6 +1206,7 @@ test('a Tasks link restores the filter, task and inspector tab across Back and F
   await expect(paused).toHaveAttribute('aria-pressed', 'true')
   await taskRow(page, 'Stabilize worker tests').click()
   const dialog = page.getByRole('dialog')
+  await openTechnical(dialog)
   const evidence = dialog.getByRole('tab', { name: 'Evidence' })
   await evidence.click()
   const link = page.url()
@@ -1203,7 +1215,7 @@ test('a Tasks link restores the filter, task and inspector tab across Back and F
   await expect(paused).toHaveAttribute('aria-pressed', 'true')
   await page.goForward()
   await expect(page).toHaveURL(link)
-  await expect(dialog).toHaveAccessibleName('Stabilize worker tests')
+  await expect(dialog).toHaveAccessibleName('Test runs stay reliable')
   await expect(evidence).toHaveAttribute('aria-selected', 'true')
 })
 
@@ -1227,7 +1239,9 @@ test('a taskless Activity event opens its run and keeps it on reload', async ({ 
   expect(run).toBeTruthy()
   await page.reload()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveAccessibleName('Run started')
+  await expect(dialog).toHaveAccessibleName('Checker')
+  await openTechnical(dialog)
+  await expect(dialog).toContainText('Run started')
   await expect(dialog).toContainText('This run · Verifier')
   await expect(dialog).toContainText('gpt-4.1')
 })

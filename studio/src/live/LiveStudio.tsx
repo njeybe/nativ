@@ -336,6 +336,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
               panel={panel}
               view={view}
               owner={session.owner}
+              reviewDecision={(id) => openRequests({ decision: id })}
               onTabChange={(tab) => {
                 if (panel.kind !== 'task' && panel.kind !== 'lane') return
                 visit({ ...route, stack: [...stack.slice(0, -1), { ...panel, tab }] }, true)
