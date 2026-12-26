@@ -11,6 +11,7 @@ import { RunLog } from '../RunLog'
 import { TaskFlow } from '../TaskFlow'
 import { label, stamp, time } from '../summary'
 import { viewOf } from '../view'
+import { offlineText } from './job-texts'
 import { taskName } from './WorktreeTools'
 
 interface Props {
@@ -72,8 +73,7 @@ export function Runs({ data, offline }: Props) {
       </div>
       {offline && (
         <Notice error>
-          Studio can’t reach nativ Core. Showing the last update from {stamp(data.at)}. Changes are
-          paused.
+          {offlineText} Showing the last update from {stamp(data.at)}. Changes are paused.
         </Notice>
       )}
       <Card className="technical-panel">

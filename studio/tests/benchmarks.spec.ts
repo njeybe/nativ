@@ -60,3 +60,55 @@ test('a viewer sees the read-only notice and no run button', async ({ page }) =>
   await expect(page.getByText('Read-only. To see benchmarks, run nativ studio in a terminal.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Run benchmark' })).toHaveCount(0)
 })
+
+// Starts a run whose reply is the given one; the posts are kept to show a run is not repeated.
+async function answerRun(page: Page, reply: { status?: number; job?: unknown }) {
+  const posted: unknown[] = []
+  await page.route('**/api/benchmarks/run', (route) => {
+    posted.push(route.request().postDataJSON())
+    if (reply.status) return route.fulfill({ status: reply.status, body: 'Core is down' })
+    return route.fulfill({ json: { ok: true, job: reply.job } })
+  })
+  return posted
+}
+
+async function startRun(page: Page) {
+  await page.getByRole('button', { name: 'Run benchmark' }).click()
+  await page.getByRole('dialog', { name: 'Run a benchmark?' }).getByRole('button', { name: 'Run benchmark' }).click()
+}
+
+test('a running benchmark says so and keeps the button off', async ({ page }) => {
+  await answerRun(page, { job: { state: 'running' } })
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ json: { ok: true, job: { state: 'running' } } }))
+  await openBenchmarks(page)
+  await startRun(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Benchmark running on this computer…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Running…' })).toBeDisabled()
+})
+
+test('a lost reply says to check the latest state, in the attention color, and is not repeated', async ({
+  page,
+}) => {
+  const posted = await answerRun(page, { status: 503 })
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ status: 503, body: 'Core is down' }))
+  await openBenchmarks(page)
+  await startRun(page)
+  await expect(page.locator('.tech-tone[data-tone="wait"]')).toHaveText(
+    'Reply lost. Check the latest state before trying again.',
+  )
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(posted).toHaveLength(1)
+})
+
+test('an unknown result says Studio could not confirm it, keeps the last report, and is not repeated', async ({
+  page,
+}) => {
+  const posted = await answerRun(page, { job: { state: 'unknown' } })
+  await openBenchmarks(page)
+  await startRun(page)
+  await expect(page.locator('.tech-tone[data-tone="wait"]')).toHaveText(
+    'Studio could not confirm the result. Check the latest state before trying again.',
+  )
+  await expect(page.locator('.benchmarks-rows').first()).toContainText('4 of 5 · 80%')
+  expect(posted).toHaveLength(1)
+})

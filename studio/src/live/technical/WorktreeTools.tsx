@@ -13,6 +13,7 @@ import type { Snapshot, WorktreesReply, WorktreeView, WorktreeDiffReply } from '
 import { codeStyle, useDetail } from '../RunLog'
 import { stamp } from '../summary'
 import { useJob } from '../useJob'
+import { offlineText } from './job-texts'
 import { RunDetail, runRows, type RunRow } from './Runs'
 
 interface Props {
@@ -56,7 +57,11 @@ function mergeNotice(state: ReturnType<typeof useJob>['status'], title: string) 
   if (state.state === 'done') return <Notice>Merged “{title}” into main.</Notice>
   if (state.state === 'failed') return <Notice error>{state.message}</Notice>
   if (state.state === 'unknown' || state.state === 'lost') {
-    return <Notice error>Check the latest activity before trying again.</Notice>
+    return (
+      <p className="tech-tone" data-tone="wait" role="status">
+        Check the latest activity before trying again.
+      </p>
+    )
   }
   return null
 }
@@ -118,9 +123,11 @@ function WorktreeRow({ tree, task, run, data, offline, busy, reload, onRemove }:
   const finished = job.status.state === 'done'
   const status = statusOf(tree, running)
 
+  // A merge that is done, lost or unknown reads the worktrees again; the rows stay until then.
   useEffect(() => {
-    if (finished) void reload()
-  }, [finished, reload])
+    const unconfirmed = job.status.state === 'lost' || job.status.state === 'unknown'
+    if (finished || unconfirmed) void reload()
+  }, [job.status.state, finished, reload])
 
   // The dialog focuses its first field, so the confirmation moves focus to Cancel once it is open.
   useEffect(() => {
@@ -329,7 +336,7 @@ export function WorktreeTools({ data, owner, offline }: Props) {
   if (offline) {
     return (
       <Notice error>
-        Studio can’t reach nativ Core. Showing the last update from {stamp(data.at)}. Changes are paused.
+        {offlineText} Showing the last update from {stamp(data.at)}. Changes are paused.
       </Notice>
     )
   }

@@ -6,6 +6,7 @@ import { Notice } from '../../components/ui/Notice'
 import type { Snapshot } from '../contract'
 import { useDetail } from '../RunLog'
 import { stamp } from '../summary'
+import { offlineText } from './job-texts'
 import {
   currentTimeZone,
   moneyText,
@@ -39,7 +40,7 @@ export function Usage({ data, owner, offline }: Props) {
   if (offline) {
     return (
       <Notice error>
-        Studio can’t reach nativ Core. Showing the last update from {stamp(data.at)}. Usage is paused.
+        {offlineText} Showing the last update from {stamp(data.at)}. Usage is paused.
       </Notice>
     )
   }

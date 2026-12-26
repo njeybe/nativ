@@ -10,6 +10,7 @@ import type { Snapshot } from '../contract'
 import { stamp } from '../summary'
 import { useDetail } from '../RunLog'
 import { useJob } from '../useJob'
+import { offlineText, unconfirmedOf } from './job-texts'
 import './benchmarks.css'
 
 interface Props {
@@ -65,9 +66,11 @@ export function Benchmarks({ data, owner, offline }: Props) {
   const [asking, setAsking] = useState(false)
   const [runs, setRuns] = useState(0)
   const running = job.status.state === 'starting' || job.status.state === 'running'
+  const unconfirmed = unconfirmedOf(job.status.state)
 
+  // A run that is finished, lost or unknown reads the results again. Nothing is run again.
   useEffect(() => {
-    if (job.status.state === 'done') setRuns((count) => count + 1)
+    if (job.status.state === 'done' || unconfirmed) setRuns((count) => count + 1)
   }, [job.status.state])
 
   if (!owner) {
@@ -76,8 +79,7 @@ export function Benchmarks({ data, owner, offline }: Props) {
   if (offline) {
     return (
       <Notice error>
-        Studio can’t reach nativ Core. Showing the last update from {stamp(data.at)}. Benchmarks
-        are paused.
+        {offlineText} Showing the last update from {stamp(data.at)}. Benchmarks are paused.
       </Notice>
     )
   }
@@ -94,8 +96,10 @@ export function Benchmarks({ data, owner, offline }: Props) {
       {running && <p role="status">Benchmark running on this computer…</p>}
       {job.status.state === 'done' && <RunNotice result={job.status.result} />}
       {job.status.state === 'failed' && <p role="alert">{job.status.message}</p>}
-      {job.status.state === 'lost' && (
-        <p role="alert">Reply lost. Check the latest state before trying again.</p>
+      {unconfirmed && (
+        <p className="tech-tone" data-tone={unconfirmed.tone} role="status">
+          {unconfirmed.text}
+        </p>
       )}
       <Results key={runs} data={data} onRun={() => setAsking(true)} />
       {asking && (
