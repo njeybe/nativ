@@ -1,9 +1,8 @@
 // Gathers the hotspot facts for a period from the event log, git history, the rule baseline and the files.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { readEvents, type ActivityEvent, type TaskChangesFact } from '../modules/insights/index.js';
-import { resolveState, statePath } from '../modules/state/index.js';
+import { execText, resolveState, statePath } from '../modules/state/index.js';
 import { loadModuleMap, moduleOf, SOURCE_EXTENSIONS } from '../modules/guards/index.js';
 import { scoreHotspots, type HotspotFacts, type ScoredFile } from './hotspots.js';
 
@@ -57,7 +56,7 @@ function completions(events: ActivityEvent[], fromIso: string): Completion[] {
 }
 
 function git(root: string, args: string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: GIT_MAX_BYTES });
+  return execText('git', args, { cwd: root, maxBuffer: GIT_MAX_BYTES });
 }
 
 function namesTask(message: string, taskId: string): boolean {
