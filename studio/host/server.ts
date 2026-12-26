@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
+import { ACTIONS } from './actions.ts'
 import { Core, HostError, SIGN_IN_AGAIN, signInAgain } from './core.ts'
 import { Sessions, linkMessage, type Session } from './sessions.ts'
 
@@ -31,6 +32,7 @@ const ownerRoutes = [
   'GET /api/worktrees',
   'GET /api/home',
   ...Object.keys(READS),
+  ...Object.keys(ACTIONS),
   'PUT /api/home',
   'PUT /api/settings',
 ]
@@ -233,6 +235,10 @@ export function studioHost({ core, sessions, dist }: Options) {
       throw new HostError(403, 'This Studio is read-only. To make changes, run nativ studio in a terminal.')
     }
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
+    if (route in ACTIONS) {
+      const payload = req.method === 'POST' ? await body(req) : undefined
+      return json(res, await ACTIONS[route]({ core, cookie: auth, signed, query, payload }))
+    }
     if (route in READS) {
       const read = READS[route as keyof typeof READS](core)
       return json(res, await read(auth, query, signed))
