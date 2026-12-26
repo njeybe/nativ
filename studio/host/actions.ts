@@ -11,7 +11,7 @@ import {
   signedOutAfterWrite,
   startJob,
 } from './jobs.ts'
-import { isRecord } from './project.ts'
+import { checkedId, display, isRecord, projectData, text as textValue } from './project.ts'
 
 export type ActionInput = {
   core: Core
@@ -247,8 +247,17 @@ async function readRisk(input: ActionInput) {
     ...named(risk, ['version', 'ids', 'base', 'note', 'generatedAt']),
     tasks: risk.tasks.map((task) => named(task, ['id', 'title', 'status'])),
     summary: named(risk.summary, ['high', 'medium', 'low']),
-    files: risk.files.map((file) => named(file, ['path', 'score', 'level', 'tasks', 'added', 'removed'])),
+    files: risk.files.map((file) => ({
+      ...named(file, ['path', 'score', 'level', 'tasks', 'added', 'removed']),
+      reasons: file.reasons.map(riskReasonText),
+    })),
   }
+}
+
+// The team's words for a risk reason, filtered like every other text; a reason with no text is refused.
+function riskReasonText(reason: unknown) {
+  const raw = isRecord(reason) ? reason.text : undefined
+  return display(textValue(raw, 'risk reason'), 'The team has not written this in plain words yet.')
 }
 
 async function readDigest(input: ActionInput) {
@@ -323,12 +332,44 @@ async function evaluateTriage(input: ActionInput) {
   return { ok: true, job }
 }
 
+// The escalations that wait for a triage run; one that already needs the person is marked so.
+async function waitingEscalations(input: ActionInput) {
+  const pending = await call(input, 'GET /api/pipeline/escalations', {
+    query: 'status=pending_review',
+    failure: READ,
+  })
+  const plan = await call(input, 'GET /api/pipeline/tasks', { failure: READ })
+  const names = new Map(projectData(plan).tasks.map((task) => [task.id, task.outcomeTitle]))
+  return pending.escalations
+    .filter((item) => !item.humanDecision)
+    .map((item) => ({
+      id: checkedId(item.id, 'escalation id'),
+      summary: display(item.summary ?? '', 'The team has not written this in plain words yet.'),
+      taskName: names.get(item.taskId) ?? null,
+      needsPerson: needsPerson(item),
+    }))
+}
+
+type NeedsPersonInput = {
+  type: string
+  classification?: string | null
+  triage?: { classification?: string | null } | null
+}
+
+// The same rule Needs you uses: a human-decision classification or a missing credential.
+function needsPerson(item: NeedsPersonInput) {
+  const classification = item.triage?.classification ?? item.classification
+  return classification === 'REQUIRE_HUMAN_DECISION' || item.type === 'missing_credential'
+}
+
 async function readTriageStatus(input: ActionInput) {
   const reply = await call(input, 'GET /api/pipeline/triage/status', { failure: READ })
+  const waiting = await waitingEscalations(input)
   return {
     ok: true,
     ...named(reply, ['provider', 'model', 'autoTriageEnabled', 'riskThreshold', 'hasApiKey']),
     stats: named(reply.stats, ['totalEvaluated', 'autoResolved', 'escalatedToHuman']),
+    waiting,
   }
 }
 
