@@ -69,7 +69,9 @@ export async function handleProviderDisconnect(
   const provider = providerOf(body, API_IDS);
   const result = await disconnect(root, provider, deps);
   if (result.ok) return { status: 200, body: { ok: true, removed: result.removed } };
-  if (result.code === 'KEY_FROM_ENVIRONMENT') throw new HttpError(409, result.code, result.message);
+  if (result.code === 'KEY_FROM_ENVIRONMENT' || result.code === 'KEY_CHANGE_RUNNING') {
+    throw new HttpError(409, result.code, result.message);
+  }
   if (result.code === 'CREDENTIAL_STORE_UNAVAILABLE') throw new HttpError(503, result.code, result.message);
   if (result.code === 'CREDENTIAL_STORE_INVALID') throw new HttpError(400, 'VALIDATION_ERROR', result.message);
   throw new HttpError(400, 'VALIDATION_ERROR', result.message);

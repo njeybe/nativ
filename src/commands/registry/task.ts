@@ -36,7 +36,7 @@ interface Def {
 }
 
 // An option is human-only when the policy lists its command and long flag.
-function withPolicy(id: string, opt: OptionSpec): OptionSpec {
+export function withPolicy(id: string, opt: OptionSpec): OptionSpec {
   const flag = opt.flags.split(/[ ,]+/).find((f) => f.startsWith('--'));
   const command = id.replace('.', ' ');
   const listed = HUMAN_ONLY_OPTIONS.some((h) => h.command === command && h.flag === flag);
