@@ -34,8 +34,9 @@ function printEntry(entry: StoredExplanation, json: boolean | undefined): Stored
   console.log(`  ${riskLine(e)}`);
   console.log(`  ${reversibleLine(e)}`);
   console.log(`  Advice: ${e.advice === 'none' ? 'none given' : `${e.advice}. ${e.adviceReason}`}`);
+  const writer = entry.author.from === 'request' ? entry.author.role : 'nativ';
   const model = entry.author.model ? ` (${entry.author.model})` : '';
-  console.log(pc.dim(`\n  Written by ${entry.author.role}${model}, ${entry.author.from}, ${entry.savedAt}\n`));
+  console.log(pc.dim(`\n  Written by ${writer}${model}, ${entry.author.from}, ${entry.savedAt}\n`));
   return entry;
 }
 
@@ -49,7 +50,7 @@ export async function runExplain(kind: string, id: string, options: ExplainOptio
   const current = readExplanationRecord(targetDir, key);
   if (current && !options.again) return printEntry(current, options.json);
   const result = await writeExplanation(targetDir, subject, {
-    from: current ? 'rewrite' : 'request',
+    from: current ? 'rewrite' : 'review',
     previous: options.again ? current?.explanation : undefined,
   });
   if (!result.saved) return fail(result.errors.map((e) => e.message).join(' '));
