@@ -58,13 +58,23 @@ export interface TaskDrop {
   at: string;
 }
 
-export type CheckKind = 'unit' | 'integration' | 'static-config' | 'docs' | 'probe' | 'journey';
+export type CheckKind = 'unit' | 'integration' | 'static-config' | 'docs' | 'probe' | 'journey' | 'property';
 
 export type JourneyDriver = 'web' | 'api' | 'cli';
 
 export interface JourneyCheck {
   feature: string;
   driver: JourneyDriver;
+}
+
+/** Most generated inputs a property check may ask for. */
+export const PROPERTY_RUNS_MAX = 1000000;
+
+export interface PropertyCheck {
+  /** Free name of the property tool, for the evidence only. */
+  tool?: string;
+  /** Generated inputs to ask for; absent means the project minimum. */
+  runs?: number;
 }
 
 export interface CheckReport {
@@ -80,6 +90,7 @@ export interface AcceptanceCheck {
   files?: string[];
   seed?: boolean;
   journey?: JourneyCheck;
+  property?: PropertyCheck;
 }
 
 export interface EvidenceEntry {

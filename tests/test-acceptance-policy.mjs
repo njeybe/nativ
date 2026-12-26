@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSettings } from '../dist/core/settings/schema.js';
-import { policyFor } from '../dist/core/acceptance/policy.js';
+import { kindMeets, policyFor } from '../dist/core/acceptance/policy.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repo, 'bin', 'cli.js');
@@ -233,6 +233,34 @@ const warn = (rules) => ({ mode: 'warn', policy: rules });
   bad([{ ...ok, require: { regression: 1 } }], /field require\.regression: must be true or false/);
   bad([{ ...ok, require: { mode: 'off' } }], /field require\.mode: must be one of warn, block/);
   console.log('  every settings error names the entry and the field');
+}
+
+// A property check meets a unit policy and nothing stronger
+{
+  assert.equal(kindMeets('property', 'unit'), true);
+  assert.equal(kindMeets('property', 'docs'), true);
+  assert.equal(kindMeets('property', 'integration'), false);
+  assert.equal(kindMeets('property', 'probe'), false);
+  assert.equal(kindMeets('unit', 'integration'), false);
+  const rules = [{ name: 'core', files: ['src/core/**'], require: { kind: 'unit' } }];
+  const covered = policyFor({ targetFiles: ['src/core/a.ts'] }, rules);
+  assert.equal(kindMeets('property', covered.kind), true);
+  console.log('  a property check meets a unit policy and no stronger kind');
+}
+
+// acceptance.propertyMinRuns defaults to 100 and refuses a bad value
+{
+  assert.equal(parseSettings({}).acceptance.propertyMinRuns, 100);
+  assert.equal(parseSettings({ acceptance: { propertyMinRuns: 250 } }).acceptance.propertyMinRuns, 250);
+  assert.equal(parseSettings({ acceptance: { propertyMinRuns: 1000000 } }).acceptance.propertyMinRuns, 1000000);
+  for (const bad of [0, 1000001, 2.5, '100', -1]) {
+    assert.throws(
+      () => parseSettings({ acceptance: { propertyMinRuns: bad } }),
+      /Setting acceptance\.propertyMinRuns must be a whole number from 1 to 1000000\./,
+      `value ${String(bad)}`,
+    );
+  }
+  console.log('  acceptance.propertyMinRuns defaults to 100 and names itself when refused');
 }
 
 for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });

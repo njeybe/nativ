@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
-import type { CheckKind, FeatureMap, MasterPlanTask } from '../../modules/state/index.js';
+import {
+  PROPERTY_RUNS_MAX, type CheckKind, type FeatureMap, type MasterPlanTask,
+} from '../../modules/state/index.js';
 
 export const MAP_LIMITS = { maxChecks: 20, maxCriteria: 50 } as const;
 
 export const CHECK_KINDS: readonly CheckKind[] = [
-  'unit', 'integration', 'static-config', 'docs', 'probe', 'journey',
+  'unit', 'integration', 'static-config', 'docs', 'probe', 'journey', 'property',
 ];
 const REPORT_FORMATS = ['junit', 'tap'];
-const REPORT_REQUIRED: readonly string[] = ['unit', 'integration', 'journey'];
+const REPORT_REQUIRED: readonly string[] = ['unit', 'integration', 'journey', 'property'];
+const PROPERTY_TOOL_MAX = 40;
 const JOURNEY_DRIVERS = ['web', 'api', 'cli'];
 const LEADING_ID = /^([A-Z]+-\d+)\s*[:.)-]\s*(.*)$/s;
 
@@ -35,6 +38,7 @@ export function taskCriteria(task: Pick<MasterPlanTask, 'acceptanceCriteria'>): 
 
 export function kindSatisfies(checkKind: string, wanted: string): boolean {
   if (checkKind === wanted) return true;
+  if (checkKind === 'property') return wanted === 'unit';
   if (checkKind === 'journey') return wanted === 'integration' || wanted === 'unit';
   return checkKind === 'integration' && wanted === 'unit';
 }
@@ -100,6 +104,7 @@ function checkDefinition(
     problems.push(`${prefix}.kind: unknown kind, use ${CHECK_KINDS.join(', ')}`);
   }
   if (kind === 'journey') checkJourney(prefix, check.journey, features, problems);
+  if (check.property !== undefined) checkProperty(prefix, kind, check.property, problems);
   if (check.report !== undefined) checkReport(prefix, check.report, problems);
   if (check.report === undefined && REPORT_REQUIRED.includes(kind)) {
     problems.push(`${prefix}.report: a ${kind} check needs a report`);
@@ -111,6 +116,31 @@ function checkDefinition(
   }
   if (check.seed !== undefined && typeof check.seed !== 'boolean') {
     problems.push(`${prefix}.seed: must be true or false`);
+  }
+}
+
+function isRunCount(value: unknown): boolean {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= PROPERTY_RUNS_MAX;
+}
+
+function isToolName(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= PROPERTY_TOOL_MAX;
+}
+
+function checkProperty(prefix: string, kind: unknown, property: unknown, problems: string[]): void {
+  if (kind !== 'property') {
+    problems.push(`${prefix}.property: only a property check can have property settings`);
+    return;
+  }
+  if (!isObject(property)) {
+    problems.push(`${prefix}.property: must be an object with tool and runs`);
+    return;
+  }
+  if (property.tool !== undefined && !isToolName(property.tool)) {
+    problems.push(`${prefix}.property.tool: must be a non-empty text of at most ${PROPERTY_TOOL_MAX} characters`);
+  }
+  if (property.runs !== undefined && !isRunCount(property.runs)) {
+    problems.push(`${prefix}.property.runs: must be a whole number from 1 to ${PROPERTY_RUNS_MAX}`);
   }
 }
 
