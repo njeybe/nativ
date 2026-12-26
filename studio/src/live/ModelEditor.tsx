@@ -5,6 +5,7 @@ import { Select } from '../components/ui/Select'
 import { Notice } from '../components/ui/Notice'
 import { RoleMark } from './RoleMark'
 import { describe, inheritedRoles, label, settingFor, taskRole } from './summary'
+import { jobOf } from './models/RoleGroup'
 import type { Assignment, Change, Snapshot } from './contract'
 
 interface Props {
@@ -46,9 +47,10 @@ export function ModelEditor({ initial, data, locked, save }: Props) {
     >
       <h2 id="detail-title">
         <RoleMark role={initial.role} />
-        {label(initial.role)}
+        {jobOf(initial.role).name}
       </h2>
       <p>Current setting · {describe(initial)}</p>
+      <p>Running work keeps its model. A change applies to future work.</p>
       {runs.map((run) => (
         <div className="unchanged" key={run.id}>
           {label(run.role)} · {run.task ?? 'Active session'} stays on {run.model ?? 'its current model'}.
