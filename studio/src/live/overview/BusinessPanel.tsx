@@ -67,8 +67,11 @@ function dateLine(day: string) {
   return `${weekday}, ${date}`
 }
 
-function finishLine(day: string | null | undefined) {
-  return day ? `The team expects to finish on ${dateLine(day)}.` : 'No finish date yet.'
+// A task's own date is its finish; a milestone date was given for the whole goal, so say that.
+function finishLine(taskDay: string | null | undefined, goalDay: string | null | undefined) {
+  if (taskDay) return `The team expects to finish on ${dateLine(taskDay)}.`
+  if (goalDay) return `The whole goal is expected on ${dateLine(goalDay)}.`
+  return 'No finish date yet.'
 }
 
 function joined(parts: (string | undefined)[]) {
@@ -191,7 +194,7 @@ export function BusinessPanel({ data, week, view, onRetry }: Props) {
         icon={<Clock3 size={18} />}
         kind="In progress"
         title={work ? (work.outcomeTitle ?? UNWRITTEN_TITLE) : 'Nothing in progress right now.'}
-        desc={work ? finishLine(work.outcomeExpectedAt ?? milestone?.outcomeExpectedAt) : undefined}
+        desc={work ? finishLine(work.outcomeExpectedAt, milestone?.outcomeExpectedAt) : undefined}
         onOpen={() => navigate('Tasks', 'Running')}
       />
       <BusinessRow
