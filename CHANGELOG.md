@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Deprecated
+
+- Eight old command names still work and print one line on stderr: `tasks` (use `task list`), `task verify` (`verify`), `runs replay` (`runs show`), `worktree cleanup` (`worktree remove`), `queue start` (`run`), `queue status` (`run status`), `queue pause` (`run pause`) and `queue stop` (`run stop`). They keep the same output and exit codes, and will be removed in the next major release, not before (#79). See [Deprecated command names](docs/reference.md#deprecated-command-names)
+
 ### Fixes
 
 - Lessons are judged against a real baseline (#114). A baseline with fewer than 5 earlier tasks in the same role and area is unknown, shown as "vs unknown before", and is never stored as 0%. A real 0% on 5 or more tasks stays 0%

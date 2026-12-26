@@ -72,8 +72,7 @@ or unreadable plan produces an error and exits 1.
 
 `nativ --help` groups the ten everyday commands into getting started, development and management.
 `nativ --help-advanced` lists the other commands. `nativ --help-all` includes all paths and aliases.
-Existing commands and aliases still work. For example, `nativ task list` also works as `nativ tasks`,
-and `nativ verify` also works as `nativ task verify`.
+Older command names still work and print one line on stderr. See [Deprecated command names](#deprecated-command-names).
 
 An optional `[targetDir]` defaults to the current directory. Most commands accept `--json` for scripting.
 Run `nativ <command> --help` for the full option list. `--help` works for every command, including the ones an agent may not run. In Claude Code an agent cannot run `--help` after an owner-only command, because the deny rules match it. It reads that help with `nativ <group> help <verb>`, for example `nativ plan help agree`.
@@ -114,7 +113,7 @@ Use these commands when you want an additional step.
 | [`status`](#nativ-status) | Progress and telemetry | You, Agent |
 | [`hook status`](#nativ-hook) | Enforcement mode, role and active task scope | You, Agent |
 | [`task next`](#nativ-task-next) | The next executable task with its context | Agent |
-| [`task list`](#nativ-task-list) / `tasks` | List tasks with filters | You, Agent |
+| [`task list`](#nativ-task-list) | List tasks with filters | You, Agent |
 | [`task show`](#nativ-task-show) | One task from the plan or its archive | You, Agent |
 | [`task add`](#nativ-task-add) | Add a task | Architect |
 | [`task quick`](#nativ-task-quick) | Add and start a one-off task in one step | You, Agent |
@@ -153,7 +152,6 @@ Use these commands when you want an additional step.
 | [`verdict`](#nativ-verdict) | Record the verifier's pass or fail on a task | Agent |
 | [`worktree create` / `list` / `merge` / `remove`](#nativ-worktree) | Isolated worktrees for parallel tasks | You, Agent |
 | [`run` / `run status` / `run pause` / `run stop`](#nativ-run) | Start and control the queue | You, Agent |
-| [`queue start` / `stop` / `pause` / `status`](#nativ-queue) | Alternate commands for the same queue | You, Agent |
 | [`stop`](#nativ-queue) | Ask chat-run agents to stop writing | You, Agent |
 | [`scorecard`](#nativ-scorecard) | First try, scope, cost and quality per role and model | You, Agent |
 | [`eval rate` / `eval judge`](#nativ-eval) | Rate finished tasks yourself, and run the LLM judge on a sample | `rate`: You only; `judge`: You, Agent |
@@ -164,6 +162,23 @@ Use these commands when you want an additional step.
 | [`mcp`](#nativ-mcp) | Run the MCP server over stdio | Claude Code |
 | [`dev link` / `unlink` / `status`](#nativ-dev) | Contributors, in a nativ clone: run this clone as the `nativ` command and plugin | `link` / `unlink`: PM only; `status`: You, Agent |
 | `hook check`, `context`, `event` / `inbox` | Hook entry points: PreToolUse, SessionStart, activity and owner inbox | Hook |
+
+### Deprecated command names
+
+Eight older names still work. Each prints one line on stderr that names its replacement, keeps the
+same output and exit codes, and will be removed in the next major release, not before. `nativ stop`,
+and the MCP tools `nativ_queue_status` and `nativ_queue_stop`, are not deprecated.
+
+| Old name | Use instead | Note |
+| :--- | :--- | :--- |
+| `tasks` | `task list` | Same as `task list` |
+| `task verify` | `verify` | Same arguments as `verify` |
+| `runs replay` | `runs show` | Same arguments as `runs show` |
+| `worktree cleanup` | `worktree remove` | `remove` discards the branch |
+| `queue start` | `run` | Same `--concurrency`, `--engine` and `--detach`. A folder named like a subcommand is passed with a leading `./` |
+| `queue status` | `run status` | Same arguments |
+| `queue pause` | `run pause` | Same arguments |
+| `queue stop` | `run stop` | Same arguments |
 
 [Back to contents](#contents)
 
@@ -338,7 +353,7 @@ The list is the `parts` key in `.nativ/config.json`. A project with no `parts` k
 
 - `on` never overwrites a file. Contracts writes `db_schema.json` and `api_contracts.json`, design writes `ui_specs.md` and the taste bundle, and roles writes the architect and documenter guides. The other parts write nothing.
 - `off` changes only the list. Files already written stay where they are.
-- A command or MCP tool of a part that is off prints "The <part> part is off for this project. Turn it on: nativ parts on <part>" and exits with code 1. These are gated: `db` (`db status`, `inspect`, `diff`, `sync`, `ui`), `studio`, `queue` (`queue start`, `stop`, `pause`, `status`, `runs list` and `show`, and `stop`), `contracts` (`triage` and `test gen`), `review` (`review`, `digest list` and `seen`), `design` (`design check`) and `style` (`style scan` and `show`).
+- A command or MCP tool of a part that is off prints "The <part> part is off for this project. Turn it on: nativ parts on <part>" and exits with code 1. These are gated: `db` (`db status`, `inspect`, `diff`, `sync`, `ui`), `studio`, `queue` (`run`, `run status`, `run pause`, `run stop`, `runs list` and `show`, and `stop`), `contracts` (`triage` and `test gen`), `review` (`review`, `digest list` and `seen`), `design` (`design check`) and `style` (`style scan` and `show`).
 - Approvals and undo, `validate`, `propose-patch`, and escalation (`task escalate`, `escalation resolve`) stay in the core.
 - The session context and the project manager playbook leave out sections for parts that are off.
 - `nativ validate` and `nativ doctor` check a file only when the part that ships it is on. `contracts` gates `db_schema.json` and `api_contracts.json`, `design` gates `ui_specs.md`, and `roles` gates the role guides.
@@ -590,7 +605,7 @@ Without `--files` or `--check` it refuses and exits 1. When `--check` is missing
 #### `nativ task list`
 
 ```bash
-nativ task list [targetDir] [options]      # also available as: nativ tasks
+nativ task list [targetDir] [options]
 ```
 
 | Option | Description |
@@ -814,7 +829,7 @@ The file holds the map itself: `version` and `features`. nativ checks it, prints
 
 #### `nativ verify`
 
-Re-run verification for one task, a milestone or every completed task. Also available as `nativ task verify`. `--all` skips archived tasks, because their old checks may no longer apply; naming an archived task or milestone explains how to restore it. A dropped task is never run: it appears as skipped, with reason `dropped`, and counts in the Skipped total in text and `--json` output.
+Re-run verification for one task, a milestone or every completed task. `--all` skips archived tasks, because their old checks may no longer apply; naming an archived task or milestone explains how to restore it. A dropped task is never run: it appears as skipped, with reason `dropped`, and counts in the Skipped total in text and `--json` output.
 
 ```bash
 nativ verify task-01
@@ -1289,7 +1304,7 @@ Run independent tasks in parallel, each in its own git worktree. By default the 
 nativ worktree create <taskId> [--json]
 nativ worktree list [--json]
 nativ worktree merge <taskId> [-f] [--json]      # Safe Merge Gatekeeper; -f bypasses it
-nativ worktree remove <taskId> [-f] [--json]     # alias: cleanup; discards the branch
+nativ worktree remove <taskId> [-f] [--json]     # discards the branch
 ```
 
 `worktree create` makes the folder for a task. While it exists, `task next` and `task show` print its path, and an agent working in it is told to read, write and run commands only there. The Bash guard described under [Role enforcement](#role-enforcement) is best-effort; `task complete` refuses edits left in the main checkout as the backstop.
@@ -1315,7 +1330,7 @@ Parallel agents share your Claude usage limit; two or three at a time is a sensi
 
 #### `nativ run`
 
-`nativ run [targetDir]` starts the same queue as `nativ queue start`. The target must be an existing
+`nativ run [targetDir]` starts the queue. The target must be an existing
 directory. For a directory named after a subcommand, pass its absolute path.
 Use `--concurrency <n>`, `--engine <engine>` and `--detach` only at startup.
 
@@ -1327,22 +1342,23 @@ nativ run pause --resume
 nativ run stop
 ```
 
-The controls accept the same arguments as their `queue` counterparts. Use `nativ run stop` for queue
-workers and `nativ stop` for agents working in chat.
+Use `nativ run stop` for queue workers and `nativ stop` for agents working in chat.
 
-#### `nativ queue`
+<a id="nativ-queue"></a>
+
+#### Run controls
 
 Runs the plan in the background with no chat open: parallel workers, each finished task merged into a milestone branch `nativ/<milestoneId>`, then the milestone check, documenter and archive. It pauses at a usage limit and resumes at the reset; a pause is not a failed attempt.
 
 ```bash
-nativ queue start [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
-nativ queue stop [targetDir] [--now]          # --now aborts the active runs
-nativ queue pause [targetDir] [--resume] [--after-step] [--json]
-nativ queue status [targetDir] [--json]
+nativ run [targetDir] [--concurrency <n>] [--engine <engine>] [--detach]
+nativ run stop [targetDir] [--now]          # --now aborts the active runs
+nativ run pause [targetDir] [--resume] [--after-step] [--json]
+nativ run status [targetDir] [--json]
 nativ stop [targetDir] [--task <id>] [--clear] # asks chat-run agents to stop; queue workers ignore it
 ```
 
-`nativ queue pause` is an owner pause: the running queue dispatches nothing new, and its active runs finish. `nativ queue pause --resume` clears it. It works from the command line without a key. In the Studio, starting, stopping and pausing the queue, and aborting a task, need the Studio's owner key; without it the request is refused with `HUMAN_KEY_REQUIRED` (403). The same route is `POST /api/pipeline/queue/pause` with `{ "resume": true }` to resume.
+`nativ run pause` is an owner pause: the running queue dispatches nothing new, and its active runs finish. `nativ run pause --resume` clears it. It works from the command line without a key. In the Studio, starting, stopping and pausing the queue, and aborting a task, need the Studio's owner key; without it the request is refused with `HUMAN_KEY_REQUIRED` (403). The same route is `POST /api/pipeline/queue/pause` with `{ "resume": true }` to resume.
 
 Merge a finished milestone yourself with `git merge nativ/<milestoneId>`; the queue never changes your checked-out branch. Settings live under `queue` in `.nativ/config.json`. See [docs/queue.md](queue.md) for the milestone flow, holds and the usage-limit pause.
 
@@ -1421,7 +1437,7 @@ The **Activity** page sits in the Now group, between Home and Tasks. Its window 
 
 **Review and Mark all good.** Mark all good approves the low-risk proposals in one step: lessons, and plan changes that only edit dependencies or notes. Held items and anything else stay for you to decide one by one. The approval shows an Undo for the next 10 minutes. Each applied decision can still be undone for 30 days with `nativ digest undo <id>`.
 
-**Pause and run.** Pause all after step, on Home, pauses the queue. Each running agent stops after its current step and is held, and nothing new starts. A paused queue shows in the top bar. Run queue on Home resumes it, and the held agents continue. The terminal equivalent is `nativ queue pause --resume`.
+**Pause and run.** Pause all after step, on Home, pauses the queue. Each running agent stops after its current step and is held, and nothing new starts. A paused queue shows in the top bar. Run queue on Home resumes it, and the held agents continue. The terminal equivalent is `nativ run pause --resume`.
 
 **Sign-in pause.** When a provider's sign-in expires, its agents pause and a sign-in card appears. The pause is not a failed attempt. nativ rechecks the sign-in every minute and resumes those agents by itself once it works.
 
@@ -1464,7 +1480,7 @@ nativ runs show <run> [targetDir] [--full] [--json]
 | `--full` | Replay without cutting long output |
 | `--json` | Output as JSON |
 
-`<run>` is a run id, a unique start of one (at least 4 characters), or a task id, which shows that task's latest run. `replay` is an alias of `show`. Unlike the run record `.nativ/runs/<taskId>.json`, which the next run of the same task overwrites, every run keeps its own file.
+`<run>` is a run id, a unique start of one (at least 4 characters), or a task id, which shows that task's latest run. Unlike the run record `.nativ/runs/<taskId>.json`, which the next run of the same task overwrites, every run keeps its own file.
 
 Recording is advisory: it never stops or slows a run, and it never writes a secret. API keys, key-shaped strings, and any field named like a credential (`password`, `token`, `api_key` and so on) are masked before they reach the file. A field is cut at 20,000 characters (the start and the end are kept), a transcript stops at 5 MB with a marker (the closing event is always written), and nativ keeps the newest 200 transcripts. Set `"transcripts": false` in `.nativ/config.json` to turn it off.
 
