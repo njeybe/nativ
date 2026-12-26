@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import { fixture } from './fixture.ts'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
 
@@ -306,3 +307,75 @@ test('a browser that is not the owner cannot change keys', async (t) => {
   assert.equal((await requestCode(request)).status, 403)
   assert.deepEqual(f.state.keyWrites, [])
 })
+
+// A local server stands in for Core: it forwards to the fixture's Core and breaks one write.
+async function brokenCore(t, f, route, fault) {
+  const real = f.core.origin
+  const writes = []
+  const proxy = createServer(async (req, res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    res.setHeader('Connection', 'close')
+    if (req.url === '/api/pipeline/' + route) {
+      writes.push(req.url)
+      if (fault === 'reset') return req.socket.destroy()
+      if (fault === 'half') {
+        res.write('{"ok"')
+        return res.destroy()
+      }
+      if (fault === 'text') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Saved, maybe.')
+    }
+    const upstream = await fetch(real + req.url, {
+      method: req.method,
+      headers: { 'Content-Type': 'application/json', Cookie: req.headers.cookie },
+      body: chunks.length ? Buffer.concat(chunks) : undefined,
+      redirect: 'error',
+    })
+    res.writeHead(upstream.status, { 'Content-Type': 'application/json' }).end(await upstream.text())
+    if (fault === 'refused' && req.url === '/api/pipeline/session') proxy.close()
+  })
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  t.after(() => proxy.listening && proxy.close())
+  f.core.origin = 'http://127.0.0.1:' + proxy.address().port
+  return writes
+}
+
+const keyWrites = [
+  {
+    name: 'save',
+    action: 'save',
+    route: 'providers/key',
+    send: (request, code) => saveKey(request, code),
+  },
+  {
+    name: 'removal',
+    action: 'remove',
+    route: 'providers/disconnect',
+    send: (request, code) => request('POST', 'providers/remove', { provider: 'claude-api', code }),
+  },
+]
+
+for (const write of keyWrites) {
+  test(`a key ${write.name} with Core refusing the connection is a failure`, async (t) => {
+    const { f, request } = await signedHost(t)
+    await requestCode(request, write.action)
+    await brokenCore(t, f, write.route, 'refused')
+    const reply = await write.send(request, codeFromTerminal(f))
+    assert.equal(reply.status, 503)
+    assert.equal(reply.body.code, 'core-unavailable')
+  })
+
+  for (const fault of ['reset', 'half', 'text']) {
+    test(`a key ${write.name} whose answer breaks (${fault}) is unknown and never retried`, async (t) => {
+      const { f, request } = await signedHost(t)
+      await requestCode(request, write.action)
+      const writes = await brokenCore(t, f, write.route, fault)
+      const reply = await write.send(request, codeFromTerminal(f))
+      assert.equal(reply.status, 200)
+      assert.equal(reply.body.ok, false)
+      assert.equal(reply.body.outcome, 'unknown')
+      assert.equal(writes.length, 1)
+      assert.equal(reply.text.includes(marker), false)
+    })
+  }
+}

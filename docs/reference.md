@@ -1927,7 +1927,8 @@ The older id `gemini` is read as `gemini-api`.
 | Refused by the provider | `200`, `ok: false`, `KEY_REJECTED` | Nothing is saved; the saved key stays |
 | Too many requests | `200`, `ok: false`, `KEY_RATE_LIMITED` | Nothing is saved; try again later |
 | Provider not reachable, or no answer in 20 seconds | `200`, `ok: false`, `KEY_UNREACHABLE` | Nothing is saved; the saved key stays |
-| Saved, but the access check fails | `200`, `ok: false`, `KEY_NOT_SAVED` | The save is undone and the previous key is put back. If the undo fails, the reason says the previous key may not be back |
+| Saved, but the access check fails | `200`, `ok: false`, `KEY_NOT_SAVED` | The save is undone and the previous key is put back. If the undo fails, the code is `KEY_RESTORE_FAILED` and the reason says the previous key may not be back |
+| Connection lost, or no answer in time, after the request was sent | `200`, `ok: false`, `outcome: unknown` | Nothing is retried; the provider state is read again and the key may or may not have changed |
 | Save fails for another reason | `200`, `ok: false`, `KEY_NOT_SAVED` | Nothing is saved; the saved key stays |
 | Credential store unavailable | `503`, `CREDENTIAL_STORE_UNAVAILABLE` | Nothing changes; the message names the `NATIV_` variable to set instead |
 | Credential store rejects the value | `400`, `VALIDATION_ERROR` | Nothing changes |

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { type Confirm, type KeyAction } from './confirm.ts'
 import { Core, HostError, SIGN_IN_AGAIN, signInAgain } from './core.ts'
+import { neverReached } from './jobs.ts'
 import { isRecord } from './project.ts'
 
 // Core's own check runs up to 20 seconds, so a key call gets 45 and the browser's 60 wait longer.
@@ -112,7 +113,7 @@ async function ensureOwner(input: CredentialInput) {
 
 type CoreReply = { status: number; raw: unknown }
 
-// Null when Core did not answer within the limit, which leaves the change unknown.
+// Null when the change is unknown: no answer in time, a broken connection, or an unreadable 200 body.
 async function coreWrite(
   input: CredentialInput,
   path: string,
@@ -126,12 +127,13 @@ async function coreWrite(
     redirect: 'error',
     signal: AbortSignal.timeout(limit),
   }).catch((err: unknown) => {
-    if (err instanceof Error && err.name === 'TimeoutError') return null
-    throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
+    if (neverReached(err)) throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
+    return null
   })
   if (!response) return null
-  const raw: unknown = await response.json().catch(() => null)
-  return { status: response.status, raw }
+  const parsed = await response.json().then((raw: unknown) => ({ raw }), () => null)
+  if (parsed) return { status: response.status, raw: parsed.raw }
+  return response.ok ? null : { status: response.status, raw: null }
 }
 
 function coreCode(raw: unknown) {
