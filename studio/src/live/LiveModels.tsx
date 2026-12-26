@@ -20,11 +20,30 @@ import { RoleGroup, EffortBars, type RoleRow } from './models/RoleGroup'
 import { ProviderCounts, providerCounts } from './models/ProviderCounts'
 import { inheritedRoles, label, settingFor } from './summary'
 import type { Session } from './contract'
-import type { View } from './view'
+import { goTo, type View } from './view'
+
+// Settings → Technical → Providers and keys, where a missing provider is connected.
+function openProviders() {
+  goTo({
+    page: 'Settings',
+    tasksTab: 'board',
+    filter: 'All',
+    technical: 'providers',
+    stack: [],
+  })
+}
 
 const groups = ['Subagents', 'Agents'] as const
 const primary = [
-  'worker', 'architect', 'pm', 'main', 'verifier', 'explorer', 'researcher', 'documenter', 'triage',
+  'worker',
+  'architect',
+  'pm',
+  'main',
+  'verifier',
+  'explorer',
+  'researcher',
+  'documenter',
+  'triage',
 ]
 
 interface Props {
@@ -40,6 +59,7 @@ interface Reason {
   title?: string
   text: string
   refresh?: boolean
+  connect?: boolean
 }
 
 // One precise reason at a time: the Studio signal first, then the generic ones.
@@ -61,7 +81,8 @@ function accessReason(session: Session, offline: boolean): Reason | undefined {
     return {
       icon: <Unplug size={21} />,
       title: 'No provider connected.',
-      text: 'Connect a provider in the terminal to change models.',
+      text: 'Choose a provider to connect your first model.',
+      connect: true,
     }
   if (session.providers === undefined)
     return { icon: <Clock3 size={21} />, text: 'Checking which models are available.' }
@@ -85,6 +106,11 @@ function ModelNotice({ reason, refresh }: { reason: Reason; refresh: () => unkno
         <Button onClick={() => void refresh()}>
           <RefreshCw size={17} />
           Refresh
+        </Button>
+      )}
+      {reason.connect && (
+        <Button variant="link" onClick={openProviders}>
+          Manage providers
         </Button>
       )}
     </div>
@@ -175,17 +201,17 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
     <>
       {notice}
       <EmptyState icon={<Search />} title="No matching roles">
-      <p>Try another search or clear your filters.</p>
-      <Button
-        variant="link"
-        onClick={() => {
-          setProvider('')
-          clear()
-        }}
-      >
-        Clear filters
-      </Button>
-    </EmptyState>
+        <p>Try another search or clear your filters.</p>
+        <Button
+          variant="link"
+          onClick={() => {
+            setProvider('')
+            clear()
+          }}
+        >
+          Clear filters
+        </Button>
+      </EmptyState>
     </>
   )
   const body: ReactNode = search ? (
@@ -240,6 +266,11 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
             View only
           </span>
         )}
+        {session.owner && (
+          <Button variant="link" onClick={openProviders}>
+            Manage providers
+          </Button>
+        )}
         <FilterSelect
           label="Filter roles by provider"
           value={provider}
@@ -251,9 +282,7 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
           ))}
         </FilterSelect>
       </div>
-      <Card className="assignments">
-        {body}
-      </Card>
+      <Card className="assignments">{body}</Card>
       <div className="dashboard-side">
         {showDefault && (
           <DefaultCard

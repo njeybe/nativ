@@ -1,13 +1,15 @@
 import { type ComponentType, useEffect } from 'react'
-import { ArrowLeft, FileCode2, GitBranch, Terminal, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, FileCode2, GitBranch, Plug, Terminal, X, type LucideIcon } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ListRow } from '../../components/ui/ListRow'
 import type { Snapshot } from '../contract'
 import { goTo, type Route, type TechnicalScreen, type TechnicalTool } from '../view'
+import { Providers } from './Providers'
 import { Risk } from './Risk'
 import { Runs } from './Runs'
 import { WorktreeTools } from './WorktreeTools'
+import './providers.css'
 import './technical.css'
 
 interface Props {
@@ -53,6 +55,13 @@ const tools: Tool[] = [
     line: 'Read the steps and output for a run.',
     icon: Terminal,
     component: Runs,
+  },
+  {
+    id: 'providers',
+    title: 'Providers and keys',
+    line: 'Connect the AI tools and keys this project uses.',
+    icon: Plug,
+    component: Providers,
   },
 ]
 
