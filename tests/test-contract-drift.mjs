@@ -254,6 +254,91 @@ function apiProject(extra = {}) {
   console.log('✔ missing contracts and parts that are off are skipped, not failed');
 }
 
+// ─── Backends nativ cannot read ───────────────────────────────────────────────
+const USERS_CONTRACT = { endpoints: [{ id: 'list', method: 'GET', path: '/users' }] };
+const unreadCases = [
+  ['Python', 'FastAPI', { 'requirements.txt': 'fastapi==0.110\n', 'app/main.py': 'from fastapi import FastAPI\n' }],
+  ['Python', 'Django', { 'pyproject.toml': '[project]\ndependencies = ["django>=5"]\n', 'manage.py': 'x = 1\n' }],
+  ['Python', 'Flask', { 'requirements.txt': 'flask\n', 'app.py': 'from flask import Flask\n' }],
+  ['Java', 'Spring Boot', {
+    'pom.xml': '<dependency><artifactId>spring-boot-starter-web</artifactId></dependency>\n',
+    'src/main/java/demo/App.java': 'class App {}\n',
+  }],
+  ['Ruby', 'Rails', { 'Gemfile': "gem 'rails'\n", 'app/controllers/users_controller.rb': 'class U; end\n' }],
+  ['PHP', 'Laravel', {
+    'composer.json': '{"require":{"laravel/framework":"^11.0"}}\n',
+    'app/Http/Controllers/UserController.php': '<?php\n',
+  }],
+  ['C#', 'ASP.NET', {
+    'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n',
+    'Api/Program.cs': 'class Program {}\n',
+  }],
+  ['Rust', 'Axum', { 'Cargo.toml': '[dependencies]\naxum = "0.7"\n', 'src/main.rs': 'fn main() {}\n' }],
+  ['Go', 'Gin', {
+    'go.mod': 'module example\n\nrequire github.com/gin-gonic/gin v1.9.1\n',
+    'main.go': 'package main\n',
+  }],
+];
+for (const [language, framework, files] of unreadCases) {
+  const dir = project(files, { contract: USERS_CONTRACT });
+  const r = checkContractDrift(dir);
+  assert.equal(r.api.checked, false, `${framework}: API not checked`);
+  assert.deepEqual(r.api.notChecked, [language], `${framework}: language found`);
+  assert.equal(r.api.reason, `${language} is not supported`);
+  assert.deepEqual(r.issues, [], `${framework}: no missing route is reported`);
+  const text = driftReportLines(r, loadContractDriftSettings(dir)).join('\n');
+  assert.ok(text.includes(`API drift not checked: ${language} is not supported`), `${framework}: names the language`);
+  assert.doesNotMatch(text, /No contract drift found/, `${framework}: no clean verdict`);
+}
+console.log('✔ FastAPI, Django, Flask, Spring Boot, Rails, Laravel, ASP.NET, Axum and Gin say not checked');
+
+{
+  const dir = project({
+    'src/server.ts': "import express from 'express';\nconst app = express();\napp.get('/api/v1/users', list);\n"
+      + "app.get('/undoc', h);\n",
+    'requirements.txt': 'fastapi\n',
+    'app/main.py': 'from fastapi import FastAPI\n',
+  }, {
+    contract: {
+      endpoints: [
+        { id: 'list', method: 'GET', path: '/api/v1/users' },
+        { id: 'ghost', method: 'POST', path: '/api/v1/ghosts' },
+      ],
+    },
+  });
+  const r = checkContractDrift(dir);
+  assert.equal(r.api.checked, true, 'JavaScript routes are still checked');
+  assert.deepEqual(r.api.notChecked, ['Python']);
+  assert.deepEqual(r.issues.map((i) => i.kind), ['undocumented-route'], 'the Python route is not a missing route');
+  const text = driftReportLines(r, loadContractDriftSettings(dir)).join('\n');
+  assert.match(text, /^API: 2 route\(s\) in code, 2 in the contract, 1 matched$/m);
+  assert.match(text, /^API drift not checked: Python is not supported$/m);
+  console.log('✔ mixed Express and FastAPI: Express is matched, Python is named as not checked');
+}
+
+{
+  const dir = project({
+    'scripts/import.py': 'print(1)\n',
+    'requirements.txt': 'requests\n',
+    'android/app/build.gradle': "plugins { id 'com.android.application' }\n",
+    'android/app/src/main/java/Main.java': 'class Main {}\n',
+    'src/server.ts': "import express from 'express';\nconst app = express();\napp.get('/api/v1/users', list);\n",
+  }, { contract: { endpoints: [{ method: 'GET', path: '/api/v1/users' }] } });
+  const r = checkContractDrift(dir);
+  assert.equal(r.api.notChecked, undefined, 'a script folder and an Android app are not backends');
+  assert.equal(r.api.checked, true);
+  console.log('✔ a Python script folder and an Android app do not count as unread backends');
+}
+
+{
+  const dir = project({
+    'requirements.txt': 'fastapi\n',
+    'app/main.py': 'from fastapi import FastAPI\n',
+  }, { contract: USERS_CONTRACT, config: { contractDrift: { missingRoutes: 'block' } } });
+  assert.deepEqual(contractDriftGate(dir).blocking, [], 'an unread backend blocks nothing');
+  console.log('✔ missingRoutes block does not fire for an unread backend');
+}
+
 // ─── Gate modes ───────────────────────────────────────────────────────────────
 function planFor(targetFiles) {
   return {

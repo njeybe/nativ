@@ -8,6 +8,7 @@ import { readApiContract, readComponentMap } from './contract-read.js';
 import { endsWithRoute, joinDisplayPath, joinRoutePath, methodsMatch } from './route-path.js';
 import { shippedHelp, shippedTag } from '../rules/findings.js';
 import { loadContractDriftSettings, modeForKind, type ContractDriftSettings } from './settings.js';
+import { unreadBackends, unsupportedReason } from './unread-backends.js';
 
 export interface DriftOptions {
   /** Only report drift in these files (task target files or changed files); skips missing routes. */
@@ -50,7 +51,14 @@ function apiDrift(root: string, o: DriftOptions, s: ContractDriftSettings, repor
   const only = o.scope ? (rel: string) => inScope(o.scope, rel) : undefined;
   const code = extractCodeRoutes(root, only).filter((r) => !ignored(r.method, r.path));
   const base = contract.value.basePath;
+  const unread = unreadBackends(root);
   report.api = { checked: true, codeRoutes: code.length, contractRoutes: wanted.length, matched: 0 };
+  if (unread.length) report.api.notChecked = unread;
+  if (!o.scope && !code.length && unread.length) {
+    report.api.checked = false;
+    report.api.reason = unsupportedReason(unread);
+    return;
+  }
   const served = new Set<ContractRoute>();
   for (const r of code) {
     const hits = wanted.filter((c) => routeMatches(r, c, base));
@@ -63,7 +71,8 @@ function apiDrift(root: string, o: DriftOptions, s: ContractDriftSettings, repor
       });
     }
   }
-  if (o.scope) return;
+  // A missing route may be served by code nativ cannot read, so it is not reported.
+  if (o.scope || unread.length) return;
   for (const c of wanted.filter((w) => !served.has(w))) {
     const p = joinDisplayPath(base, c.path);
     report.issues.push({
