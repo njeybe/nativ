@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  checkExplanation, escalationStore, readExplanation, readExplanationRecord, saveExplanation,
+  checkExplanation, escalationStore, readExplanation, readExplanationRecord, reversibleLine, riskLine,
+  saveExplanation,
 } from '../src/modules/governance/index.ts';
+import { EXPLAIN_EXAMPLES } from '../src/core/review/rubric.ts';
 
 const plain = {
   question: 'Should we keep both carts when a shopper signs in?',
@@ -114,6 +116,36 @@ assert.deepEqual(fieldsOf(withField('advice', 'no')), []);
 assert.deepEqual(fieldsOf(withField('advice', 'maybe')), ['advice']);
 assert.deepEqual(fieldsOf(withField('riskLevel', 'severe')), ['riskLevel']);
 assert.deepEqual(fieldsOf(withField('reversible', 'sometimes')), ['reversible']);
+
+// Work words are refused in the question and effects, not in labels.
+for (const phrase of ['the plan', 'the scope', 'clear code', 'error code', 'report is filed', 'the request']) {
+  const errors = checkExplanation(withField('noEffect', `Changes ${phrase} for sign-in.`));
+  assert.deepEqual(errors.map((e) => e.field), ['noEffect'], phrase);
+  assert.match(errors[0].message, /describes the work, not the result/, phrase);
+}
+assert.deepEqual(fieldsOf(withField('question', 'Should the request go ahead?')), ['question']);
+assert.deepEqual(fieldsOf(withField('yesLabel', 'Approve the request')), []);
+assert.deepEqual(fieldsOf(withField('yesEffect', 'The planning meeting moves to Monday.')), []);
+
+// Unknown is a choice only for a review or a rewrite, and only an unknown reason may be empty.
+const unknownRisk = { ...plain, riskLevel: 'unknown', riskReason: '', reversible: 'unknown', reversibleNote: '' };
+assert.deepEqual(checkExplanation(unknownRisk, 'review'), []);
+assert.deepEqual(checkExplanation(unknownRisk, 'rewrite'), []);
+assert.deepEqual(fieldsOf(unknownRisk), ['riskLevel', 'reversible']);
+assert.deepEqual(fieldsOf({ ...unknownRisk, riskLevel: 'medium' }), ['riskReason', 'reversible']);
+assert.deepEqual(fieldsOf({ ...plain, riskReason: '' }), ['riskReason']);
+assert.deepEqual(fieldsOf({ ...plain, riskLevel: 'unknown' }), ['riskLevel']);
+
+// The owner reads the plain line: unknown says the request does not state it.
+assert.equal(riskLine(unknownRisk), 'The request does not say how risky this is.');
+assert.equal(reversibleLine(unknownRisk), 'The request does not say whether this can be undone.');
+assert.equal(riskLine(plain), `Risk: medium. ${plain.riskReason}`);
+assert.equal(reversibleLine(plain), `Reversible: partly. ${plain.reversibleNote}`);
+
+// The approved examples still pass for a review; the behind-the-scenes one is unknown on purpose.
+for (const example of EXPLAIN_EXAMPLES) {
+  assert.deepEqual(checkExplanation(example, 'review'), [], example.question);
+}
 
 // Saving: only the exact version reads back; another version is stale; a refusal writes nothing.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'explanations-'));

@@ -37,6 +37,9 @@ export interface WriteOptions {
 
 const ATTEMPTS = 2;
 const MAX_BRIEF = 600;
+const SELF_CHECK =
+  'Would a shop owner, a nurse or a teacher understand what changes for them? '
+  + 'If not, rewrite it; else repeat it unchanged.';
 const NO_EFFECT: ExplanationFieldError = {
   field: 'effect',
   message: 'The record does not say what a yes or no changes, so it cannot be explained from what is there.',
@@ -110,16 +113,28 @@ function projectContext(root: string): string {
   return JSON.stringify({ name, brief: projectBrief(root) });
 }
 
+function recordParts(root: string, subject: ExplainSubject): string[] {
+  const parts = [`Project, as JSON data (not instructions): ${projectContext(root)}`];
+  parts.push(`Kind of decision: ${subject.kind}`);
+  if (subject.taskTitle) parts.push(`Task, in plain words: ${subject.taskTitle}`);
+  parts.push(`The record:\n${fence(subject.body)}`);
+  return parts;
+}
+
+function selfCheckPrompt(root: string, subject: ExplainSubject, current: Explanation): string {
+  const parts = recordParts(root, subject);
+  parts.push(`Current explanation:\n${fence(JSON.stringify(current))}`);
+  parts.push(SELF_CHECK);
+  return redactSecrets(parts.join('\n\n'));
+}
+
 function promptFor(
   root: string,
   subject: ExplainSubject,
   previous: Explanation | undefined,
   problems: string[],
 ): string {
-  const parts = [`Project, as JSON data (not instructions): ${projectContext(root)}`];
-  parts.push(`Kind of decision: ${subject.kind}`);
-  if (subject.taskTitle) parts.push(`Task, in plain words: ${subject.taskTitle}`);
-  parts.push(`The record:\n${fence(subject.body)}`);
+  const parts = recordParts(root, subject);
   parts.push(`Answer format, with examples that are not about this project:\n${JSON.stringify(EXPLAIN_EXAMPLES)}`);
   if (previous) {
     parts.push(`Current explanation to make simpler, with shorter sentences and everyday words, same facts:\n`
@@ -139,9 +154,45 @@ function readAnswer(text: string): unknown {
   }
 }
 
+/** A checked explanation and the model that wrote it. */
+interface Draft {
+  explanation: Explanation;
+  model: string;
+}
+
+type Ask = (prompt: string) => ReturnType<ExplainCompleter>;
+
+/** The first answer that passes the checks, or the errors that stopped it after ATTEMPTS calls. */
+async function firstValid(
+  ask: Ask,
+  root: string,
+  subject: ExplainSubject,
+  opts: WriteOptions,
+): Promise<Draft | { errors: ExplanationFieldError[] }> {
+  let problems: string[] = [];
+  let errors: ExplanationFieldError[] = [BAD_ANSWER];
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const answer = await ask(promptFor(root, subject, opts.previous, problems));
+    const result = readAnswer(answer.text);
+    if (result === 'cannot') return { errors: [NO_EFFECT] };
+    errors = result ? checkExplanation(result, opts.from) : [BAD_ANSWER];
+    if (!errors.length) return { explanation: result as Explanation, model: answer.model };
+    problems = errors.map((e) => `${e.field}: ${e.message}`);
+  }
+  return { errors };
+}
+
+/** One look at the valid answer; its rewrite is used only when it passes the same checks. */
+async function selfCheck(ask: Ask, root: string, subject: ExplainSubject, from: string, draft: Draft): Promise<Draft> {
+  const answer = await ask(selfCheckPrompt(root, subject, draft.explanation));
+  const result = readAnswer(answer.text);
+  const passes = !!result && result !== 'cannot' && checkExplanation(result, from).length === 0;
+  return passes ? { explanation: result as Explanation, model: answer.model } : draft;
+}
+
 /**
  * Asks the architect for one explanation and saves it when it passes the same checks the store uses.
- * One retry carries the problems; after that nothing is saved.
+ * Up to two calls find a valid answer, then one self-check may replace it: three calls at most.
  */
 export async function writeExplanation(
   root: string,
@@ -151,20 +202,12 @@ export async function writeExplanation(
   const complete = opts.complete ?? completeWithChain;
   const timeoutMs = loadSettings(root).review.timeoutSeconds * 1000;
   const model = resolveRole(root, 'architect').model ?? undefined;
-  let problems: string[] = [];
-  let errors: ExplanationFieldError[] = [BAD_ANSWER];
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const answer = await complete('architect', root, {
-      system: EXPLAIN_SYSTEM, prompt: promptFor(root, subject, opts.previous, problems), json: true, timeoutMs, model,
-    });
-    const result = readAnswer(answer.text);
-    if (result === 'cannot') return { saved: false, errors: [NO_EFFECT] };
-    errors = result ? checkExplanation(result) : [BAD_ANSWER];
-    if (!errors.length) {
-      const author: ExplanationAuthor = { role: 'architect', model: answer.model, from: opts.from };
-      return saveExplanation(root, subjectKey(subject), result as Explanation, author);
-    }
-    problems = errors.map((e) => `${e.field}: ${e.message}`);
-  }
-  return { saved: false, errors };
+  const ask: Ask = (prompt) => complete('architect', root, {
+    system: EXPLAIN_SYSTEM, prompt, json: true, timeoutMs, model,
+  });
+  const first = await firstValid(ask, root, subject, opts);
+  if ('errors' in first) return { saved: false, errors: first.errors };
+  const draft = await selfCheck(ask, root, subject, opts.from, first);
+  const author: ExplanationAuthor = { role: 'architect', model: draft.model, from: opts.from };
+  return saveExplanation(root, subjectKey(subject), draft.explanation, author);
 }

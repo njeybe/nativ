@@ -1,8 +1,8 @@
 import pc from 'picocolors';
 import {
-  EXPLANATION_KINDS, type ExplanationKind, type StoredExplanation,
+  EXPLANATION_KINDS, type ExplanationKind, readExplanationRecord, riskLine, reversibleLine, type StoredExplanation,
 } from '../modules/governance/index.js';
-import { loadSubject, storedExplanation, subjectKey, writeExplanation } from '../modules/execution/index.js';
+import { loadSubject, subjectKey, writeExplanation } from '../modules/execution/index.js';
 import { getPlanPath } from './task/task-common.js';
 
 export interface ExplainOptions {
@@ -31,8 +31,8 @@ function printEntry(entry: StoredExplanation, json: boolean | undefined): Stored
   console.log(`\n${pc.bold(e.question)}\n`);
   console.log(`  If you say yes (${e.yesLabel}): ${e.yesEffect}`);
   console.log(`  If you say no (${e.noLabel}): ${e.noEffect}`);
-  console.log(`  Risk: ${e.riskLevel}. ${e.riskReason}`);
-  console.log(`  Reversible: ${e.reversible}. ${e.reversibleNote}`);
+  console.log(`  ${riskLine(e)}`);
+  console.log(`  ${reversibleLine(e)}`);
   console.log(`  Advice: ${e.advice === 'none' ? 'none given' : `${e.advice}. ${e.adviceReason}`}`);
   const model = entry.author.model ? ` (${entry.author.model})` : '';
   console.log(pc.dim(`\n  Written by ${entry.author.role}${model}, ${entry.author.from}, ${entry.savedAt}\n`));
@@ -46,7 +46,7 @@ export async function runExplain(kind: string, id: string, options: ExplainOptio
   const subject = loadSubject(targetDir, kind, id);
   if (!subject) return fail(`No ${kind} record has the id ${id}.`);
   const key = subjectKey(subject);
-  const current = storedExplanation(targetDir, key);
+  const current = readExplanationRecord(targetDir, key);
   if (current && !options.again) return printEntry(current, options.json);
   const result = await writeExplanation(targetDir, subject, {
     from: current ? 'rewrite' : 'request',
