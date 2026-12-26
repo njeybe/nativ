@@ -181,16 +181,16 @@ const EXPLAIN_KIND: Record<ReviewKind, ExplanationKind> = {
 /** The owner reads a plain explanation of a held record; a failure to write one never changes the review. */
 async function explainHeld(ctx: Ctx, r: ReviewRecord): Promise<void> {
   const ref = refOf(r);
-  const subject = loadSubject(ctx.root, EXPLAIN_KIND[r.kind], ref);
-  if (!subject) return;
-  const current = readExplanation(ctx.root, subjectKey(subject));
-  if (current && current !== 'stale') return;
   try {
+    const subject = loadSubject(ctx.root, EXPLAIN_KIND[r.kind], ref);
+    if (!subject) return;
+    const current = readExplanation(ctx.root, subjectKey(subject));
+    if (current && current !== 'stale') return;
     const saved = await writeExplanation(ctx.root, subject, { from: 'review', complete: ctx.deps.complete });
     if (!saved.saved) ctx.deps.log(`No plain explanation for ${subject.kind} ${ref}: ${saved.errors[0].message}`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    ctx.deps.log(`No plain explanation for ${subject.kind} ${ref}: ${message}`);
+    ctx.deps.log(`No plain explanation for ${EXPLAIN_KIND[r.kind]} ${ref}: ${message}`);
   }
 }
 

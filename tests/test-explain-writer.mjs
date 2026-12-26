@@ -6,6 +6,8 @@ import { loadSubject, storedExplanation, subjectKey, writeExplanation }
   from '../src/modules/execution/index.ts';
 import { readExplanation } from '../src/modules/governance/index.ts';
 import { resolveState, statePath } from '../src/modules/state/index.ts';
+import { runReviews } from '../src/core/review/review-run.ts';
+import { ProviderError } from '../src/providers/types.ts';
 
 const plain = {
   question: 'Should we keep both carts when a shopper signs in?',
@@ -150,5 +152,28 @@ assert.match(rewrite.calls[0].req.prompt, /Should we keep both carts when a shop
 assert.match(rewrite.calls[0].req.prompt, /everyday words/);
 assert.equal(again.entry.author.from, 'rewrite');
 assert.equal(storedExplanation(root, subjectKey(subject)).explanation.question, shorter.question);
+
+// A damaged explanations file never changes a held review: the hold stays and one line is logged.
+const heldRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'explain-held-'));
+fs.mkdirSync(path.join(heldRoot, '.ai'));
+const writeHeld = (name, value) => fs.writeFileSync(path.join(heldRoot, '.ai', name), JSON.stringify(value));
+writeHeld('master_plan.json', {
+  version: '1.0.0', projectName: 'held', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+  milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [] }],
+});
+writeHeld('learnings.json', { version: '1.0.0', learnings: [
+  { id: 'learn-01', status: 'proposed', insight: 'Fact one', createdAt: '2026-01-01', proposer: { role: 'verifier' } },
+] });
+const damagedFile = statePath(resolveState(heldRoot), 'explanations');
+fs.mkdirSync(path.dirname(damagedFile), { recursive: true });
+fs.writeFileSync(damagedFile, '{not json');
+const heldLogs = [];
+const timedOut = async () => { throw new ProviderError('TIMEOUT', 'slow'); };
+const heldRun = await runReviews(heldRoot, { deps: { complete: timedOut, log: (m) => heldLogs.push(m) } });
+assert.deepEqual(heldRun.map((o) => [o.ref, o.result, o.reason]), [['learn-01', 'held', 'reviewer-failed']]);
+const heldLearning = JSON.parse(fs.readFileSync(path.join(heldRoot, '.ai', 'learnings.json'), 'utf8')).learnings[0];
+assert.equal(heldLearning.review.held, true);
+assert.equal(heldLearning.review.reason, 'reviewer-failed');
+assert.equal(heldLogs.filter((m) => m.startsWith('No plain explanation')).length, 1);
 
 console.log('explain writer tests passed');

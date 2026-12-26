@@ -213,7 +213,10 @@ export function checkAddOutcome(o: AddTaskOptions): AddFailure | null {
   ];
   if (errors.length) return failAdd('INVALID_OUTCOME', describeOutcomeErrors(errors));
   if (o.milestoneOutcome !== undefined && !o.newMilestone) {
-    return failAdd('MILESTONE_OUTCOME_NEEDS_NEW', '--milestone-outcome names a new milestone, so it needs --new-milestone');
+    return failAdd(
+      'MILESTONE_OUTCOME_NEEDS_NEW',
+      '--milestone-outcome names a new milestone, so it needs --new-milestone',
+    );
   }
   return null;
 }
