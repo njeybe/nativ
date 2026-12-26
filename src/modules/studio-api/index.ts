@@ -8,7 +8,7 @@ import { z } from 'zod';
  * - Adding an optional field or a route is a MINOR bump.
  * - Removing or renaming a field or a route, or changing a type, is a MAJOR bump.
  */
-export const STUDIO_API_VERSION = '1.5.0';
+export const STUDIO_API_VERSION = '1.6.0';
 
 export const STUDIO_API_CHANGE_RULES = {
   minor: ['add an optional field', 'add a route'],
@@ -68,14 +68,25 @@ export const attentionActResponse = open({
   message: z.string(),
 });
 
-const providerModelSchema = open({ id: z.string(), label: z.string(), locked: z.boolean() });
+const providerModelSchema = open({
+  id: z.string(),
+  label: z.string(),
+  efforts: z.array(z.string()).nullable(),
+  tier: z.number().nullable(),
+  locked: z.boolean(),
+});
 
 const providerSchema = open({
   id: z.string(),
   family: z.string(),
   label: z.string(),
+  via: z.string().nullable(),
   state: z.string(),
+  expiresAt: z.string().nullable(),
+  keySource: z.enum(['environment', 'store']).optional(),
   models: z.array(providerModelSchema),
+  fetchedAt: z.string(),
+  error: z.string().optional(),
 });
 
 export const providersResponse = open({ ok: z.literal(true), providers: z.array(providerSchema) });
@@ -370,6 +381,7 @@ const worktreeSchema = open({
   taskStatus: z.string().nullable(),
   mergeEligible: z.boolean(),
   mergeBlockedReason: z.string().nullable(),
+  removeBlockedReason: z.string().nullable(),
   agent: z.string().nullable(),
   provider: z.string().nullable(),
   model: z.string().nullable(),
@@ -429,6 +441,300 @@ export const homeResponse = open({
   density: z.string(),
 });
 
+export const providerConnectResponse = open({
+  ok: z.literal(true),
+  state: z.string(),
+  reason: z.string().nullable(),
+});
+
+// A saved key answers with its source; a refused one answers with a code and a reason.
+export const providerKeyResponse = z.union([
+  open({ ok: z.literal(true), source: z.string(), present: z.literal(true) }),
+  open({
+    ok: z.literal(false),
+    code: z.string(),
+    state: z.string(),
+    present: z.literal(false),
+    reason: z.string(),
+  }),
+]);
+
+export const providerDisconnectResponse = open({ ok: z.literal(true), removed: z.boolean() });
+
+export const worktreeActionResponse = open({ ok: z.literal(true), message: z.string() });
+
+const agentStatsSchema = open({
+  tasks: z.number(),
+  firstTryRate: z.number().nullable(),
+  costUsd: z.number().nullable(),
+  runs: z.number(),
+});
+
+const agentCardSchema = open({
+  key: z.string(),
+  role: z.string(),
+  taskId: z.string().nullable(),
+  runId: z.string().nullable(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  effort: z.string().nullable(),
+  state: z.enum(['working', 'checking', 'waiting', 'idle', 'paused']),
+  step: z.number().nullable(),
+  doing: z.string(),
+  stats: agentStatsSchema,
+});
+
+export const agentsResponse = open({
+  ok: z.literal(true),
+  agents: z.array(agentCardSchema),
+  notRecorded: z.number(),
+});
+
+const inboxMessageSchema = open({
+  id: z.string(),
+  at: z.string(),
+  from: z.literal('owner'),
+  text: z.string(),
+  deliveredAt: z.string().nullable(),
+  deliveredStep: z.number().nullable(),
+  via: z.enum(['runner', 'hook', 'mcp', 'task-cli']).nullable(),
+});
+
+export const inboxResponse = open({
+  ok: z.literal(true),
+  messages: z.array(inboxMessageSchema),
+  agentStep: z.number(),
+});
+
+export const inboxSendResponse = open({ ok: z.literal(true), message: inboxMessageSchema });
+
+export const taskReleaseResponse = open({
+  ok: z.literal(true),
+  change: planChangeSchema,
+  message: z.string(),
+});
+
+const triageRiskThresholds = ['safe_contracts_only', 'all_non_destructive'] as const;
+
+export const triageEvaluateResponse = open({
+  ok: z.literal(true),
+  escalationId: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  source: z.enum(['claude', 'gemini', 'sandbox', 'deterministic']),
+  latencyMs: z.number(),
+  classification: z.enum(['AUTO_RESOLVE', 'REQUIRE_HUMAN_DECISION']),
+  reasoning: z.string(),
+  autoPatchApplied: z.boolean(),
+  humanCard: z.unknown().optional(),
+});
+
+export const triageStatusResponse = open({
+  ok: z.literal(true),
+  provider: z.string(),
+  model: z.string(),
+  autoTriageEnabled: z.boolean(),
+  riskThreshold: z.enum(triageRiskThresholds),
+  hasApiKey: z.boolean(),
+  stats: open({
+    totalEvaluated: z.number(),
+    autoResolved: z.number(),
+    escalatedToHuman: z.number(),
+  }),
+});
+
+export const triageConfigResponse = open({
+  ok: z.literal(true),
+  config: open({
+    autoTriageEnabled: z.boolean(),
+    riskThreshold: z.enum(triageRiskThresholds),
+    model: z.string(),
+  }),
+});
+
+const riskFileSchema = open({
+  path: z.string(),
+  score: z.number(),
+  level: z.string(),
+  tasks: z.array(z.string()),
+  added: z.number().optional(),
+  removed: z.number().optional(),
+  reasons: z.array(z.unknown()),
+});
+
+// No ok field: the risk body is the ranking itself.
+export const riskResponse = open({
+  version: z.number(),
+  ids: z.array(z.string()),
+  base: z.string().nullable(),
+  tasks: z.array(open({ id: z.string(), title: z.string(), status: z.string() })),
+  summary: open({ high: z.number(), medium: z.number(), low: z.number() }),
+  files: z.array(riskFileSchema),
+  note: z.string().nullable(),
+  generatedAt: z.string(),
+});
+
+const styleDecisionSchema = open({
+  rule: z.string(),
+  title: z.string(),
+  count: z.number(),
+  files: z.array(z.string()),
+  command: z.string(),
+});
+
+const countsSchema = open({
+  total: z.number(),
+  completed: z.number(),
+  inProgress: z.number(),
+  pending: z.number(),
+});
+
+export const statusResponse = open({
+  ok: z.literal(true),
+  pipeline: open({
+    version: z.string(),
+    contracts: z.record(z.string(), z.boolean()),
+    styleDecisions: z.array(styleDecisionSchema),
+    milestones: countsSchema,
+    tasks: open({
+      total: z.number(),
+      completed: z.number(),
+      inProgress: z.number(),
+      pending: z.number(),
+      blocked: z.number(),
+      dropped: z.number(),
+      progressPercentage: z.number(),
+    }),
+    telemetry: open({
+      totalTokens: z.number(),
+      estimatedCostUsd: z.number(),
+      actualSpendUsd: z.number().nullable(),
+      cacheReadTokens: z.number(),
+      cacheCreationTokens: z.number(),
+      thinkingTokens: z.number(),
+      cacheHitRate: z.number().nullable(),
+      totalTasksTracked: z.number(),
+      passRate: z.number(),
+      circuitBreakerTrips: z.number(),
+    }),
+  }),
+});
+
+export const styleDecideResponse = open({
+  ok: z.literal(true),
+  decisions: z.array(z.unknown()),
+  message: z.string(),
+});
+
+const digestEntrySchema = open({
+  id: z.string(),
+  at: z.string(),
+  kind: z.enum(['lesson', 'plan_change', 'style', 'escalation', 'task_add']),
+  ref: z.string(),
+  taskId: z.string().optional(),
+  summary: z.string(),
+  decision: z.enum(['approved', 'rejected', 'applied']),
+  decider: z.unknown(),
+  reason: z.string().optional(),
+  note: z.string().optional(),
+  undo: open({ status: z.enum(['available', 'undone', 'unavailable', 'expired']) }),
+  seenAt: z.string().optional(),
+});
+
+export const digestResponse = open({
+  ok: z.literal(true),
+  entries: z.array(digestEntrySchema),
+  unread: z.number(),
+});
+
+export const digestUndoResponse = open({
+  ok: z.literal(true),
+  entry: digestEntrySchema,
+  message: z.string(),
+});
+
+export const digestSeenResponse = open({ ok: z.literal(true), marked: z.number() });
+
+export const benchmarksResponse = open({
+  ok: z.literal(true),
+  report: z.record(z.string(), z.unknown()).nullable(),
+});
+
+export const benchmarksRunResponse = open({
+  ok: z.literal(true),
+  report: z.record(z.string(), z.unknown()),
+});
+
+export const benchmarksSummaryResponse = open({
+  ok: z.literal(true),
+  measures: z.array(open({ id: z.string() })),
+  rows: z.array(open({
+    label: z.string(),
+    passed: z.number(),
+    total: z.number(),
+    rate: z.number().nullable(),
+    medianWallMs: z.number().nullable(),
+  })),
+  notRecorded: z.number(),
+  trend: z.array(open({ milestoneId: z.string(), rate: z.number() })),
+  suggestion: z.string().nullable(),
+});
+
+export const usageResponse = open({
+  ok: z.literal(true),
+  usage: open({
+    windowStart: z.string().nullable(),
+    freshTokens: z.number(),
+    observedLimit: z.number().nullable(),
+    share: z.number().nullable(),
+    basis: z.enum(['observed', 'not-measured']),
+    lastHitAt: z.string().nullable(),
+  }),
+  resetsAt: z.string().nullable(),
+});
+
+export const homeStatsResponse = open({
+  ok: z.literal(true),
+  spend: open({
+    weekUsd: z.number().nullable(),
+    highestDay: open({ day: z.string(), usd: z.number() }).nullable(),
+    unpricedEvents: z.number(),
+    days: z.array(open({ day: z.string(), usd: z.number().nullable() })),
+  }),
+  mix: open({
+    since: z.string(),
+    providers: z.array(open({ provider: z.string(), steps: z.number(), share: z.number() })),
+    notRecorded: z.number(),
+  }),
+});
+
+export const telemetryDetailedResponse = open({
+  ok: z.literal(true),
+  summary: open({
+    projectName: z.string().nullable(),
+    tasksTracked: z.number(),
+    totalTasksCompleted: z.number(),
+    totalDurationMs: z.number(),
+    estimated: open({ totalTokens: z.number(), costUsd: z.number() }),
+    actual: open({
+      turns: z.number(),
+      inputTokens: z.number(),
+      outputTokens: z.number(),
+      cacheReadTokens: z.number(),
+      cacheCreationTokens: z.number(),
+      thinkingTokens: z.number(),
+      spendUsd: z.number().nullable(),
+      unpricedRuns: z.number(),
+      cacheHitRate: z.number().nullable(),
+      cacheSavingsUsd: z.number().nullable(),
+    }),
+    byModel: z.array(z.unknown()),
+    verification: open({ passRate: z.number(), runs: z.number(), passed: z.number() }),
+    circuitBreakerTrips: z.number(),
+  }),
+  taskBreakdowns: z.array(open({ taskId: z.string() })),
+});
+
 export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/version': versionResponse,
   'GET /api/pipeline/session': sessionResponse,
@@ -438,6 +744,10 @@ export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/attention': attentionResponse,
   'POST /api/pipeline/attention/act': attentionActResponse,
   'GET /api/pipeline/providers': providersResponse,
+  'POST /api/pipeline/providers/refresh': providersResponse,
+  'POST /api/pipeline/providers/connect': providerConnectResponse,
+  'POST /api/pipeline/providers/key': providerKeyResponse,
+  'POST /api/pipeline/providers/disconnect': providerDisconnectResponse,
   'GET /api/pipeline/settings': settingsResponse,
   'PUT /api/pipeline/settings': settingsSaveResponse,
   'GET /api/pipeline/proofs': proofsResponse,
@@ -467,6 +777,26 @@ export const STUDIO_API_SCHEMAS = {
   'GET /api/pipeline/scorecard/task': scorecardTaskResponse,
   'GET /api/pipeline/studio/home': homeResponse,
   'PUT /api/pipeline/studio/home': homeResponse,
+  'POST /api/pipeline/worktrees/action': worktreeActionResponse,
+  'GET /api/pipeline/agents': agentsResponse,
+  'GET /api/pipeline/inbox': inboxResponse,
+  'POST /api/pipeline/inbox': inboxSendResponse,
+  'POST /api/pipeline/tasks/release': taskReleaseResponse,
+  'POST /api/pipeline/triage/evaluate': triageEvaluateResponse,
+  'GET /api/pipeline/triage/status': triageStatusResponse,
+  'POST /api/pipeline/triage/config': triageConfigResponse,
+  'GET /api/pipeline/risk': riskResponse,
+  'GET /api/pipeline/status': statusResponse,
+  'POST /api/pipeline/style/decide': styleDecideResponse,
+  'GET /api/pipeline/digest': digestResponse,
+  'POST /api/pipeline/digest/undo': digestUndoResponse,
+  'POST /api/pipeline/digest/seen': digestSeenResponse,
+  'GET /api/pipeline/benchmarks': benchmarksResponse,
+  'GET /api/pipeline/benchmarks/summary': benchmarksSummaryResponse,
+  'POST /api/pipeline/benchmarks/run': benchmarksRunResponse,
+  'GET /api/pipeline/usage': usageResponse,
+  'GET /api/pipeline/studio/home/stats': homeStatsResponse,
+  'GET /api/pipeline/telemetry/detailed': telemetryDetailedResponse,
 } as const;
 
 export type CompatibilityResult = { ok: true } | { ok: false; reason: string };
