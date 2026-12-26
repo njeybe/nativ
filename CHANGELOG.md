@@ -13,6 +13,11 @@
 - Agent shells are refused commands that write to or delete from the system credential store, as well as commands that read it. This is a pattern guard for common commands, not a sandbox (#116)
 - `nativ models --disconnect` is marked as a person-only option in its command record. Agents and headless runs are refused (#116)
 - Studio API 1.6.0 describes the provider key routes, worktree actions, messages, triage, usage, risk, digest and benchmarks (#104)
+- Plain explanations: a plan change, lesson or escalation can carry `--explain`, with its question, what a yes and a no change, the risk, whether it can be undone and advice. nativ checks the wording before the request is filed. A held request gets its explanation from the reviewer, and `nativ explain <kind> <id>` shows or writes one (`--again` for a simpler version). See [Plain explanations](docs/reference.md#plain-explanations)
+- Outcome text for the business report: `nativ task add --outcome`, `--expected` and `--milestone-outcome`, `nativ task complete --result` and `nativ task block --problem`. Each text gets the same wording check, and a date is only stored when the team gave one
+- Business report: `nativ scorecard --report this-week|last-week|milestone` prints results, quality, cost, open risks and what is missing, from stored records only, with no model call. `--json` is available. See [`nativ scorecard`](docs/reference.md#nativ-scorecard)
+- Studio API 1.7.0 carries explanations, outcome fields and the business report. The change is additive
+- Agent instructions ask for plain words in every request, every finished task and every blocked task, written for a business owner
 
 ### Deprecated
 

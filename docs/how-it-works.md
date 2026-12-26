@@ -152,6 +152,39 @@ For the details of every command, setting and file, see the [full reference](ref
 7. **Learn.** Agents propose lessons. Another agent reviews them, and you can undo any decision for 30 days.
 8. **Tidy up.** `nativ milestone archive` runs the full test suite, then moves a finished milestone's tasks to an archive file and leaves a one-line summary, so the next session starts small and cheap.
 
+## Plain words for each decision
+
+Each request that waits for you comes with a short plain explanation, and each finished or blocked task says in one sentence what happened. You can decide without reading code.
+
+### Requests
+
+A plan change, a lesson or an escalation can carry an explanation. It gives the question, what a yes does, what a no does, the risk, whether the change can be undone, and advice when there is one.
+
+- The agent that files the request writes the explanation. nativ checks it first. A failed check files nothing, and the message names each field to fix.
+- A request filed with no explanation is still filed. You see "no plain explanation yet" until one is saved.
+- A request held for you gets its explanation from the reviewer. If the reviewer cannot write a valid one, the request stays held and no explanation is saved.
+- `nativ explain` shows the saved explanation of a request. When none is saved, it writes one with the architect's model. It decides nothing.
+
+### Checks and replacements
+
+- The check looks at length and wording. It refuses code words, ids, file names, command flags and internal terms such as "worktree" or "schema". The question must end with a question mark, and the two choices must be different action names.
+- An explanation belongs to one version of its request. When the request changes, the saved explanation is out of date and is not shown. The next `nativ explain` writes a new one.
+- Writing an explanation asks the model for an answer that passes the check, up to two times. Then one more call may improve it, and the improved version is used only if it also passes the check. A saved explanation replaces the older one for the same request.
+- `nativ explain <kind> <id> --again` writes a simpler version from the one you see now.
+
+### Outcomes
+
+Tasks and milestones can carry plain text about the result. The same check applies, and a refused text changes nothing:
+
+- what the customer or the business gets, when a task is added (`--outcome`);
+- the date the team gave (`--expected`). nativ never computes a date;
+- one sentence on what was achieved, when a task completes (`--result`);
+- one sentence on what is not working yet, when a task is blocked (`--problem`).
+
+### The business report
+
+`nativ scorecard --report this-week` (or `last-week`, or `milestone` with `--milestone <id>`) prints a short report from stored records: results, quality, cost, open risks and what is missing. It makes no model call. Anything nativ cannot know is listed under "What is missing" and is not guessed. See [the report](reference.md#nativ-scorecard).
+
 ## Works with your tools
 
 nativ adds its checks to each AI tool it finds, and the same rules run in all of them.

@@ -14,7 +14,7 @@ Every command, setting and guardrail in nativ, in one place. New to nativ? Start
 | [Verification](#verification) · [Code style](#code-style) | [MCP server](#mcp-server) |
 | [Learnings](#learnings) | [Providers](#providers) |
 | [Owner delegation](#owner-delegation) | [Concurrency and telemetry](#concurrency-and-telemetry) |
-| [Agent review and the digest](#agent-review-and-the-digest) | [Concurrency and telemetry](#concurrency-and-telemetry) |
+| [Agent review and the digest](#agent-review-and-the-digest) · [Plain explanations](#plain-explanations) | [Concurrency and telemetry](#concurrency-and-telemetry) |
 | [Escalations and triage](#escalations-and-triage) | [Upgrading from 2.x](#upgrading-from-2x) |
 | [Database](#database) · [Contract drift](#contract-drift) · [PR evidence](#pr-evidence) | [Troubleshooting](#troubleshooting) |
 | [Worktrees](#worktrees) · [Queue](#queue) | [For maintainers](#for-maintainers) |
@@ -141,6 +141,7 @@ Use these commands when you want an additional step.
 | [`plan modules`](#nativ-plan-modules) | Write the module map that the `modules` and `exports` rules read | *You only* |
 | [`plan suggest-modules`](#nativ-plan-suggest-modules) | Print a first module map from the code as JSON; writes nothing | You, Agent |
 | [`review`](#agent-review-and-the-digest) | Let another agent decide the waiting proposals | You, Agent |
+| [`explain`](#nativ-explain) | Show the plain explanation of a request, writing one when none is saved | You, Agent |
 | [`digest list` / `undo`](#agent-review-and-the-digest) | See every applied decision; undo one within 30 days | You (`undo`: *You only*) |
 | [`escalation resolve`](#nativ-escalation-resolve) | Settle an escalation with a note, recorded in the digest with undo | Architect |
 | [`triage`](#nativ-triage) | Evaluate pending escalations; decision cards for you | You |
@@ -643,6 +644,9 @@ nativ task add <title> [targetDir] [options]
 | `--kind <kind>` | Verification kind: `unit`, `integration`, `static-config`, `docs`, `probe` or `manual`. `docs` defaults the check to `nativ check docs` |
 | `--notes <text>` | Task notes; required with `--kind manual` |
 | `--new-milestone <name>` | Create the next milestone with this name and add the task to it. Refused while another planned milestone is open, unless `--force` |
+| `--outcome <title>` | What the customer or the business gets, in plain words. Checked as [plain text](#plain-explanations) before the task is saved |
+| `--expected <date>` | The date the team gave, as `YYYY-MM-DD`. nativ never computes one |
+| `--milestone-outcome <name>` | Plain-words name for the new milestone. Needs `--new-milestone` |
 | `--verify-timeout <ms>` | Gate time limit for this task, 1000 to 3600000. Overrides `verify.timeoutMs` in config |
 | `--retires-tests <paths>` | Comma-separated `tests/` files this task may retire. The request is filed as a plan change for review, and the files stay protected until it is approved. A path outside `tests/` refuses the add |
 | `--json` | Output the created task as JSON |
@@ -715,6 +719,7 @@ nativ task complete <taskId> [targetDir] [options]
 | Option | Description |
 | :--- | :--- |
 | `-n, --notes <notes>` | Completion notes |
+| `--result <sentence>` | One plain sentence on what was achieved. It is checked before the check runs, and kept for the business report |
 | `--timeout <ms>` | Verification timeout (default 120000) |
 | `--isolation <mode>` | Run the check in place (`none`) or in a clean copy of the repo (`clean`). Accepts `none` or `clean`. See [Verification](#verification) |
 | `--clean` | Short for `--isolation clean` |
@@ -740,8 +745,10 @@ Each finding names its id, module, file, line when known, the problem, the reaso
 #### `nativ task block`
 
 ```bash
-nativ task block <taskId> [targetDir] -r "Verification failed after 3 attempts: <short error>"
+nativ task block <taskId> [targetDir] -r "Verification failed after 3 attempts: <short error>" [--problem "<sentence>"]
 ```
+
+`--problem <sentence>` says in plain words what is not working yet. The business report lists it under open risks while the task stays blocked. It gets the same check as `--result`.
 
 #### `nativ task escalate`
 
@@ -756,6 +763,7 @@ nativ task escalate <taskId> [targetDir] -t <type> -d "what is missing" [-a <con
 | `-t, --type <type>` | `contract_drift`, `schema_flaw`, `missing_credential`, `dependency_conflict` or `architectural_ambiguity` |
 | `-d, --details <text>` | What is missing |
 | `-a, --affected <list>` | Comma-separated affected contracts |
+| `--explain <json or file>` | A [plain explanation](#plain-explanations) for the owner, saved with the escalation |
 
 #### `nativ task propose-patch`
 
@@ -1017,6 +1025,7 @@ nativ learn propose "<one-line insight>" [targetDir] [options]
 | `-d, --details <text>` | Longer explanation |
 | `--rule <json or file>` | Attach a [project rule with examples](rules.md#propose-a-rule-from-a-lesson) for owner approval |
 | `--by <who>` | Who proposed it (default: `NATIV_ROLE`) |
+| `--explain <json or file>` | A [plain explanation](#plain-explanations) for the owner, saved with the lesson |
 | `--json` | Output the stored lesson as JSON |
 
 ```bash
@@ -1109,6 +1118,79 @@ The limits, plainly: the separation is enforced in nativ's code: the decider is 
 [Back to contents](#contents)
 
 ---
+
+### Plain explanations
+
+A request that waits for you can carry a plain explanation for the owner. It is written in everyday words, so it has no ids, file names or code terms. Requests that accept one: `nativ plan propose` (`--explain`), `nativ learn propose` (`--explain`) and `nativ task escalate` (`--explain`). The value is JSON text, or a path to a JSON file. The MCP tools take the same object.
+
+Every field is required:
+
+| Field | What it holds |
+| :--- | :--- |
+| `question` | One question that ends with `?`, up to 120 characters |
+| `yesEffect`, `noEffect` | What changes for people if you say yes, or no. Up to 200 characters each |
+| `yesLabel`, `noLabel` | The action each choice names, up to 32 characters. They must differ, and `yes`, `no`, `approve` or `reject` alone is refused |
+| `riskLevel` | `low`, `medium` or `high`. `unknown` is accepted only when a reviewer or a rewrite writes the explanation |
+| `riskReason` | Why that level, up to 200 characters. Empty only when `riskLevel` is `unknown` |
+| `reversible` | `yes`, `partly` or `no`. `unknown` is accepted only from a reviewer or a rewrite |
+| `reversibleNote` | How the way back works, up to 200 characters. Empty only when `reversible` is `unknown` |
+| `advice` | `yes`, `no` or `none` |
+| `adviceReason` | Why, up to 200 characters. Not checked when `advice` is `none` |
+
+Example of the shape, not a real request:
+
+```json
+{"question": "Should shoppers see pickup hours?", "yesEffect": "Shoppers see the hours on the product page.",
+ "noEffect": "Pickup hours stay hidden until a later update.", "yesLabel": "Show the hours",
+ "noLabel": "Keep them hidden", "riskLevel": "low", "riskReason": "Only text changes on one page.",
+ "reversible": "yes", "reversibleNote": "The hours can be removed again in one change.",
+ "advice": "yes", "adviceReason": "It answers a common question."}
+```
+
+The check refuses text that reads as code: ids such as `task-12`, file names and paths, backtick quotes, camelCase or snake_case names, command flags, function calls and commit hashes. It also refuses internal terms such as "worktree", "schema", "endpoint", "refactor", "CLI", "API contract", "verify command", "target files" and "regex". In the question and both effects it also refuses phrases that describe the work, such as "the plan", "the scope" and "the request", because they should say what changes for people. A refused explanation is not filed, and the message names each field to fix.
+
+A request filed without an explanation is still filed. Until one is saved, the owner sees "no plain explanation yet".
+
+Explanations are saved in the state folder, next to the plan and the other records. Each one belongs to one version of its request. Saving a new one for the same request replaces the old one, and the file keeps at most 500 entries.
+
+#### `nativ explain`
+
+Shows the plain explanation of a request. When no explanation is saved for the current version, it writes one through the architect's model, checks it and saves it. It never approves, rejects or changes the request.
+
+```bash
+nativ explain <kind> <id> [targetDir] [--again] [--json]
+```
+
+| Kind | The id is |
+| :--- | :--- |
+| `plan-change` | The plan change id, for example `pc-12` |
+| `lesson` | The lesson id |
+| `style` | The style rule name |
+| `escalation` | The escalation id |
+| `release` | The id of a blocked task |
+
+`proof` and `access` are listed as kinds, but nothing is stored for them yet, so nativ reports that no record has the id.
+
+| Option | Description |
+| :--- | :--- |
+| `--again` | Writes a simpler explanation from the one shown now, with shorter sentences and everyday words |
+| `--json` | Prints the stored record as JSON, with the author and the time it was saved |
+
+The output shows the question, the yes and no effects, the risk, whether it can be undone, the advice, and who wrote it. Writing a new explanation calls the model set for the architect role, so that role needs a provider (see [Models](configuration.md#models)).
+
+#### Outcome text
+
+Tasks and milestones carry plain text for the business report. Each one gets the same check as an explanation:
+
+| Where | Field | Limit |
+| :--- | :--- | :--- |
+| `nativ task add --outcome` | What the customer or business gets | 120 characters |
+| `nativ task add --expected` | The date the team gave, `YYYY-MM-DD`, a real calendar day | Never computed |
+| `nativ task add --milestone-outcome` | The new milestone's name (needs `--new-milestone`) | 120 characters |
+| `nativ task complete --result` | One sentence on what was achieved | 200 characters |
+| `nativ task block --problem` | One sentence on what is not working yet | 200 characters |
+
+A refused text changes nothing, and the message names what to write. The business report reads these fields; see [`nativ scorecard`](#nativ-scorecard).
 
 ### Escalations and triage
 
@@ -1405,7 +1487,16 @@ Shows, per role and model, how often a task passed on its first try, how far its
 ```bash
 nativ scorecard [targetDir] [--by role|model|effort|both] [--milestone <id>] [--since <YYYY-MM-DD>] [--task <id>] [--json]
 nativ scorecard [targetDir] --hotspots [--since <YYYY-MM-DD>] [--json]
+nativ scorecard [targetDir] --report <this-week|last-week|milestone> [--milestone <id>] [--json]
 ```
+
+`--report` prints the business report as plain text, ready to copy. `--json` prints the same fields as a JSON object. Weeks run Monday to Sunday in this computer's time zone. `milestone` needs `--milestone <id>`, and an archived milestone counts. The report reads stored records only and makes no model call. It has these parts:
+
+- **Results**: the plain result of each task finished in the period. A finished task with no plain result is counted under "What is missing", and its technical title is never used.
+- **Quality**: how many finished tasks were checked by the verifier, how many passed, how many failed and how many were not checked. Only a pass counts as passed. Problems found are counted by high, medium and low.
+- **Cost**: the sum of the recorded AI cost. Records with no price are named as missing, and when nothing is priced it says no cost estimate is available. It never shows zero for an unknown cost.
+- **Open risks**: the plain problem of each task still blocked at the end of the period, and each request on hold at high risk.
+- **What is missing**: every fact the records do not hold, in words.
 
 `--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
 
