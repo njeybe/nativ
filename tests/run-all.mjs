@@ -115,7 +115,7 @@ const NODE_SUITES = [
   'known-failures', 'dev-link', 'command-records', 'command-registry', 'role-consumers',
   'hook-read-matcher', 'public-surface', 'hook-selftest', 'cli-entry', 'task-change-snapshot',
   'release-new-start',
-  'task-complete-scope',
+  'task-complete-scope', 'refactor-gate',
   'command-paths', 'config-safety-hooks', 'config-safety', 'directive-delivery',
   'finding-harness-gap', 'gate-false-pass', 'golden-fixtures', 'grant-e2e', 'hook-unregistered',
   'local-agents-refresh', 'pack-proof', 'pack-schema', 'pack-linters', 'pipeline-tasks-model',
