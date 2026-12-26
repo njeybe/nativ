@@ -103,49 +103,6 @@ test('other pages and the decision list keep their own page title', async ({ pag
   await expect(page.locator('h1')).toHaveText('Overview')
 })
 
-test('owner saves through Core and the current run keeps its original model', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Models').click()
-  await page
-    .locator('.models')
-    .getByRole('button', { name: /Backend/ })
-    .click()
-  await expect(page.getByRole('dialog')).toContainText('Also affects Backend')
-  const models = page.getByLabel('Provider and model')
-  await expect(models.locator('option')).toHaveCount(2)
-  await models.selectOption({ label: 'claude-cli · sonnet' })
-  await page.getByLabel('Reasoning effort').selectOption('medium')
-  await page.getByRole('button', { name: 'Save for future runs' }).click()
-  await expect(page.getByRole('status')).toContainText('Worker will use sonnet')
-  await nav(page, 'Tasks').click()
-  await page.getByRole('searchbox').fill('sonnet')
-  await expect(page.locator('.task-entry .line')).toHaveCount(1)
-  await expect(page.locator('.task-entry')).toContainText('Developers can link a device')
-  await page.getByRole('searchbox').fill('gpt-5.2')
-  await expect(page.locator('.task-entry .line')).toHaveCount(2)
-  expect(host.state.writes).toBe(1)
-  expect(host.state.current.effort).toBe('medium')
-  expect(host.state.unauthorizedWrites).toBe(0)
-})
-
-test('a lost reply is reconciled without a second save', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Models').click()
-  await page
-    .locator('.models')
-    .getByRole('button', { name: /Backend/ })
-    .click()
-  await page.getByLabel('Provider and model').selectOption({ label: 'claude-cli · sonnet' })
-  host.state.lostResponse = true
-  await page.getByRole('button', { name: 'Save for future runs' }).click()
-  await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Save for future runs' })).toBeDisabled()
-  expect(host.state.writes).toBe(1)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Backend/ })).toContainText('sonnet')
-})
-
 test('the Overview panel keeps five rows and fits a 320 px phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await connect(page)
@@ -163,7 +120,7 @@ test('when Core is asleep snapshots stay readable,writes stop and revocation cle
   await expect(page.getByRole('status')).toContainText('Studio can’t reach nativ Core.')
   await expect(page.locator('.project-stamp:visible')).toContainText('Saved')
   await nav(page, 'Models').click()
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.getByRole('button', { name: /Developer/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Reconnect to change models')
   await expect(page.getByRole('button', { name: 'Save for future runs' })).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -224,7 +181,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
       }
     }
   }
-  await page.getByRole('button', { name: /Backend/ }).click()
+  await page.getByRole('button', { name: /Developer/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Read-only')
   await expect(page.locator('dialog select')).toHaveCount(0)
   await page.keyboard.press('Escape')

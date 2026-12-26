@@ -331,7 +331,7 @@ test.describe('Models states', () => {
     await expect(models).toContainText('Couldn’t load providers.')
     await expect(models).toContainText('Assignments are still visible. Model changes are paused.')
     await expect(models.getByRole('button', { name: 'Refresh' })).toBeVisible()
-    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ })).toBeVisible()
     await expect(models).not.toContainText('No provider connected.')
   })
 
@@ -347,10 +347,10 @@ test.describe('Models states', () => {
     await expect(models).toContainText('No provider connected.')
     await expect(models).toContainText('Choose a provider to connect your first model.')
     await expect(
-      models.locator('.model-notice').getByRole('button', { name: 'Manage providers' }),
+      models.locator('.model-notice').getByRole('button', { name: 'Providers and keys' }),
     ).toBeVisible()
     await expect(models).not.toContainText('Couldn’t load providers.')
-    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ })).toBeVisible()
   })
 
   test('an unknown reason with no models says no models are available', async ({ page }) => {
@@ -364,7 +364,7 @@ test.describe('Models states', () => {
     const models = page.locator('.models')
     await expect(models).toContainText('No models available.')
     await expect(models).toContainText('Check providers in the terminal to change models.')
-    await expect(models.getByRole('button', { name: /View default/ }).first()).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ }).first()).toBeVisible()
   })
 
   test('an owner whose provider check is still running sees that models are being checked', async ({
@@ -394,18 +394,13 @@ test.describe('Models states', () => {
     await expect(page.getByText('Checking which models are available.')).toHaveCount(0)
   })
 
-  test('a viewer sees the viewer wording and provider counts that describe assignments', async ({
-    page,
-  }) => {
+  test('a viewer sees the viewer wording and the jobs without changing them', async ({ page }) => {
     await connect(page)
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('Read-only. To change models, run nativ studio in a terminal.')
-    await expect(models.locator('.default-model')).toContainText('View default')
-    const counts = models.locator('.provider-filter')
-    await expect(counts).toContainText('By provider')
-    await expect(counts.getByRole('button', { name: /codex-cli/ })).toContainText('3')
-    await expect(counts.getByRole('button', { name: /claude-cli/ })).toContainText('0')
+    await expect(models.getByRole('button', { name: /Builder/ })).toBeVisible()
+    await expect(models.locator('.provider-filter')).toHaveCount(0)
   })
 
   test('a search with no match offers to clear the filters', async ({ page }) => {
@@ -415,7 +410,7 @@ test.describe('Models states', () => {
     const models = page.locator('.models')
     await expect(models).toContainText('No matching roles')
     await models.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
+    await expect(models.getByRole('button', { name: /Developer/ })).toBeVisible()
   })
 })
 
