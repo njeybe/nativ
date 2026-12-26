@@ -79,7 +79,8 @@ try {
   await runDecide('lesson', l.id, 'approve', { grantKey });
   console.error = orig;
   process.exitCode = 0;
-  assert.ok(errs.join(' ').includes('--source'), 'an injected grant key still runs the checks');
+  const missingSource = 'decide needs --source (all of: --source --risk --reason).';
+  assert.ok(errs.join(' ').includes(missingSource), 'an injected grant key still runs the checks');
   assert.equal(loadLearnings(root).learnings.find((x) => x.id === l.id).status, 'proposed');
   errs.length = 0;
   console.error = (m) => errs.push(String(m));

@@ -336,7 +336,11 @@ try {
     { kind: 'lesson', id: lesson.id, decision: 'approve' }, {},
   );
   assert.equal(refused.isError, true, 'missing fields are refused over MCP');
-  assert.match(refused.content[0].text, /--goal/);
+  assert.equal(
+    refused.content[0].text,
+    '✖ decide needs --source (all of: --source --risk --reason).',
+    'the lesson refusal names the first missing field',
+  );
   assert.equal(loadLearnings(projectDir).learnings.find((l) => l.id === lesson.id).status, 'proposed');
   const left = consumeGrant({ dir: grantDir, verb: 'decide', args: grantArgs, keyProvider: grantKey });
   assert.equal(left.ok, true, 'the refused call left the grant unused');
