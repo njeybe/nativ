@@ -55,16 +55,13 @@ export async function checkTypedKey(
   key: string,
   deps: KeyCheckDeps = {},
 ): Promise<KeyCheckResult> {
-  const controller = new AbortController();
-  const doFetch = deps.fetch ?? globalThis.fetch;
-  const scopedFetch: typeof fetch = (input, init) => doFetch(input, { ...init, signal: controller.signal });
-  const timer = setTimeout(() => controller.abort(), deps.keyCheckMs ?? TOTAL_MS);
-  // Resolves on the deadline even when a provider call ignores its abort signal.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Settles on the deadline even when a provider call never answers or ignores its own limit.
   const deadline = new Promise<KeyCheckResult>((resolve) => {
-    controller.signal.addEventListener('abort', () => resolve('unreachable'), { once: true });
+    timer = setTimeout(() => resolve('unreachable'), deps.keyCheckMs ?? TOTAL_MS);
   });
   try {
-    return await Promise.race([listWithKey(root, id, key, { ...deps, fetch: scopedFetch }), deadline]);
+    return await Promise.race([listWithKey(root, id, key, deps), deadline]);
   } finally {
     clearTimeout(timer);
   }
