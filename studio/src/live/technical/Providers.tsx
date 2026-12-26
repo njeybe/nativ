@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useJob } from '../useJob'
+import { KeyPanel } from './KeyPanel'
 import { ProviderRow, providersOf, type ProviderInfo } from './ProviderRow'
 
 interface Props {
@@ -28,12 +29,14 @@ function ProviderGroup({
   providers,
   canAct,
   onChecked,
+  onKey,
 }: {
   title: string
   icon: LucideIcon
   providers: ProviderInfo[]
   canAct: boolean
   onChecked: (list: ProviderInfo[]) => void
+  onKey: (provider: ProviderInfo) => void
 }) {
   return (
     <Card className="providers-group">
@@ -43,7 +46,13 @@ function ProviderGroup({
       </h3>
       <ul className="providers-list">
         {providers.map((provider) => (
-          <ProviderRow key={provider.id} provider={provider} canAct={canAct} onChecked={onChecked} />
+          <ProviderRow
+            key={provider.id}
+            provider={provider}
+            canAct={canAct}
+            onChecked={onChecked}
+            onKey={onKey}
+          />
         ))}
       </ul>
     </Card>
@@ -54,17 +63,28 @@ function ProviderGroup({
 export function Providers({ owner, offline }: Props) {
   const all = useJob('refresh', 'all')
   const [checked, setChecked] = useState<Record<string, ProviderInfo>>({})
+  // The last finished list stays on screen while a refresh runs, so an open key sheet keeps its result.
+  const [shown, setShown] = useState<ProviderInfo[]>()
+  const [keyFor, setKeyFor] = useState<string>()
   const canAct = owner && !offline
   const checking = all.status.state === 'starting' || all.status.state === 'running'
-  const finished = all.status.state === 'done' ? providersOf(all.status.result) : undefined
+  const finished = shown
   const list = (finished ?? []).map((provider) => checked[provider.id] ?? provider)
   const commandLine = list.filter((provider) => !isApi(provider))
   const apiKeys = list.filter(isApi)
   const connected = list.some((provider) => provider.state === 'connected')
+  const keyProvider = list.find((provider) => provider.id === keyFor)
 
+  // Opening the page checks every provider once, when the owner is signed in and online.
   useEffect(() => {
-    // A finished refresh of all providers replaces any single-provider result kept before.
-    if (all.status.state === 'done') setChecked({})
+    if (canAct) void all.start('providers/refresh', {})
+  }, [canAct])
+
+  // A finished refresh of all providers replaces any single-provider result kept before.
+  useEffect(() => {
+    if (all.status.state !== 'done') return
+    setShown(providersOf(all.status.result))
+    setChecked({})
   }, [all.status])
 
   const onChecked = useCallback((updated: ProviderInfo[]) => {
@@ -106,7 +126,7 @@ export function Providers({ owner, offline }: Props) {
       {!finished && !checking && all.status.state !== 'failed' && (
         <p>Check the providers to see what is connected.</p>
       )}
-      {checking && !finished && <p role="status">Checking providers…</p>}
+      {checking && !finished && <p role="status">Checking the providers…</p>}
       {finished && (
         <div className="providers-grid">
           <ProviderGroup
@@ -115,6 +135,7 @@ export function Providers({ owner, offline }: Props) {
             providers={commandLine}
             canAct={canAct}
             onChecked={onChecked}
+            onKey={(provider) => setKeyFor(provider.id)}
           />
           <ProviderGroup
             title="API keys"
@@ -122,8 +143,12 @@ export function Providers({ owner, offline }: Props) {
             providers={apiKeys}
             canAct={canAct}
             onChecked={onChecked}
+            onKey={(provider) => setKeyFor(provider.id)}
           />
         </div>
+      )}
+      {keyProvider && (
+        <KeyPanel provider={keyProvider} onClose={() => setKeyFor(undefined)} onChanged={refreshAll} />
       )}
     </section>
   )

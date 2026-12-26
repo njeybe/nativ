@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   decisionSchema,
   jobReplySchema,
@@ -12,10 +13,12 @@ import {
 export class ApiError extends Error {
   status: number
   code?: string
-  constructor(status: number, message: string, code?: string) {
+  retryAfter?: number
+  constructor(status: number, message: string, code?: string, retryAfter?: number) {
     super(message)
     this.status = status
     this.code = code
+    this.retryAfter = retryAfter
   }
 }
 
@@ -38,7 +41,9 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
   const data = await result.json()
   if (!result.ok) {
     const code = typeof data.code === 'string' ? data.code : undefined
-    throw new ApiError(result.status, data.error || 'Studio declined this request.', code)
+    const retryAfter = typeof data.retryAfter === 'number' ? data.retryAfter : undefined
+    const message = data.error || 'Studio declined this request.'
+    throw new ApiError(result.status, message, code, retryAfter)
   }
   return data
 }
@@ -240,4 +245,23 @@ export function undo(batchId: string) {
       result: reply.reverted.length + ' reverted. ' + reply.failed + ' failed.',
     }
   })
+}
+
+// Key changes. The key is passed once, to one request, and is never stored here.
+export type KeyAction = 'save' | 'remove'
+const keyReply = z.object({ ok: z.boolean(), outcome: z.string().optional() })
+
+export async function requestKeyCode(action: KeyAction, provider: string) {
+  await api('providers/code', 'POST', { action, provider })
+}
+
+// The reply says whether the change is unknown; the key is then never sent again on its own.
+export async function saveKey(provider: string, key: string, code: string) {
+  const reply = keyReply.parse(await api('providers/key', 'POST', { provider, key, code }))
+  return reply.outcome === 'unknown' ? 'unknown' : 'saved'
+}
+
+export async function removeKey(provider: string, code: string) {
+  const reply = keyReply.parse(await api('providers/remove', 'POST', { provider, code }))
+  return reply.outcome === 'unknown' ? 'unknown' : 'removed'
 }
