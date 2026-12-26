@@ -3,6 +3,7 @@ import { Copy, RefreshCw } from 'lucide-react'
 import { z } from 'zod'
 import { Button } from '../../components/ui/Button'
 import { useJob } from '../useJob'
+import { unconfirmedOf } from './job-texts'
 import { signInCommand, type SignInStatus } from './sign-in-steps'
 import { useSignIn } from './useSignIn'
 
@@ -94,6 +95,7 @@ export function ProviderRow({ provider, canAct, onChecked, onKey }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const info = describe(provider)
   const checking = refresh.status.state === 'starting' || refresh.status.state === 'running'
+  const unconfirmed = unconfirmedOf(refresh.status.state)
   const signing = sign.status.state === 'starting' || sign.status.state === 'running'
   const command = signInCommand(id)
   const available = provider.models.filter((model) => !model.locked)
@@ -155,6 +157,16 @@ export function ProviderRow({ provider, canAct, onChecked, onKey }: Props) {
         {checking && (
           <p className="provider-note" role="status">
             Refreshing…
+          </p>
+        )}
+        {refresh.status.state === 'failed' && (
+          <p className="provider-note" role="alert">
+            {refresh.status.message}
+          </p>
+        )}
+        {unconfirmed && (
+          <p className="tech-tone" data-tone={unconfirmed.tone} role="status">
+            {unconfirmed.text}
           </p>
         )}
       </div>

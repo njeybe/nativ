@@ -80,3 +80,111 @@ test('a key from the environment says so and offers Details, not a change', asyn
   await expect(page.getByRole('button', { name: 'Details' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Manage key' })).toHaveCount(0)
 })
+
+type Reply = { status?: number; job?: unknown }
+
+// Each refresh gets the reply for its scope: every provider, or the one named in the request.
+async function answerRefreshes(page: Page, all: Reply, one: Reply = all) {
+  await page.route('**/api/providers/refresh', (route) => {
+    const body = route.request().postDataJSON() as { provider?: string }
+    const reply = body.provider ? one : all
+    if (reply.status) return route.fulfill({ status: reply.status, body: 'Core is down' })
+    return route.fulfill({ json: { ok: true, job: reply.job } })
+  })
+}
+
+async function answerJobs(page: Page, job: unknown) {
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ json: { ok: true, job } }))
+}
+
+const listDone = { job: { state: 'done', result: { providers: [codex] } } }
+
+async function openProviders(page: Page) {
+  await page.goto(host.address + '/#page=Settings&technical=providers')
+}
+
+async function openWithCodex(page: Page) {
+  await connect(page)
+  await answerRefreshes(page, listDone)
+  await openProviders(page)
+  await expect(page.getByRole('heading', { name: 'Codex' })).toBeVisible()
+}
+
+test('a running check of all providers says so and keeps Refresh all off', async ({ page }) => {
+  await connect(page)
+  await answerRefreshes(page, { job: { state: 'running' } })
+  await answerJobs(page, { state: 'running' })
+  await openProviders(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Checking the providers…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Refreshing…' })).toBeDisabled()
+})
+
+test('a failed check of all providers shows Core’s reason, not the start text', async ({ page }) => {
+  await connect(page)
+  await answerRefreshes(page, { job: { state: 'failed', message: 'Core could not check the providers.' } })
+  await openProviders(page)
+  await expect(page.getByRole('alert')).toHaveText('Core could not check the providers.')
+  await expect(page.getByText('Check the providers to see what is connected.')).toHaveCount(0)
+})
+
+test('a lost check of all providers says to check the latest state, and is not repeated', async ({
+  page,
+}) => {
+  await connect(page)
+  await answerRefreshes(page, { status: 503 })
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ status: 503, body: 'Core is down' }))
+  await openProviders(page)
+  await expect(page.locator('.tech-tone[data-tone="wait"]')).toHaveText(
+    'Reply lost. Check the latest state before trying again.',
+  )
+  await expect(page.getByText('Check the providers to see what is connected.')).toHaveCount(0)
+})
+
+test('an unknown check of all providers keeps the last known list on screen', async ({ page }) => {
+  await openWithCodex(page)
+  await answerRefreshes(page, { job: { state: 'unknown' } })
+  await page.getByRole('button', { name: 'Refresh all' }).click()
+  await expect(page.locator('.tech-tone[data-tone="wait"]')).toHaveText(
+    'Studio could not confirm the result. Check the latest state before trying again.',
+  )
+  await expect(page.getByRole('heading', { name: 'Codex' })).toBeVisible()
+})
+
+test('a running check of one provider says so in its row', async ({ page }) => {
+  await openWithCodex(page)
+  await answerRefreshes(page, listDone, { job: { state: 'running' } })
+  await answerJobs(page, { state: 'running' })
+  await page.getByRole('button', { name: 'Refresh Codex' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Refreshing…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Refresh Codex' })).toBeDisabled()
+})
+
+test('a failed check of one provider shows Core’s reason in its row', async ({ page }) => {
+  await openWithCodex(page)
+  await answerRefreshes(page, listDone, { job: { state: 'failed', message: 'Codex did not answer.' } })
+  await page.getByRole('button', { name: 'Refresh Codex' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Codex did not answer.')
+})
+
+test('a lost check of one provider says to check the latest state, in its row', async ({ page }) => {
+  await openWithCodex(page)
+  await answerRefreshes(page, listDone, { status: 503 })
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ status: 503, body: 'Core is down' }))
+  await page.getByRole('button', { name: 'Refresh Codex' }).click()
+  await expect(page.locator('.provider-row .tech-tone[data-tone="wait"]')).toHaveText(
+    'Reply lost. Check the latest state before trying again.',
+  )
+  await expect(page.getByRole('heading', { name: 'Codex' })).toBeVisible()
+})
+
+test('an unknown check of one provider says Studio could not confirm it, in its row', async ({
+  page,
+}) => {
+  await openWithCodex(page)
+  await answerRefreshes(page, listDone, { job: { state: 'unknown' } })
+  await page.getByRole('button', { name: 'Refresh Codex' }).click()
+  await expect(page.locator('.provider-row .tech-tone[data-tone="wait"]')).toHaveText(
+    'Studio could not confirm the result. Check the latest state before trying again.',
+  )
+  await expect(page.getByRole('heading', { name: 'Codex' })).toBeVisible()
+})

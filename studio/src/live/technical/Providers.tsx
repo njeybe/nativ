@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useJob } from '../useJob'
 import { KeyPanel } from './KeyPanel'
+import { unconfirmedOf } from './job-texts'
 import { ProviderRow, providersOf, type ProviderInfo } from './ProviderRow'
 
 interface Props {
@@ -68,6 +69,7 @@ export function Providers({ owner, offline }: Props) {
   const [keyFor, setKeyFor] = useState<string>()
   const canAct = owner && !offline
   const checking = all.status.state === 'starting' || all.status.state === 'running'
+  const unconfirmed = unconfirmedOf(all.status.state)
   const finished = shown
   const list = (finished ?? []).map((provider) => checked[provider.id] ?? provider)
   const commandLine = list.filter((provider) => !isApi(provider))
@@ -116,14 +118,16 @@ export function Providers({ owner, offline }: Props) {
       )}
       {all.status.state === 'done' && list.length > 0 && <p role="status">{summary(list)}</p>}
       {all.status.state === 'failed' && <p role="alert">{all.status.message}</p>}
-      {all.status.state === 'lost' && (
-        <p role="alert">Reply lost. Check the latest state before trying again.</p>
+      {unconfirmed && (
+        <p className="tech-tone" data-tone={unconfirmed.tone} role="status">
+          {unconfirmed.text}
+        </p>
       )}
       {all.status.state === 'done' && list.length > 0 && !connected && (
         <p>Choose a provider to connect your first model.</p>
       )}
       {all.status.state === 'done' && !list.length && <EmptyState title="No providers found" />}
-      {!finished && !checking && all.status.state !== 'failed' && (
+      {!finished && !checking && !unconfirmed && all.status.state !== 'failed' && (
         <p>Check the providers to see what is connected.</p>
       )}
       {checking && !finished && <p role="status">Checking the providers…</p>}

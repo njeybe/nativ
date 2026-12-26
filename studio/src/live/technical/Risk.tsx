@@ -9,6 +9,7 @@ import { Sheet } from '../../components/ui/Sheet'
 import type { ChangesReply, Snapshot } from '../contract'
 import { codeStyle, useDetail } from '../RunLog'
 import { stamp } from '../summary'
+import { offlineText } from './job-texts'
 import { taskName } from './WorktreeTools'
 
 export interface RiskFile {
@@ -77,7 +78,7 @@ export function Risk({ data, owner, offline }: Props) {
   if (offline) {
     return (
       <Notice error>
-        Studio can’t reach nativ Core. Showing the last update from {stamp(data.at)}. Changes are paused.
+        {offlineText} Showing the last update from {stamp(data.at)}. Changes are paused.
       </Notice>
     )
   }

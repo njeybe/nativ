@@ -12,6 +12,7 @@ import { useDetail } from '../RunLog'
 import { type JobStatus, useJob } from '../useJob'
 import { goTo } from '../view'
 import { stamp } from '../summary'
+import { offlineText, unconfirmedOf, unconfirmedWords } from './job-texts'
 import './benchmarks.css'
 
 interface Props {
@@ -36,13 +37,25 @@ interface TriageStatus {
   waiting: Waiting[]
 }
 
-const writeLost = 'Reply lost. Check the latest state before trying again.'
+const writeLost = unconfirmedWords.lost.text
 const verdict = z.object({ classification: z.enum(['AUTO_RESOLVE', 'REQUIRE_HUMAN_DECISION']) })
 
 // Triage settings and what Studio has checked so far, read from Core's triage status.
 export function Triage({ data, owner, offline }: Props) {
   const live = owner && !offline
-  const status = useDetail<TriageStatus>(live ? 'triage/status' : undefined, 'triage settings')
+  const loaded = useDetail<TriageStatus>(live ? 'triage/status' : undefined, 'triage settings')
+  const [latest, setLatest] = useState<TriageStatus>()
+  const [reloadFailed, setReloadFailed] = useState(false)
+
+  // Reads the status again after a lost or unknown run; the waiting list stays on screen.
+  const reload = useCallback(async () => {
+    try {
+      setLatest((await api('triage/status')) as TriageStatus)
+      setReloadFailed(false)
+    } catch {
+      setReloadFailed(true)
+    }
+  }, [])
 
   if (!owner) {
     return <Notice>Read-only. To see triage, run nativ studio in a terminal.</Notice>
@@ -50,13 +63,12 @@ export function Triage({ data, owner, offline }: Props) {
   if (offline) {
     return (
       <Notice error>
-        Studio can’t reach nativ Core. Showing the last update from {stamp(data.at)}. Triage is
-        paused.
+        {offlineText} Showing the last update from {stamp(data.at)}. Triage is paused.
       </Notice>
     )
   }
-  if (!status.data) return status.status ?? null
-  const triage = status.data
+  if (!loaded.data) return loaded.status ?? null
+  const triage = latest ?? loaded.data
 
   return (
     <section className="triage">
@@ -64,7 +76,8 @@ export function Triage({ data, owner, offline }: Props) {
         Triage finds issues Studio can fix and flags the rest for you.{' '}
         {triage.autoTriageEnabled ? 'Automatic fixes are on.' : 'Automatic fixes are off.'}
       </p>
-      <TriageWaiting waiting={triage.waiting} />
+      {reloadFailed && <Notice error>Studio could not read the latest triage status.</Notice>}
+      <TriageWaiting waiting={triage.waiting} onUnconfirmed={reload} />
       <div className="triage-grid">
         <TriageSettings triage={triage} />
         <Card className="triage-panel">
@@ -101,16 +114,29 @@ function countWords(count: number) {
 }
 
 // Runs the waiting problems one after another; a lost or unknown reply stops the run, not repeated.
-function TriageWaiting({ waiting }: { waiting: Waiting[] }) {
+function TriageWaiting({
+  waiting,
+  onUnconfirmed,
+}: {
+  waiting: Waiting[]
+  onUnconfirmed: () => Promise<void>
+}) {
   const [running, setRunning] = useState(false)
   const [statuses, setStatuses] = useState<Record<string, JobStatus>>({})
   const current = waiting.find(
     (item) => !item.needsPerson && !isFinished(statuses[item.id]),
   )
+  const stale = Object.values(statuses).some(
+    (next) => next.state === 'lost' || next.state === 'unknown',
+  )
 
   useEffect(() => {
     if (running && !current) setRunning(false)
   }, [running, current])
+
+  useEffect(() => {
+    if (stale) void onUnconfirmed()
+  }, [stale, onUnconfirmed])
 
   const report = useCallback((id: string, next: JobStatus) => {
     setStatuses((previous) => ({ ...previous, [id]: next }))
@@ -192,8 +218,7 @@ function rowWords(item: Waiting, status: JobStatus): Words {
   if (status.state === 'idle') return { text: 'Waiting to run', tone: 'ink' }
   if (status.state === 'done') return doneWords(status.result)
   if (status.state === 'failed') return { text: status.message, tone: 'bad' }
-  if (status.state === 'lost' || status.state === 'unknown') return { text: writeLost, tone: 'bad' }
-  return { text: 'Running', tone: 'ink' }
+  return unconfirmedOf(status.state) ?? { text: 'Running', tone: 'ink' }
 }
 
 function doneWords(result: unknown): Words {
