@@ -254,6 +254,29 @@ try {
     console.log('  ✔ contract drift is checked in the changed files');
   }
 
+  // A FastAPI backend is not read: a clean task says "not checked", never "none"
+  {
+    const dir = project([{
+      id: 'm1', name: 'One', status: 'in_progress',
+      tasks: [task('t1', { targetFiles: ['app/main.py'] })],
+    }], {
+      contract: { endpoints: [{ method: 'GET', path: '/health' }] },
+    });
+    await quiet(() => runTaskStart('t1', dir));
+    write(dir, 'requirements.txt', 'fastapi\n');
+    write(dir, 'app/main.py', 'from fastapi import FastAPI\napp = FastAPI()\n');
+    const res = await buildEvidence({ dir, ids: ['t1'] });
+    const t = res.pack.tasks[0];
+    assert.equal(t.drift.checked, true);
+    assert.deepEqual(t.drift.issues, []);
+    assert.deepEqual(t.drift.notChecked, ['Python']);
+    const md = renderEvidenceMarkdown(res.pack);
+    assert.match(md, /not checked \|/);
+    assert.match(md, /\*\*Contract drift\*\*: API not checked for Python\./);
+    assert.doesNotMatch(md, /none in the changed files/);
+    console.log('  ✔ a FastAPI backend shows drift as not checked, never none');
+  }
+
   // Redaction: secrets in plan text never reach the Markdown
   {
     const secret = 'sk-ant-api03-' + 'A'.repeat(40);

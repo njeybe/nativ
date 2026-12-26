@@ -13,6 +13,7 @@ const cliPath = path.join(repoRoot, 'bin', 'cli.js');
 const { validateMasterPlanTask } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'scanner', 'types.js')).href);
 const checksUrl = pathToFileURL(path.join(repoRoot, 'dist', 'app', 'task-add-checks.js')).href;
 const { checkCannotCatchWarnings } = await import(checksUrl);
+const { resolveTargetPath } = await import(pathToFileURL(path.join(repoRoot, 'dist', 'core', 'target-path.js')).href);
 const execFileAsync = promisify(execFile);
 const tempDirs = [];
 
@@ -34,6 +35,24 @@ function createProject() {
 
 const planFile = (dir) => path.join(dir, '.ai', 'master_plan.json');
 const readPlan = (dir) => JSON.parse(fs.readFileSync(planFile(dir), 'utf8'));
+
+/** Runs a check with lstat, realpath and stat recorded; onLookup may throw to simulate a failure. */
+function withFsStub(run, onLookup = () => {}) {
+  const lookups = [];
+  const originals = { lstatSync: fs.lstatSync, realpathSync: fs.realpathSync, statSync: fs.statSync };
+  for (const name of Object.keys(originals)) {
+    fs[name] = (...args) => {
+      lookups.push(String(args[0]));
+      onLookup(String(args[0]));
+      return originals[name](...args);
+    };
+  }
+  try {
+    return { result: run(), lookups };
+  } finally {
+    Object.assign(fs, originals);
+  }
+}
 
 async function add(dir, title, flags = []) {
   try {
@@ -156,6 +175,51 @@ try {
   await execFileAsync(process.execPath, [cliPath, 'milestone', 'activate', 'm7', nm], { timeout: 60000 });
   assert.equal(readPlan(nm).activeMilestoneId, 'm7', 'milestone activate moves to an open milestone');
   console.log('  ok new milestone');
+  const root = createProject();
+  const inside = path.join(root, 'src', 'a.ts');
+  assert.deepEqual(resolveTargetPath(root, inside), { ok: true, path: 'src/a.ts' }, 'absolute inside');
+  assert.deepEqual(resolveTargetPath(root, 'src\\b.ts'), { ok: true, path: 'src/b.ts' }, 'backslashes');
+  assert.deepEqual(resolveTargetPath(root, 'src/**/*.ts'), { ok: true, path: 'src/**/*.ts' }, 'glob');
+  assert.deepEqual(resolveTargetPath(root, 'docs/'), { ok: true, path: 'docs/' }, 'folder');
+  assert.deepEqual(resolveTargetPath(root, 'new/not-yet.ts'), { ok: true, path: 'new/not-yet.ts' }, 'new file');
+  for (const bad of ['../../etc/passwd', '/etc/hosts', 'C:/Windows/x', '//server/share/x', 'a/../../x']) {
+    const refused = resolveTargetPath(root, bad);
+    assert.equal(refused.ok, false, bad);
+    assert.ok(refused.message.includes(bad), `message names ${bad}`);
+  }
+  for (const uncPath of ['//server/share/x', '\\\\server\\share\\x']) {
+    const { result, lookups } = withFsStub(() => resolveTargetPath(root, uncPath));
+    assert.equal(result.ok, false, uncPath);
+    assert.ok(result.message.includes(uncPath), `message names ${uncPath}`);
+    assert.deepEqual(lookups, [], 'a UNC path is refused with no file system call');
+  }
+  const unreadable = withFsStub(
+    () => resolveTargetPath(root, 'locked/x.ts'),
+    (p) => {
+      if (p.endsWith(path.join('locked', 'x.ts'))) throw Object.assign(new Error('unknown'), { code: 'UNKNOWN' });
+    },
+  );
+  assert.equal(unreadable.result.ok, false, 'an unreadable entry is refused');
+  assert.ok(unreadable.result.message.includes('locked/x.ts'), 'the refusal names the path');
+  const traversal = await add(root, 'Escape', ['--files', '../../etc/passwd']);
+  assert.equal(traversal.code, 1);
+  assert.equal(traversal.json.error.code, 'INVALID_TARGET_FILE');
+  assert.match(traversal.json.error.message, /\.\.\/\.\.\/etc\/passwd/);
+  const quick = await execFileAsync(process.execPath, [cliPath, 'task', 'add', 'Quick', root, '--json',
+    '--files', '/etc/hosts'], { timeout: 60000 }).catch((err) => err);
+  assert.match(String(quick.stdout), /INVALID_TARGET_FILE/);
+  const absolute = await add(root, 'Absolute inside', ['--files', inside]);
+  assert.equal(absolute.json.task.targetFiles[0], 'src/a.ts');
+  if (process.platform !== 'win32') {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-outside-'));
+    tempDirs.push(outside);
+    fs.symlinkSync(outside, path.join(root, 'linked'));
+    const throughLink = resolveTargetPath(root, 'linked/new.ts');
+    assert.equal(throughLink.ok, false, 'a link that leaves the project is refused');
+    assert.ok(throughLink.message.includes('linked/new.ts'));
+    console.log('  ok symbolic link');
+  }
+  console.log('  ok target paths');
   console.log('\nAll task field checks passed.');
 } finally {
   for (const d of tempDirs) fs.rmSync(d, { recursive: true, force: true });

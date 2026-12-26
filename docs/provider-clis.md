@@ -199,6 +199,12 @@ Sources: CC-ERR, CC-AUTH, CC-HEAD. Usage-limit texts: UNCONFIRMED in this pass.
 - Rollout files: `~/.codex/sessions/YYYY/MM/DD/rollout-<ISO timestamp>-<uuid>.jsonl`. The file exists at SessionStart (local probe 2026-11-30). The line format was not read.
 - Subagent transcript: `agent_transcript_path` on SubagentStop (C-HOOKS).
 
+### Sandbox and nativ's data folder
+
+- Codex's sandbox can make nativ's data folder read-only. A nativ command run from a Codex shell then cannot write its state, and nativ prints a plain message instead of an error dump.
+- So Codex agents use the nativ MCP tools (for example `nativ_task_complete`). They run outside the sandbox. The project must be trusted for that.
+- Commands that do not write nativ's data folder, such as git, run inside the sandbox as before.
+
 ## Gemini CLI
 
 ### Install and sign-in check

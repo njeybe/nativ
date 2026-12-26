@@ -1,6 +1,8 @@
 import { planStore } from '../../modules/plan/index.js';
-import { resolveAgentModelAlias } from '../../modules/settings/index.js';
-import { ROLE_TABLE } from '../../modules/state/index.js';
+import {
+  resolveAgentModelAlias, roleForTask, type Effort, type SettingsRole,
+} from '../../modules/settings/index.js';
+import { ROLE_TABLE, runSync } from '../../modules/state/index.js';
 import type { MasterPlan, MasterPlanTask } from '../../modules/state/index.js';
 
 // Roles that take an id (task, milestone or escalation) instead of a task brief.
@@ -106,18 +108,87 @@ export interface SpawnModelInput {
   roleModelOf: (role: string) => string | null;
 }
 
-/** The configured model for a nativ role spawn, or null: a brief takes its task's, an id role its own. */
-export function spawnModel(input: SpawnModelInput): string | null {
-  const rawType = text(input.toolInput.subagent_type);
+/** The task a brief runs as, or the role an id spawn runs as; null for a spawn that is not a nativ role. */
+type SpawnOwner = { task: MasterPlanTask } | { role: string };
+
+function spawnOwner(toolInput: Record<string, unknown>, plan: MasterPlan | null): SpawnOwner | null {
+  const rawType = text(toolInput.subagent_type);
   if (FREE_TEXT_TYPES.includes(rawType)) return null;
   const type = bareType(rawType);
-  const id = BRIEF.exec(text(input.toolInput.prompt))?.[1];
-  if (!id) return ID_ROLES.includes(type) ? input.roleModelOf(type) : null;
-  const task = input.plan ? planStore.findTask(input.plan, id)?.task : null;
-  return task && type === agentFor(task) ? input.modelOf(task) : null;
+  const id = BRIEF.exec(text(toolInput.prompt))?.[1];
+  if (!id) return ID_ROLES.includes(type) ? { role: type } : null;
+  const task = plan ? planStore.findTask(plan, id)?.task : null;
+  return task && type === agentFor(task) ? { task } : null;
+}
+
+/** The configured model for a nativ role spawn, or null: a brief takes its task's, an id role its own. */
+export function spawnModel(input: SpawnModelInput): string | null {
+  const owner = spawnOwner(input.toolInput, input.plan);
+  if (!owner) return null;
+  return 'task' in owner ? input.modelOf(owner.task) : input.roleModelOf(owner.role);
 }
 
 /** Reads the plan for a project root; the hook supplies the model lookups. */
 export function spawnModelAt(root: string, rest: Omit<SpawnModelInput, 'plan'>): string | null {
   return spawnModel({ ...rest, plan: planStore.readPlan(root) });
+}
+
+/** The settings role a nativ spawn runs as, for its effort: a brief's task role, an id role itself. */
+export function spawnEffortRoleAt(root: string, toolInput: Record<string, unknown>): SettingsRole | null {
+  const owner = spawnOwner(toolInput, planStore.readPlan(root));
+  if (!owner) return null;
+  return 'task' in owner ? roleForTask(owner.task) : (owner.role as SettingsRole);
+}
+
+// The Agent tool takes an effort field from this Claude Code version on.
+const EFFORT_MIN_VERSION = [2, 1, 292];
+const VERSION_TIMEOUT_MS = 5_000;
+
+export type ClaudeVersionReader = () => string | null;
+
+export interface EffortOutcome {
+  /** The effort to add to the call, or null. */
+  effort: Effort | null;
+  /** Why the role's effort was left out, as a sentence, or null. */
+  skipped: string | null;
+}
+
+/** The effort a spawn gets from its role: only a claude-cli role that sets one. */
+export function roleEffort(settings: { provider: string; effort: Effort | null }): Effort | null {
+  return settings.provider === 'claude-cli' ? settings.effort : null;
+}
+
+/** The numeric version in a `claude --version` line, or null when none is there. */
+export function parseVersion(output: string | null): number[] | null {
+  const match = output ? /(\d+)\.(\d+)\.(\d+)/.exec(output) : null;
+  return match ? match.slice(1).map(Number) : null;
+}
+
+function atLeast(found: number[], min: number[]): boolean {
+  for (const [i, part] of min.entries()) {
+    if (found[i] !== part) return found[i] > part;
+  }
+  return true;
+}
+
+/** Runs `claude --version` once; null when the CLI is missing or fails. */
+export function readClaudeVersion(): string | null {
+  const result = runSync('claude', ['--version'], {
+    encoding: 'utf8', timeout: VERSION_TIMEOUT_MS, shell: process.platform === 'win32',
+  });
+  return result.status === 0 ? result.stdout : null;
+}
+
+/**
+ * Adds the role's effort only on a Claude Code that has the Agent effort field. An unknown version
+ * is not trusted: an unknown field could make the call fail.
+ */
+export function roleEffortOutcome(effort: Effort | null, readVersion: ClaudeVersionReader): EffortOutcome {
+  if (!effort) return { effort: null, skipped: null };
+  const found = parseVersion(readVersion());
+  if (found && atLeast(found, EFFORT_MIN_VERSION)) return { effort, skipped: null };
+  const why = found
+    ? `Claude Code ${found.join('.')} is older than ${EFFORT_MIN_VERSION.join('.')}`
+    : 'the Claude Code version is unknown';
+  return { effort: null, skipped: `The effort set for the role was not applied: ${why}.` };
 }

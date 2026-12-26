@@ -4,19 +4,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fromHookPayload } from '../src/core/activity/normalize.ts';
-import { settingsWrite } from '../src/modules/settings/index.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-lane-effort-'));
-settingsWrite.mutateProjectConfig(root, (c) => {
-  c.roles = { worker: { effort: 'high' } };
-});
 
-const start = (agent_type) => fromHookPayload(
-  { hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'a1', agent_type, cwd: root },
+const toolCall = (agent_type, effort) => fromHookPayload(
+  {
+    hook_event_name: 'PostToolUse',
+    session_id: 's1',
+    agent_id: 'a1',
+    agent_type,
+    cwd: root,
+    tool_name: 'Read',
+    tool_input: {},
+    ...(effort === undefined ? {} : { effort }),
+  },
   {},
 );
 
-assert.equal(start('worker').lane.effort, 'high');
-assert.equal('effort' in start('verifier').lane, false);
-assert.equal('effort' in start('Explore').lane, false);
+assert.equal(toolCall('worker', { level: 'high' }).lane.effort, 'high');
+assert.equal(toolCall('worker', { level: 'xhigh' }).lane.effort, 'xhigh');
+assert.equal('effort' in toolCall('verifier').lane, false);
+assert.equal('effort' in toolCall('Explore', { level: 'bogus' }).lane, false);
+assert.equal('effort' in toolCall('Explore', { level: 1 }).lane, false);
 console.log('chat-lane-effort: ok');

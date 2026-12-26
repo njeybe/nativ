@@ -4,6 +4,7 @@ import {
   skillsForTask, pluginSkillDirs, readAnswers, type TaskSkill, type AnswerRecord,
 } from '../../modules/plan/index.js';
 import { loadPlan } from '../../core/lock-manager.js';
+import { isPlaceholderCheck, NO_REAL_CHECK, SET_CHECK_HINT } from '../../modules/state/index.js';
 import { listTasks, nextTask, type ListResult, type NextParts, type ListParts } from '../../modules/app/index.js';
 import { resolveSpecSlices, buildStyleSlice } from '../../modules/contracts/index.js';
 import { taskEscalationHistory } from '../../governor/index.js';
@@ -138,6 +139,7 @@ export async function runTaskNext(
     });
     const brief = await workerBrief(targetDir, r.task.id);
     const answers = readAnswers(targetDir, r.task.id);
+    const checkWarning = placeholderWarning(r.task);
     if (options.json) console.log(JSON.stringify({
       status: 'ready', milestoneId: r.milestoneId, milestoneName: r.milestoneName,
       task: {
@@ -146,9 +148,11 @@ export async function runTaskNext(
         ...(skills.length ? { skills } : {}),
         answers,
       },
+      ...(checkWarning ? { checkWarning } : {}),
     }));
     else {
       printReady(r);
+      if (checkWarning) console.log(pc.yellow(`  ⚠ ${checkWarning}\n`));
       printBrief(brief);
       printAnswers(answers);
       printTaskSkills(skills);
@@ -165,6 +169,13 @@ function printRefusal(r: { code: string; reason: string }, json?: boolean) {
   process.exitCode = 1;
   if (json) console.log(JSON.stringify({ status: 'refused', code: r.code, reason: r.reason }));
   else console.error(pc.red(`\n✖ ${r.reason}\n`));
+}
+
+/** A starter check on a code task; documentation and manual tasks need none. */
+function placeholderWarning(task: { verificationCommand?: string; verificationKind?: string }): string | undefined {
+  if (!isPlaceholderCheck(task.verificationCommand)) return undefined;
+  if (task.verificationKind === 'docs' || task.verificationKind === 'manual') return undefined;
+  return `${NO_REAL_CHECK}. ${SET_CHECK_HINT}`;
 }
 
 /** Suggestions only for a task with no check; null when it has one. */

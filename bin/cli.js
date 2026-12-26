@@ -63,8 +63,11 @@ if (group === 'hook' && (subcommand === 'check' || subcommand === 'context')) {
   process.exitCode = 0;
 } else {
   const { run } = await import('../dist/index.js');
-  run().catch((err) => {
-    console.error(err);
+  run().catch(async (err) => {
+    const { homeBlockedMessage, resolveStateHome } = await import('../dist/modules/state/index.js');
+    const blocked = homeBlockedMessage(err, resolveStateHome());
+    if (blocked) process.stderr.write(`${blocked}\n`);
+    else console.error(err);
     process.exit(1);
   });
 }

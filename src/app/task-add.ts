@@ -92,7 +92,7 @@ export async function addTask(
       const how = `Restore it first with: nativ milestone restore ${milestone.id}`;
       return abort(failAdd('MILESTONE_ARCHIVED', `Milestone ${milestone.id} is archived. ${how}`));
     }
-    const built = buildTask(plan, options, agent, cleanTitle, links);
+    const built = buildTask(targetDir, plan, options, agent, cleanTitle, links);
     if ('ok' in built) return abort(built);
     const { task, retiresTests } = built;
     const size = suggestTaskSize(targetDir, plan, task);

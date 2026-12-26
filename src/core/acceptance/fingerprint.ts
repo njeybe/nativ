@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { taskCriteria } from '../../modules/plan/index.js';
 import {
-  matchesTarget, normalizeSlashes, type FeatureMap, type MasterPlanTask,
+  execText, matchesTarget, normalizeSlashes, type FeatureMap, type MasterPlanTask,
 } from '../../modules/state/index.js';
 
 type FingerprintTask = Pick<MasterPlanTask, 'acceptanceCriteria' | 'acceptanceMap' | 'targetFiles'>;
@@ -33,8 +32,8 @@ function walk(root: string, rel: string, out: string[]): void {
 /** Files of the project: git's list when it works (it knows ignore rules), else a plain walk. */
 function listFiles(root: string): string[] {
   try {
-    const raw = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
-      cwd: root, encoding: 'utf8', maxBuffer: LIST_BUFFER, stdio: ['ignore', 'pipe', 'ignore'],
+    const raw = execText('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
+      cwd: root, maxBuffer: LIST_BUFFER, stdio: ['ignore', 'pipe', 'ignore'],
     });
     return raw.split('\0').filter(Boolean).map(normalizeSlashes);
   } catch {

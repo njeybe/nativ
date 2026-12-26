@@ -4,8 +4,7 @@
  * It cannot catch a paraphrase of project content; that stays a convention in the agent's guide.
  */
 
-import { resolveState, statePath } from '../modules/state/index.js';
-import { execFileSync } from 'node:child_process';
+import { execText, resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './redact.js';
@@ -66,7 +65,7 @@ function loadConfig(root: string): WebGuardConfig {
 function gitOrNull(root: string, args: string[]): string | null {
   try {
     const opts = { cwd: root, timeout: 2000, encoding: 'utf8' as const, stdio: ['ignore', 'pipe', 'ignore'] as ('ignore' | 'pipe')[] };
-    return execFileSync('git', args, opts).trim();
+    return execText('git', args, opts).trim();
   } catch {
     return null;
   }

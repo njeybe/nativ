@@ -386,6 +386,8 @@ For each CLI it finds, doctor checks that nativ's hook entries are present and s
 
 Doctor also lists the parts that are on and off (in `--json` too), and skips the code-style check when `style` is off.
 
+Two lines are about checks. `checks:placeholder` is a warning when an open code task still has the starter check, which proves nothing about the code; it names the task and the command that sets a real one. `contracts:drift` is information: it names the backend languages whose API drift nativ cannot check in this project.
+
 Run it after updating Claude Code or nativ.
 
 #### `nativ models`
@@ -631,7 +633,7 @@ nativ task add <title> [targetDir] [options]
 | Option | Description |
 | :--- | :--- |
 | `-a, --agent <name>` | Role: `backend` (default), `frontend`, `database`, `qa-tester`, `flutter-developer`, `devops-agent`, `security-auditor`, `db-migration` |
-| `-f, --files <paths>` | Comma-separated target files: exact files, `dir/`, or `*` / `**` globs |
+| `-f, --files <paths>` | Comma-separated target files: exact files, `dir/`, or `*` / `**` globs. A file outside the project is refused and the path is named |
 | `-v, --verify <command>` | Verification command the gatekeeper runs |
 | `-d, --description <text>` | Task description |
 | `-m, --milestone <id>` | Target milestone (default: the active one) |
@@ -1111,7 +1113,7 @@ nativ digest seen <id|all>     # you only, interactive terminal
   - Releasing a task blocked after three failed checks, and dropping a task.
   - A destructive database change: a drop, remove, purge, erase, wipe, clear, destroy, prune, empty or discard of a table, column, row, record, index, constraint, database, schema, migration, field, collection, view, order, customer, user, account or invoice, in one sentence.
   - Any deletion, except a plain order to delete one or more whole code files by path: `delete src/a.ts`, `delete the files src/a.ts, tests/b.mjs and tests/c.mjs`, ending the text or a full stop. Any other form, a passive (`src/a.ts is deleted`) or a clause after the paths is held.
-  - A code file is `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.css`, `.html` or `.md`. A folder, or a `.json`, `.yml` or `.yaml` file, is never excused.
+  - A code file has one of these endings: ts, tsx, js, jsx, mjs, cjs, css, html or md. A folder, or a json, yml or yaml file, is never excused.
   - A credential, and anything an agent cannot classify.
   - Owner overrides: `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide`.
 
@@ -1312,6 +1314,8 @@ Routes are read from the code without running it, for JavaScript and TypeScript:
 | Next.js | `app/**/route.ts` exports (`GET`, `POST`, ...) and `pages/api/**` files |
 
 Parameter styles match each other: `/users/:id`, `/users/{userId}` and `/users/[id]` are the same route. A contract path may leave out the contract's `baseUrl`. Calls on HTTP clients (axios, ky, fetch wrappers), test and spec files, comments and build folders are not read. A route whose mount prefix could not be traced matches a contract route that ends with it. The API side needs the `contracts` part and the UI side the `design` part.
+
+API drift is read for JavaScript and TypeScript only. When the project has a Python, Java, Kotlin, Go, Ruby, PHP, C# or Rust backend with a web framework, the report says `API drift not checked` for that language and lists no missing routes, since a route may be served by code nativ cannot read. Served routes it can read are still compared. `nativ evidence` and `nativ doctor` (`contracts:drift`) say the same.
 
 #### The gates
 
@@ -1770,7 +1774,7 @@ Written by `setup`; every key is optional.
 | :--- | :--- | :--- |
 | `roles.<role>.provider` | `claude-cli` | The route for the role: one of the seven route ids in [Providers](#providers) |
 | `roles.<role>.model` | unset | Unset: a CLI route passes no model flag, so the CLI uses its own default. An API route fails with a "No model set" error naming `roles.<role>.model` |
-| `roles.<role>.effort` | unset | `low`, `medium`, `high` or `max`. Only the Codex CLI, OpenAI API and Antigravity routes pass it on; the Claude Code and Gemini CLI routes do not |
+| `roles.<role>.effort` | unset | `low`, `medium`, `high` or `max`. The Claude Code route (`claude-cli`) passes it on to `claude -p` for provider calls and the milestone check, and to agents started from a Claude Code chat on Claude Code 2.1.292 and later; an older Claude Code gets no effort and nativ says why. The Codex CLI, OpenAI API and Antigravity routes pass it on too. The Gemini CLI route does not |
 | `routing.allowStrongerModel` | `false` | `true` lets a complex task use a higher-tier model of the same route. See [Providers](#providers) |
 | `routing.auto` | `false` | `true` lets the scorecard's pick replace a role's model as `recommendedModel` in `task next`, when the provider lists it and it is not locked. See [`task next`](#nativ-task-next) |
 | `providers.fallback` | none | Routes tried after a role's own route, in order. Nothing else is tried |

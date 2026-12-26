@@ -14,6 +14,7 @@ export interface ProjectInfo {
   architecturePattern: string;
   keyDirectories: string[];
   verificationCommand: string;
+  verificationNote?: string;
   repositoryType: string;
   monorepoWorkspaces: string[];
   detectedOrmConfig: string;

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import type { MasterPlanTask } from '../../scanner/types.js';
+import { execText } from '../../modules/state/index.js';
 import type { VerificationResult } from './types.js';
 
 const BINARY_EXTENSIONS = new Set([
@@ -25,8 +25,8 @@ export function isInvalidUtf8(bytes: Buffer): boolean {
 export function changedPaths(root: string): string[] {
   let out: string;
   try {
-    out = execFileSync('git', ['status', '--porcelain', '-z', '--untracked-files=all'], {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    out = execText('git', ['status', '--porcelain', '-z', '--untracked-files=all'], {
+      cwd: root, stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {
     return [];

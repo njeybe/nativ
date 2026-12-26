@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { parseVerdict, checkMilestone, NO_VERDICT_SUMMARY } from '../dist/runner/milestone-check.js';
+import { settingsWrite } from '../src/modules/settings/index.ts';
 
 const ok = { failed: 0, tasks: [] };
 const bad = { failed: 1, tasks: [{ taskId: 't1', result: { success: false, command: 'x', exitCode: 1 } }] };
@@ -66,4 +70,17 @@ assert.equal(r.digests.length, 0);
 
 out = await checkMilestone(opts(), make(bad, { status: 'limited', resumeAt: 5 }).deps);
 assert.deepEqual([out.status, out.resumeAt], ['paused', 5]);
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'milestone-effort-'));
+fs.mkdirSync(path.join(root, '.ai'));
+settingsWrite.mutateProjectConfig(root, (c) => {
+  c.roles = { verifier: { provider: 'claude-cli', model: 'opus', effort: 'high' } };
+});
+const seen = [];
+const effortDeps = {
+  ...make(ok, { status: 'done', text: pass }).deps,
+  role: async (input) => { seen.push(input); return { status: 'done', text: pass }; },
+};
+await checkMilestone({ ...opts(), root, cwd: root }, effortDeps);
+assert.equal(seen[0].effort, 'high');
 console.log('milestone-check ok');

@@ -1,9 +1,8 @@
 // Release plan: the next version and a changelog draft from the tasks completed since the last tag.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { planStore } from '../../modules/plan/index.js';
-import { resolveState, statePath } from '../../modules/state/index.js';
+import { resolveState, runSync, statePath } from '../../modules/state/index.js';
 import { loadSettings } from '../../modules/settings/index.js';
 import type { MasterPlanTask, MilestoneArchiveInfo } from '../../modules/state/index.js';
 
@@ -34,7 +33,7 @@ export type ReleasePlan =
   | { ok: false; error: string; unknown?: UnknownTask[] };
 
 function git(cwd: string, args: string[]) {
-  const res = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
+  const res = runSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
   if (res.error) throw new Error(`git failed: ${res.error.message}`);
   return { status: res.status, out: (res.stdout ?? '').trim(), err: (res.stderr ?? '').trim() };
 }
@@ -138,7 +137,7 @@ function breakingCheckError(root: string, tasks: MasterPlanTask[]): string | nul
   const command = loadSettings(root).release.breakingCheck;
   if (!command) return null;
   if (tasks.some((t) => t.changeKind === 'breaking')) return null;
-  const res = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8', windowsHide: true });
+  const res = runSync(command, [], { cwd: root, shell: true, encoding: 'utf8', windowsHide: true });
   if (res.status === 0) return null;
   return `The release.breakingCheck command failed (${command}) and no task is marked breaking. `
     + 'Mark the task that changed the public surface breaking, or fix the check.';
