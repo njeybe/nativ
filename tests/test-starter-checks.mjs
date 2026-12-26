@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { detectEcosystems, NO_ECOSYSTEM_CHECK } from '../src/scanner/detectors/ecosystem-detector.ts';
 import { detectProject } from '../src/scanner/detector.ts';
+import { checkTools, isPlaceholderCheck } from '../src/scanner/detectors/placeholder-check.ts';
+import { checkReportLines } from '../src/tools/init.ts';
 
 const made = [];
 
@@ -189,6 +191,21 @@ try {
     'cd apps && cd shop && flutter test && cd .. && cd .. && cd apps && cd web && npm test',
   );
   assert.equal(appsFlutterShell.verificationNote, undefined);
+
+  assert.equal(isPlaceholderCheck('git diff --check'), true);
+  assert.equal(isPlaceholderCheck('npm test'), false);
+  assert.equal(isPlaceholderCheck(undefined), false);
+  assert.deepEqual(checkTools('cd api && pytest && cd .. && cd web && npm test'), ['pytest', 'npm']);
+  assert.deepEqual(checkTools('./gradlew test'), []);
+  assert.deepEqual(checkTools('xcodebuild test -scheme Shop'), ['xcodebuild']);
+
+  const allTools = () => true;
+  assert.deepEqual(checkReportLines(twoServices, allTools), [], 'a real check prints nothing new');
+  const placeholderLines = checkReportLines(noKnownCheck, allTools).join('\n');
+  assert.match(placeholderLines, /No real check found for this project/);
+  assert.match(placeholderLines, /nativ plan edit/);
+  const npmMissing = checkReportLines(withUnknown, (name) => name !== 'npm').join('\n');
+  assert.match(npmMissing, /The check needs npm, which is not installed/);
 
   console.log('starter checks ok');
 } finally {

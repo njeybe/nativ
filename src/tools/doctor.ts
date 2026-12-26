@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import pc from 'picocolors';
-import { resolveState, statePath, describeStatePath, resolveProjectRoot } from '../modules/state/index.js';
+import {
+  resolveState, statePath, describeStatePath, resolveProjectRoot, detectProject, isPlaceholderCheck,
+  NO_REAL_CHECK, SET_CHECK_HINT,
+} from '../modules/state/index.js';
 import {
   loadEnforcementMode, readStoredEnforcement, parseJsonLoose, findGenericKeys, genericKeyMessage,
 } from '../modules/guards/index.js';
@@ -152,6 +155,9 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   if (isPartEnabled(parts, 'style')) {
     for (const f of checkCodeStyle(root)) add(f.id, f.status, f.message);
   }
+  if (isPlaceholderCheck(detectProject(root).verificationCommand)) {
+    add('checks:placeholder', 'warn', `${NO_REAL_CHECK}. ${SET_CHECK_HINT}`);
+  }
 
   // nativ hooks on every installed CLI
   for (const f of checkCliHooks(root, hasBinary)) {
@@ -172,7 +178,8 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   const drift = checkInstructionDrift(root);
   const warned = new Set(drift.findings.filter((f) => f.severity === 'warn').map((f) => f.file));
   if (warned.size) {
-    add('instructions:drift', 'warn', `${warned.size} rule file${warned.size === 1 ? '' : 's'} contradict or drift from `
+    const noun = warned.size === 1 ? 'file' : 'files';
+    add('instructions:drift', 'warn', `${warned.size} rule ${noun} contradict or drift from `
       + `AGENTS.md (${[...warned].join(', ')}). Run \`nativ check instructions\` for the lines.`);
   } else if (drift.files.length) {
     add('instructions:drift', 'ok', `Other tools' rule files agree with AGENTS.md (${drift.files.length} checked)`);

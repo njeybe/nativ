@@ -14,6 +14,7 @@ export * from '../../core/caller.js';
 export * from '../../core/critical-list.js';
 export * from '../../scanner/context-builder.js';
 export * from '../../scanner/detector.js';
+export * from '../../scanner/detectors/placeholder-check.js';
 export * from '../../scanner/types.js';
 export * from './state-names.js';
 export * from './state-paths.js';

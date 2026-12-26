@@ -142,7 +142,7 @@ export function detectProject(targetDir: string): ProjectInfo {
     architecturePattern,
     keyDirectories,
     verificationCommand,
-    verificationNote: serviceCheck.note,
+    verificationNote: [ecoResult.verificationNote, serviceCheck.note].filter(Boolean).join('; ') || undefined,
     repositoryType,
     monorepoWorkspaces,
     detectedOrmConfig,

@@ -4,12 +4,12 @@ import { resolveAssetDir } from '../modules/state/index.js';
 import pc from 'picocolors';
 import {
   detectProject, buildContextContent, bootstrapState, resolveState, LEGACY_DIRS, adoptNotes,
-  resolveStateHome,
+  resolveStateHome, isPlaceholderCheck, checkTools, NO_REAL_CHECK, SET_CHECK_HINT,
 } from '../modules/state/index.js';
-import type { BootstrapResult } from '../modules/state/index.js';
+import type { BootstrapResult, ProjectInfo } from '../modules/state/index.js';
 import {
   applySetup, resolveSetupClis, stampManaged, ensureSubagentsDir, installTasteBundle, readStateTemplate,
-  seedContext, seedSubagentGuides, seedUiSpecs,
+  seedContext, seedSubagentGuides, seedUiSpecs, defaultHasBinary,
 } from '../modules/setup/index.js';
 import type { SetupResult } from '../modules/setup/index.js';
 import { writeSettings } from '../modules/settings/index.js';
@@ -87,6 +87,19 @@ export function fillJsonTemplate(template: string, values: Record<string, string
     if (!Object.hasOwn(values, name)) return placeholder;
     return JSON.stringify(values[name]).slice(1, -1);
   });
+}
+
+/** Detection notes, a missing real check, and check tools not installed on this computer. */
+export function checkReportLines(info: ProjectInfo, hasBinary: (name: string) => boolean): string[] {
+  const lines: string[] = [];
+  if (info.verificationNote) lines.push(pc.yellow(`! Detection note: ${info.verificationNote}`));
+  if (isPlaceholderCheck(info.verificationCommand)) {
+    lines.push(pc.yellow(`! ${NO_REAL_CHECK}. ${SET_CHECK_HINT}`));
+  }
+  for (const tool of checkTools(info.verificationCommand)) {
+    if (!hasBinary(tool)) lines.push(pc.yellow(`! The check needs ${tool}, which is not installed on this computer.`));
+  }
+  return lines;
 }
 
 // Scans an existing git codebase; returns the rules still pending. Never throws.
@@ -188,6 +201,7 @@ export function initProject(targetDirArg?: string, options: InitOptions = {}): I
     say(pc.dim('  ├─ Manifests Scanned: ') + pc.dim(projectInfo.ecosystemManifests.join(', ')));
   }
   say(pc.dim('  └─ Verification Gate: ') + pc.cyan(projectInfo.verificationCommand));
+  for (const line of checkReportLines(projectInfo, options.detectBinary ?? defaultHasBinary)) say(line);
   say('');
 
   // 2. Create the external state first, unless the user asks for the legacy layout
