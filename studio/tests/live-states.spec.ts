@@ -261,7 +261,6 @@ test('the age line updates each minute', async ({ page }) => {
   await expect(notice).toContainText('Snapshot from 2 min ago')
 })
 
-
 test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
   await connect(page)
   await page.evaluate(() => caches.open('old-shell'))
@@ -346,7 +345,10 @@ test.describe('Models states', () => {
     await page.goto(host.address + '/#page=Models')
     const models = page.locator('.models')
     await expect(models).toContainText('No provider connected.')
-    await expect(models).toContainText('Connect a provider in the terminal to change models.')
+    await expect(models).toContainText('Choose a provider to connect your first model.')
+    await expect(
+      models.locator('.model-notice').getByRole('button', { name: 'Manage providers' }),
+    ).toBeVisible()
     await expect(models).not.toContainText('Couldn’t load providers.')
     await expect(models.getByRole('button', { name: /Backend/ })).toBeVisible()
   })
