@@ -70,8 +70,6 @@ const DATA_INTERP = new RegExp(`(^|[\\s;&|(/\\\\])(${DATA_WORDS})(\\.exe)?(\\s+(
 const MARKER =/<<(-?)[ \t]*(["']?)(\\?)(\w+)\2/y;
 // Where a heredoc body is plain data: a file write, a commit or issue message, nativ.
 const CAT_FILE = /^\s*cat\b[^|]*>/;
-// A write into a process substitution runs its code, so it is never a data sink.
-const PROC_SUBST = />\s*>?\(/;
 const TEE_FILE = /^\s*tee\b(\s+-\w+)*\s+[^-\s|]/;
 const GIT_FILE = /^\s*git\s+(commit|tag)\b.*\s(-F|--file[=\s])\s*-(\s|$)/;
 const GH_FILE = /^\s*gh\s.*(--body-file|-F)[\s=]+-(\s|$)/;
@@ -81,7 +79,7 @@ const GH_SUBST = /^\s*gh\s.*\s(-t|-b|-m|--title|--body|--message)[\s=]*"\$\(\s*c
 function isSink(before: string, rest: string, inQuote: boolean): boolean {
   if (inQuote) return GIT_SUBST.test(before) || GH_SUBST.test(before);
   const line = `${before}${rest}`;
-  if (line.includes('|') || PROC_SUBST.test(line)) return false;
+  if (line.includes('|')) return false;
   const sinks = [CAT_FILE, TEE_FILE, GIT_FILE, GH_FILE, NATIV_CMD];
   return sinks.some((p) => p.test(line));
 }
@@ -158,14 +156,6 @@ interface Heredoc {
   closed: boolean;
   quoted: boolean;
   sink: boolean;
-  target: string | null;
-}
-
-// The file a sink line writes to, from a redirect or tee.
-function writtenFile(line: string): string | null {
-  const redirect = />>?\s*["']?([^\s"'<>;&|]+)/.exec(line);
-  const tee = /^\s*tee\b(\s+-\w+)*\s+["']?([^\s"'<>;&|-][^\s"'<>;&|]*)/.exec(line);
-  return redirect?.[1] ?? tee?.[2] ?? null;
 }
 
 // Index where the closing delimiter line ends, or -1 when it never closes.
@@ -192,21 +182,8 @@ function readMarker(text: string, at: number, cmdStart: number, inQuote: boolean
   if (inQuote && !isSink(before, rest, true)) return null;
   const bodyEnd = closeLineEnd(text, lineEnd + 1, m[4], m[1] === '-');
   const sink = !inQuote ? isSink(before, rest, false) : true;
-  const target = writtenFile(before + rest);
-  return {
-    before,
-    rest,
-    lineEnd,
-    bodyEnd,
-    closed: bodyEnd >= 0,
-    quoted: m[2] + m[3] !== '',
-    sink,
-    target,
-  };
+  return { before, rest, lineEnd, bodyEnd, closed: bodyEnd >= 0, quoted: m[2] + m[3] !== '', sink };
 }
-
-// Most heredocs one command may hold and still be judged as notes.
-const MAX_HEREDOCS = 16;
 
 // Real heredoc markers: outside quotes, comments and arithmetic (one quoted commit form).
 function findHeredocs(text: string): Heredoc[] {
@@ -215,7 +192,7 @@ function findHeredocs(text: string): Heredoc[] {
   let arith = 0;
   let cmdStart = 0;
   let i = 0;
-  while (i < text.length && docs.length < MAX_HEREDOCS) {
+  while (i < text.length && docs.length < 2) {
     const c = text[i];
     if (c === '\\') {
       i += quote === "'" ? 1 : 2;
@@ -258,136 +235,13 @@ function lastLine(text: string): string {
   return text.slice(text.lastIndexOf('\n') + 1);
 }
 
-// The file is run later in this command, by name or by a glob that matches it.
-function runsLater(command: string, target: string): boolean {
-  const name = (target.split(/[\\/]/).pop() ?? target).toLowerCase();
-  const flat = command.replace(QUOTE_CHARS, '').toLowerCase();
-  if (flat.split(name).length > 2) return true;
-  const words = flat.split(/[\s;&|()<>`]+/);
-  return words.some((w) => /[*?]/.test(w) && globToRegExp(w).test(name));
-}
-
-function globToRegExp(glob: string): RegExp {
-  const body = glob.split('').map((c) => {
-    if (c === '*') return '.*';
-    if (c === '?') return '.';
-    return c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }).join('');
-  return new RegExp(`^${body}$`, 'i');
-}
-
-// A closed heredoc to a data sink is data, unless the command runs the file it writes.
-function isCut(command: string, doc: Heredoc): boolean {
-  if (!doc.closed || !doc.sink) return false;
-  if (doc.target === null) return true;
-  return !runsLater(command, doc.target) && !hiddenPath(doc.target);
-}
-
-// Words that run a file, a folder of files, or code read from stdin.
-const FILE_RUNNER = new RegExp(`^(${RUN_WORDS}|source|\\.|run-parts)(\\.exe)?$`, 'i');
-// Args a shell would expand or glob: a variable, a substitution, a pattern, a tilde.
-const UNREADABLE_ARG = /[$`*?[\]{}%~]/;
-// Words before the command word that do not change what runs.
-const LEADING_WORD = /^(\w+=|-\S*|sudo|wsl(\.exe)?|env|exec|command|builtin|time|nohup|xargs)$/i;
-const SEGMENT_END = /[;&|()\n`]+/;
-const QUOTE_CHARS = /[\\'"]/g;
-
-function cleanPath(path: string): string {
-  const trimmed = path.replace(/^(\.\/)+/, '').replace(/\/+$/, '');
-  return trimmed === '' ? '.' : trimmed;
-}
-
-// The arg names one of the written files, or a folder that holds one.
-function namesWritten(arg: string, targets: string[]): boolean {
-  const folder = cleanPath(arg);
-  return targets.some((target) => {
-    const file = cleanPath(target);
-    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '.';
-    return folder === '.' || file === folder || dir === folder || dir.startsWith(`${folder}/`);
-  });
-}
-
-function runsUnreadable(segment: string, targets: string[]): boolean {
-  const words = segment.trim().split(/\s+/);
-  const at = words.findIndex((word) => !LEADING_WORD.test(word));
-  if (at < 0) return false;
-  const runner = words[at];
-  if (!FILE_RUNNER.test(runner) && !/[\\/]/.test(runner)) return false;
-  return words.slice(at + 1).some((arg) => UNREADABLE_ARG.test(arg) || namesWritten(arg, targets));
-}
-
-// Text outside the bodies runs a file or folder whose name cannot be read plainly.
-function runsUnreadableFile(outside: string, targets: string[]): boolean {
-  const plain = outside.replace(QUOTE_CHARS, '');
-  return plain.split(SEGMENT_END).some((segment) => runsUnreadable(segment, targets));
-}
-
-// A plain note: letters, digits, dots, dashes and folders, ending .md or .txt; no dot folder.
-const NAME = /[\w-]+(\.[\w-]+)*/.source;
-const NOTE_PATH = `(\\.{1,2}\\/)*(${NAME}\\/)*${NAME}\\.(md|txt)`;
-const NOTE_ONLY = new RegExp(`^${NOTE_PATH}$`, 'i');
-const NOTE_WRITE = new RegExp(`^(?:cat\\s*>>?\\s*|tee(?:\\s+-a)?\\s+)(${NOTE_PATH})$`, 'i');
-// Plain steps that run no file: echo, printf, folders, listings, git add, commit, status, log, push.
-const WORD = /[\w.,:@+=/-]+/.source;
-const PATH_WORD = /[\w.][\w./-]*/.source;
-const FLAG = /--oneline|--short|-s|-u|-n\s+\d+/.source;
-const QUOTED_MSG = /"[\w .,:!'@%+=/-]*"/.source;
-const PLAIN_RUN = new RegExp([
-  `^(echo|printf)(\\s+${WORD})*$`,
-  `^(mkdir|cd|ls|wc|true)(\\s+${WORD})*$`,
-  `^git\\s+add((\\s+(-A|--all|-u))|(\\s+${PATH_WORD}))*$`,
-  `^git\\s+commit(\\s+(-a|-am|-m\\s+${QUOTED_MSG}|-am\\s+${QUOTED_MSG}))+$`,
-  `^git\\s+(status|log)(\\s+(${FLAG}))*$`,
-  `^git\\s+push(\\s+(${FLAG}))*\\s+[\\w][\\w-]*((\\s+(${FLAG}))|(\\s+${PATH_WORD}))*$`,
-].join('|'), 'i');
-const MARKERS = /<<-?\s*(["']?)\\?\w+\1/g;
-const RUN_BREAK = /&&|;|\n/;
-
-// A file under a dot folder, such as .git/hooks, runs later through git, so its body is never data.
-function hiddenPath(target: string): boolean {
-  return target.split(/[\\/]/).some((part) => part.startsWith('.') && part !== '.' && part !== '..');
-}
-
-// Several heredocs pass only when each is a closed, quoted note and every other run is a plain step.
-// Nothing can run the notes then, so their text does not matter.
-function isNotesOnly(command: string, docs: Heredoc[]): boolean {
-  if (docs.length >= MAX_HEREDOCS) return false;
-  const notes = docs.every((doc) => doc.closed && doc.quoted && doc.target !== null
-    && NOTE_ONLY.test(doc.target));
-  if (!notes) return false;
-  const runs = withoutBodies(command, docs).replace(MARKERS, '').split(RUN_BREAK)
-    .map((run) => run.trim())
-    .filter((run) => run !== '');
-  const writes = runs.filter((run) => NOTE_WRITE.test(run));
-  return writes.length === docs.length && runs.every((run) => NOTE_WRITE.test(run) || PLAIN_RUN.test(run));
-}
-
-// Several heredocs are cut only as plain notes; otherwise the whole text is judged as 3.9.0 did.
-// A lone heredoc is cut only when no run in this command can reach the file it writes.
-function cutBodies(command: string, docs: Heredoc[]): Heredoc[] {
-  if (docs.length > 1) return isNotesOnly(command, docs) ? docs : [];
-  const targets = docs.flatMap((doc) => (doc.target === null ? [] : [doc.target]));
-  const outside = withoutBodies(command, docs.filter((doc) => doc.closed));
-  if (runsUnreadableFile(outside, targets)) return [];
-  return docs.filter((doc) => isCut(command, doc));
-}
-
-function withoutBodies(command: string, cut: Heredoc[]): string {
-  let out = '';
-  let from = 0;
-  for (const doc of cut) {
-    out += command.slice(from, doc.lineEnd);
-    from = doc.bodyEnd;
-  }
-  return out + command.slice(from);
-}
-
 // Stdin is code only for an interpreter with no script; other heredoc bodies are data.
-function readStdin(command: string, docs: Heredoc[]): Stdin {
-  const cut = cutBodies(command, docs);
-  const text = withoutBodies(command, cut);
-  let isCode = PIPE_TO_INTERP.test(text.replace(/['"]/g, ''));
+function readStdin(command: string): Stdin {
+  let text = command;
+  let isCode = PIPE_TO_INTERP.test(command.replace(/['"]/g, ''));
+  let expands = false;
   let shellWords = isCode;
+  const docs = findHeredocs(command);
   for (const doc of docs) {
     const feeds = FEEDS_INTERP.test(doc.before.trimEnd())
       || PIPE_TO_INTERP.test(doc.rest.replace(/['"]/g, ''));
@@ -395,20 +249,19 @@ function readStdin(command: string, docs: Heredoc[]): Stdin {
     const dataOnly = feeds && DATA_INTERP.test(doc.before.trimEnd());
     shellWords = shellWords || (feeds && !dataOnly);
   }
-  const expands = cut.some((doc) => !doc.quoted && EXPANDS.test(command.slice(doc.lineEnd, doc.bodyEnd)));
-  const here = text.indexOf('<<<');
-  if (here >= 0 && FEEDS_INTERP.test(lastLine(text.slice(0, here)).trimEnd())) {
+  // Only a lone, closed heredoc feeding a known data sink is cut out.
+  if (docs.length === 1 && docs[0].closed && docs[0].sink) {
+    const doc = docs[0];
+    const body = command.slice(doc.lineEnd, doc.bodyEnd);
+    expands = !doc.quoted && EXPANDS.test(body);
+    text = command.slice(0, doc.lineEnd) + command.slice(doc.bodyEnd);
+  }
+  const here = command.indexOf('<<<');
+  if (here >= 0 && FEEDS_INTERP.test(lastLine(command.slice(0, here)).trimEnd())) {
     isCode = true;
     shellWords = true;
   }
   return { text, isCode, expands, shellWords };
-}
-
-// Names the matched word in a refusal; a key variable is named by its kind, never its value.
-function dumpWordMatch(plain: string): string | null {
-  const hit = PAYLOAD.exec(plain);
-  if (!hit) return null;
-  return hit[2] ? `environment dump word ${hit[2]}` : 'a nativ key variable name';
 }
 
 function normalize(command: string): string {
@@ -464,7 +317,7 @@ export function credentialReadReason(command: string): string | null {
   if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {
     return because('credential store command');
   }
-  const stdin = readStdin(command, findHeredocs(command));
+  const stdin = readStdin(command);
   if (stdin.expands) return because('key or command substitution in an expanding heredoc');
   const piped = stdin.isCode;
   const view = stripDataQuotes(stdin.text, piped).replace(/\s+/g, ' ').trim();
@@ -473,13 +326,10 @@ export function credentialReadReason(command: string): string | null {
     return because('key variable or environment dump');
   }
   if (ENV_DUMP.test(plain)) return because('environment dump command');
-  if (piped && stdin.shellWords) {
-    const named = dumpWordMatch(plain);
-    if (named) return because(`${named} in code run by a shell`);
+  if (piped && stdin.shellWords && PAYLOAD.test(plain)) {
+    return because('environment dump word or key name in code run by a shell');
   }
-  if (piped && KEY_RE.test(plain)) {
-    return because('a nativ key variable name in code run by an interpreter');
-  }
+  if (piped && KEY_RE.test(plain)) return because('key name in code run by an interpreter');
   if (plain.split(/[;&|]+/).some(readsKey)) return because('key name printed or searched');
   return null;
 }
