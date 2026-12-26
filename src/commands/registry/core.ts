@@ -446,6 +446,10 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--task <id>', help: 'One task with every attempt' },
       { flags: '--pm', help: 'PM approval rate, flags and score' },
       { flags: '--hotspots', help: 'Files that change, carry findings, violations or grow too large' },
+      {
+        flags: '--report <period>',
+        help: 'Business report: this-week, last-week or milestone (with --milestone)',
+      },
       { flags: '--json', help: 'Output as JSON' },
     ],
     load: async () => (await import('../scorecard.js')).runScorecard as Fn,

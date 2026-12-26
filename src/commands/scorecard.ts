@@ -9,7 +9,8 @@ import {
   readEvents, scoresWithRollup, scorecardTrend, type ScorecardTrend, type Scorecard,
 } from '../modules/insights/index.js';
 import {
-  buildHotspotReport, buildScorecard, routingText, type ScorecardOptions, type ScorecardResult,
+  buildHotspotReport, buildScorecard, businessReport, localTimeZone, renderBusinessReport, routingText,
+  type ScorecardOptions, type ScorecardResult,
 } from '../modules/app/index.js';
 import { readShadow, renderOwnerShadow } from '../modules/insights/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
@@ -67,15 +68,26 @@ function runHotspotsCli(root: string, options: ScorecardOptions): void {
   console.log(options.json ? JSON.stringify(result.report, null, 2) : renderHotspots(result.report));
 }
 
+/** `nativ scorecard --report <period>`: the business report as plain text, or JSON. */
+function runReportCli(root: string, period: string, options: ScorecardOptions): void {
+  const report = businessReport(root, {
+    period, milestoneId: options.milestone, now: new Date(), timeZone: localTimeZone(),
+  });
+  if ('error' in report) return fail(report.error);
+  console.log(options.json ? JSON.stringify(report, null, 2) : renderBusinessReport(report));
+}
+
 /** `nativ scorecard`: first try, scope, cost and quality per role and model. */
 export function runScorecard(
-  targetDirArg?: string, options: ScorecardOptions & { pm?: boolean; hotspots?: boolean } = {},
+  targetDirArg?: string,
+  options: ScorecardOptions & { pm?: boolean; hotspots?: boolean; report?: string } = {},
 ): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
   if (options.pm) {
     console.log(pmScorecardText(root));
     return;
   }
+  if (options.report) return runReportCli(root, options.report, options);
   if (options.hotspots) return runHotspotsCli(root, options);
   const result = buildScorecard(root, options);
   if ('error' in result) return fail(result.error);

@@ -98,6 +98,7 @@ import {
   handleBenchmarksSummary, handleHomeStats, handleScorecard, handleScorecardTask, handleUsage,
 } from './routes/scorecard-routes.js';
 import { handleHome, handleHomeSave } from './routes/home-routes.js';
+import { handleBusinessReport } from './routes/report-routes.js';
 import {
   handleLearningDecide, handleLearnings, handleStyleDecide, handleTaskRelease,
 } from './routes/decide-routes.js';
@@ -375,6 +376,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           return sendJson(res, 200, handleScorecard(root, url.searchParams));
         case 'GET /api/pipeline/scorecard/task':
           return sendJson(res, 200, handleScorecardTask(root, url.searchParams));
+        case 'GET /api/pipeline/report':
+          return sendJson(res, 200, handleBusinessReport(root, url.searchParams));
         case 'GET /api/pipeline/usage':
           return sendJson(res, 200, handleUsage(root));
         case 'GET /api/pipeline/digest':
@@ -530,6 +533,7 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
           '/api/pipeline/review/run', '/api/pipeline/learnings', '/api/pipeline/learnings/decide',
           '/api/pipeline/style/decide', '/api/pipeline/tasks/release',
           '/api/pipeline/scorecard', '/api/pipeline/scorecard/task', '/api/pipeline/usage',
+          '/api/pipeline/report',
           '/api/pipeline/queue', '/api/pipeline/queue/start', '/api/pipeline/queue/stop', '/api/pipeline/queue/pause', '/api/pipeline/stop',
           '/api/pipeline/agents', '/api/pipeline/inbox',
           '/api/pipeline/proofs', '/api/pipeline/proofs/artifact', '/api/pipeline/proofs/decide',

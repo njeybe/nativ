@@ -4311,6 +4311,19 @@
         "choices": null
       },
       {
+        "flags": "--report <period>",
+        "description": "Business report: this-week, last-week or milestone (with --milestone)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--json",
         "description": "Output as JSON",
         "required": false,
@@ -4324,7 +4337,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ scorecard [options] [targetDir]\n\nFirst try, scope, cost and quality per role and model\n\nOptions:\n  --by <by>         role, model, effort or both (default both)\n  --milestone <id>  Only this milestone\n  --since <date>    Only events from this day (YYYY-MM-DD)\n  --task <id>       One task with every attempt\n  --pm              PM approval rate, flags and score\n  --hotspots        Files that change, carry findings, violations or grow too\n                    large\n  --json            Output as JSON\n  -h, --help        display help for command\n"
+    "help": "Usage: nativ scorecard [options] [targetDir]\n\nFirst try, scope, cost and quality per role and model\n\nOptions:\n  --by <by>          role, model, effort or both (default both)\n  --milestone <id>   Only this milestone\n  --since <date>     Only events from this day (YYYY-MM-DD)\n  --task <id>        One task with every attempt\n  --pm               PM approval rate, flags and score\n  --hotspots         Files that change, carry findings, violations or grow too\n                     large\n  --report <period>  Business report: this-week, last-week or milestone (with\n                     --milestone)\n  --json             Output as JSON\n  -h, --help         display help for command\n"
   },
   {
     "name": "nativ eval",
