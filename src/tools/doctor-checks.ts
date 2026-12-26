@@ -8,7 +8,7 @@ import {
 } from '../modules/state/index.js';
 import {
   parseJsonLoose, loadEnforcementMode, readStoredEnforcement, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
-  collectCommandEntries, checkCommandPaths,
+  collectCommandEntries, checkCommandPaths, checkContractDrift,
 } from '../modules/guards/index.js';
 import {
   SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, MCP_SERVER_NAME, AGENT_FILES, PLUGIN_INSTALL_STEP, firstToken,
@@ -290,6 +290,18 @@ function readJsonFile(file: string): Record<string, any> | null {
 }
 
 /** True when the project holds nativ-managed Claude files: hooks, a nativ MCP entry or role agents. */
+/** Information only: names the backend languages whose API routes drift cannot read. */
+export function apiDriftChecks(root: string): DoctorCheck[] {
+  const notChecked = checkContractDrift(root, { ui: false }).api.notChecked ?? [];
+  if (!notChecked.length) return [];
+  return [{
+    id: 'contracts:drift',
+    status: 'info',
+    message: 'API drift is checked for JavaScript and TypeScript. '
+      + `Not checked in this project: ${notChecked.join(', ')}.`,
+  }];
+}
+
 export function hasClaudeProjectFiles(root: string): boolean {
   const settingsFile = path.join(root, '.claude', 'settings.json');
   const settings = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : '';

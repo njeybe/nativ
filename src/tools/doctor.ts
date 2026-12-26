@@ -20,6 +20,7 @@ import type { ProviderDeps } from '../modules/execution/index.js';
 import {
   safetyChecks, accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles,
   defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks, heartbeatChecks, hookedClis,
+  apiDriftChecks,
 } from './doctor-checks.js';
 import type { DoctorCheck, SafetyOptions } from './doctor-checks.js';
 
@@ -184,6 +185,8 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   } else if (drift.files.length) {
     add('instructions:drift', 'ok', `Other tools' rule files agree with AGENTS.md (${drift.files.length} checked)`);
   }
+
+  for (const c of apiDriftChecks(root)) checks.push(c);
 
   // Providers
   const providers = createProviders(options.providerDeps);
