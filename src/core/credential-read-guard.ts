@@ -70,6 +70,8 @@ const DATA_INTERP = new RegExp(`(^|[\\s;&|(/\\\\])(${DATA_WORDS})(\\.exe)?(\\s+(
 const MARKER =/<<(-?)[ \t]*(["']?)(\\?)(\w+)\2/y;
 // Where a heredoc body is plain data: a file write, a commit or issue message, nativ.
 const CAT_FILE = /^\s*cat\b[^|]*>/;
+// A write into a process substitution runs its code, so it is never a data sink.
+const PROC_SUBST = />\s*>?\(/;
 const TEE_FILE = /^\s*tee\b(\s+-\w+)*\s+[^-\s|]/;
 const GIT_FILE = /^\s*git\s+(commit|tag)\b.*\s(-F|--file[=\s])\s*-(\s|$)/;
 const GH_FILE = /^\s*gh\s.*(--body-file|-F)[\s=]+-(\s|$)/;
@@ -79,7 +81,7 @@ const GH_SUBST = /^\s*gh\s.*\s(-t|-b|-m|--title|--body|--message)[\s=]*"\$\(\s*c
 function isSink(before: string, rest: string, inQuote: boolean): boolean {
   if (inQuote) return GIT_SUBST.test(before) || GH_SUBST.test(before);
   const line = `${before}${rest}`;
-  if (line.includes('|')) return false;
+  if (line.includes('|') || PROC_SUBST.test(line)) return false;
   const sinks = [CAT_FILE, TEE_FILE, GIT_FILE, GH_FILE, NATIV_CMD];
   return sinks.some((p) => p.test(line));
 }
@@ -259,8 +261,9 @@ function lastLine(text: string): string {
 // The file is run later in this command, by name or by a glob that matches it.
 function runsLater(command: string, target: string): boolean {
   const name = (target.split(/[\\/]/).pop() ?? target).toLowerCase();
-  if (command.toLowerCase().split(name).length > 2) return true;
-  const words = command.split(/[\s;&|()<>`"']+/);
+  const flat = command.replace(QUOTE_CHARS, '').toLowerCase();
+  if (flat.split(name).length > 2) return true;
+  const words = flat.split(/[\s;&|()<>`]+/);
   return words.some((w) => /[*?]/.test(w) && globToRegExp(w).test(name));
 }
 
@@ -279,6 +282,54 @@ function isCut(command: string, doc: Heredoc): boolean {
   return doc.target === null || !runsLater(command, doc.target);
 }
 
+// Words that run a file, a folder of files, or code read from stdin.
+const FILE_RUNNER = new RegExp(`^(${RUN_WORDS}|source|\\.|run-parts)(\\.exe)?$`, 'i');
+// Args a shell would expand or glob: a variable, a substitution, a pattern, a tilde.
+const UNREADABLE_ARG = /[$`*?[\]{}%~]/;
+// Words before the command word that do not change what runs.
+const LEADING_WORD = /^(\w+=|-\S*|sudo|wsl(\.exe)?|env|exec|command|builtin|time|nohup|xargs)$/i;
+const SEGMENT_END = /[;&|()\n`]+/;
+const QUOTE_CHARS = /[\\'"]/g;
+
+function cleanPath(path: string): string {
+  const trimmed = path.replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+  return trimmed === '' ? '.' : trimmed;
+}
+
+// The arg names one of the written files, or a folder that holds one.
+function namesWritten(arg: string, targets: string[]): boolean {
+  const folder = cleanPath(arg);
+  return targets.some((target) => {
+    const file = cleanPath(target);
+    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '.';
+    return folder === '.' || file === folder || dir === folder || dir.startsWith(`${folder}/`);
+  });
+}
+
+function runsUnreadable(segment: string, targets: string[]): boolean {
+  const words = segment.trim().split(/\s+/);
+  const at = words.findIndex((word) => !LEADING_WORD.test(word));
+  if (at < 0) return false;
+  const runner = words[at];
+  if (!FILE_RUNNER.test(runner) && !/[\\/]/.test(runner)) return false;
+  return words.slice(at + 1).some((arg) => UNREADABLE_ARG.test(arg) || namesWritten(arg, targets));
+}
+
+// Text outside the bodies runs a file or folder whose name cannot be read plainly.
+function runsUnreadableFile(outside: string, targets: string[]): boolean {
+  const plain = outside.replace(QUOTE_CHARS, '');
+  return plain.split(SEGMENT_END).some((segment) => runsUnreadable(segment, targets));
+}
+
+// Bodies are cut only when no run in this command can reach the file they write.
+function cutBodies(command: string, docs: Heredoc[]): Heredoc[] {
+  if (docs.length > MAX_HEREDOCS) return [];
+  const targets = docs.flatMap((doc) => (doc.target === null ? [] : [doc.target]));
+  const outside = withoutBodies(command, docs.filter((doc) => doc.closed));
+  if (runsUnreadableFile(outside, targets)) return [];
+  return docs.filter((doc) => isCut(command, doc));
+}
+
 function withoutBodies(command: string, cut: Heredoc[]): string {
   let out = '';
   let from = 0;
@@ -292,7 +343,7 @@ function withoutBodies(command: string, cut: Heredoc[]): string {
 // Stdin is code only for an interpreter with no script; other heredoc bodies are data.
 function readStdin(command: string): Stdin {
   const docs = findHeredocs(command);
-  const cut = docs.length > MAX_HEREDOCS ? [] : docs.filter((doc) => isCut(command, doc));
+  const cut = cutBodies(command, docs);
   const text = withoutBodies(command, cut);
   let isCode = PIPE_TO_INTERP.test(text.replace(/['"]/g, ''));
   let shellWords = isCode;

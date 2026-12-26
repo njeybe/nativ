@@ -262,4 +262,21 @@ const fedKey = guard.credentialReadReason("cat <<'EOF' | bash\nNATIV_OPENAI_API_
 assert.match(fedKey, /Rule matched: a nativ key variable name in code run by a shell/);
 assert.doesNotMatch(fedKey, /NATIV_OPENAI/);
 assert.equal(credentialReadReason("bash <<'EOF'\nset\nEOF"), REASON, 'fed heredoc stays refused');
+// A harmless heredoc before a script that dumps the environment, run under a name the guard
+// cannot match plainly: a variable, quotes, a folder, or a process substitution.
+const harmless = "cat > a.md <<'EOF'\nhello\nEOF\n";
+const runBypass = [
+  `${harmless}cat > b.sh <<'EOF'\nprintenv\nEOF\nF=b; bash $F.sh`,
+  `${harmless}cat > b.sh <<'EOF'\nprintenv\nEOF\nbash b''.sh`,
+  `${harmless}cat > d/b <<'EOF'\nprintenv\nEOF\nrun-parts d`,
+  `${harmless}cat > >(bash) <<'EOF'\nenv\nEOF`,
+  "cat > >(bash) <<'EOF'\nenv\nEOF",
+];
+for (const c of runBypass) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+// Harmless notes stay allowed when a later command runs git or gh with a variable.
+const notesThenGit = [
+  "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngit add $F",
+  "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngh pr view $N",
+];
+for (const c of notesThenGit) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
 console.log('credential-read-guard: ok');
