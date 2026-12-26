@@ -50,6 +50,71 @@ test('a past decision is undone after confirming, and Cancel returns focus', asy
   await expect(page.locator('.decision-undo')).toContainText('Undone')
 })
 
+async function openDecisions(page: Page) {
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  await page.getByRole('tab', { name: 'Decisions' }).click()
+  await expect(page.locator('.activity-card')).toContainText('A lesson for future work')
+}
+
+test('a reset undo says the reply was lost, reads the list again and sends nothing twice', async ({
+  page,
+}) => {
+  await openDecisions(page)
+  let undoes = 0
+  await page.route('**/api/digest/undo', (route) => {
+    undoes += 1
+    return route.abort('connectionreset')
+  })
+  let reads = 0
+  await page.route('**/api/digest', (route) => {
+    reads += 1
+    return route.fallback()
+  })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Undo this decision?' })
+  await dialog.getByRole('button', { name: 'Undo decision' }).click()
+  await expect(dialog).toContainText('Reply lost. Check the latest state before trying again.')
+  await expect(dialog).not.toContainText('could not be undone')
+  await expect.poll(() => reads).toBeGreaterThan(0)
+  expect(undoes).toBe(1)
+})
+
+test('a 504 on undo is not shown as a failed undo', async ({ page }) => {
+  await openDecisions(page)
+  await page.route('**/api/digest/undo', (route) =>
+    route.fulfill({
+      status: 504,
+      json: { error: 'Studio did not answer in time.', code: 'core-timeout' },
+    }),
+  )
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Undo this decision?' })
+  await dialog.getByRole('button', { name: 'Undo decision' }).click()
+  await expect(dialog).toContainText('Reply lost. Check the latest state before trying again.')
+  await expect(dialog).not.toContainText('Studio did not answer in time.')
+})
+
+test('a refused undo shows the host text', async ({ page }) => {
+  await openDecisions(page)
+  await page.route('**/api/digest/undo', (route) =>
+    route.fulfill({ status: 409, json: { error: 'This decision was already undone.' } }),
+  )
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Undo this decision?' })
+  await dialog.getByRole('button', { name: 'Undo decision' }).click()
+  await expect(dialog).toContainText('This decision was already undone.')
+})
+
+test('a lost mark-all-as-seen says the reply was lost', async ({ page }) => {
+  await openDecisions(page)
+  await page.route('**/api/digest/seen', (route) => route.abort('connectionreset'))
+  await page.getByRole('button', { name: 'Mark all as seen' }).click()
+  await expect(page.locator('.activity-card')).toContainText(
+    'Reply lost. Check the latest state before trying again.',
+  )
+})
+
 test('the Reports section opens from the page hash and copies only the report text', async ({
   page,
   context,

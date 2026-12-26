@@ -107,6 +107,15 @@ test('a date the team gave shows its finish day', async ({ page }) => {
   )
 })
 
+test('a milestone date without a task date says it is for the whole goal', async ({ page }) => {
+  host.state.milestoneOutcome = { expectedAt: '2027-01-15' }
+  await connect(page)
+  await expect(row(page, 'In progress')).toContainText(
+    'The whole goal is expected on Friday, 15 January.',
+  )
+  await expect(row(page, 'In progress')).not.toContainText('The team expects to finish on')
+})
+
 test('a milestone without a plain name says so', async ({ page }) => {
   await connect(page)
   await expect(page.locator('.business-head')).toContainText('The milestone name is not written yet.')

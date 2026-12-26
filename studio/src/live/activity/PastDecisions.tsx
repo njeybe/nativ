@@ -8,11 +8,19 @@ import { Dialog } from '../../components/ui/Dialog'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
 import { Skeleton } from '../../components/ui/Skeleton'
-import { api } from '../client'
+import { ApiError, api } from '../client'
 import { stamp, time } from '../summary'
 import { sameDay } from './history'
 import type { View } from '../view'
 import { UNWRITTEN_TEXT } from './Updates'
+
+const lostReply = 'Reply lost. Check the latest state before trying again.'
+
+// A refusal says why; any other failure may still have happened on the host.
+function writeFailure(error: unknown) {
+  if (error instanceof ApiError && error.status < 500) return error.message
+  return lostReply
+}
 
 const entrySchema = z.object({
   id: z.string(),
@@ -118,8 +126,9 @@ export function PastDecisions({ view, query, setQuery }: Props) {
     try {
       await api('digest/seen', 'POST', { ids: 'all' })
       setAttempt((value) => value + 1)
-    } catch {
-      setSeenFailure('These decisions could not be marked as seen. Try again.')
+    } catch (error) {
+      setSeenFailure(writeFailure(error))
+      setAttempt((value) => value + 1)
     } finally {
       setBusy(false)
     }
@@ -136,8 +145,9 @@ export function PastDecisions({ view, query, setQuery }: Props) {
         return { ...previous, entries }
       })
       setAsking(undefined)
-    } catch {
-      setUndoFailure('This decision could not be undone. Try again.')
+    } catch (error) {
+      setUndoFailure(writeFailure(error))
+      setAttempt((value) => value + 1)
     } finally {
       setUndoing(false)
     }
