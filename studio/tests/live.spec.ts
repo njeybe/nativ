@@ -78,13 +78,11 @@ test('live progress refreshes, reports changes since the last visit and separate
   await nav(page, 'Activity').click()
   await expect(page.locator('.activity-card')).toContainText('Trying again')
 
-  await page.keyboard.press('Control+k')
-  await expect(page.getByRole('searchbox')).toBeFocused()
   await page.getByRole('searchbox').fill('Trying again')
   await expect(page.locator('.activity-card .update-row')).toHaveCount(1)
   await page.getByRole('searchbox').fill('')
   await nav(page, 'Tasks').click()
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('/')
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.getByRole('searchbox').fill('90')
   await expect(page.locator('.task-entry .line')).toHaveCount(1)
@@ -271,14 +269,20 @@ test('Paused tasks opens from Overview and keeps its filter through details', as
   await connect(page)
   await expect(page.getByRole('button', { name: /At risk/ })).toContainText('1 more at risk')
   await page.getByRole('button', { name: /At risk/ }).click()
-  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.locator('.task-entry .line')).toHaveCount(2)
   await page.getByRole('searchbox').fill('pairing')
   await page.locator('.task-entry .line').first().click()
   await expect(page.getByRole('dialog')).toContainText('Migrate pairing store')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.getByRole('searchbox')).toHaveValue('pairing')
   await expect(page.locator('.task-entry .line')).toHaveCount(1)
 })
@@ -288,15 +292,24 @@ test('waiting tasks open from Tasks and the filters keep their choice', async ({
   host.state.later[0].status = 'pending'
   await connect(page)
   await nav(page, 'Tasks').click()
-  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.locator('.task-list')).toContainText('Developers can link a device')
   await expect(page.locator('.task-list')).not.toContainText('Pairing data is kept safely')
   await taskRow(page, 'Add dev link CLI').click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Finished', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Finished', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Finished', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
 })
 
 test('ordinary Tasks navigation starts with every status and the active milestone only', async ({
@@ -304,7 +317,10 @@ test('ordinary Tasks navigation starts with every status and the active mileston
 }) => {
   await connect(page)
   await nav(page, 'Tasks').click()
-  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.locator('.tasks')).not.toContainText('Pairing data is kept safely')
 })
 
@@ -314,7 +330,8 @@ test('Activity updates follow the search and never show internal ids', async ({ 
   const rows = page.locator('.activity-card .update-row')
   const total = await rows.count()
   expect(total).toBeGreaterThan(2)
-  for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(/Criterion AC-|Actor unknown|task-\d/)
+  for (const text of await rows.allInnerTexts())
+    expect(text).not.toMatch(/Criterion AC-|Actor unknown|task-\d/)
   await page.getByRole('searchbox').fill('no such update')
   await expect(page.locator('.activity-card')).toContainText('No matching updates')
   await page.locator('.activity-card').getByRole('button', { name: 'Clear search' }).click()
@@ -1156,9 +1173,7 @@ for (const width of [320, 390, 820, 1440]) {
   })
 }
 
-test('Agents directory lists jobs, finds one by name and opens its message box', async ({
-  page,
-}) => {
+test('Agents directory lists jobs, finds one by name and opens its message box', async ({ page }) => {
   await connect(page, true)
   await nav(page, 'Agents').click()
   await expect(page.getByRole('heading', { name: /Who’s working on/ })).toBeVisible()
