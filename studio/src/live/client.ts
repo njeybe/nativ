@@ -1,4 +1,5 @@
 import {
+  decisionSchema,
   jobReplySchema,
   STUDIO_CLIENT,
   sessionSchema,
@@ -176,6 +177,23 @@ export function decide(id: string, decision: 'approve' | 'reject', version: stri
     }
     const action = decision === 'approve' ? 'Approval' : 'Rejection'
     return { result: action + ' recorded. ' + reply.message + ' ' + states(reply.tasks) }
+  })
+}
+
+// A screen decision goes to its own route with the criterion it judges, never to the general decide route.
+export function decideScreen(task: string, criterion: string, result: 'pass' | 'fail', note: string) {
+  return submit(async () => {
+    const payload = decisionSchema.parse({ task, criterion, result, note: note.trim() || undefined })
+    await api('proofs/decide', 'POST', payload)
+    return { result: result === 'pass' ? 'Pass recorded.' : 'Fail recorded.' }
+  })
+}
+
+// A code style rule goes to its own route; the label names the answer the owner chose.
+export function decideStyle(rule: string, follow: 'nativ' | 'codebase', label: string) {
+  return submit(async () => {
+    await api('style/decide', 'POST', { rule, follow })
+    return { result: 'Code style rule recorded: ' + label + '.' }
   })
 }
 

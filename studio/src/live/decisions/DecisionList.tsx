@@ -3,6 +3,7 @@ import { ListRow } from '../../components/ui/ListRow'
 import type { RequestCard } from '../contract'
 import { unmatchedLabel } from '../request-list'
 import { hostOnly, lowRisk } from '../ReviewList'
+import { riskWord } from './advice'
 import './decisions.css'
 
 export function DecisionList({
@@ -43,7 +44,7 @@ function rowDescription(item: RequestCard) {
     hostOnly(item) ? 'Review on this computer' : null,
     item.matched ? null : unmatchedLabel,
     item.affected,
-    item.explanation ? item.explanation.riskLevel + ' risk' : null,
+    item.explanation ? riskWord(item.explanation.riskLevel) : null,
   ]
   return parts.filter(Boolean).join(' · ')
 }
