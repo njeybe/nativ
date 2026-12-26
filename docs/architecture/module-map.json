@@ -165,6 +165,7 @@
         "src/core/canaries.ts",
         "src/core/pm-review.ts",
         "src/core/lesson-history.ts",
+        "src/core/explain/**",
         "src/governor/store.ts",
         "src/governor/types.ts",
         "src/modules/governance/**"

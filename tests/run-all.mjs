@@ -148,7 +148,7 @@ const TSX_SUITES = [
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
   'external-no-intree', 'db-diff-fk',
-  'plan-store', 'plan-store-complete', 'escalation-store', 'settings-write', 'parts', 'part-gate',
+  'plan-store', 'plan-store-complete', 'escalation-store', 'explanations', 'settings-write', 'parts', 'part-gate',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',
   'scorecard-by-effort', 'scorecard-effort', 'scorecard-effort-wiring', 'chat-lane-effort',
