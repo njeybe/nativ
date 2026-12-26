@@ -1778,7 +1778,7 @@ The hook checks every Bash and PowerShell command, in every mode, before the sco
 | Deny reading `.env*`, `*.pem`, `*.key` | Secrets stay out of agent context (the hook also checks these reads in every project; see [Secret files](#secret-files)) |
 | Ask before `Edit` or `Write` under `.ai/` and `.nativ/` | Every contract or settings change needs your yes |
 
-Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), its shell refuses commands that name `.nativ/`, and commands that read the credential store or print nativ's key variables. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
+Studio's native runner runs headless, so the terminal-only commands refuse there too. Its editor cannot write `.ai/` or `.nativ/` (in any letter case), its shell refuses commands that name `.nativ/`, and commands that read, write or delete the credential store or print nativ's key variables. The shell check is a best-effort guard against mistakes, not a sandbox: a worker that runs `node` or other programs can still reach any file the process can. Run untrusted work in a container or VM.
 
 ### Air-gap
 
@@ -1918,6 +1918,27 @@ The older id `gemini` is read as `gemini-api`.
 **Access.** nativ checks each route without reading any secret. For a CLI route it looks for the CLI on the PATH, then asks Claude Code, Codex CLI or Antigravity for its sign-in status, or checks that Gemini CLI's sign-in file exists without opening it. An API route checks that its key is saved or its `NATIV_*` variable is set. Each route is `connected`, `signed out`, `sign-in expired`, `not installed` or `could not be checked`. Access results are cached for 60 seconds in `.nativ/provider-state.json`.
 
 **API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. No command or Studio screen saves a key there yet, so set the `NATIV_` variable. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API. Set the `NATIV_` variable in the environment that runs nativ; nativ does not read it from `.env`. [SECURITY.md](../SECURITY.md) says what is and is not protected.
+
+**Saving a key.** Studio can save a key for `claude-api`, `openai-api` or `gemini-api`, for a person only. nativ asks the provider to list its models with the typed key first, and saves the key only when the provider accepts it. The check gives up after 20 seconds. An accepted key is saved in the system credential store and replaces the saved key, then nativ checks access again. If that check does not show `connected`, the save is undone: the previous key comes back, or the new entry is removed when there was none. The key is never returned or shown in a response or an error.
+
+| Result | Response | What happens |
+| :--- | :--- | :--- |
+| Accepted | `200`, `ok: true` | The key is saved and replaces the saved key |
+| Refused by the provider | `200`, `ok: false`, `KEY_REJECTED` | Nothing is saved; the saved key stays |
+| Too many requests | `200`, `ok: false`, `KEY_RATE_LIMITED` | Nothing is saved; try again later |
+| Provider not reachable, or no answer in 20 seconds | `200`, `ok: false`, `KEY_UNREACHABLE` | Nothing is saved; the saved key stays |
+| Saved, but the access check fails | `200`, `ok: false`, `KEY_NOT_SAVED` | The save is undone and the previous key is put back. If the undo fails, the reason says the previous key may not be back |
+| Save fails for another reason | `200`, `ok: false`, `KEY_NOT_SAVED` | Nothing is saved; the saved key stays |
+| Credential store unavailable | `503`, `CREDENTIAL_STORE_UNAVAILABLE` | Nothing changes; the message names the `NATIV_` variable to set instead |
+| Credential store rejects the value | `400`, `VALIDATION_ERROR` | Nothing changes |
+| Empty, over 512 characters, or with spaces, control or non-ASCII characters | `400`, `VALIDATION_ERROR` | Nothing is sent to the provider |
+| Key already set by a `NATIV_` variable | `409`, `KEY_FROM_ENVIRONMENT` | Nothing changes; unset the variable to save here |
+| Another change to the same provider is running | `409`, `KEY_CHANGE_RUNNING` | Nothing changes; try again when it ends |
+| Not a person (no owner launch cookie) | `403`, `HUMAN_KEY_REQUIRED` | Nothing changes |
+
+A `200` with `ok: false` still gives `state`, `present: false` and a `reason` in plain words. A key that is set in a `NATIV_` variable is not changed by Studio; unset the variable in the environment that runs nativ.
+
+**Removing a key.** Only a person can remove a saved key, with Studio's disconnect action or `nativ models --disconnect <provider>`. Access is checked again afterwards. A key set by a `NATIV_` variable is refused with `KEY_FROM_ENVIRONMENT`, and a removal while a save of the same provider is running is refused with `KEY_CHANGE_RUNNING`.
 
 **Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
 
