@@ -36,6 +36,24 @@ function createProject() {
 const planFile = (dir) => path.join(dir, '.ai', 'master_plan.json');
 const readPlan = (dir) => JSON.parse(fs.readFileSync(planFile(dir), 'utf8'));
 
+/** Runs a check with lstat, realpath and stat recorded; onLookup may throw to simulate a failure. */
+function withFsStub(run, onLookup = () => {}) {
+  const lookups = [];
+  const originals = { lstatSync: fs.lstatSync, realpathSync: fs.realpathSync, statSync: fs.statSync };
+  for (const name of Object.keys(originals)) {
+    fs[name] = (...args) => {
+      lookups.push(String(args[0]));
+      onLookup(String(args[0]));
+      return originals[name](...args);
+    };
+  }
+  try {
+    return { result: run(), lookups };
+  } finally {
+    Object.assign(fs, originals);
+  }
+}
+
 async function add(dir, title, flags = []) {
   try {
     const args = [cliPath, 'task', 'add', title, dir, '--json', ...flags];
@@ -169,6 +187,20 @@ try {
     assert.equal(refused.ok, false, bad);
     assert.ok(refused.message.includes(bad), `message names ${bad}`);
   }
+  for (const uncPath of ['//server/share/x', '\\\\server\\share\\x']) {
+    const { result, lookups } = withFsStub(() => resolveTargetPath(root, uncPath));
+    assert.equal(result.ok, false, uncPath);
+    assert.ok(result.message.includes(uncPath), `message names ${uncPath}`);
+    assert.deepEqual(lookups, [], 'a UNC path is refused with no file system call');
+  }
+  const unreadable = withFsStub(
+    () => resolveTargetPath(root, 'locked/x.ts'),
+    (p) => {
+      if (p.endsWith(path.join('locked', 'x.ts'))) throw Object.assign(new Error('unknown'), { code: 'UNKNOWN' });
+    },
+  );
+  assert.equal(unreadable.result.ok, false, 'an unreadable entry is refused');
+  assert.ok(unreadable.result.message.includes('locked/x.ts'), 'the refusal names the path');
   const traversal = await add(root, 'Escape', ['--files', '../../etc/passwd']);
   assert.equal(traversal.code, 1);
   assert.equal(traversal.json.error.code, 'INVALID_TARGET_FILE');
