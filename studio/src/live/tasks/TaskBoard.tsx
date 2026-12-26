@@ -45,7 +45,7 @@ export function detailLine(task: Work) {
   return 'Not started yet.'
 }
 
-function dateLine(task: Work) {
+export function dateLine(task: Work) {
   if (task.status === 'Done') return undefined
   return task.outcomeExpectedAt ? 'Expected ' + expected(task.outcomeExpectedAt) + '.' : 'No finish date yet.'
 }
