@@ -90,26 +90,32 @@ function packageProblem(map: ModuleMap, owner: string, target: ImportTarget): Pr
   return { what: name, message: `module ${owner} may not import ${name}` };
 }
 
-function refProblem(ctx: ModuleContext, owner: string, target: ImportTarget): Problem | null {
+// One import can break both rules: a module it may not reach and an entry it skips.
+function refProblems(ctx: ModuleContext, owner: string, target: ImportTarget): Problem[] {
   const dest = destinationOf(ctx, target);
-  if (dest === null) return packageProblem(ctx.map, owner, target);
-  if (dest.module === null || dest.module === owner) return null;
+  if (dest === null) return optional(packageProblem(ctx.map, owner, target));
+  if (dest.module === null || dest.module === owner) return [];
+  const problems: Problem[] = [];
   const { mayImport } = ctx.map.modules[owner];
   if (mayImport !== '*' && !mayImport.includes(dest.module)) {
-    return {
+    problems.push({
       what: `${owner} -> ${dest.module}: ${dest.label}`,
       message: `module ${owner} may not import module ${dest.module}`,
-    };
+    });
   }
   const entry = ctx.map.modules[dest.module].entry;
   if (dest.file !== undefined && entry !== undefined && !isEntry(entry, dest.file)) {
-    return {
+    problems.push({
       what: dest.label,
       message: `imports ${dest.file}, which is inside module ${dest.module}; `
         + `its entry is ${entry.join(', ')}`,
-    };
+    });
   }
-  return null;
+  return problems;
+}
+
+function optional(problem: Problem | null): Problem[] {
+  return problem === null ? [] : [problem];
 }
 
 function moduleEdges(ctx: ModuleContext, scope: string[]): Map<string, Map<string, Edge>> {
@@ -179,9 +185,9 @@ function ownershipHit(file: string, message: string): RuleHit {
 
 function importHits(ctx: ModuleContext, file: string, owner: string): RuleHit[] {
   return ctx.graph.refs(file).flatMap((ref) => {
-    const problem = refProblem(ctx, owner, ref.target);
-    if (problem === null) return [];
-    return [{ file, line: ref.line, text: ref.text, what: problem.what, message: problem.message }];
+    return refProblems(ctx, owner, ref.target).map((problem) => {
+      return { file, line: ref.line, text: ref.text, what: problem.what, message: problem.message };
+    });
   });
 }
 
