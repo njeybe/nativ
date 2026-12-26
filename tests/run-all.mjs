@@ -39,7 +39,7 @@ const NODE_SUITES = [
   'rules-architecture',
   'rules-modules',
   'rules-baseline',
-  'baseline-shrink', 'baseline-shrink-worktree',
+  'baseline-shrink', 'baseline-shrink-worktree', 'supervisor-baseline-shrink',
   'rules-gate',
   'check-rules',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
