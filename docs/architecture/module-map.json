@@ -166,7 +166,8 @@
         "src/core/canaries.ts",
         "src/core/pm-review.ts",
         "src/core/lesson-history.ts",
-        "src/core/explain/**",
+        "src/core/explain/format.ts",
+        "src/core/explain/store.ts",
         "src/governor/store.ts",
         "src/governor/types.ts",
         "src/modules/governance/**"
@@ -342,6 +343,7 @@
         "src/core/stop-flag.ts",
         "src/core/tier1-liaison.ts",
         "src/core/settings/role-check.ts",
+        "src/core/explain/writer.ts",
         "src/core/review/packet.ts",
         "src/core/review/review-apply.ts",
         "src/core/review/review-run.ts",
