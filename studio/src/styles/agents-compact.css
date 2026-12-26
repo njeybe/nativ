@@ -13,9 +13,6 @@
   .run-identity {
     column-gap: 10px;
   }
-  .run-identity .agent-label b {
-    font-size: var(--text-body);
-  }
   .agent-extras {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   }
@@ -48,17 +45,6 @@
   }
   .roster .switcher button {
     padding-inline: 10px;
-  }
-  .role-groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 22px;
-  }
-  .role-groups:has(> :only-child) {
-    grid-template-columns: 1fr;
-  }
-  .role-groups .status,
-  .role-groups .line small {
-    font-size: var(--text-caption);
   }
 }
 
@@ -103,21 +89,6 @@
   .time-lane {
     height: 13px;
   }
-  .time-band:last-child::after {
-    width: 7px;
-    height: 7px;
-  }
-  .failure-point {
-    width: 15px;
-    height: 15px;
-  }
-  .role-groups {
-    grid-template-columns: 1fr;
-    reading-flow: grid-rows;
-  }
-  .role-groups section:has(.Running, .Blocked) {
-    order: -1;
-  }
   .time-key {
     min-height: 46px;
   }
@@ -151,14 +122,6 @@
   .agent-board .agent-extras {
     display: none;
   }
-  .agent-board .agent-summary {
-    gap: 12px;
-    padding-inline: 2px;
-    font-size: 0.8rem;
-  }
-  .agent-summary span {
-    gap: 5px;
-  }
   .agent-board .roster {
     padding-block: 0;
   }
@@ -191,18 +154,8 @@
   .run-identity {
     gap: 5px 10px;
   }
-  .run-identity .agent-label {
-    gap: 5px 7px;
-  }
-  .run-identity .agent-label b {
-    font-size: 0.96rem;
-  }
   .run-identity .agent-task {
     font-size: 0.84rem;
-  }
-  .run-identity .model-name {
-    font-size: 0.72rem;
-    padding: 1px 5px;
   }
   .run-identity .agent-task small {
     font-size: 0.76rem;
@@ -240,12 +193,6 @@
   .roster header .field:has(.input-control) {
     width: 100%;
   }
-  .role-groups .line {
-    font-size: var(--text-small);
-  }
-  .role-groups {
-    padding-top: var(--space-4);
-  }
 }
 
 @media (max-width: 680px) and (min-height: 870px) {
@@ -254,13 +201,6 @@
   }
 }
 @media (max-width: 385px) {
-  .agent-board .agent-summary {
-    font-size: 0.75rem;
-    gap: 9px;
-  }
-  .agent-summary span {
-    gap: 3px;
-  }
   .roster .tabs-trigger span {
     display: none;
   }
@@ -282,9 +222,6 @@
   .run-identity {
     column-gap: 7px;
   }
-  .run-identity .agent-label b {
-    font-size: 0.88rem;
-  }
   .run-identity .agent-task {
     font-size: 0.8rem;
   }
@@ -293,7 +230,6 @@
   }
 }
 @media (max-width: 350px) {
-  .agent-summary button svg,
   .run-result .status svg {
     display: none;
   }
@@ -328,20 +264,6 @@
     .time-plot {
       padding-bottom: 9px;
     }
-    .last-action {
-      position: static;
-      clip-path: none;
-      grid-area: 3 / 1 / 4 / -1;
-      width: auto;
-      height: auto;
-      font-size: 0.76rem;
-      color: var(--soft);
-      padding-bottom: 14px;
-    }
-    .last-action time {
-      font-size: inherit;
-      margin-right: 6px;
-    }
   }
 }
 @media (min-width: 681px) and (max-height: 810px) {
@@ -369,10 +291,6 @@
     }
     .agent-extras .card {
       padding-block: 10px;
-    }
-    .role-groups .line {
-      min-height: 58px;
-      padding-block: 6px;
     }
   }
 }

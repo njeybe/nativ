@@ -83,45 +83,13 @@
     font-size: 0.78rem;
   }
 }
-.agent-count {
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  background: var(--subtle);
-  color: var(--soft);
-  font-size: var(--text-caption);
-  min-width: 24px;
-  height: 24px;
-}
-.brief .mark,
 .run-identity .mark {
   grid-area: icon;
   align-self: center;
   --role-icon-size: clamp(22px, 2.4cqi, 26px);
 }
-.next-models .mark,
-.blocker-owner .mark {
+.next-models .mark {
   --role-icon-size: 18px;
-}
-.agent-label {
-  display: flex;
-  align-items: center;
-  grid-area: role;
-  flex-wrap: wrap;
-  gap: 6px 11px;
-}
-.agent-label b {
-  font-size: clamp(1rem, 1.6cqi, 1.15rem);
-  letter-spacing: -0.022em;
-}
-.model-name {
-  font-size: var(--text-caption);
-  font-weight: 520;
-  line-height: 1.5;
-  color: var(--soft);
-  padding: 2px 8px;
-  border: 1px solid var(--divider);
-  border-radius: 7px;
 }
 .agent-task {
   grid-area: task;

@@ -301,9 +301,6 @@
   .monitor-grid .card {
     padding-block: var(--space-2);
   }
-  .monitor-grid .segments {
-    margin-block: var(--space-2) 0;
-  }
   .monitor-grid .monitor-runs .line {
     min-height: 64px;
     padding-block: var(--space-1);
@@ -694,22 +691,6 @@
 }
 .add-task svg {
   flex: none;
-}
-@media (max-width: 680px) {
-  .tasks .dashboard-filter select:not([data-active]) {
-    width: var(--target);
-    min-height: var(--target);
-    padding: 0;
-    color: transparent;
-  }
-  .tasks .dashboard-filter:has(select:not([data-active])) > svg:last-child {
-    display: none;
-  }
-  .tasks .dashboard-filter:has(select:not([data-active])) > svg:first-child {
-    display: block;
-    left: 50%;
-    transform: translate(-50%, -50%);
-  }
 }
 .live .ribbons {
   display: none;
