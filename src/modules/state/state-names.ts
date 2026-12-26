@@ -33,6 +33,7 @@ export const STATE_NAMES = {
   codeStyle: state('record', 'code_style.json'),
   learnings: state('record', 'learnings.json'),
   escalations: state('record', 'escalation.json'),
+  explanations: state('record', 'explanations.json'),
   ledger: state('record', '.governor_ledger.json'),
   answers: state('record', 'answers.json'),
   lessonCandidates: state('record', 'lesson_candidates.json'),

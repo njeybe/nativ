@@ -2888,6 +2888,7 @@
     "escalations": "state:escalation.json",
     "eventsDir": "settings:events",
     "eventsPruneStamp": "settings:events-prune.stamp",
+    "explanations": "state:explanations.json",
     "grants": "settings:grants",
     "inboxDir": "settings:inbox",
     "jobsDir": "settings:jobs",

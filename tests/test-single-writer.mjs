@@ -15,6 +15,7 @@ const OWNERS = {
   plan: ['src/modules/plan/plan-store.ts'],
   moduleMap: ['src/commands/plan-modules.ts'],
   escalations:['src/modules/governance/escalation-store.ts'],
+  explanations: ['src/core/explain/store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
   rulesBaseline: ['src/core/rules/rule-baseline.ts'],
   baselineHistory: ['src/core/rules/baseline-history.ts'],
