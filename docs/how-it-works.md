@@ -72,6 +72,8 @@ nativ splits the work between roles. Each role has one job and hands a clear res
 
 Each role can run on a different model, or a different AI company. See [Models](configuration.md#models).
 
+Hotspots and refactors sit beside this loop, not inside it. `nativ scorecard --hotspots` ranks the files that keep changing or carry findings, violations or size. A refactor for one of them waits for your approval, then runs as an ordinary task with three more checks that its behaviour, exports and baseline still hold. See [Hotspots and refactors](rules.md#hotspots).
+
 ## High Level Architecture
 
 This section explains the parts of nativ and how one task moves through them. The diagram shows both. The terms in it, such as worktree, gate and milestone, are explained in the text below it.

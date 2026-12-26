@@ -727,6 +727,16 @@ After the task's own check passes, `task complete` runs each command in `checks.
 
 Before a task's own check runs, `task complete` refuses with `main_checkout_edits` when the task holds a worktree and the main checkout has uncommitted changes to its target files. Files already dirty when the task started are not counted. `--no-verify` skips this check like the other change checks.
 
+A task with a `refactor` field runs three more checks after its own check passes. The field is set when a refactor proposal is approved (see [Refactor a hotspot](rules.md#refactor-a-hotspot)). Each finding fails the check and counts as an attempt. The extra runs use the same time limit as the check.
+
+| Id | Checks |
+| :--- | :--- |
+| `NATIV-REFACTOR-001` | Behaviour: tests that passed at the start commit must still pass, and acceptance evidence must be passed and not stale |
+| `NATIV-REFACTOR-002` | Exports: the names a module exports must not change unless the module map declares the new name |
+| `NATIV-REFACTOR-003` | Baseline: no new violation in the changed files, no added baseline entry, and fewer entries where the file had some at the start |
+
+Each finding names its id, module, file, line when known, the problem, the reason and the fix. Tasks without a `refactor` field run as before.
+
 #### `nativ task block`
 
 ```bash
@@ -786,12 +796,13 @@ nativ plan propose <taskId> --notes "<text>" --reason "<why>"
 nativ plan propose <taskId> --release --reason "<why>"              # blocked to pending
 nativ plan propose <taskId> --acceptance-map map.json --reason "<why>"
 nativ plan propose <taskId> --drop --replaced-by task-14 --reason "<why>"
+nativ plan propose --refactor src/services/order.ts --files src/services/pricing.ts --verify "npm test"   # a hotspot
 nativ plan approve <id>        # you only, interactive terminal
 nativ plan reject <id>         # you only, interactive terminal
 nativ plan list [--status proposed|approved|rejected] [--task <taskId>] [--json]
 ```
 
-At least one change is required, and `--reason` is required (at most 500 characters). `--drop` takes no other change option. Agents also have the MCP tool `nativ_plan_propose`; there is no approve or reject tool.
+At least one change is required, and `--reason` is required (at most 500 characters). With `--refactor` the change is the new task, and `--reason` may be left out: the hotspot's numbers are used. `--files` and `--verify` apply only to `--refactor`; see [Refactor a hotspot](rules.md#refactor-a-hotspot). `--drop` takes no other change option. Agents also have the MCP tool `nativ_plan_propose`; there is no approve or reject tool.
 
 Every change is checked when filed and again when you approve it, against the live plan: unknown or archived tasks, cycles, dependencies on dropped tasks, releasing a task that is not blocked, and dropping a completed task are refused. Approval re-checks under the plan lock, then applies and records who decided. Dropping a task that others depend on rewires them to the replacement, and the approval shows that before you confirm. A plan change never blocks a task, and triage never applies one.
 
@@ -894,6 +905,8 @@ Run [project rules](rules.md) over the checkout. Use `--files` for comma-separat
 `--rule` for one ID and `--json` for structured output. The owner can review baseline changes with
 `--accept` and an optional `--reason` in a terminal. The `modules` and `exports` rules read the module map
 written by `nativ plan modules`; without one they report a note that they check nothing.
+
+Each change to the rule baseline appends one line to `baseline-history.jsonl` in the project's state folder (`nativ where` shows the folder). A line has `at`, `taskId` when a task caused the change, `reason` (`shrink` when a completed task removed entries, `accept` for `--accept`), and the counts `byRule` and `byModule`. Without a valid module map, `byModule` has one key, `(project)`. With a map, each entry counts under its module, and an entry whose file no module owns counts under `(none)`. Lines are never rewritten, and a broken line is skipped when the history is read.
 
 #### `nativ check docs`
 
@@ -1391,9 +1404,12 @@ Shows, per role and model, how often a task passed on its first try, how far its
 
 ```bash
 nativ scorecard [targetDir] [--by role|model|effort|both] [--milestone <id>] [--since <YYYY-MM-DD>] [--task <id>] [--json]
+nativ scorecard [targetDir] --hotspots [--since <YYYY-MM-DD>] [--json]
 ```
 
 `--task <id>` lists every attempt for one task. The Studio Scorecard page shows the same numbers.
+
+`--hotspots` replaces the table with the hotspot report: files ranked by completed task changes, findings, baselined violations and lines over the 300-line limit, grouped by module. Here `--since` is the first day of the period, which is 30 days before now by default, not a filter on events as in the table. `--json` prints `{ since, hotspots }`, and each hotspot carries its path, module, score and the facts behind each part. The method and its limits are in [Hotspots](rules.md#hotspots).
 
 Time: each task gets a wall time (first to last recorded event), an active time (wall time minus check attempts and waits), and the time in checks, PM questions and your decisions. Groups show the median wall and active time. A task with no timing events reads "not measured", never 0. A decision wait is recorded only for a card opened with `--proposal <id> --task <taskId>`; a card without both is not timed.
 

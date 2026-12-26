@@ -176,6 +176,106 @@ becomes `shop-db`. Point the rules at `packages/**`.
 The full format of the map and the rules for both checks are in
 [the project rules design](architecture/project-rules.md#module-map).
 
+## Hotspots
+
+A hotspot is a source file that keeps coming up: completed tasks keep changing it, findings land in it,
+it carries baselined violations, or it is longer than the 300-line file limit. `nativ scorecard --hotspots`
+lists them.
+
+```sh
+nativ scorecard --hotspots
+nativ scorecard --hotspots --since 2026-12-01
+nativ scorecard --hotspots --json
+```
+
+The text report groups hotspots by module. Without a module map, every file is listed under `no module`.
+Each hotspot shows its score and the facts behind it. Example output:
+
+```text
+HOTSPOT  services  src/services/order.ts   score 0.82
+  14 task changes · 6 findings · 3 baselined NATIV-ARCH-001 · 480 lines (limit 300)
+  Suggested: nativ plan propose --refactor src/services/order.ts
+```
+
+The score runs from 0 to 1. Four parts make it up. Each part is scaled from 0 to 1, then weighted:
+
+| Part | Weight | What counts | Full at |
+| :--- | :--- | :--- | :--- |
+| Task changes | 0.35 | Completed tasks that changed the file in the period | 12 tasks |
+| Findings | 0.30 | Findings on the file: 3 per high, 2 per medium and 1 per low. Findings answered as declined do not count | 12 points |
+| Baselined violations | 0.20 | Entries in the rule baseline for the file, all rules together | 5 entries |
+| Size | 0.15 | Lines over the 300-line limit | 300 lines over |
+
+A file is a hotspot when its score is 0.40 or more and at least two of the four parts are above zero.
+The score is rounded to two decimals. The same history and findings always give the same order, and ties
+sort by path.
+
+The period is the 30 days before now, or the days from the `--since` date on. The date must be a real day
+in YYYY-MM-DD form. Task changes and findings count inside the period. Baselined violations and line counts
+are as they are now.
+
+The report does not know:
+
+- Why a file changes, or whether its code is good. Churn, findings and size point at where to look. They
+  are not a verdict on the code.
+- Changes that no task recorded. A task's changes come from its completion record. When that record has
+  none, nativ reads the git commits whose message names the task id. Other commits are not counted.
+- Findings nativ did not record. Only findings in the activity log count.
+- Tests, spec files, generated files, build output, docs, JSON, YAML and other non-code files. Deleted
+  files are left out.
+
+## Refactor a hotspot
+
+A refactor task changes how a hotspot is written and leaves what it does alone. nativ never starts one by
+itself. You approve each proposal first.
+
+**1. File the proposal** for a file from the report:
+
+```sh
+nativ plan propose --refactor src/services/order.ts --reason "Split pricing out of the order flow"
+```
+
+`--files` adds more target files, comma-separated. `--verify` sets the task's check. Without it, the check
+is `npm test` when `package.json` has a real `test` script. `--reason` can be left out. Then the hotspot's
+numbers are the reason.
+
+nativ refuses the proposal when the file does not exist, when it is not a hotspot in the last 30 days, when
+there is no check command, or when an open proposal already names the file. Nothing is added to the plan
+at this point.
+
+**2. Decide.** `nativ plan list --status proposed` shows the proposal. You approve it with
+`nativ plan approve <id>` or reject it with `nativ plan reject <id>`, both in your terminal. Another agent
+may review it first and hold it for you. Approval adds one pending task to the active milestone, with the
+next free task id. Its title starts with "Refactor", its target files are the file and any extra files, its
+change kind is `internal`, and its check is the one above. It also records the file and module as its
+`refactor` field.
+
+**3. What the task must keep.** The task's acceptance criteria say it: the same tests pass, the same public
+exports stay, and no new baseline entries are added. The checks below enforce these when the task completes.
+
+**4. Complete.** The worker changes only the task's files and runs `nativ task complete`. After the task's
+own check passes, three refactor checks run. Each finding blocks completion and counts as a failed attempt,
+so the usual three attempts apply. A task without a `refactor` field runs no extra check.
+
+| Finding | What it means | How to fix it |
+| :--- | :--- | :--- |
+| NATIV-REFACTOR-001 (behaviour) | A test that passed at the start commit is missing, failing or skipped now. The finding names the test. An acceptance criterion that is not passed, or has stale evidence, is also a finding | Restore the behaviour the test checks. Change the test only when the behaviour change is meant |
+| NATIV-REFACTOR-002 (exports) | A name the module exported at the start is gone, or a new name is not declared in the module map | Keep the export. If the new name is meant, the owner declares it in the module's `exports` list, as in the module map section above |
+| NATIV-REFACTOR-003 (baseline) | The rule check finds a new violation in the changed files, a baseline entry was added during the task, or the file had baselined violations at the start and this task fixed none | Fix the violation in the code instead of accepting it. Fix at least one baselined violation, so its entry goes stale |
+
+The behaviour check runs the task's check on a clean copy of the commit the task started on, and reads the
+test names from its TAP or JUnit output. When that output has no test list, or the start commit's check
+fails, nativ compares exit codes only and the output says so. Then a finding means the check passed at the
+start and fails now. With a module map, exports come from the module's entry files. Without one, they come
+from the task's own script files.
+
+**5. The baseline shrinks by itself.** When a task completes in the main checkout, or its worktree is merged
+with `nativ worktree merge <taskId>`, nativ removes the baseline entries of the task's files that no longer
+match a violation. It prints one line, such as `Rule baseline: 3 entries fixed and removed (NATIV-ARCH-001)`.
+It never adds an entry, and a failure prints one line without failing the task or the merge. A task that
+completes inside its worktree does not change the shared baseline, so the shrink happens at the merge.
+Adding entries still needs `nativ check rules --accept` in a terminal.
+
 ## Propose a rule from a lesson
 
 For a recurring mistake, supply inline JSON or a file path to the lesson command. This shell example
