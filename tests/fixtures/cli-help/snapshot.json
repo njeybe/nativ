@@ -5201,16 +5201,16 @@
     "description": "Changes to the plan: agents propose, a human approves",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] <taskId> [targetDir]  Propose a change to one task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  agree [options] [targetDir]             Agree the plan: record the open milestones and their tasks (interactive terminal only)\n  features [options] <file> [targetDir]   Write the feature map from a JSON file (owner only, interactive terminal only)\n  modules [options] [file] [targetDir]    Write the module map from a JSON file (owner only, interactive terminal only)\n  suggest-modules [targetDir]             Print a first module map from the code as JSON; writes nothing\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
+    "help": "Usage: nativ plan [options] [command]\n\nChanges to the plan: agents propose, a human approves\n\nOptions:\n  -h, --help                              display help for command\n\nCommands:\n  propose [options] [taskId] [targetDir]  Propose a change to one task, or a refactor task (it waits for a human to approve it)\n  edit [options] <taskId> [targetDir]     Architect edit of one task, applied now and recorded in the review digest\n  approve [options] <id> [targetDir]      Approve a plan change and apply it (interactive terminal only)\n  reject [options] <id> [targetDir]       Reject a plan change; the plan is not touched (interactive terminal only)\n  agree [options] [targetDir]             Agree the plan: record the open milestones and their tasks (interactive terminal only)\n  features [options] <file> [targetDir]   Write the feature map from a JSON file (owner only, interactive terminal only)\n  modules [options] [file] [targetDir]    Write the module map from a JSON file (owner only, interactive terminal only)\n  suggest-modules [targetDir]             Print a first module map from the code as JSON; writes nothing\n  list [options] [targetDir]              List plan changes; proposed ones show a fresh check\n  help [command]                          display help for command\n"
   },
   {
     "name": "nativ plan propose",
     "aliases": [],
-    "description": "Propose a change to one task (it waits for a human to approve it)",
+    "description": "Propose a change to one task, or a refactor task (it waits for a human to approve it)",
     "arguments": [
       {
         "name": "taskId",
-        "required": true,
+        "required": false,
         "variadic": false,
         "description": "",
         "defaultValue": null,
@@ -5228,10 +5228,36 @@
     "options": [
       {
         "flags": "--reason <why>",
-        "description": "Why the plan should change (at most 500 characters)",
+        "description": "Why the plan should change (at most 500 characters); a refactor defaults to its hotspot facts",
         "required": true,
         "optional": false,
-        "mandatory": true,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--refactor <file>",
+        "description": "Propose a task that refactors this hotspot file without changing behaviour",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--files <paths>",
+        "description": "With --refactor: more target files, comma-separated",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
         "negate": false,
         "variadic": false,
         "hidden": false,
@@ -5422,7 +5448,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan propose [options] <taskId> [targetDir]\n\nPropose a change to one task (it waits for a human to approve it)\n\nOptions:\n  --reason <why>                   Why the plan should change (at most 500\n                                   characters)\n  --task <taskId>                  The task where it came up\n  --by <who>                       Who proposes it (defaults to NATIV_AGENT_ID\n                                   or NATIV_ROLE)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --drop                           Drop the task (excludes every other change\n                                   option)\n  --replaced-by <taskId>           With --drop: the task that takes over its\n                                   dependents\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
+    "help": "Usage: nativ plan propose [options] [taskId] [targetDir]\n\nPropose a change to one task, or a refactor task (it waits for a human to\napprove it)\n\nOptions:\n  --reason <why>                   Why the plan should change (at most 500\n                                   characters); a refactor defaults to its\n                                   hotspot facts\n  --refactor <file>                Propose a task that refactors this hotspot\n                                   file without changing behaviour\n  --files <paths>                  With --refactor: more target files,\n                                   comma-separated\n  --task <taskId>                  The task where it came up\n  --by <who>                       Who proposes it (defaults to NATIV_AGENT_ID\n                                   or NATIV_ROLE)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --drop                           Drop the task (excludes every other change\n                                   option)\n  --replaced-by <taskId>           With --drop: the task that takes over its\n                                   dependents\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ plan edit",

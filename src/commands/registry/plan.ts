@@ -144,13 +144,18 @@ export const LEARN_RECORDS: CommandRecord[] = [
 
 export const PLAN_RECORDS: CommandRecord[] = [
   record({
-    id: 'plan.propose', path: ['plan', 'propose'], usage: 'propose <taskId> [targetDir]',
-    description: 'Propose a change to one task (it waits for a human to approve it)',
+    id: 'plan.propose', path: ['plan', 'propose'], usage: 'propose [taskId] [targetDir]',
+    description: 'Propose a change to one task, or a refactor task (it waits for a human to approve it)',
     options: [
       {
-        flags: '--reason <why>', required: true,
-        help: 'Why the plan should change (at most 500 characters)',
+        flags: '--reason <why>',
+        help: 'Why the plan should change (at most 500 characters); a refactor defaults to its hotspot facts',
       },
+      {
+        flags: '--refactor <file>',
+        help: 'Propose a task that refactors this hotspot file without changing behaviour',
+      },
+      { flags: '--files <paths>', help: 'With --refactor: more target files, comma-separated' },
       { flags: '--task <taskId>', help: 'The task where it came up' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)' },
       ADD_DEPS, REMOVE_DEPS, ADD_FILES, RETIRES, NOTES, VERIFY_TIMEOUT, VERIFY, ACCEPTANCE_MAP, RELEASE,

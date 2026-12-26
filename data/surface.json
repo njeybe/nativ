@@ -915,7 +915,7 @@
       "name": "plan propose",
       "aliases": [],
       "arguments": [
-        "taskId",
+        "taskId?",
         "targetDir?"
       ],
       "options": [
@@ -924,9 +924,11 @@
         "--add-files <paths>",
         "--by <who>",
         "--drop",
+        "--files <paths>",
         "--json",
         "--notes <text>",
         "--reason <why>",
+        "--refactor <file>",
         "--release",
         "--remove-deps <ids>",
         "--replaced-by <taskId>",
