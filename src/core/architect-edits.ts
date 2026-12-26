@@ -85,15 +85,18 @@ export interface SettleInput { escalationId: string; notes?: string; to?: 'archi
 
 const SETTLE_HUMAN_ONLY = 'only a person or an active delegation may release it';
 
+/** The owner decides these; `nativ triage` accepts them by id, so the refusal names it. */
+function ownerRefusal(id: string): string {
+  return `${id} is for the owner, so the PM cannot settle it: the owner runs "nativ triage ${id}".`;
+}
+
 function settleGuard(root: string, input: SettleInput, rec?: EscalationRecord): string | null {
   if (!input.notes?.trim()) return 'Settling an escalation needs --notes.';
   if (!rec) return `No escalation ${input.escalationId}.`;
   if (rec.status !== 'pending_review') return `${rec.id} is ${rec.status}, not pending review.`;
   if ((rec.stage ?? 'architect') !== 'pm') return `${rec.id} is for the architect, not the PM.`;
-  if (rec.type === 'missing_credential') return `${rec.id} needs the owner; the PM cannot settle it.`;
-  if (input.to !== 'architect' && escalationNeedsOwner(rec)) {
-    return `${rec.id} is for the owner, so the PM cannot settle it: the owner runs "nativ triage ${rec.id}".`;
-  }
+  if (rec.type === 'missing_credential') return ownerRefusal(rec.id);
+  if (input.to !== 'architect' && escalationNeedsOwner(rec)) return ownerRefusal(rec.id);
   if (input.release && input.to !== 'architect') return releaseGuard(root, rec.taskId, SETTLE_HUMAN_ONLY);
   return null;
 }

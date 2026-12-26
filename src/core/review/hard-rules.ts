@@ -45,11 +45,13 @@ export type HardRuleResult =
 const DB_VERB_WORDS = [
   'drops?', 'dropp(?:ed|ing)', 'removes?', 'removed', 'removing',
   'purg(?:e[sd]?|ing)', 'eras(?:e[sd]?|ing)', 'wip(?:e[sd]?|ing)', 'clear(?:s|ed|ing)?',
+  'destroy(?:s|ed|ing)?', 'prun(?:e[sd]?|ing)', 'empt(?:y|ies|ied|ying)', 'discard(?:s|ed|ing)?',
 ];
 const DB_VERB = new RegExp(`\\b(?:${DB_VERB_WORDS.join('|')})\\b`, 'i');
 const DB_OBJECT_WORDS = [
   'tables?', 'columns?', 'rows?', 'records?', 'index(?:es)?', 'indices', 'constraints?', 'databases?',
-  'schemas?', 'migrations?', 'fields?', 'collections?', '(?:customer|user|production|stored|live) data',
+  'schemas?', 'migrations?', 'fields?', 'collections?', 'views?', 'orders?', 'customers?', 'users?',
+  'accounts?', 'invoices?', '(?:customer|user|production|stored|live) data',
 ];
 const DB_OBJECT = new RegExp(`\\b(?:${DB_OBJECT_WORDS.join('|')})\\b`, 'i');
 // Checked in the text left after the excused deletions: any deletion, the old phrases and the marks.
@@ -60,17 +62,10 @@ const CODE_EXT = 'ts|tsx|js|jsx|mjs|cjs|css|html|md';
 const PATH = String.raw`(?<![\w/.-])(?:[\w.-]+\/)*[\w.-]+\.(?:${CODE_EXT})(?![\w/-]|\.\w)`;
 const PATH_LIST = String.raw`${PATH}(?:\s*(?:,|\band\b)\s*${PATH})*`;
 const FILE_PATH = new RegExp(PATH, 'gi');
-// The end, a full stop before whitespace or the end, or one of the clause words.
-const PHRASE_END = String.raw`(?=\s*(?:$|\.(?:\s|$)|\b(?:because|since|breaks|fails)\b))`;
+// The end of the text, or a full stop before whitespace or the end. Nothing else may follow the paths.
+const PHRASE_END = String.raw`(?=\s*(?:$|\.(?:\s|$)))`;
 const DELETED_PATHS = new RegExp(
   String.raw`\bdele(?:tes?|ted|ting)\s+(?:the\s+files?\s+)?(?:${PATH_LIST})${PHRASE_END}`,
-  'gi',
-);
-// The passive form counts only when its paths begin the text or a sentence, not a clause.
-const SENTENCE_START = String.raw`(?<=^|\.\s+|;\s*|\n\s*\n\s*)`;
-const PASSIVE_VERB = String.raw`(?:is|was|are|were|has\s+been|have\s+been)`;
-const PATH_DELETED = new RegExp(
-  String.raw`${SENTENCE_START}(?:the\s+files?\s+)?(?:${PATH_LIST})\s+${PASSIVE_VERB}\s+deleted${PHRASE_END}`,
   'gi',
 );
 // A sentence ends at a blank line, or at . ! ? before whitespace and a capital letter.
@@ -168,7 +163,7 @@ function scopeRule(r: ReviewRecord): HardRuleResult | null {
 
 /** Deletions of named source files are excused; the rest of the text is checked as it is. */
 function databaseChange(text: string): boolean {
-  const left = text.replace(DELETED_PATHS, ' ').replace(PATH_DELETED, ' ');
+  const left = text.replace(DELETED_PATHS, ' ');
   if (DB_WORD.test(left)) return true;
   return text.split(SENTENCE_END).some((sentence) => {
     const prose = sentence.replace(FILE_PATH, ' ');

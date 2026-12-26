@@ -26,7 +26,7 @@
 
 ### Changed
 
-- Owner escalations: a deletion goes to the owner unless it only names code files by path (`delete src/a.ts`, `delete the file src/a.ts, tests/b.mjs and tests/c.mjs`, or `src/a.ts is deleted`), and only the end, a full stop, or because, since, breaks or fails follows. A folder, a json, yml or yaml file is never excused. Any other deletion, and a drop, remove, purge, erase, wipe or clear of a database object in one sentence, goes to the owner (#122)
+- Owner escalations: only a plain order to delete whole code files by path (`delete src/a.ts` or `delete the files src/a.ts and tests/b.mjs.`, ending the text or a full stop) stays with the project manager. Every other deletion, and any drop, remove, destroy, prune, empty, discard, purge, erase, wipe or clear of a database object in one sentence, goes to the owner (#122)
 - Studio pages use plain business names and the approved business design (#104, #111). Ctrl K no longer focuses the page search; it opens Find a page
 - Settings shows your project name, Appearance and one Technical row; the project limits, Home layout and database tools moved under Technical (#104)
 
@@ -41,7 +41,8 @@
 
 ### Fixes
 
-- An escalation that is for the owner (#122) always names a command that works: `nativ triage <id>` accepts it at the project manager stage, `settle` refuses it and names that command, and `--all` gives it as the reason it is skipped.- Lessons are judged against a real baseline (#114). A baseline with fewer than 5 earlier tasks in the same role and area is unknown, shown as "vs unknown before", and is never stored as 0%. A real 0% on 5 or more tasks stays 0%
+- An escalation that is for the owner (#122) always names a command that works: `nativ triage <id>` accepts it at the project manager stage, `settle` refuses it and names that command, and `--all` gives it as the reason it is skipped.
+- Lessons are judged against a real baseline (#114). A baseline with fewer than 5 earlier tasks in the same role and area is unknown, shown as "vs unknown before", and is never stored as 0%. A real 0% on 5 or more tasks stays 0%
 - Every way to approve a lesson stores its calculated baseline: Studio, `nativ learn approve`, agent review, bulk review and the project manager's decision. The approval function needs the baseline at compile time. A lesson with no role or no files is compared with every earlier task, and archived tasks count by the role and files they had in the plan
 - A lesson approved before this fix gets its baseline once, from the tasks finished before its approval, on the next lesson pass or `nativ lessons mine`. These lessons are never expired for no gain; with 8 or more deliveries and no gain they appear as retire candidates for you to decide. The 60-day stale rule still applies. A second pass changes nothing
 - Lessons approved after this fix still expire for no gain as before, once they have 10 deliveries and no gain over a known baseline

@@ -61,6 +61,15 @@ try {
   // An ordinary pm-stage escalation still settles for the project manager.
   assert.equal(settle(setup([ordinaryPm]), 'esc-2').ok, true);
 
+  // A missing credential is the owner's too: settle refuses it with the triage command, even to the architect.
+  const credentialRoot = setup([{ ...base, id: 'esc-3', type: 'missing_credential' }]);
+  for (const extra of [{}, { to: 'architect' }]) {
+    const refusedCredential = settle(credentialRoot, 'esc-3', extra);
+    assert.equal(refusedCredential.ok, false);
+    assert.match(refusedCredential.message, /nativ triage esc-3/);
+  }
+  assert.equal(triageBlocker(credentialRoot, 'esc-3'), null);
+
   // The plan hold names the escalation id and the owner's two ways out.
   const held = ownerHeld('t1', 'esc-1');
   assert.match(held, /only the owner can decide/);
@@ -143,6 +152,25 @@ try {
     'Erase the production data',
     'Wipe the table',
     'Clear the customers table',
+    'Destroy the users table',
+    'Prune old rows from the orders table',
+    'Empty the orders table',
+    'Discard all stored orders',
+    'Drop the orders view',
+    'Remove all customers',
+    'Old orders; src/a.ts are deleted',
+    'All accounts listed in the notes, e.g. docs/accounts.md are deleted',
+    'Delete src/a.ts because the orders table is no longer needed and must go too',
+    'Delete src/a.ts since the orders go with it',
+    'FilterSelect.tsx is deleted because nothing imports it.',
+    'The file src/a.ts was deleted.',
+    'It builds. src/a.ts and src/b.ts are deleted.',
+    'Remove the stale notes; src/a.ts was deleted.',
+    'src/app/old.ts is deleted',
+    'src/a.ts and tests/b.mjs are deleted',
+    'Delete src/a.ts because nothing imports it.',
+    'delete src/a.ts breaks the build',
+    'delete src/a.ts fails',
   ];
   for (const details of dbSentences) {
     assert.equal(escalationNeedsOwner({ details }), true, details);
@@ -161,28 +189,19 @@ try {
     'Drop the old helper from src/core/review/hard-rules.ts.',
     'Remove the unused variable and keep the tests.',
     'remove the old example data',
-    'FilterSelect.tsx is deleted because nothing imports it.',
-    'The file src/a.ts was deleted.',
-    'It builds. src/a.ts and src/b.ts are deleted.',
-    'Remove the stale notes; src/a.ts was deleted.',
   ];
   for (const details of sourceSentences) {
     assert.equal(escalationNeedsOwner({ details }), false, details);
   }
 
-  // A deletion of code files is excused only with nothing after the paths. Any tail holds it.
-  const deletions = [
-    'delete a.ts',
-    'delete src/app/old.ts',
-    'delete src/a.ts and tests/b.mjs',
-    'src/app/old.ts is deleted',
-    'src/a.ts and tests/b.mjs are deleted',
-  ];
+  // A deletion of code files is excused only with nothing after the paths but the end or a full stop.
+  const deletions = ['delete a.ts', 'delete src/app/old.ts', 'delete src/a.ts and tests/b.mjs'];
   const tails = [
     ' and all orders', ', orders', ' or invoices', ' then orders', ' in production',
     '; and orders', ' (and all orders)', ') and orders', ' and the customers table', ' plus orders',
+    ' because nothing imports it', ' since nothing imports it', ' breaks the build', ' fails',
   ];
-  const endings = ['', '.', ' because nothing imports it'];
+  const endings = ['', '.'];
   for (const sentence of deletions) {
     for (const tail of tails) {
       assert.equal(escalationNeedsOwner({ details: `${sentence}${tail}` }), true, `${sentence}${tail}`);
