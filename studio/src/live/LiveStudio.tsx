@@ -4,6 +4,9 @@ import { Inspector } from '../components/Inspector'
 import { Notice } from '../components/ui/Notice'
 import { DashboardSearch } from '../components/ui/DashboardSearch'
 import { Connect } from './Connect'
+import { Palette } from './Palette'
+import { findItems, type FindActions } from './palette-search'
+import { openWeekReport } from './overview/BusinessPanel'
 import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
 import { ProjectStamp } from './ProjectStamp'
 import { Overview } from './Overview'
@@ -21,6 +24,7 @@ import { api, ApiError } from './client'
 import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
 import {
+  goTo,
   readRoute,
   routeHash,
   type Destination,
@@ -58,6 +62,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   // Lives here so the search survives a visit to Settings.
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
+  const [finding, setFinding] = useState(false)
   const data = session.snapshot
   const offline = status !== 'live'
   const panel = stack.at(-1)
@@ -106,7 +111,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   }
 
   function navigate(next: Page, filter: Filter = 'All', scope?: string) {
-    const milestone = next === 'Tasks' ? scope ?? data.active ?? '' : undefined
+    const milestone = next === 'Tasks' ? (scope ?? data.active ?? '') : undefined
     visit({ page: next, tasksTab: 'board', filter, milestone, stack: [] })
     setNotice('')
     setQuery('')
@@ -186,6 +191,24 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   }
 
   const view: View = { data, offline, navigate, open }
+  const findActions: FindActions = {
+    go: (next) => navigate(next),
+    settings: toggleSettings,
+    needsYou: () => openRequests({}),
+    decision: (id) => openRequests({ decision: id }),
+    task: (id) => open({ kind: 'task', id }),
+    technical: (tool) =>
+      goTo({ page: 'Settings', tasksTab: 'board', filter: 'All', technical: tool, stack: [] }),
+    reports: openWeekReport,
+    searchTasks: () => {
+      navigate('Tasks')
+      requestAnimationFrame(() => document.getElementById('find')?.focus())
+    },
+    refresh: async () => {
+      await refresh()
+      setNotice('Project refreshed.')
+    },
+  }
   const state = offline
     ? status === 'checking'
       ? 'Syncing'
@@ -202,6 +225,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       state={state}
       offline={offline}
       onSettings={toggleSettings}
+      onFind={() => setFinding(true)}
       plan={
         session.owner && !offline ? (
           <PlanControls plan={data.plan} refresh={refresh} />
@@ -233,9 +257,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           />
         ) : undefined
       }
-      stamp={
-        <ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />
-      }
+      stamp={<ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />}
       preferences={() =>
         session.owner ? null : <p>Read-only. To make changes, run nativ studio in a terminal.</p>
       }
@@ -275,9 +297,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             tab={tasksTab}
             query={query}
             setQuery={setQuery}
-            onChange={(filter, milestone, tab) =>
-              visit({ ...route, filter, milestone, tasksTab: tab })
-            }
+            onChange={(filter, milestone, tab) => visit({ ...route, filter, milestone, tasksTab: tab })}
           />
         )}
         {!requests && page === 'Activity' && (
@@ -293,6 +313,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           />
         )}
       </div>
+      {finding && (
+        <Palette items={findItems(data, offline, findActions)} close={() => setFinding(false)} />
+      )}
       {panel && (
         <Inspector
           label={parent ? titles[parent.kind] : requests ? 'Needs you' : page}

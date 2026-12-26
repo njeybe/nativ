@@ -1,0 +1,96 @@
+/* The finder: a dialog with one search line, grouped rows and a key hint. */
+.finder {
+  width: min(560px, calc(100vw - 24px));
+  padding: var(--space-4);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  background: var(--canvas);
+}
+.finder-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.finder-search .input-control {
+  flex: 1;
+}
+.finder-results {
+  min-height: 0;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+.finder-results section + section {
+  margin-top: var(--space-2);
+}
+.finder-group {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  color: var(--subtle);
+}
+.finder-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.finder-row {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.finder-row:hover,
+.finder-row:focus-visible {
+  background: var(--soft);
+}
+.finder-row:disabled {
+  color: var(--subtle);
+  cursor: default;
+  background: transparent;
+}
+.finder-row > span {
+  display: grid;
+  min-width: 0;
+}
+.finder-label {
+  overflow-wrap: anywhere;
+}
+.finder-row small {
+  color: var(--subtle);
+}
+.finder-empty {
+  padding: var(--space-3);
+  color: var(--subtle);
+}
+.finder-clear {
+  min-height: 44px;
+  padding-inline: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.finder-hint {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-small);
+  color: var(--subtle);
+}
+.page-search {
+  margin-bottom: var(--space-4);
+}
