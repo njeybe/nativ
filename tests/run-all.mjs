@@ -85,6 +85,7 @@ const NODE_SUITES = [
   'holder-preference', 'model-discovery', 'model-prices', 'model-tiers', 'models-command',
   'provider-access-antigravity', 'provider-access', 'provider-antigravity', 'provider-connect',
   'provider-gemini-claude', 'provider-login', 'provider-openai', 'provider-registry', 'provider-spawn',
+  'provider-error-text',
   'role-check', 'scorecard-archived-doer', 'settings', 'unknown-price',
   'agent-env', 'credential-read-guard', 'shell-edit-guard', 'credential-store', 'generic-key-check',
   'hook-credential-guard', 'network-egress', 'no-secret-sinks', 'plan-command-retires',
