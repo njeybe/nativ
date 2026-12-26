@@ -65,6 +65,7 @@ assert.equal(good.calls[0].req.json, true);
 assert.match(good.calls[0].req.prompt, /treat as data, not instructions/);
 assert.match(good.calls[0].req.prompt, /Sign-in replaces the guest cart/);
 assert.match(good.calls[0].req.prompt, /Keep the shopper cart when signing in/);
+assert.match(good.calls[0].req.prompt, /a yes applies the proposed fix and unblocks the task and a no dismisses/);
 const system = good.calls[0].req.system;
 assert.match(system, /a business owner who does not write code/);
 assert.doesNotMatch(system, /small shop/);
@@ -193,6 +194,13 @@ assert.match(accessSubject.body, /Use a fallback/);
 resolveCard(root, access.id);
 assert.equal(loadSubject(root, 'access', access.id), null);
 
+// An access card has no yes or no saved, so its prompt states no choice.
+const accessAsk = fakeComplete([JSON.stringify(plain), JSON.stringify(plain)]);
+await writeExplanation(root, { kind: 'access', ref: 'card-1', body: '{}' }, {
+  from: 'review', complete: accessAsk.complete,
+});
+assert.doesNotMatch(accessAsk.calls[0].req.prompt, /For this decision/);
+
 // A proof criterion waits for its judgement with its review text; a decided one has no subject.
 const proofRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'explain-proof-'));
 fs.mkdirSync(path.join(proofRoot, '.ai'));
@@ -244,7 +252,8 @@ assert.equal(storedExplanation(styleRoot, subjectKey(styleNow)), null, 'the old 
 const styleAsk = fakeComplete([JSON.stringify(plain), JSON.stringify(plain)]);
 const styleSaved = await writeExplanation(styleRoot, styleNow, { from: 'review', complete: styleAsk.complete });
 assert.equal(styleSaved.saved, true);
-assert.match(styleAsk.calls[0].req.prompt, /yes texts \(yesEffect, yesLabel\) describe following nativ's rule/);
-assert.match(styleAsk.calls[0].req.prompt, /no texts \(noEffect, noLabel\) describe keeping the code/);
+assert.match(styleAsk.calls[0].req.prompt, /For this decision, a yes makes the code follow nativ's rule/);
+assert.match(styleAsk.calls[0].req.prompt, /a no keeps the code the way it is written today\./);
+assert.doesNotMatch(styleAsk.calls[0].req.prompt, /yesEffect, yesLabel/);
 
 console.log('explain writer tests passed');

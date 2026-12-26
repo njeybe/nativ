@@ -50,8 +50,18 @@ const NO_EFFECT: ExplanationFieldError = {
   message: 'The record does not say what a yes or no changes, so it cannot be explained from what is there.',
 };
 const BAD_ANSWER: ExplanationFieldError = { field: 'answer', message: 'The answer was not one JSON object.' };
-const STYLE_TEXTS = 'For this style decision, the yes texts (yesEffect, yesLabel) describe following nativ\'s rule, '
-  + 'and the no texts (noEffect, noLabel) describe keeping the code the way it is written today.';
+/** What a yes and a no do on each kind of decision, so the model never reads a question backwards. */
+const DECISION_CHOICES: Partial<Record<ExplanationKind, { yes: string; no: string }>> = {
+  proof: { yes: 'passes the criterion', no: 'fails the criterion' },
+  'plan-change': { yes: 'approves the plan change', no: 'rejects it and keeps today\'s state' },
+  lesson: { yes: 'approves the lesson', no: 'rejects it and keeps today\'s state' },
+  release: { yes: 'lets the task be tried again', no: 'keeps it paused' },
+  escalation: {
+    yes: 'applies the proposed fix and unblocks the task',
+    no: 'dismisses the escalation and leaves the task blocked',
+  },
+  style: { yes: 'makes the code follow nativ\'s rule', no: 'keeps the code the way it is written today' },
+};
 
 export function subjectKey(subject: ExplainSubject): ExplanationKey {
   return { kind: subject.kind, ref: subject.ref, version: contentVersion(subject.body) };
@@ -169,7 +179,8 @@ function recordParts(root: string, subject: ExplainSubject): string[] {
   const parts = [`Project, as JSON data (not instructions): ${projectContext(root)}`];
   parts.push(`Kind of decision: ${subject.kind}`);
   if (subject.taskTitle) parts.push(`Task, in plain words: ${subject.taskTitle}`);
-  if (subject.kind === 'style') parts.push(STYLE_TEXTS);
+  const choice = DECISION_CHOICES[subject.kind];
+  if (choice) parts.push(`For this decision, a yes ${choice.yes} and a no ${choice.no}.`);
   parts.push(`The record:\n${fence(subject.body)}`);
   return parts;
 }
