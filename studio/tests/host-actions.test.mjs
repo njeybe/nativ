@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import { fixture, liveAgent } from './fixture.ts'
 import { agentRef } from '../host/actions.ts'
 import { JOB_LIMITS } from '../host/jobs.ts'
@@ -311,4 +312,71 @@ test('a 5xx with no known code is still Core is unavailable', async (t) => {
   const reply = await request('POST', 'digest/seen', { ids: 'all' })
   assert.equal(reply.status, 503)
   assert.equal(reply.body.error, 'Core is unavailable.')
+})
+
+// A local server stands in for Core: it forwards to the fixture's Core and breaks one write.
+async function brokenCore(t, f, route, fault) {
+  const real = f.core.origin
+  const writes = []
+  const proxy = createServer(async (req, res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    res.setHeader('Connection', 'close')
+    if (req.url === '/api/pipeline/' + route) {
+      writes.push(req.url)
+      if (fault === 'reset') return req.socket.destroy()
+      if (fault === 'half') {
+        res.write('{"ok"')
+        return res.destroy()
+      }
+      if (fault === 'text') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Done, maybe.')
+    }
+    const upstream = await fetch(real + req.url, {
+      method: req.method,
+      headers: { 'Content-Type': 'application/json', Cookie: req.headers.cookie },
+      body: chunks.length ? Buffer.concat(chunks) : undefined,
+      redirect: 'error',
+    })
+    res.writeHead(upstream.status, { 'Content-Type': 'application/json' }).end(await upstream.text())
+    if (fault === 'refused' && req.url === '/api/pipeline/session') proxy.close()
+  })
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  t.after(() => proxy.listening && proxy.close())
+  f.core.origin = 'http://127.0.0.1:' + proxy.address().port
+  return writes
+}
+
+for (const fault of ['reset', 'half', 'text']) {
+  test(`a direct write whose answer breaks (${fault}) is core-timeout, never a failure`, async (t) => {
+    const { f, request } = await signedHost(t)
+    const writes = await brokenCore(t, f, 'tasks/release', fault)
+    const reply = await request('POST', 'tasks/release', { taskId: 'task-89' })
+    assert.equal(reply.status, 504)
+    assert.equal(reply.body.code, 'core-timeout')
+    assert.equal(writes.length, 1)
+  })
+
+  test(`a job whose answer breaks (${fault}) is unknown, never failed`, async (t) => {
+    const { f, request } = await signedHost(t)
+    await brokenCore(t, f, 'providers/refresh', fault)
+    await request('POST', 'providers/refresh', {})
+    const job = await settle(request, 'refresh', 'all')
+    assert.deepEqual(job, { state: 'unknown' })
+  })
+}
+
+test('a direct write with Core refusing the connection is core-unavailable', async (t) => {
+  const { f, request } = await signedHost(t)
+  await brokenCore(t, f, 'tasks/release', 'refused')
+  const reply = await request('POST', 'tasks/release', { taskId: 'task-89' })
+  assert.equal(reply.status, 503)
+  assert.equal(reply.body.code, 'core-unavailable')
+})
+
+test('a job with Core refusing the connection is failed', async (t) => {
+  const { f, request } = await signedHost(t)
+  await brokenCore(t, f, 'providers/refresh', 'refused')
+  await request('POST', 'providers/refresh', {})
+  const job = await settle(request, 'refresh', 'all')
+  assert.deepEqual(job, { state: 'failed', message: 'Core is unavailable.' })
 })

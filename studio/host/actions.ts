@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { STUDIO_API_SCHEMAS } from '../../src/modules/studio-api/index.ts'
 import { HostError, SIGN_IN_AGAIN, signInAgain, validated, type Core } from './core.ts'
-import { JOB_KINDS, JOB_LIMITS, jobView, startJob } from './jobs.ts'
+import { JOB_KINDS, JOB_LIMITS, jobView, neverReached, startJob } from './jobs.ts'
 import { isRecord } from './project.ts'
 
 export type ActionInput = {
@@ -64,8 +64,12 @@ function coreCode(raw: unknown) {
   return isRecord(raw) && typeof raw.code === 'string' ? raw.code : ''
 }
 
+// A write whose answer is lost may already have changed Core: it is unknown, never a failure.
+const unknownWrite = () => new HostError(504, 'Core did not answer in time.', 'core-timeout')
+
 async function send(core: Core, route: Route, cookie: string, options: CallOptions): Promise<Reply> {
   const [method, full] = route.split(' ')
+  const isWrite = method !== 'GET'
   const path = full.replace('/api/pipeline/', '') + (options.query ? '?' + options.query : '')
   const response = await fetch(core.origin + '/api/pipeline/' + path, {
     method,
@@ -74,12 +78,13 @@ async function send(core: Core, route: Route, cookie: string, options: CallOptio
     redirect: 'error',
     signal: AbortSignal.timeout(options.limit ?? 10000),
   }).catch((err: unknown) => {
-    if (err instanceof Error && err.name === 'TimeoutError')
-      throw new HostError(504, 'Core did not answer in time.', 'core-timeout')
+    const timedOut = err instanceof Error && err.name === 'TimeoutError'
+    if (timedOut || (isWrite && !neverReached(err))) throw unknownWrite()
     throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
   })
-  const raw: unknown = await response.json().catch(() => null)
-  return { ok: response.ok, status: response.status, raw }
+  const parsed = await response.json().then((raw: unknown) => ({ raw }), () => null)
+  if (!parsed && isWrite && response.ok) throw unknownWrite()
+  return { ok: response.ok, status: response.status, raw: parsed?.raw ?? null }
 }
 
 // Core's own 5xx codes, each with its fixed text; only a 5xx without a known code is unavailable.

@@ -24,6 +24,15 @@ function keyOf(kind: JobKind, subject: string) {
   return kind + '\n' + subject
 }
 
+const NEVER_REACHED = ['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH']
+
+// Only a refused or unreachable address proves a write never reached Core; any other network error is unknown.
+export function neverReached(err: unknown) {
+  const cause = err instanceof Error ? err.cause : undefined
+  if (!(cause instanceof Error) || !('code' in cause)) return false
+  return typeof cause.code === 'string' && NEVER_REACHED.includes(cause.code)
+}
+
 function failure(err: unknown): JobView {
   if (err instanceof HostError && err.code === 'core-timeout') return { state: 'unknown' }
   const message = err instanceof HostError ? err.message : 'The job could not finish.'
