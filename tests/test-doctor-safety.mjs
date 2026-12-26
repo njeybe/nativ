@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { safetyChecks, apiDriftChecks } from '../dist/tools/doctor-checks.js';
 import { collectChecks, runDoctorChecks } from '../dist/tools/doctor.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
+import { NO_ECOSYSTEM_CHECK } from '../dist/scanner/detectors/ecosystem-detector.js';
 
 console.log('--- Starting Doctor Safety Tests ---');
 
@@ -153,6 +155,42 @@ const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }
   fs.rmSync(path.join(apiRoot, '.ai', 'api_contracts.json'));
   assert.deepEqual(apiDriftChecks(apiRoot), [], 'no API contract, no line');
   fs.rmSync(apiRoot, cleanup);
+}
+
+// The starter check warns while an open code task still has it, and is silent once a real check is set
+{
+  const starterRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-starter-'));
+  fs.mkdirSync(path.join(starterRoot, '.ai'));
+  const planFile = statePath(resolveState(starterRoot), 'plan');
+  const starterTask = (extra = {}) => ({
+    id: 'task-01', title: 'Starter task', description: '', assignedSubagent: 'backend', dependencies: [],
+    targetFiles: [], status: 'pending', verificationCommand: NO_ECOSYSTEM_CHECK, verificationKind: 'unit',
+    notes: '', ...extra,
+  });
+  const writePlan = (tasks) => fs.writeFileSync(planFile, JSON.stringify({
+    version: '1.0.0', projectName: 'starter', lastUpdated: '', overallStatus: 'in_progress',
+    activeMilestoneId: 'm1', milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks }],
+  }));
+  const placeholderCheck = async () => (await collectChecks(starterRoot, { safety, hasBinary: () => false }))
+    .find((c) => c.id === 'checks:placeholder');
+
+  writePlan([starterTask()]);
+  const warned = await placeholderCheck();
+  assert.equal(warned?.status, 'warn', 'starter plan of an unrecognised project warns');
+  assert.match(warned.message, /task-01 \(Starter task\)/);
+
+  writePlan([starterTask({ verificationCommand: 'npm test' })]);
+  assert.equal(await placeholderCheck(), undefined, 'silent after the check is replaced');
+
+  writePlan([starterTask({ verificationKind: 'docs' })]);
+  assert.equal(await placeholderCheck(), undefined, 'a documentation task needs no check');
+
+  writePlan([starterTask({ status: 'completed' })]);
+  assert.equal(await placeholderCheck(), undefined, 'a completed task is not open');
+
+  fs.rmSync(planFile);
+  assert.equal(await placeholderCheck(), undefined, 'no plan, no warning');
+  fs.rmSync(starterRoot, cleanup);
 }
 
 for (const d of [realHome, markerHome, plain]) fs.rmSync(d, cleanup);
