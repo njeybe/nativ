@@ -2,6 +2,8 @@ import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { STUDIO_API_VERSION } from '../../src/modules/studio-api/index.ts'
+import { Confirm } from '../host/confirm.ts'
+import { DEFAULT_LIMITS } from '../host/credentials.ts'
 import { Core } from '../host/core.ts'
 import { Sessions } from '../host/sessions.ts'
 import { studioHost } from '../host/server.ts'
@@ -22,6 +24,18 @@ type Options = {
   broken?: string
   // GET routes that never answer, to prove the host does not wait on them.
   hang?: string[]
+  // Answers the provider key writes; a test can plug in Core's real handler here.
+  keyRoute?: (path: string, input: Row) => Promise<{ status: number; body: Row }>
+  // Starts Studio with no terminal, so key changes are refused.
+  noTerminal?: boolean
+  limits?: Partial<typeof DEFAULT_LIMITS>
+}
+
+const KEY_WRITES = ['providers/key', 'providers/disconnect', 'providers/connect']
+const KEY_REPLIES: Record<string, Row> = {
+  'providers/key': { ok: true, source: 'system credential store', present: true },
+  'providers/disconnect': { ok: true, removed: true },
+  'providers/connect': { ok: true, state: 'connected', reason: null },
 }
 
 const REVIEW_WRITES = [
@@ -370,6 +384,11 @@ export async function fixture(options: Options = {}) {
     settingsQueries: [] as string[],
     failing: new Set<string>(),
     startedAt: at,
+    // Key writes that reached Core, by path only, so no key is kept in the fixture.
+    keyWrites: [] as string[],
+    // Lines the terminal printed, and the clock the code window reads.
+    terminal: [] as string[],
+    clock: Date.now(),
     proofReads: 0,
     detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
@@ -485,6 +504,17 @@ export async function fixture(options: Options = {}) {
         reason: input.note ?? null,
       })
       res.end(JSON.stringify({ ok: true, ...input, message: 'Decision recorded.' }))
+      return
+    }
+    if (req.method === 'POST' && human && KEY_WRITES.includes(path)) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.keyWrites.push(path)
+      const reply = options.keyRoute
+        ? await options.keyRoute(path, input)
+        : { status: 200, body: KEY_REPLIES[path] }
+      res.writeHead(reply.status).end(JSON.stringify(reply.body))
       return
     }
     if (req.method === 'POST' && human && REVIEW_WRITES.includes(path)) {
@@ -749,7 +779,13 @@ export async function fixture(options: Options = {}) {
   const core = new Core(port, state.project)
   const grant = await core.authorize('http://127.0.0.1:' + port + '/?key=' + key)
   const dist = fileURLToPath(new URL('../dist/', import.meta.url))
-  const start = () => studioHost({ core, sessions, dist })
+  const confirm = new Confirm(
+    (line) => state.terminal.push(line),
+    () => state.clock,
+  )
+  const limits = { ...DEFAULT_LIMITS, ...options.limits }
+  const start = () =>
+    studioHost({ core, sessions, dist, confirm: options.noTerminal ? undefined : confirm, limits })
   let sessions = new Sessions()
   let server = start()
   const hostPort = await listen(server)
