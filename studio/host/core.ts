@@ -42,6 +42,7 @@ import {
 } from './project.ts'
 import {
   decisionCards,
+  explainable,
   explanationKind,
   requestRaw,
   type ExplanationRead,
@@ -970,7 +971,7 @@ export class Core {
   /** One read per kind of request; a request Core answers without an explanation cannot be approved. */
   private async explanationReads(requests: RequestCard[]) {
     const groups = new Map<string, RequestCard[]>()
-    for (const card of requests) {
+    for (const card of requests.filter(explainable)) {
       const kind = explanationKind(card.source)
       groups.set(kind, [...(groups.get(kind) ?? []), card])
     }
