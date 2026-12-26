@@ -114,9 +114,47 @@ test('a milestone without a plain name says so', async ({ page }) => {
 
 test('Latest activity keeps two rows and View all opens Activity', async ({ page }) => {
   await connect(page)
-  await expect(page.locator('.latest-activity .line')).toHaveCount(2)
+  await expect(page.locator('.latest-activity .activity-row')).toHaveCount(2)
   await page.locator('.latest-activity').getByRole('button', { name: 'View all' }).click()
   await expect(page.locator('h1')).toHaveText('Activity')
+})
+
+test('a written plain problem is the bold title and no row shows a task id', async ({ page }) => {
+  host.state.outcomes['task-89'] = { problem: 'The storage owner has not replied.' }
+  await connect(page)
+  const rows = page.locator('.latest-activity .activity-row')
+  await expect(rows).toHaveCount(2)
+  for (const row of await rows.all()) {
+    await expect(row.locator('.activity-text b')).toHaveCount(1)
+    await expect(row.locator('.activity-text small')).toHaveCount(1)
+    await expect(row).not.toContainText(/task-\d+/)
+  }
+})
+
+test('without written words the second line says the team has not written them', async ({
+  page,
+}) => {
+  await connect(page)
+  const rows = page.locator('.latest-activity .activity-row')
+  await expect(rows).toHaveCount(2)
+  for (const row of await rows.all()) {
+    await expect(row.locator('.activity-text small')).toHaveText(
+      'The team has not written this in plain words yet.',
+    )
+    await expect(row).not.toContainText(/task-\d+/)
+  }
+})
+
+test('the Weekly report link and the Cost row open the report on Activity', async ({ page }) => {
+  await connect(page, true)
+  await page.getByRole('button', { name: 'Weekly report' }).click()
+  await expect(page.locator('h1')).toHaveText('Activity')
+  await expect(page).toHaveURL(/activity=reports/)
+  await page.goBack()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await row(page, 'Cost').click()
+  await expect(page.locator('h1')).toHaveText('Activity')
+  await expect(page).toHaveURL(/activity=reports/)
 })
 
 test('the Needs you button opens decisions from the keyboard', async ({ page }) => {

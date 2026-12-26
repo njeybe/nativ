@@ -1,5 +1,6 @@
 /* Overview: one business panel, then the latest activity in full-width rows. */
 .dashboard.overview {
+  --overview-inset: clamp(17px, 2.6vw, 32px);
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: none;
 }
@@ -11,9 +12,21 @@
 
 .overview-kicker {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 5px;
   min-height: var(--target);
+  padding-top: 14px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.weekly-report {
+  gap: 10px;
+  padding-inline: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 520;
 }
 
 .needs-you {
@@ -35,38 +48,44 @@
   color: var(--gold);
 }
 
-.business-panel {
-  padding: 1.5rem 1.875rem;
+/* Beats the shared .dashboard .card padding, which the design does not use here. */
+.dashboard .business-panel {
+  padding: 0 var(--overview-inset);
+  border-radius: 24px;
 }
 
 .business-head {
   display: grid;
-  gap: var(--space-1);
-  padding-bottom: var(--space-3);
+  gap: 6px;
+  padding: 24px 0 22px;
 }
 
 .business-head small {
   color: var(--soft);
+  font-size: 14px;
 }
 
 .business-panel .business-head h2 {
   margin: 0;
-  font-size: clamp(1.6rem, 2.2vw, 2rem);
-  line-height: 1.15;
+  font-size: clamp(23px, 2.7vw, 30px);
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
 }
 
 .business-panel .business-row {
   display: grid;
-  grid-template-columns: 11.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-4);
+  gap: 18px;
   width: 100%;
-  min-height: var(--target);
-  padding: 1.1rem 0;
+  padding: 19px 0;
   border: 0;
   border-top: 1px solid var(--line);
   background: transparent;
   color: inherit;
+  font-size: 15px;
+  line-height: 1.45;
   text-align: left;
 }
 
@@ -77,9 +96,10 @@
 .business-kind {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   color: var(--ink);
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 540;
 }
 
 .business-kind.wait {
@@ -96,19 +116,21 @@
 
 .business-text {
   display: grid;
-  gap: var(--space-1);
   min-width: 0;
 }
 
 .business-title {
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 560;
+  letter-spacing: -0.014em;
   overflow-wrap: anywhere;
 }
 
 .business-text small {
+  margin-top: 4px;
   color: var(--soft);
-  font-size: var(--text-small);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .business-panel .business-row .row-arrow {
@@ -124,7 +146,7 @@
 
 .latest-activity {
   display: grid;
-  gap: 0;
+  margin: 10px var(--overview-inset) 0;
 }
 
 .latest-activity header {
@@ -136,31 +158,85 @@
 
 .latest-activity h2 {
   margin: 0;
-  font-size: var(--text-heading);
+  font-size: 21px;
+  letter-spacing: -0.03em;
 }
 
-.latest-activity .line {
-  min-height: var(--target);
-  padding: var(--space-3) 0;
+.activity-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  padding: 15px 0;
+  border: 0;
   border-top: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.activity-row:hover .activity-text b {
+  text-decoration: underline;
+}
+
+.activity-text {
+  display: grid;
+  min-width: 0;
+}
+
+.activity-text b {
+  font-size: 16px;
+  font-weight: 560;
+  letter-spacing: -0.014em;
+  overflow-wrap: anywhere;
+}
+
+.activity-text small {
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.activity-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--soft);
+  font-size: 14px;
 }
 
 @media (max-width: 680px) {
-  .business-panel {
-    padding: 1rem 1.125rem;
-  }
-
   .business-panel .business-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-3);
+    gap: 6px 10px;
+    padding: 16px 0;
   }
 
   .business-kind {
     grid-column: 1 / -1;
+    font-size: 14px;
+  }
+
+  .business-title {
+    font-size: 16px;
   }
 
   .business-panel .business-row .row-arrow {
     grid-row: 2;
     grid-column: 2;
+  }
+}
+
+@media (max-width: 490px) {
+  .activity-text b {
+    font-size: 15px;
+  }
+
+  .activity-text small {
+    font-size: 13px;
   }
 }

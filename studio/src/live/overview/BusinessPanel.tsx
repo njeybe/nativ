@@ -54,6 +54,11 @@ function money(usd: number) {
   return usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
+// The weekly report is the Reports section of Activity; the hash keeps that section open.
+export function openWeekReport() {
+  location.hash = 'page=Activity&activity=reports'
+}
+
 // A date the team gave, as "Friday, 18 December"; the date has no time zone, so it is read as UTC.
 function dateLine(day: string) {
   const at = new Date(day + 'T00:00:00Z')
@@ -251,6 +256,7 @@ function CostRow({ week, onRetry }: { week: WeekState; onRetry: () => void }) {
         kind="Cost"
         title="No cost estimate is available."
         desc={unpriced}
+        onOpen={openWeekReport}
       />
     )
   }
@@ -260,6 +266,7 @@ function CostRow({ week, onRetry }: { week: WeekState; onRetry: () => void }) {
       kind="Cost"
       title={`${money(cost.usd)} estimated this week`}
       desc={joined(['Based on recorded AI use. Your bill may differ.', unpriced])}
+      onOpen={openWeekReport}
     />
   )
 }
