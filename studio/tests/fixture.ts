@@ -668,7 +668,7 @@ export async function fixture(options: Options = {}) {
         tasks: [{ id: 'task-87', title: 'Validate worktree IDs', status: 'in_progress' }],
         summary: { high: 0, medium: 1, low: 0 },
         files: [{ path: 'ids.ts', score: 2, level: 'medium', tasks: ['task-87'], added: 1, removed: 1,
-          reasons: [{ internal: 'risk reason' }] }],
+          reasons: [{ text: 'Changes how the IDs are checked.', internal: 'risk reason' }] }],
       },
       digest: { entries: [digestEntry], unread: 1 },
       status: {

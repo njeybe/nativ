@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { z } from 'zod'
 import { Card } from '../../components/ui/Card'
 import { Dialog } from '../../components/ui/Dialog'
 import { Notice } from '../../components/ui/Notice'
@@ -8,6 +9,8 @@ import { Button } from '../../components/ui/Button'
 import { ApiError, api } from '../client'
 import type { Snapshot } from '../contract'
 import { useDetail } from '../RunLog'
+import { type JobStatus, useJob } from '../useJob'
+import { goTo } from '../view'
 import { stamp } from '../summary'
 import './benchmarks.css'
 
@@ -19,13 +22,22 @@ interface Props {
 
 type Threshold = 'safe_contracts_only' | 'all_non_destructive'
 
+interface Waiting {
+  id: string
+  summary: string
+  taskName: string | null
+  needsPerson: boolean
+}
+
 interface TriageStatus {
   autoTriageEnabled: boolean
   riskThreshold: Threshold
   stats: { totalEvaluated: number; autoResolved: number; escalatedToHuman: number }
+  waiting: Waiting[]
 }
 
 const writeLost = 'Reply lost. Check the latest state before trying again.'
+const verdict = z.object({ classification: z.enum(['AUTO_RESOLVE', 'REQUIRE_HUMAN_DECISION']) })
 
 // Triage settings and what Studio has checked so far, read from Core's triage status.
 export function Triage({ data, owner, offline }: Props) {
@@ -52,6 +64,7 @@ export function Triage({ data, owner, offline }: Props) {
         Triage finds issues Studio can fix and flags the rest for you.{' '}
         {triage.autoTriageEnabled ? 'Automatic fixes are on.' : 'Automatic fixes are off.'}
       </p>
+      <TriageWaiting waiting={triage.waiting} />
       <div className="triage-grid">
         <TriageSettings triage={triage} />
         <Card className="triage-panel">
@@ -74,6 +87,128 @@ export function Triage({ data, owner, offline }: Props) {
       </div>
     </section>
   )
+}
+
+const finishedStates = ['done', 'failed', 'lost', 'unknown']
+
+function isFinished(status: JobStatus | undefined) {
+  return status !== undefined && finishedStates.includes(status.state)
+}
+
+function countWords(count: number) {
+  if (count === 0) return 'No escalations wait.'
+  return `${count} ${count === 1 ? 'escalation waits' : 'escalations wait'}.`
+}
+
+// Runs the waiting escalations one after another; a lost or unknown reply stops the run, not repeated.
+function TriageWaiting({ waiting }: { waiting: Waiting[] }) {
+  const [running, setRunning] = useState(false)
+  const [statuses, setStatuses] = useState<Record<string, JobStatus>>({})
+  const current = waiting.find(
+    (item) => !item.needsPerson && !isFinished(statuses[item.id]),
+  )
+
+  useEffect(() => {
+    if (running && !current) setRunning(false)
+  }, [running, current])
+
+  const report = useCallback((id: string, next: JobStatus) => {
+    setStatuses((previous) => ({ ...previous, [id]: next }))
+    if (next.state === 'lost' || next.state === 'unknown') setRunning(false)
+  }, [])
+
+  return (
+    <div className="triage-waiting">
+      <div className="triage-head">
+        <p className="triage-note">{countWords(waiting.length)}</p>
+        <Button variant="primary" disabled={!current || running} onClick={() => setRunning(true)}>
+          Run triage
+        </Button>
+      </div>
+      <ul className="triage-list">
+        {waiting.map((item) => (
+          <TriageRow
+            key={item.id}
+            item={item}
+            active={running && current?.id === item.id}
+            onStatus={report}
+          />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+interface RowProps {
+  item: Waiting
+  active: boolean
+  onStatus: (id: string, status: JobStatus) => void
+}
+
+function TriageRow({ item, active, onStatus }: RowProps) {
+  const job = useJob('triage', item.id)
+  const { status } = job
+
+  useEffect(() => {
+    onStatus(item.id, status)
+  }, [item.id, status, onStatus])
+
+  useEffect(() => {
+    if (active && status.state === 'idle') {
+      void job.start('triage/evaluate', { escalationId: item.id })
+    }
+  }, [active, status.state, item.id, job])
+
+  const words = rowWords(item, status)
+  return (
+    <li className="triage-row">
+      <div>
+        <b>{item.taskName ?? 'Escalation'}</b>
+        <p>{item.summary}</p>
+      </div>
+      <div className="triage-actions">
+        <span className="tech-tone" data-tone={words.tone}>
+          {words.text}
+        </span>
+        {words.link && (
+          <Button onClick={() => openNeeds(item.id)}>Open in Needs you</Button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+interface Words {
+  text: string
+  tone: 'ok' | 'wait' | 'ink' | 'bad'
+  link?: boolean
+}
+
+function rowWords(item: Waiting, status: JobStatus): Words {
+  if (item.needsPerson) return { text: 'Already needs you. Not run again.', tone: 'wait', link: true }
+  if (status.state === 'idle') return { text: 'Waiting to run', tone: 'ink' }
+  if (status.state === 'done') return doneWords(status.result)
+  if (status.state === 'failed') return { text: status.message, tone: 'bad' }
+  if (status.state === 'lost' || status.state === 'unknown') return { text: writeLost, tone: 'bad' }
+  return { text: 'Running', tone: 'ink' }
+}
+
+function doneWords(result: unknown): Words {
+  const parsed = verdict.safeParse(result)
+  if (!parsed.success) return { text: 'Studio couldn’t read this result.', tone: 'bad' }
+  if (parsed.data.classification === 'AUTO_RESOLVE') return { text: 'Settled by itself', tone: 'ok' }
+  return { text: 'Waits in Needs you', tone: 'wait', link: true }
+}
+
+// Opens the decision on the Needs you page.
+function openNeeds(id: string) {
+  goTo({
+    page: 'Overview',
+    tasksTab: 'board',
+    filter: 'All',
+    requests: { decision: 'review/' + id },
+    stack: [],
+  })
 }
 
 function TriageSettings({ triage }: { triage: TriageStatus }) {

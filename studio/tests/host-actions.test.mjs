@@ -154,7 +154,16 @@ test('the read routes answer named fields and drop Core extras', async (t) => {
     assert.doesNotMatch(JSON.stringify(body), /internal|secret|private prompt|contract text/, path)
   }
   const risk = await request('GET', 'risk')
-  assert.equal(risk.body.files[0].reasons, undefined)
+  assert.deepEqual(risk.body.files[0].reasons, ['Changes how the IDs are checked.'])
+  assert.doesNotMatch(JSON.stringify(risk.body), /internal/)
+})
+
+test('the triage status lists waiting escalations with named fields only', async (t) => {
+  const { request } = await signedHost(t)
+  const { body } = await request('GET', 'triage/status')
+  assert.deepEqual(body.waiting, [
+    { id: 'esc-1', summary: 'The proposed change needs owner review.', taskName: null, needsPerson: false },
+  ])
 })
 
 test('the usage breakdown forwards the period and zone, names its rows and drops Core extras', async (t) => {

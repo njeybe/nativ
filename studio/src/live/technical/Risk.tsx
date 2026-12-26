@@ -18,6 +18,7 @@ export interface RiskFile {
   tasks: string[]
   added?: number
   removed?: number
+  reasons: string[]
 }
 
 export interface RiskReply {
@@ -115,7 +116,11 @@ export function Risk({ data, owner, offline }: Props) {
                   {riskWords(file.level)}
                 </span>
               </div>
-              <p>No reason recorded for this file yet.</p>
+              {file.reasons.length ? (
+                file.reasons.map((reason) => <p key={reason}>{reason}</p>)
+              ) : (
+                <p>No reason recorded for this file yet.</p>
+              )}
               <div className="technical-row-actions">
                 <small>{file.path}</small>
                 <Button disabled={!taskId} onClick={() => setViewing({ file, taskId })}>
