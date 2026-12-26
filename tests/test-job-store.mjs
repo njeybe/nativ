@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  createJob, readJob, listJobs, updateJob, jobLogPath, jobKey, effectiveStatus, treeFingerprint,
+  createJob, readJob, listJobs, updateJob, jobLogPath, jobKey, effectiveStatus, treeFingerprint, runJob,
 } from '../dist/modules/gate/index.js';
+import { homeBlockedMessage } from '../dist/modules/state/index.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'job-store-'));
 const dir = path.join(tmp, 'jobs');
@@ -107,6 +108,24 @@ if (process.platform !== 'win32') {
   fs.symlinkSync(path.join(repo, 'other-dir'), linkPath, 'dir');
   assert.notEqual(treeFingerprint(repo), withLink, 're-pointing the link changes the fingerprint');
 }
+
+// A lock the home refuses: the job is lost, its log holds the blocked-folder message, and the command never runs.
+const lockHome = path.join(tmp, 'lock-home');
+fs.mkdirSync(lockHome);
+const refused = Object.assign(new Error('EACCES: permission denied'), {
+  code: 'EACCES', path: path.join(lockHome, 'check.lock'),
+});
+const blockedJob = createJob(dir, { ...base, command: 'node -e "require(\'node:fs\').writeFileSync(\'ran.txt\',\'x\')"' });
+const lost = await runJob(blockedJob.id, {
+  jobsDir: dir, home: lockHome, acquire: async () => { throw refused; },
+});
+assert.equal(lost.status, 'lost');
+assert.equal(readJob(dir, blockedJob.id).status, 'lost');
+assert.equal(
+  fs.readFileSync(jobLogPath(dir, blockedJob.id), 'utf8'),
+  `${homeBlockedMessage(refused, lockHome)}\n`,
+);
+assert.equal(fs.existsSync(path.join(tmp, 'ran.txt')), false, 'the command did not run');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('job store: ok');
