@@ -519,8 +519,7 @@ function taskSection(t: EvidenceTask): string[] {
   const unread = t.drift.notChecked ?? [];
   if (!t.drift.checked && !unread.length) {
     out.push(`**Contract drift**: not checked. ${t.drift.reason ?? ''}`.trim());
-  }
-  else if (!t.drift.issues.length) {
+  } else if (!t.drift.issues.length) {
     out.push(unread.length
       ? `**Contract drift**: API not checked for ${unread.join(', ')}.`
       : '**Contract drift**: none in the changed files.');

@@ -8,6 +8,7 @@ import { jobLogPath, readJob, updateJob, type JobRecord } from './job-store.js';
 
 export interface JobWorkerDeps extends TurnOptions {
   heartbeatMs?: number;
+  acquire?: (jobId: string, opts: TurnOptions) => Promise<() => void>;
 }
 
 const JOB_ID = /^j[0-9a-z]{4,40}$/;
@@ -31,7 +32,7 @@ export async function runJob(jobId: string, deps: JobWorkerDeps): Promise<JobRec
   let release = () => {};
   try {
     try {
-      release = await acquireTurn(jobId, deps);
+      release = await (deps.acquire ?? acquireTurn)(jobId, deps);
     } catch (err) {
       const blocked = homeBlockedMessage(err, deps.home ?? resolveStateHome());
       if (!blocked) throw err;

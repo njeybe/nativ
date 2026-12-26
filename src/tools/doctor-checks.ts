@@ -288,7 +288,6 @@ function readJsonFile(file: string): Record<string, any> | null {
   }
 }
 
-/** True when the project holds nativ-managed Claude files: hooks, a nativ MCP entry or role agents. */
 /** Information only: names the backend languages whose API routes drift cannot read. */
 export function apiDriftChecks(root: string): DoctorCheck[] {
   const notChecked = checkContractDrift(root, { ui: false }).api.notChecked ?? [];
@@ -301,6 +300,7 @@ export function apiDriftChecks(root: string): DoctorCheck[] {
   }];
 }
 
+/** True when the project holds nativ-managed Claude files: hooks, a nativ MCP entry or role agents. */
 export function hasClaudeProjectFiles(root: string): boolean {
   const settingsFile = path.join(root, '.claude', 'settings.json');
   const settings = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : '';
