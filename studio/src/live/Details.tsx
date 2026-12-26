@@ -10,7 +10,6 @@ import { RunLog, runOverview } from './RunLog'
 import { Proofs } from './Proofs'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
-import { InboxPanel } from './Inbox'
 import { RoleMark } from './RoleMark'
 import { label, stamp } from './summary'
 import type { InspectorTab, Panel, View } from './view'
@@ -75,7 +74,6 @@ export function Details({ panel, view, owner, refresh, onTabChange }: DetailsPro
     : owner
       ? undefined
       : 'Read-only. To review evidence, run nativ studio in a terminal.'
-  if (panel.kind === 'requests') return <InboxPanel view={view} owner={owner} />
   if (panel.kind === 'model') return <h2 id="detail-title">Role unavailable</h2>
   const lane = panel.kind === 'lane' ? data.lanes.find((l) => l.id === panel.id) : undefined
   const finished = panel.kind === 'lane' ? data.past.find((p) => p.id === panel.id) : undefined

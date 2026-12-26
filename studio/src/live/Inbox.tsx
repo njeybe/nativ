@@ -1,43 +1,53 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { reviewStatus, subscribeReview } from './client'
 import { decisionHistory } from './Decisions'
 import { inbox } from './request-list'
 import { ReviewList, UndoBanner, lowRisk } from './ReviewList'
 import { DecisionCard } from './decisions/DecisionCard'
-import { DecisionList } from './decisions/DecisionList'
+import { DecisionList, requestRowId } from './decisions/DecisionList'
+import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Notice } from '../components/ui/Notice'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/shadcn/Tabs'
-import type { View } from './view'
+import { stamp } from './summary'
+import type { Requests, View } from './view'
 
-type InboxTab = 'requests' | 'history'
+interface Props {
+  view: View
+  owner: boolean
+  requests: Requests
+  // The row to focus when a decision closes; cleared once focused.
+  returnTo?: string
+  onReturned: () => void
+  open: (next: Requests) => void
+  leave: () => void
+  overview: () => void
+}
 
-export function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
+export function InboxPanel({ view, owner, requests, returnTo, onReturned, open, leave, overview }: Props) {
   const status = useSyncExternalStore(subscribeReview, reviewStatus)
   const { pending, count, history } = inbox(status.fresh?.snapshot ?? view.data)
-  const [tab, setTab] = useState<InboxTab>('requests')
-  const [reviewing, setReviewing] = useState<string>()
+  const [past, setPast] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const allowed = owner && !view.offline && status.fresh?.owner !== false
   const ready = allowed && !status.busy && !status.needsRefresh
   const eligible = pending.filter(lowRisk)
-  const current = pending.find((item) => item.id === reviewing)
-  const list = reviewing === 'list' && eligible.length > 0
-  const back = () => setReviewing(undefined)
-  // Falls back to the requests tab when the history it showed is gone.
-  const shown = tab === 'history' && history.length ? 'history' : 'requests'
-  useEffect(() => {
-    if (!current && !list) setReviewing(undefined)
-  }, [current, list])
+  const current = pending.find((item) => item.id === requests.decision)
+  const list = !!requests.lowRisk && eligible.length > 0
+  const showPast = past
   useEffect(() => {
     heading.current?.focus()
-  }, [reviewing, status.result, status.error])
+  }, [requests.decision, status.result, status.error])
+  useEffect(() => {
+    if (!returnTo) return
+    const row = document.getElementById(requestRowId(returnTo))
+    ;(row ?? heading.current)?.focus()
+    onReturned()
+  }, [returnTo])
   return (
-    <>
-      <h2 id="detail-title" tabIndex={-1} ref={heading}>
-        Needs you
-      </h2>
+    <section className="requests-page" aria-label="Needs you">
       {!owner && <Notice>Read-only. To decide requests, run nativ studio in a terminal.</Notice>}
+      {view.offline && <Notice>Last update · {stamp(view.data.at)}</Notice>}
       {allowed && status.busy && <Notice>Checking the decision on this computer…</Notice>}
       {allowed && status.error && <Notice error>{status.error}</Notice>}
       {allowed && status.needsRefresh && (
@@ -46,34 +56,46 @@ export function InboxPanel({ view, owner }: { view: View; owner: boolean }) {
       {allowed && status.result && <Notice>{status.result}</Notice>}
       {ready && status.batches.map((batch) => <UndoBanner key={batch.batchId} {...batch} />)}
       {ready && list ? (
-        <ReviewList key={JSON.stringify(eligible)} items={eligible} back={back} />
+        <ReviewList key={JSON.stringify(eligible)} items={eligible} back={leave} />
       ) : current ? (
-        <DecisionCard item={current} view={view} ready={ready} back={back} />
+        <DecisionCard item={current} view={view} ready={ready} back={leave} />
       ) : (
-        <Tabs value={shown} onValueChange={(value) => setTab(value as InboxTab)}>
-          {!!history.length && (
-            <TabsList
-              variant="line"
-              aria-label="Needs you sections"
-              style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-1)' }}
-            >
-              <TabsTrigger value="requests">Your decisions</TabsTrigger>
-              <TabsTrigger value="history">Decision history ({history.length})</TabsTrigger>
-            </TabsList>
-          )}
-          <TabsContent value="requests">
-            <h3>Your decisions · {count} open</h3>
-            <DecisionList
-              items={pending}
-              ready={ready}
-              onOpen={setReviewing}
-              onReviewLowRisk={() => setReviewing('list')}
-            />
-            {!count && <EmptyState title="No decisions waiting" />}
-          </TabsContent>
-          {!!history.length && <TabsContent value="history">{decisionHistory(history)}</TabsContent>}
-        </Tabs>
+        <>
+          <div className="kicker">
+            <Button variant="link" onClick={overview}>
+              <ArrowLeft size={17} />
+              Overview
+            </Button>
+            <Button variant="link" onClick={() => setPast(!past)}>
+              {showPast ? 'Your decisions' : 'Past decisions'}
+              <ArrowRight size={17} />
+            </Button>
+          </div>
+          <section className="card requests-panel">
+            <small>{view.data.project}</small>
+            <h2 ref={heading} tabIndex={-1}>
+              Needs you
+            </h2>
+            {showPast ? (
+              <>
+                <h3>Past decisions ({history.length})</h3>
+                {decisionHistory(history)}
+                {!history.length && <EmptyState title="No decisions recorded" />}
+              </>
+            ) : (
+              <>
+                <DecisionList
+                  items={pending}
+                  ready={ready}
+                  onOpen={(id) => open({ decision: id })}
+                  onReviewLowRisk={() => open({ lowRisk: true })}
+                />
+                {!count && <EmptyState title="No decisions waiting" />}
+              </>
+            )}
+          </section>
+        </>
       )}
-    </>
+    </section>
   )
 }

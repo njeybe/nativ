@@ -1,31 +1,71 @@
+.requests-page {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.requests-page .kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--soft);
+}
+
+.requests-page .kicker .button {
+  min-height: 44px;
+  padding-inline: 0;
+}
+
+.requests-panel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.requests-panel h2 {
+  font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+  line-height: 1.25;
+  margin: 0;
+}
+
+.requests-panel h3 {
+  margin-top: var(--space-3);
+}
+
 .decision-card {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
 }
 
-.decision-card h3 {
+.decision-card h2 {
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  line-height: 1.25;
   overflow-wrap: anywhere;
+  margin: 0 0 var(--space-2);
 }
 
 .decision-card .facts {
   display: grid;
-  gap: var(--space-3);
   margin: 0;
   text-align: start;
 }
 
 .decision-card .facts > .fact {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--space-1);
-  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .decision-card .facts > .fact dt {
   font-weight: 600;
+  color: var(--ink);
 }
 
 .decision-card .facts > .fact dd {
@@ -35,15 +75,22 @@
 }
 
 .decision-card .actions {
-  margin-top: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.decision-card .actions .button {
+.decision-card .actions .button,
+.decision-card > .button {
+  width: auto;
   min-height: 44px;
-  min-width: 44px;
+  padding-inline: var(--space-4);
+}
+
+.decision-card .actions .button.warn {
+  border: 1px solid var(--coral);
+  color: var(--coral);
+  background: transparent;
 }
 
 .decision-card .confirm {
@@ -53,14 +100,58 @@
 
 .decision-list {
   display: grid;
-  gap: var(--space-2);
+  gap: 0;
   min-width: 0;
+}
+
+.decision-list > .button {
+  justify-self: start;
+  min-height: 44px;
+  margin-bottom: var(--space-2);
 }
 
 .decision-list .decision-row {
   width: 100%;
-  min-height: 44px;
+  min-height: 76px;
+  padding-block: 15px;
+  border-top: 1px solid var(--line);
   text-align: start;
+}
+
+.decision-list .decision-row .grow {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.decision-list .decision-row .grow small {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.decision-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  font-size: var(--text-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.decision-risk::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.technical {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-1);
 }
 
 .technical summary {
@@ -68,8 +159,26 @@
   cursor: pointer;
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+}
+
+.technical[open] summary svg {
+  transform: rotate(90deg);
 }
 
 .technical p {
   overflow-wrap: anywhere;
+}
+
+.technical > small,
+.technical p {
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+
+@media (max-width: 680px) {
+  .decision-card .facts > .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
 }

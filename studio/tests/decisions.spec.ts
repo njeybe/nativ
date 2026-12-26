@@ -17,7 +17,7 @@ async function openNeedsYou(page: Page) {
   await page.goto(host.issueLink(true))
   await expect(page.locator('h1')).toHaveText('Overview')
   await page.locator('.request-link').click()
-  return page.getByRole('dialog')
+  return page.getByRole('region', { name: 'Needs you' })
 }
 
 test('a question row opens one card with both choices and Technical details closed', async ({
