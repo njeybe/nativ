@@ -19,9 +19,15 @@ interface Props {
 }
 
 interface Measure {
+  id: string
   value: number
   target: number
   verdict: string
+}
+
+interface VerdictWords {
+  text: string
+  tone: 'ok' | 'wait' | 'ink'
 }
 
 interface Row {
@@ -43,6 +49,11 @@ interface ReportReply {
 }
 
 const missing = 'The team has not written this in plain words yet.'
+const verdictWords: Record<string, VerdictWords> = {
+  'On track': { text: 'Target met', tone: 'ok' },
+  'Worth a look': { text: 'Below target', tone: 'wait' },
+  'Not enough data': { text: 'Not enough data', tone: 'ink' },
+}
 const runResult = z.object({ summaryUnread: z.boolean().optional(), note: z.string().optional() })
 
 const percent = (rate: number) => `${Math.round(rate * 100)}%`
@@ -171,17 +182,22 @@ function Results({ data, onRun }: { data: Snapshot; onRun: () => void }) {
           <p className="benchmarks-note">No benchmark report yet.</p>
         )}
         <ul className="benchmarks-rows">
-          {measures.map((measure, index) => (
-            <li key={index}>
-              <div>
-                <b>{missing}</b>
-                <small>
-                  Value {percent(measure.value)} · target {percent(measure.target)}
-                </small>
-              </div>
-              <span>{measure.verdict}</span>
-            </li>
-          ))}
+          {measures.map((measure) => {
+            const words = verdictWords[measure.verdict] ?? { text: measure.verdict, tone: 'ink' }
+            return (
+              <li key={measure.id}>
+                <div>
+                  <b>{measure.id}</b>
+                  <small>
+                    Value {percent(measure.value)} · target {percent(measure.target)}
+                  </small>
+                </div>
+                <span className="tech-tone" data-tone={words.tone}>
+                  {words.text}
+                </span>
+              </li>
+            )
+          })}
         </ul>
       </Card>
     </div>
