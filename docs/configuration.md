@@ -60,7 +60,7 @@ nativ's own model calls, such as agent reviews and triage, can use your Claude C
 | `nativ risk <id>` | The changed files, riskiest first, with the reasons |
 | `nativ scorecard` | How often each role and model got it right the first time, and what it cost |
 | `nativ studio` | Open the dashboard |
-| `nativ run` | Start the queue, also available as `nativ queue start` |
+| `nativ run` | Start the queue |
 | `nativ update` | Refresh nativ's files and hooks in a project after you upgrade |
 | `nativ delegate grant` | Let the project manager decide held items for a set time (24 hours by default, 14 days at most); you run it in a terminal |
 
