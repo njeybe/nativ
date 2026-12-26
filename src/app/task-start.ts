@@ -6,7 +6,7 @@ import {
   type TargetOverlap,
 } from '../modules/plan/index.js';
 import { CircuitBreaker, withArchivedAsDone } from '../modules/gate/index.js';
-import { snapshotDirtyFiles } from './task-change-check.js';
+import { isUnderTarget, snapshotDirtyFiles } from './task-change-check.js';
 import { recordTaskStart } from '../modules/insights/index.js';
 import {
   PlanCheck, QueueOwnsLoop, QUEUE_REFUSAL, Refused, refused, findTask, editPlan, startCheckout,
@@ -87,21 +87,13 @@ export async function startTask(
   return { ok: true, taskId, agent, overlaps };
 }
 
-/** A target is a file, a folder or a glob; a glob counts by the folder before its first star. */
-function isTargetFile(file: string, target: string): boolean {
-  const t = target.replace(/\\/g, '/').replace(/\/+$/, '');
-  const star = t.indexOf('*');
-  if (star >= 0) return file.startsWith(t.slice(0, star));
-  return file === t || file.startsWith(`${t}/`);
-}
-
 /** Unfinished edits to the task's own targets stay out of a new snapshot, so they still count. */
 function withoutOwnWork(
   files: Record<string, string>, atStart: Record<string, string>, targets: string[],
 ): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [file, hash] of Object.entries(files)) {
-    const ownWork = targets.some((t) => isTargetFile(file, t)) && atStart[file] !== hash;
+    const ownWork = targets.some((t) => isUnderTarget(file, t)) && atStart[file] !== hash;
     if (!ownWork) kept[file] = hash;
   }
   return kept;
