@@ -26,6 +26,7 @@
 
 ### Changed
 
+- Owner escalations: every deletion goes to the owner unless its object is plainly a source file, folder, test or similar, with no database object in the same sentence. A deletion such as "Delete the old orders." or `DELETE orders WHERE id = 4` is held; each deletion in a text must pass by itself (#122)
 - Studio pages use plain business names and the approved business design (#104, #111). Ctrl K no longer focuses the page search; it opens Find a page
 - Settings shows your project name, Appearance and one Technical row; the project limits, Home layout and database tools moved under Technical (#104)
 

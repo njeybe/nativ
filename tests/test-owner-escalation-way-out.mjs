@@ -101,6 +101,13 @@ try {
     'Delete the customer data before the run.',
     'delete production data',
     'Keep the live data safe, then delete user data.',
+    'Delete the old orders.',
+    'DELETE orders WHERE id = 4',
+    'Wipe the order history with DELETE on payments',
+    'The cleanup script deletes old orders',
+    'delete old orders with the script',
+    'Delete the test file. Then delete all invoices.',
+    'The job deletes every customer',
   ];
   for (const details of dbSentences) {
     assert.equal(escalationNeedsOwner({ details }), true, details);
@@ -123,6 +130,8 @@ try {
     'delete the unused stories files',
     'remove the old example data',
     'Delete the example data files in studio/src/data.',
+    'FilterSelect.tsx is deleted because nothing imports it.',
+    'The unused test file was deleted.',
   ];
   for (const details of sourceSentences) {
     assert.equal(escalationNeedsOwner({ details }), false, details);
