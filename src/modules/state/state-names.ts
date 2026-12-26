@@ -26,6 +26,7 @@ export const STATE_NAMES = {
   plan: state('plan', 'master_plan.json'),
   dbSchema: state('contract', 'db_schema.json'),
   apiContracts: state('contract', 'api_contracts.json'),
+  moduleMap: state('contract', 'module_map.json'),
   uiSpecs: state('contract', 'ui_specs.md'),
   context: state('record', 'context.md'),
   codebaseMap: state('record', 'codebase_map.md'),
