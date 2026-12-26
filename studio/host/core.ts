@@ -34,7 +34,11 @@ import {
   projectData,
   projectName,
   record,
+  reviewTaskIds,
+  screenItems,
+  styleItems,
   text,
+  type ProofRead,
 } from './project.ts'
 import {
   decisionCards,
@@ -84,6 +88,23 @@ function reportRoute(failed: Map<string, string>, route: string, err?: unknown) 
   if (failed.get(route) === message) return
   failed.set(route, message)
   process.stderr.write('Studio host: ' + route + ' failed: ' + message + '\n')
+}
+
+// Proof reads a snapshot runs at once; each task's read happens once per snapshot.
+const SCREEN_READS = 4
+
+/** Maps items with at most `limit` reads in flight; results keep the order of the items. */
+async function inTurns<T, R>(items: T[], limit: number, read: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await read(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
 }
 
 /** Refuses a Core whose Studio API is missing or incompatible, so the UI is never served. */
@@ -272,6 +293,7 @@ function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
     outcome: checkedId(c.outcome, 'outcome'),
     reason: c.reason ?? null,
     stale: c.stale,
+    manualReview: c.manualReview === true,
     // A stale manual criterion needs a new decision; an older Core omits manualReview.
     review: c.outcome === 'review' || (c.manualReview === true && c.stale),
     artifacts: c.artifacts.map((a) => {
@@ -587,26 +609,32 @@ export class Core {
   }
 
   private async read(): Promise<Snapshot> {
-    const [plan, activity, attention, escalations, changes, learnings, roles, queue] = await Promise.all([
-      this.plan(),
-      this.api('activity?windowMinutes=60&limit=300').then((raw) =>
-        validated('GET /api/pipeline/activity', raw),
-      ),
-      this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
-      this.api('escalations?status=pending_review').then((raw) =>
-        validated('GET /api/pipeline/escalations', raw),
-      ),
-      this.api('plan-changes?status=all').then((raw) =>
-        validated('GET /api/pipeline/plan-changes', raw),
-      ),
-      this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
-      this.readRoles(),
-      this.api('queue').then((raw) => validated('GET /api/pipeline/queue', raw)),
-    ])
+    const [plan, activity, attention, escalations, changes, learnings, roles, queue, status] =
+      await Promise.all([
+        this.plan(),
+        this.api('activity?windowMinutes=60&limit=300').then((raw) =>
+          validated('GET /api/pipeline/activity', raw),
+        ),
+        this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
+        this.api('escalations?status=pending_review').then((raw) =>
+          validated('GET /api/pipeline/escalations', raw),
+        ),
+        this.api('plan-changes?status=all').then((raw) =>
+          validated('GET /api/pipeline/plan-changes', raw),
+        ),
+        this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
+        this.readRoles(),
+        this.api('queue').then((raw) => validated('GET /api/pipeline/queue', raw)),
+        this.api('status').then((raw) => validated('GET /api/pipeline/status', raw)),
+      ])
+    const extra = [
+      ...styleItems(status.pipeline.styleDecisions),
+      ...screenItems(await this.proofReads(plan)),
+    ]
     return snapshotSchema.parse({
       ...projectData(plan),
       ...activityData(activity),
-      requests: await this.decisions(attention, escalations, { plan, changes, learnings }),
+      requests: await this.decisions(attention, escalations, { plan, changes, learnings }, extra),
       history: decidedHistory(changes, learnings),
       roles,
       models: [],
@@ -918,11 +946,25 @@ export class Core {
 
   /** Every request that needs the owner, once, each with its saved explanation. */
   private async decisions(...inputs: Parameters<typeof ownerRequests>): Promise<RequestCard[]> {
-    const [cards, escalations, inbox] = inputs
-    const requests = ownerRequests(cards, escalations, inbox)
+    const [, , inbox] = inputs
+    const requests = ownerRequests(...inputs)
     const reads = await this.explanationReads(requests)
     const names = new Map(projectData(inbox.plan).tasks.map((t) => [t.id, t.outcomeTitle ?? null]))
     return decisionCards(requests, reads, names)
+  }
+
+  /** Each task that can have a screen, read once per snapshot; a failed read is kept as null, not thrown. */
+  private async proofReads(plan: Parsed<'GET /api/pipeline/tasks'>): Promise<ProofRead[]> {
+    return inTurns(reviewTaskIds(plan), SCREEN_READS, async (taskId) => {
+      try {
+        const proof = await this.proofs(taskId)
+        reportRoute(this.failed, 'GET /api/pipeline/proofs')
+        return { taskId, proof }
+      } catch (err) {
+        reportRoute(this.failed, 'GET /api/pipeline/proofs', err)
+        return { taskId, proof: null }
+      }
+    })
   }
 
   /** One read per kind of request; a request Core answers without an explanation cannot be approved. */

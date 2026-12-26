@@ -1617,6 +1617,48 @@ test('a request with a current explanation is approvable and carries it', async 
   assert.equal(card.explanation.yesLabel, 'Continue')
 })
 
+test('a screen to judge and a style rule each join the list once, with their answers', async (t) => {
+  const f = await host(t)
+  f.state.reviewTasks.push('task-87')
+  f.state.explanations['task-87/AC-01'] = 'none'
+  f.state.styleDecisions.push({
+    rule: 'no-raw-sql', title: 'No raw SQL', count: 2, files: ['core.ts'], command: 'nativ style scan',
+    secret: 'contract text',
+  })
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(byId).sort(), ['review/esc-1', 'screen/task-87/AC-01', 'style/no-raw-sql'])
+  assert.deepEqual(byId['screen/task-87/AC-01'].screen, {
+    criterion: 'AC-01',
+    attempt: '2026-12-21T10_00_00.000Z',
+    picture: false,
+  })
+  assert.equal(byId['screen/task-87/AC-01'].approvable, false)
+  assert.equal(byId['screen/task-87/AC-01'].explanationState, 'none')
+  assert.deepEqual(byId['style/no-raw-sql'].style, {
+    rule: 'no-raw-sql',
+    count: 2,
+    answers: ['nativ', 'codebase'],
+  })
+  assert.equal(byId['style/no-raw-sql'].explanationState, 'current')
+  assert.equal(byId['style/no-raw-sql'].approvable, true)
+  assert.doesNotMatch(JSON.stringify(snapshot.requests), /contract text|secret/)
+})
+
+test('a proof that cannot be read shows its own card and hides no other decision', async (t) => {
+  const f = await host(t)
+  f.state.reviewTasks.push('task-87')
+  f.state.failing.add('proofs')
+  f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
+  await f.signIn(true)
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const byId = Object.fromEntries(snapshot.requests.map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(byId).sort(), ['review/esc-1', 'screen/task-87/unread'])
+  assert.deepEqual(byId['screen/task-87/unread'].screen, { criterion: null, attempt: null, picture: false })
+})
+
 test('an explanation request reaches Core only for the owner and the current version', async (t) => {
   const f = await host(t)
   f.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'

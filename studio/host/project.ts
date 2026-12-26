@@ -15,6 +15,8 @@ import {
   type Explanation,
   type Lane,
   type PastRun,
+  type Proof,
+  type ProofCriterion,
   type RequestCard,
   type Verdict,
   type Work,
@@ -114,10 +116,18 @@ function plainOutcome(value: string | undefined): string | null {
   return display(value, '') || null
 }
 
+// A review entry in the acceptance map marks a criterion that a person must judge.
+function hasReviewCriterion(raw: Loose): boolean {
+  const map = isRecord(raw.acceptanceMap) ? raw.acceptanceMap : {}
+  const criteria = isRecord(map.criteria) ? map.criteria : {}
+  return Object.values(criteria).some((entry) => isRecord(entry) && entry.review !== undefined)
+}
+
 function readTask(raw: Plan['milestones'][number]['tasks'][number]) {
   const breaker = raw.circuitBreaker
   return {
     id: checkedId(raw.id, 'task id'),
+    review: hasReviewCriterion(raw),
     title: raw.title,
     role: optionalId(raw.assignedSubagent, 'task role'),
     status: taskStatus(raw.status),
@@ -144,6 +154,13 @@ function readPlan(plan: Plan) {
       tasks: m.tasks.map(readTask),
     })),
   }
+}
+
+/** Tasks of open milestones whose acceptance map holds a review criterion: only these can have a screen. */
+export function reviewTaskIds(plan: Plan): string[] {
+  return readPlan(plan)
+    .milestones.filter((m) => !m.completed && !m.archived)
+    .flatMap((m) => m.tasks.filter((t) => t.review).map((t) => t.id))
 }
 
 /** The project name from a parsed tasks response. A missing name stops the host. */
@@ -566,10 +583,100 @@ function lessonItem(raw: Learnings['learnings'][number]): Item {
   }
 }
 
+export type ProofRead = { taskId: string; proof: Proof | null }
+
+// A manual criterion waits for a judgement while its outcome is open, and again once its proof is stale.
+const isDue = (criterion: ProofCriterion) =>
+  criterion.manualReview && (criterion.outcome === 'review' || criterion.stale)
+
+function screenCard(taskId: string, attempt: string | null, criterion: ProofCriterion): Item {
+  return {
+    id: 'screen/' + taskId + '/' + criterion.id,
+    source: 'screen',
+    tasks: [taskId],
+    // A screen has no time of its own, so it sorts after the dated requests.
+    raised: 0,
+    title: display(criterion.text, 'A screen needs your judgement.'),
+    reason: display(criterion.reason ?? '', 'Judge this screen to finish the task check.'),
+    sensitive: false,
+    bulk: false,
+    change: 'Judge this screen on the task proof.',
+    impact: 'Task ' + taskId + ' waits until this is judged.',
+    recommendation: null,
+    alternatives: [],
+    version: null,
+    screen: {
+      criterion: criterion.id,
+      attempt,
+      picture: criterion.artifacts.some((a) => a.kind === 'screenshot'),
+    },
+  }
+}
+
+function unreadCard(taskId: string): Item {
+  return {
+    id: 'screen/' + taskId + '/unread',
+    source: 'screen',
+    tasks: [taskId],
+    raised: 0,
+    title: 'Screen could not be read',
+    reason: 'Studio could not read the proof for this task. Refresh to try again.',
+    sensitive: false,
+    bulk: false,
+    change: 'Nothing can be judged until the proof is read.',
+    impact: 'Task ' + taskId + ' waits until its proof can be read.',
+    recommendation: null,
+    alternatives: [],
+    version: null,
+    screen: { criterion: null, attempt: null, picture: false },
+  }
+}
+
+/** Screens that wait for a judgement, one card each; a task whose proof could not be read gets one card. */
+export function screenItems(reads: ProofRead[]): Item[] {
+  return reads.flatMap((read) => {
+    if (read.proof === null) return [unreadCard(read.taskId)]
+    const { attempt, criteria } = read.proof
+    return criteria.filter(isDue).map((criterion) => screenCard(read.taskId, attempt, criterion))
+  })
+}
+
+// The answers `nativ style decide` takes for a rule.
+const STYLE_ANSWERS = ['nativ', 'codebase']
+
+/** Style rules that wait for an answer, one card each. */
+export function styleItems(decisions: { rule: string; title: string; count: number }[]): Item[] {
+  return decisions.map((decision) => {
+    const rule = checkedId(decision.rule, 'style rule')
+    return {
+      id: 'style/' + rule,
+      source: 'style',
+      tasks: [],
+      // Core gives no time for a style rule, so it sorts after the dated requests.
+      raised: 0,
+      title: display(decision.title, rule),
+      reason: 'Found in ' + decision.count + (decision.count === 1 ? ' place.' : ' places.'),
+      sensitive: false,
+      bulk: false,
+      change: 'Choose which style the team follows for this rule.',
+      impact: 'The answer sets the style this rule checks.',
+      recommendation: null,
+      alternatives: [],
+      version: null,
+      style: { rule, count: decision.count, answers: STYLE_ANSWERS },
+    }
+  })
+}
+
 /** The one inbox: access, escalations, plan changes and lessons that wait for the owner. */
-export function ownerRequests(cards: Cards, escalations: Escalations, inbox: Inbox): RequestCard[] {
+export function ownerRequests(
+  cards: Cards,
+  escalations: Escalations,
+  inbox: Inbox,
+  extra: Item[] = [],
+): RequestCard[] {
   const known = knownTasks(inbox.plan)
-  const items: Item[] = []
+  const items: Item[] = [...extra]
   for (const card of cards.cards.map(readCard)) {
     if (card.resolved || !['provider_auth', 'locked_model'].includes(card.kind)) continue
     items.push(accessItem(card))

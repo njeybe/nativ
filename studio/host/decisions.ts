@@ -7,6 +7,8 @@ const KINDS: Record<RequestCard['source'], string> = {
   escalation: 'escalation',
   'plan-change': 'plan-change',
   lesson: 'lesson',
+  screen: 'proof',
+  style: 'style',
 }
 
 /** The explanation kind Core files a request under. */

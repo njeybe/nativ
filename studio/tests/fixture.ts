@@ -410,6 +410,9 @@ export async function fixture(options: Options = {}) {
     terminal: [] as string[],
     clock: Date.now(),
     proofReads: 0,
+    // Tasks whose acceptance map holds a review criterion, and the style rules still waiting.
+    reviewTasks: [] as string[],
+    styleDecisions: [] as Record<string, unknown>[],
     // Explanation state per request record id; a record not listed has a current explanation.
     explanations: {} as Record<string, 'none' | 'stale'>,
     // Explanation requests that reached Core as 'kind id', and report reads as query strings.
@@ -654,8 +657,7 @@ export async function fixture(options: Options = {}) {
       status: {
         pipeline: {
           version: '3.10.0', contracts: { api_contracts: true },
-          styleDecisions: [{ rule: 'no-raw-sql', title: 'No raw SQL', count: 2, files: ['core.ts'],
-            command: 'nativ style scan', secret: 'contract text' }],
+          styleDecisions: state.styleDecisions,
           milestones: { total: 3, completed: 1, inProgress: 1, pending: 1 },
           tasks: { total: 7, completed: 1, inProgress: 3, pending: 2, blocked: 1, dropped: 0,
             progressPercentage: 14 },
@@ -726,6 +728,9 @@ export async function fixture(options: Options = {}) {
               verificationCommand: 'npm test',
               targetFiles: ['private/path'],
               description: 'internal-only',
+              ...(state.reviewTasks.includes(t.id)
+                ? { acceptanceMap: { criteria: { 'AC-01': { review: { by: 'owner' } } } } }
+                : {}),
             })),
           },
           {
