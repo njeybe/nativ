@@ -1,5 +1,5 @@
 import { type ComponentType, useEffect } from 'react'
-import { ArrowLeft, FileCode2, GitBranch, Terminal, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Coins, FileCode2, GitBranch, Terminal, X, type LucideIcon } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ListRow } from '../../components/ui/ListRow'
@@ -7,6 +7,7 @@ import type { Snapshot } from '../contract'
 import { goTo, type Route, type TechnicalScreen, type TechnicalTool } from '../view'
 import { Risk } from './Risk'
 import { Runs } from './Runs'
+import { Usage } from './Usage'
 import { WorktreeTools } from './WorktreeTools'
 import './technical.css'
 
@@ -46,6 +47,13 @@ const tools: Tool[] = [
     line: 'See the files that need review first.',
     icon: FileCode2,
     component: Risk,
+  },
+  {
+    id: 'usage',
+    title: 'Usage',
+    line: 'See tokens and estimated cost by day, model and role.',
+    icon: Coins,
+    component: Usage,
   },
   {
     id: 'runs',

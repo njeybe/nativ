@@ -94,7 +94,7 @@ test('an old Tasks worktrees link opens the worktree tool under Settings', async
 
 test('a tool address that is not built yet opens the Technical list', async ({ page }) => {
   await connect(page)
-  await page.goto(host.address + '/#page=Settings&technical=usage')
+  await page.goto(host.address + '/#page=Settings&technical=not-a-tool')
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page.locator('#technical-title')).toHaveText('Technical')
   await expect(page.getByRole('button', { name: /Worktrees/ })).toBeVisible()
