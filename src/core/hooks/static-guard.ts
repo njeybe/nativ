@@ -13,6 +13,7 @@ export type StaticVerdict =
 export const EXTRA_HUMAN_COMMANDS = [
   'plan agree',
   'plan features',
+  'plan modules',
   'release publish',
   'eval rate',
   'settings set',

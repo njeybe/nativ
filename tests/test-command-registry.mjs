@@ -12,7 +12,7 @@ const policy = await load('modules/state/command-policy.js');
 
 const HUMAN_WORDS = [
   'task unlock', 'learn approve', 'learn reject', 'plan approve', 'plan reject',
-  'plan agree', 'plan features', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget',
+  'plan agree', 'plan features', 'plan modules', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget',
   'unsetup', 'delegate grant', 'delegate revoke',
 ];
 const SECRETS = [

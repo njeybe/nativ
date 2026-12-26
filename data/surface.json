@@ -900,6 +900,18 @@
       ]
     },
     {
+      "name": "plan modules",
+      "aliases": [],
+      "arguments": [
+        "file?",
+        "targetDir?"
+      ],
+      "options": [
+        "--json",
+        "-y, --yes"
+      ]
+    },
+    {
       "name": "plan propose",
       "aliases": [],
       "arguments": [
@@ -935,6 +947,14 @@
         "-n, --note <note>",
         "-y, --yes"
       ]
+    },
+    {
+      "name": "plan suggest-modules",
+      "aliases": [],
+      "arguments": [
+        "targetDir?"
+      ],
+      "options": []
     },
     {
       "name": "profile",

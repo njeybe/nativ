@@ -9,6 +9,7 @@ export const HUMAN_ONLY_COMMANDS: string[] = [
   'plan reject',
   'plan agree',
   'plan features',
+  'plan modules',
   'style decide',
   'digest undo',
   'digest seen',
