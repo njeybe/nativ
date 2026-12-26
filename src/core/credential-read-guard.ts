@@ -156,6 +156,17 @@ interface Heredoc {
   closed: boolean;
   quoted: boolean;
   sink: boolean;
+  target: string | null;
+}
+
+// More heredocs than this and the whole command is judged as one text.
+const MAX_HEREDOCS = 16;
+
+// The file a sink line writes to, from a redirect or tee.
+function writtenFile(line: string): string | null {
+  const redirect = />>?\s*["']?([^\s"'<>;&|]+)/.exec(line);
+  const tee = /^\s*tee\b(\s+-\w+)*\s+["']?([^\s"'<>;&|-][^\s"'<>;&|]*)/.exec(line);
+  return redirect?.[1] ?? tee?.[2] ?? null;
 }
 
 // Index where the closing delimiter line ends, or -1 when it never closes.
@@ -182,7 +193,17 @@ function readMarker(text: string, at: number, cmdStart: number, inQuote: boolean
   if (inQuote && !isSink(before, rest, true)) return null;
   const bodyEnd = closeLineEnd(text, lineEnd + 1, m[4], m[1] === '-');
   const sink = !inQuote ? isSink(before, rest, false) : true;
-  return { before, rest, lineEnd, bodyEnd, closed: bodyEnd >= 0, quoted: m[2] + m[3] !== '', sink };
+  const target = writtenFile(before + rest);
+  return {
+    before,
+    rest,
+    lineEnd,
+    bodyEnd,
+    closed: bodyEnd >= 0,
+    quoted: m[2] + m[3] !== '',
+    sink,
+    target,
+  };
 }
 
 // Real heredoc markers: outside quotes, comments and arithmetic (one quoted commit form).
@@ -192,7 +213,7 @@ function findHeredocs(text: string): Heredoc[] {
   let arith = 0;
   let cmdStart = 0;
   let i = 0;
-  while (i < text.length && docs.length < 2) {
+  while (i < text.length && docs.length <= MAX_HEREDOCS) {
     const c = text[i];
     if (c === '\\') {
       i += quote === "'" ? 1 : 2;
@@ -235,13 +256,46 @@ function lastLine(text: string): string {
   return text.slice(text.lastIndexOf('\n') + 1);
 }
 
+// The file is run later in this command, by name or by a glob that matches it.
+function runsLater(command: string, target: string): boolean {
+  const name = (target.split(/[\\/]/).pop() ?? target).toLowerCase();
+  if (command.toLowerCase().split(name).length > 2) return true;
+  const words = command.split(/[\s;&|()<>`"']+/);
+  return words.some((w) => /[*?]/.test(w) && globToRegExp(w).test(name));
+}
+
+function globToRegExp(glob: string): RegExp {
+  const body = glob.split('').map((c) => {
+    if (c === '*') return '.*';
+    if (c === '?') return '.';
+    return c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }).join('');
+  return new RegExp(`^${body}$`, 'i');
+}
+
+// A closed heredoc to a data sink is data, unless the command runs the file it writes.
+function isCut(command: string, doc: Heredoc): boolean {
+  if (!doc.closed || !doc.sink) return false;
+  return doc.target === null || !runsLater(command, doc.target);
+}
+
+function withoutBodies(command: string, cut: Heredoc[]): string {
+  let out = '';
+  let from = 0;
+  for (const doc of cut) {
+    out += command.slice(from, doc.lineEnd);
+    from = doc.bodyEnd;
+  }
+  return out + command.slice(from);
+}
+
 // Stdin is code only for an interpreter with no script; other heredoc bodies are data.
 function readStdin(command: string): Stdin {
-  let text = command;
-  let isCode = PIPE_TO_INTERP.test(command.replace(/['"]/g, ''));
-  let expands = false;
-  let shellWords = isCode;
   const docs = findHeredocs(command);
+  const cut = docs.length > MAX_HEREDOCS ? [] : docs.filter((doc) => isCut(command, doc));
+  const text = withoutBodies(command, cut);
+  let isCode = PIPE_TO_INTERP.test(text.replace(/['"]/g, ''));
+  let shellWords = isCode;
   for (const doc of docs) {
     const feeds = FEEDS_INTERP.test(doc.before.trimEnd())
       || PIPE_TO_INTERP.test(doc.rest.replace(/['"]/g, ''));
@@ -249,19 +303,20 @@ function readStdin(command: string): Stdin {
     const dataOnly = feeds && DATA_INTERP.test(doc.before.trimEnd());
     shellWords = shellWords || (feeds && !dataOnly);
   }
-  // Only a lone, closed heredoc feeding a known data sink is cut out.
-  if (docs.length === 1 && docs[0].closed && docs[0].sink) {
-    const doc = docs[0];
-    const body = command.slice(doc.lineEnd, doc.bodyEnd);
-    expands = !doc.quoted && EXPANDS.test(body);
-    text = command.slice(0, doc.lineEnd) + command.slice(doc.bodyEnd);
-  }
-  const here = command.indexOf('<<<');
-  if (here >= 0 && FEEDS_INTERP.test(lastLine(command.slice(0, here)).trimEnd())) {
+  const expands = cut.some((doc) => !doc.quoted && EXPANDS.test(command.slice(doc.lineEnd, doc.bodyEnd)));
+  const here = text.indexOf('<<<');
+  if (here >= 0 && FEEDS_INTERP.test(lastLine(text.slice(0, here)).trimEnd())) {
     isCode = true;
     shellWords = true;
   }
   return { text, isCode, expands, shellWords };
+}
+
+// Names the matched word in a refusal; a key variable is named by its kind, never its value.
+function dumpWordMatch(plain: string): string | null {
+  const hit = PAYLOAD.exec(plain);
+  if (!hit) return null;
+  return hit[2] ? `environment dump word ${hit[2]}` : 'a nativ key variable name';
 }
 
 function normalize(command: string): string {
@@ -326,10 +381,13 @@ export function credentialReadReason(command: string): string | null {
     return because('key variable or environment dump');
   }
   if (ENV_DUMP.test(plain)) return because('environment dump command');
-  if (piped && stdin.shellWords && PAYLOAD.test(plain)) {
-    return because('environment dump word or key name in code run by a shell');
+  if (piped && stdin.shellWords) {
+    const named = dumpWordMatch(plain);
+    if (named) return because(`${named} in code run by a shell`);
   }
-  if (piped && KEY_RE.test(plain)) return because('key name in code run by an interpreter');
+  if (piped && KEY_RE.test(plain)) {
+    return because('a nativ key variable name in code run by an interpreter');
+  }
   if (plain.split(/[;&|]+/).some(readsKey)) return because('key name printed or searched');
   return null;
 }
