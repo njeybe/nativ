@@ -55,11 +55,12 @@
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
+  border: 1px solid var(--line);
 }
 
-.benchmarks-panel h2,
-.benchmarks-latest h2,
-.triage-panel h2 {
+/* Beats .technical-page h2, which sets the 30 px page title. */
+.technical-page .benchmarks h2,
+.technical-page .triage h2 {
   margin: 0;
   font-size: 1.375rem;
   overflow-wrap: anywhere;

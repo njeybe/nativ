@@ -71,7 +71,7 @@ export function Triage({ data, owner, offline }: Props) {
           <h2>This session</h2>
           <dl className="triage-stats">
             <div>
-              <dt>Escalations checked</dt>
+              <dt>Problems checked</dt>
               <dd>{triage.stats.totalEvaluated}</dd>
             </div>
             <div>
@@ -96,11 +96,11 @@ function isFinished(status: JobStatus | undefined) {
 }
 
 function countWords(count: number) {
-  if (count === 0) return 'No escalations wait.'
-  return `${count} ${count === 1 ? 'escalation waits' : 'escalations wait'}.`
+  if (count === 0) return 'No problems wait.'
+  return `${count} ${count === 1 ? 'problem waits' : 'problems wait'}.`
 }
 
-// Runs the waiting escalations one after another; a lost or unknown reply stops the run, not repeated.
+// Runs the waiting problems one after another; a lost or unknown reply stops the run, not repeated.
 function TriageWaiting({ waiting }: { waiting: Waiting[] }) {
   const [running, setRunning] = useState(false)
   const [statuses, setStatuses] = useState<Record<string, JobStatus>>({})
@@ -118,12 +118,10 @@ function TriageWaiting({ waiting }: { waiting: Waiting[] }) {
   }, [])
 
   return (
-    <div className="triage-waiting">
+    <Card className="triage-panel">
       <div className="triage-head">
+        <h2>Waiting problems</h2>
         <p className="triage-note">{countWords(waiting.length)}</p>
-        <Button variant="primary" disabled={!current || running} onClick={() => setRunning(true)}>
-          Run triage
-        </Button>
       </div>
       <ul className="triage-list">
         {waiting.map((item) => (
@@ -135,7 +133,12 @@ function TriageWaiting({ waiting }: { waiting: Waiting[] }) {
           />
         ))}
       </ul>
-    </div>
+      <div className="triage-actions">
+        <Button variant="primary" disabled={!current || running} onClick={() => setRunning(true)}>
+          Run triage
+        </Button>
+      </div>
+    </Card>
   )
 }
 
@@ -163,7 +166,7 @@ function TriageRow({ item, active, onStatus }: RowProps) {
   return (
     <li className="triage-row">
       <div>
-        <b>{item.taskName ?? 'Escalation'}</b>
+        <b>{item.taskName ?? 'Problem'}</b>
         <p>{item.summary}</p>
       </div>
       <div className="triage-actions">
@@ -263,7 +266,7 @@ function TriageSettings({ triage }: { triage: TriageStatus }) {
             <h2 id="triage-save-title">Save triage settings?</h2>
             <p>
               {enabled
-                ? 'Checks start for new escalations once saved.'
+                ? 'Checks start for new problems once saved.'
                 : 'Checks stop once saved.'}
             </p>
             <div className="triage-actions">

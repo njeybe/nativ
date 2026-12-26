@@ -97,15 +97,13 @@ export function LiveTasks({ view, filter, milestone, tab, query, setQuery, onCha
             </Button>
           ))}
         </div>
-        {tab !== 'worktrees' && (
-          <DashboardSearch
-            label="Search tasks, agents, models"
-            placeholder="Search tasks, agents, models"
-            query={query}
-            setQuery={setQuery}
-            shortcut="/"
-          />
-        )}
+        <DashboardSearch
+          label="Search tasks, agents, models"
+          placeholder="Search tasks, agents, models"
+          query={query}
+          setQuery={setQuery}
+          shortcut="/"
+        />
       </div>
       <Card className="tasks">
         <h2>{heading}</h2>
