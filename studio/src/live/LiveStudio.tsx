@@ -248,13 +248,6 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             query={query}
             setQuery={setQuery}
           />
-        ) : page === 'Tasks' && tasksTab !== 'worktrees' ? (
-          <DashboardSearch
-            label="Search tasks, agents, models"
-            placeholder="Search tasks, agents, models"
-            query={query}
-            setQuery={setQuery}
-          />
         ) : undefined
       }
       stamp={<ProjectStamp project={data.project} at={data.at} offline={offline} refresh={refresh} />}

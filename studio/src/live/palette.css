@@ -1,11 +1,11 @@
 /* The finder: a dialog with one search line, grouped rows and a key hint. */
 .finder {
-  width: min(560px, calc(100vw - 24px));
+  width: min(610px, calc(100vw - 24px));
   padding: var(--space-4);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: var(--space-3);
-  background: var(--canvas);
+  background: var(--surface);
 }
 .finder-search {
   display: flex;
@@ -15,10 +15,21 @@
 }
 .finder-search .input-control {
   flex: 1;
+  min-height: 49px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.finder-search .input-control:focus-within {
+  outline: none;
+}
+.finder-search:focus-within {
+  border-bottom-color: var(--ink);
 }
 .finder-results {
   min-height: 0;
-  max-height: min(60vh, 520px);
+  max-height: min(70dvh, 640px);
   overflow-y: auto;
 }
 .finder-results section + section {
@@ -29,16 +40,19 @@
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-small);
   font-weight: var(--weight-strong);
-  color: var(--subtle);
+  color: var(--soft);
 }
 .finder-results ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
+.finder-results section:first-child li:first-child .finder-row {
+  background: var(--subtle);
+}
 .finder-row {
   width: 100%;
-  min-height: 44px;
+  min-height: 49px;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -53,10 +67,10 @@
 }
 .finder-row:hover,
 .finder-row:focus-visible {
-  background: var(--soft);
+  background: var(--subtle);
 }
 .finder-row:disabled {
-  color: var(--subtle);
+  color: var(--soft);
   cursor: default;
   background: transparent;
 }
@@ -68,11 +82,11 @@
   overflow-wrap: anywhere;
 }
 .finder-row small {
-  color: var(--subtle);
+  color: var(--soft);
 }
 .finder-empty {
   padding: var(--space-3);
-  color: var(--subtle);
+  color: var(--soft);
 }
 .finder-clear {
   min-height: 44px;
@@ -89,7 +103,7 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
   font-size: var(--text-small);
-  color: var(--subtle);
+  color: var(--soft);
 }
 .page-search {
   margin-bottom: var(--space-4);

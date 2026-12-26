@@ -18,7 +18,6 @@ import {
 } from 'lucide-react'
 import { pages, type Page } from '../pages'
 import type { Snapshot } from './contract'
-import { UNWRITTEN_TEXT } from './activity/Updates'
 import type { TechnicalTool } from './view'
 
 export interface FindItem {
@@ -74,8 +73,8 @@ function taskItem(task: Snapshot['tasks'][number], run: () => void): FindItem {
   return {
     id: 'task-' + task.id,
     group: 'Tasks',
-    label: task.outcomeTitle ? task.outcomeTitle + numberText : 'Task' + numberText,
-    detail: task.outcomeTitle ? undefined : UNWRITTEN_TEXT,
+    label: task.outcomeTitle ? task.outcomeTitle + numberText : 'No plain description yet',
+    detail: task.outcomeTitle ? undefined : number && '#' + number,
     words: [task.title, numberText].join(' '),
     icon: ListChecks,
     run,
