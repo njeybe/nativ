@@ -2848,6 +2848,7 @@
     "archiveDir": "state:archive",
     "attention": "settings:attention.json",
     "auditLog": "state:audit_log.jsonl",
+    "baselineHistory": "settings:baseline-history.jsonl",
     "benchmarkReport": "state:benchmark_report.json",
     "canaries": "settings:canaries.json",
     "cards": "state:cards.json",

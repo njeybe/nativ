@@ -54,6 +54,7 @@ export const STATE_NAMES = {
   subagentsDir: state('contract', 'subagents', true),
   config: settings('settings', 'config.json'),
   rulesBaseline: settings('settings', 'rules-baseline.json'),
+  baselineHistory: settings('record', 'baseline-history.jsonl'),
   unlocks: settings('record', 'unlocks.json'),
   eventsDir: settings('record', 'events', true),
   eventsPruneStamp: settings('record', 'events-prune.stamp'),

@@ -38,6 +38,7 @@ const NODE_SUITES = [
   'rules-contracts',
   'rules-architecture',
   'rules-baseline',
+  'baseline-shrink',
   'rules-gate',
   'check-rules',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
