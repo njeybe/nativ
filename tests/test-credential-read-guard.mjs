@@ -234,4 +234,32 @@ assert.match(homeReason, /MCP tools/);
 assert.doesNotMatch(homeReason, /Reading the system credential store/);
 const keyReason = guard.credentialReadReason('echo $NATIV_OPENAI_API_KEY');
 assert.equal(keyReason.split(' Rule matched:')[0], REASON, 'other refusals keep the credentials sentence');
+// Several heredocs to data sinks are each cut out, in either order.
+const twoOrders = [
+  "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF",
+  "cat > b.md <<'EOF'\na list of env words\nEOF\ncat > a.md <<'EOF'\n| bash | runs code |\nEOF",
+  "cat > notes.md <<'EOF'\nenv words\nEOF\npython3 - <<'EOF'\nprint(1)\nEOF",
+  "cat > a.md <<'EOF'\n| bash | runs code |\nEOF",
+];
+for (const c of twoOrders) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+// A written script that dumps the environment is code once the same command runs it.
+const runWritten = [
+  "cat > b.sh <<'EOF'\nprintenv\nEOF\nbash b.sh",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.sh <<'EOF'\nenv\nEOF\nsh ./b.sh",
+  "cat > b.sh <<'EOF'\nprintenv\nEOF\nchmod +x b.sh && ./b.sh",
+  "cat > b.sh <<EOF\nenv\nEOF\nbash b*.sh",
+  "cat > b.sh <<'EOF'\nexport\nEOF\n. b.sh",
+  "cat > b.sh <<'EOF'\nenv\nEOF\nsource b.sh",
+  "cat > b.sh <<'EOF'\nenv\nEOF\nnode b.sh",
+  "cat > a.sh <<'EOF'\nenv\nEOF\ncat > b.sh <<'EOF'\nbash a.sh\nEOF\nbash b.sh",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.sh <<'EOF'\nenv\nEOF\ncat > c.md <<'EOF'\nx\nEOF\nsh ./b.sh",
+];
+for (const c of runWritten) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+// Piped or fed heredocs stay refused, and the reason names the word, never a key value.
+const fedCompgen = guard.credentialReadReason("cat <<'EOF' | bash\ncompgen x\nEOF");
+assert.match(fedCompgen, /Rule matched: environment dump word compgen in code run by a shell/);
+const fedKey = guard.credentialReadReason("cat <<'EOF' | bash\nNATIV_OPENAI_API_KEY\nEOF");
+assert.match(fedKey, /Rule matched: a nativ key variable name in code run by a shell/);
+assert.doesNotMatch(fedKey, /NATIV_OPENAI/);
+assert.equal(credentialReadReason("bash <<'EOF'\nset\nEOF"), REASON, 'fed heredoc stays refused');
 console.log('credential-read-guard: ok');
