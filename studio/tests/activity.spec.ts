@@ -1,0 +1,118 @@
+import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { test, expect, type Page } from '@playwright/test'
+import { fixture } from './fixture.ts'
+
+const shots = fileURLToPath(new URL('../test-results/activity/', import.meta.url))
+mkdirSync(shots, { recursive: true })
+
+let host: Awaited<ReturnType<typeof fixture>>
+
+test.beforeEach(async () => {
+  host = await fixture()
+})
+test.afterEach(() => host.close())
+
+async function connect(page: Page, owner = false) {
+  await page.goto(host.issueLink(owner))
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
+}
+
+function nav(page: Page, name: string) {
+  return page.getByRole('navigation').getByRole('button', { name })
+}
+
+test('Activity opens on Updates with plain words and no internal ids', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Activity').click()
+  await expect(page.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.activity-card h2').first()).toHaveText('Recent updates')
+  await expect(page.locator('.activity-card')).not.toContainText('Actor unknown')
+  await expect(page.locator('.activity-card')).not.toContainText('Run history')
+})
+
+test('a past decision is undone after confirming, and Cancel returns focus', async ({ page }) => {
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  await page.getByRole('tab', { name: 'Decisions' }).click()
+  await expect(page.locator('.activity-card')).toContainText('A lesson for future work')
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  await undo.click()
+  const dialog = page.getByRole('dialog', { name: 'Undo this decision?' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(undo).toBeFocused()
+  await undo.click()
+  await dialog.getByRole('button', { name: 'Undo decision' }).click()
+  await expect(page.locator('.decision-undo')).toContainText('Undone')
+})
+
+test('the Reports section opens from the page hash and copies only the report text', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await connect(page, true)
+  await page.evaluate(() => {
+    location.hash = 'page=Activity&activity=reports'
+  })
+  await expect(page.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.report-card h2')).toHaveText('This week')
+  await expect(page.locator('.report-card')).toContainText('The changelog is written.')
+  await page.getByRole('button', { name: 'Copy report' }).click()
+  await expect(page.getByRole('status')).toHaveText('Report copied. Nothing was sent.')
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('This week')
+  expect(copied).toContain('Results')
+  expect(copied).toContain('Open risks')
+  expect(copied).not.toContain('Technical details')
+  await page.locator('.report-card').screenshot({ path: shots + 'report-desktop.png' })
+})
+
+test('Copy report falls back to a text box when the clipboard is not allowed', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+  })
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  await page.getByRole('tab', { name: 'Reports' }).click()
+  await page.getByRole('button', { name: 'Copy report' }).click()
+  const box = page.getByLabel('Select and copy this text')
+  await expect(box).toBeVisible()
+  await expect(box).toHaveValue(/Results/)
+})
+
+test('the report period is switched with the keyboard', async ({
+  page,
+}) => {
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  await page.getByRole('tab', { name: 'Reports' }).click()
+  await page.getByRole('button', { name: 'Last week' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Last week' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.report-card')).toBeVisible()
+})
+
+test('a read-only viewer sees the owner-only notice in Reports', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Activity').click()
+  await page.getByRole('tab', { name: 'Reports' }).click()
+  await expect(page.getByText('Reports are available to the project owner only.')).toBeVisible()
+})
+
+test('the Activity sections fit a 390 px phone without horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await connect(page, true)
+  await nav(page, 'Activity').click()
+  for (const name of ['Updates', 'Decisions', 'Reports']) {
+    await page.getByRole('tab', { name }).click()
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+  }
+})

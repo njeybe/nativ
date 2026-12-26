@@ -58,12 +58,12 @@ test('live progress refreshes, reports changes since the last visit and separate
   host.state.escalations[0].status = 'resolved'
   await expect(page.locator('.needs-you strong')).toHaveText('0', { timeout: 10000 })
   await nav(page, 'Activity').click()
-  await expect(page.locator('.activity')).toContainText('Retrying')
+  await expect(page.locator('.activity-card')).toContainText('Trying again')
 
   await page.keyboard.press('Control+k')
   await expect(page.getByRole('searchbox')).toBeFocused()
-  await page.getByRole('searchbox').fill('Retrying')
-  await expect(page.locator('.activity .event-row')).toHaveCount(1)
+  await page.getByRole('searchbox').fill('Trying again')
+  await expect(page.locator('.activity-card .update-row')).toHaveCount(1)
   await page.getByRole('searchbox').fill('')
   await nav(page, 'Tasks').click()
   await page.keyboard.press('Control+k')
@@ -404,39 +404,20 @@ test('finished runs and criterion decisions stay in history after the future mod
   await page.getByRole('searchbox').fill('gpt-5.2')
   await expect(page.locator('.tasks .line')).toHaveCount(2)
   await nav(page, 'Activity').click()
-  await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
-  await expect(page.locator('.activity')).toContainText('Actor unknown')
+  await expect(page.locator('.activity-card')).toContainText('A check did not pass')
   await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
 })
 
-test('Activity keeps the chart, agent counts and feed in agreement', async ({ page }) => {
+test('Activity updates follow the search and never show internal ids', async ({ page }) => {
   await connect(page)
   await nav(page, 'Activity').click()
-  const rows = page.locator('.activity [role=tabpanel] .event-row')
+  const rows = page.locator('.activity-card .update-row')
   const total = await rows.count()
   expect(total).toBeGreaterThan(2)
-  await expect(page.getByRole('tab', { name: /^All/ })).toContainText(String(total))
-  await page.getByRole('tab', { name: /^Failures/ }).click()
-  const failed = await rows.count()
-  expect(failed).toBeGreaterThan(0)
-  expect(failed).toBeLessThan(total)
-  for (const text of await rows.allInnerTexts()) expect(text).toMatch(/Check failed|failed/)
-  await page.getByRole('tab', { name: /^All/ }).click()
-  const backend = page.locator('.agent-filter .facet', { hasText: 'Backend' })
-  const count = Number(await backend.locator('span').last().innerText())
-  await backend.click()
-  await expect(rows).toHaveCount(count)
-  await page.locator('.agent-filter').getByRole('button', { name: 'Clear' }).click()
-  await expect(rows).toHaveCount(total)
-  await page.getByRole('searchbox').fill('no such event')
-  await expect(page.locator('.activity')).toContainText('No matching events')
-  await page.getByRole('button', { name: 'Clear filters' }).click()
-  await expect(rows).toHaveCount(total)
-  const bar = page.locator('.event-bar:not(:disabled)').last()
-  const label = (await bar.getAttribute('aria-label')) ?? ''
-  await bar.click()
-  await expect(rows).toHaveCount(Number(/· (\d+) event/.exec(label)?.[1]))
-  await page.getByRole('button', { name: 'Clear time filter' }).click()
+  for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(/Criterion AC-|Actor unknown|task-\d/)
+  await page.getByRole('searchbox').fill('no such update')
+  await expect(page.locator('.activity-card')).toContainText('No matching updates')
+  await page.locator('.activity-card').getByRole('button', { name: 'Clear search' }).click()
   await expect(rows).toHaveCount(total)
 })
 
@@ -977,7 +958,12 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
       await requests.locator('details.technical summary').click()
     }
     const source = screen === 'Overview' ? requests : page
-    await source.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    // Activity names the task by what happened, so its row is found by that wording.
+    const target =
+      screen === 'Activity'
+        ? source.locator('.update-row', { hasText: 'Work started' })
+        : source.getByRole('button', { name: /Validate worktree IDs/ })
+    await target.click()
     await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
     await expect(dialog).toContainText('m2 · task-87')
     await expect(dialog.getByRole('tab')).toHaveText([
@@ -1047,7 +1033,7 @@ test('a taskless Activity event opens the same run as the Agents lane', async ({
   expect(run).toBeTruthy()
   await page.goBack()
   await nav(page, 'Activity').click()
-  await page.getByRole('button', { name: /Run started/ }).click()
+  await page.getByRole('button', { name: /A work session started/ }).click()
   expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')).toBe(run)
   await page.reload()
   const dialog = page.getByRole('dialog')
