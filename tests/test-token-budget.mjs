@@ -10,10 +10,10 @@ const tokens = (rel) => Math.ceil(fs.readFileSync(path.join(root, rel), 'utf8').
 const budgets = {
   'templates/AGENTS.md': 1908, // +37 reuse and scope rules (#105)
   'templates/CLAUDE.md': 700,
-  'templates/claude-agents/worker.md': 700,
+  'templates/claude-agents/worker.md': 830, // +130 plain words for the owner: --result, --problem, --explain (#104)
   'templates/claude-agents/verifier.md': 737, // +25 contract drift check, +30 verdict step (3.2), +62 screens (#108)
   'templates/claude-agents/explorer.md': 850,
-  'templates/claude-agents/architect.md': 2589, // +233 journey rules (#108), +228 redesign (#107)
+  'templates/claude-agents/architect.md': 2674, // +233 journey rules (#108), +228 redesign (#107), +85 owner cards (#104)
   'templates/claude-agents/researcher.md': 700,
   'templates/claude-agents/documenter.md': 700,
 };

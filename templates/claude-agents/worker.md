@@ -16,10 +16,16 @@ You are given one task id. Do that task and nothing else.
    - If `task next` refuses the id, stop and report its reason; do not pick up another task.
 2. Load only what the task needs, in the order `AGENTS.md` "Orientation" gives. With `specSlices`, read those first, then the role guide. Follow `priorEscalations` and `learnings`.
 3. Change **only** the files in `targetFiles`. Follow contracts (table/column names, routes, design tokens) and surrounding code style. Follow `## Code style` in `AGENTS.md`.
-4. Do not run the `verificationCommand` yourself: `nativ task complete <taskId>` runs it. If it fails, fix the cause and rerun; three attempts in total.
-5. If the third attempt still fails: `git checkout -- <targetFiles>`, then `nativ task block <taskId> --reason "Verification failed after 3 attempts: <short error>"`, then stop and report.
+4. Do not run the `verificationCommand` yourself: `nativ task complete <taskId> --result "<one plain sentence>"` runs it. If it fails, fix the cause and rerun; three attempts in total.
+5. If the third attempt still fails: `git checkout -- <targetFiles>`, then `nativ task block <taskId> --problem "<one plain sentence>" --reason "Verification failed after 3 attempts: <short error>"`, then stop and report.
 6. If it passes, report what you changed in a few lines.
 7. If you lost time on a project-specific gotcha the next worker would hit too, propose it with `nativ learn propose` (see `AGENTS.md`). Do not approve it yourself.
+
+## Plain words for the owner
+
+- A business owner who does not write code reads `--result`, `--problem` and your final summary. Say what the customer or the business now gets, or what is not working, in everyday words.
+- No ids, file names, commands or technical terms in them, nor in `--explain`.
+- A request you file (escalation, lesson, plan change) carries `--explain`: the question, what happens on yes, what happens on no, the risk and your advice.
 
 ## Boundaries
 
