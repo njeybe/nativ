@@ -89,19 +89,20 @@ function matchSwiftPackage(ctx: NativeContext): NativeProfile | null {
   };
 }
 
-function findScheme(ctx: NativeContext, container: string): string | undefined {
-  const schemeFile = ctx
+function sharedSchemeNames(ctx: NativeContext, container: string): string[] {
+  return ctx
     .listNames(`${container}/xcshareddata/xcschemes`)
-    .find((name) => name.endsWith('.xcscheme'));
-  return schemeFile?.replace(/\.xcscheme$/, '');
+    .filter((name) => name.endsWith('.xcscheme'))
+    .map((name) => name.replace(/\.xcscheme$/, ''));
 }
 
 function matchIosApp(ctx: NativeContext): NativeProfile | null {
   const containers = ctx.listNames('').filter((name) => IOS_CONTAINER.test(name) && ctx.fileExists(name));
   if (containers.length === 0) return null;
-  const found = containers.map((container) => findScheme(ctx, container)).find(Boolean);
-  // A scheme name that could not be typed safely in a command counts as no scheme.
-  const scheme = found && isSafeName(found) ? found : undefined;
+  // A scheme name that could not be typed safely in a command is skipped for the next one.
+  const scheme = containers
+    .flatMap((container) => sharedSchemeNames(ctx, container))
+    .find((name) => isSafeName(name));
   const notes = ['xcodebuild runs only on macOS'];
   if (!scheme) notes.push('no shared scheme found in xcshareddata/xcschemes');
   return {

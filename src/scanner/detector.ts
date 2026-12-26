@@ -4,7 +4,7 @@ import { ProjectInfo } from './types.js';
 import { detectWorkspacesAndServices } from './detectors/workspace-detector.js';
 import { detectEcosystems } from './detectors/ecosystem-detector.js';
 import { detectOrm } from './detectors/orm-detector.js';
-import { buildServiceCheck } from './detectors/service-check.js';
+import { buildServiceCheck, nativeServices } from './detectors/service-check.js';
 
 export function detectProject(targetDir: string): ProjectInfo {
   const resolvedTarget = path.resolve(targetDir);
@@ -104,6 +104,12 @@ export function detectProject(targetDir: string): ProjectInfo {
     repositoryType = 'Standard Monolith';
   } else {
     repositoryType = 'Generic Application (Greenfield)';
+    // A lone native service, such as Api/Api.csproj, still names the project.
+    const services = nativeServices(resolvedTarget);
+    if (services.length > 0) {
+      framework = `Services detected: ${services.map((s) => `${s.name} (${s.framework})`).join(' | ')}`;
+      projectType = services.length === 1 ? services[0].projectType : 'Multi-Service Application Suite';
+    }
   }
 
   // 4b. Each service runs its own check from its folder; one failing part fails the whole check

@@ -188,6 +188,15 @@ const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }
   writePlan([starterTask({ status: 'completed' })]);
   assert.equal(await placeholderCheck(), undefined, 'a completed task is not open');
 
+  // A valid JSON plan without milestones, or a milestone without tasks, still gets a report
+  fs.writeFileSync(planFile, JSON.stringify({ version: '1.0.0', projectName: 'starter' }));
+  const noMilestones = await collectChecks(starterRoot, { safety, hasBinary: () => false });
+  assert.ok(noMilestones.some((c) => c.id === 'project'), 'no report for a plan without milestones');
+  fs.writeFileSync(planFile, JSON.stringify({ milestones: [{ id: 'm1', name: 'One' }, null, 'x'] }));
+  const noTasks = await collectChecks(starterRoot, { safety, hasBinary: () => false });
+  assert.ok(noTasks.some((c) => c.id === 'project'), 'no report for a milestone without tasks');
+  assert.equal(await placeholderCheck(), undefined, 'no task means no starter warning');
+
   fs.rmSync(planFile);
   assert.equal(await placeholderCheck(), undefined, 'no plan, no warning');
   fs.rmSync(starterRoot, cleanup);
