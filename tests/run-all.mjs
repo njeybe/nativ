@@ -133,6 +133,7 @@ const NODE_SUITES = [
   ...JOB_SUITES,
 ];
 const TSX_SUITES = [
+  'property-invariants',
   'studio-new-launch',
   'studio-proofs-routes',
   'worktree-lifecycle',
