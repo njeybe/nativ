@@ -95,6 +95,8 @@ for (const owner of [false, true]) {
     await expect(page.locator('.check-in')).not.toContainText('No decisions waiting')
     await page.locator('.request-link').click()
     await expect(dialog).toContainText('Your decisions · 1 open')
+    await expect(dialog).toContainText('No matching task')
+    await dialog.locator('.decision-row').first().click()
     await expect(dialog).toContainText('The proposed change needs owner review.')
     await expect(dialog).toContainText('No matching task')
     await expect(dialog).not.toContainText('No decisions waiting')
@@ -265,11 +267,12 @@ test('every destination, Tasks tab and inspector tab reopens after a reload', as
   }
 })
 
-test('closing the Studio host leaves Core unchanged and a restart replays nothing', async ({
-  page,
-}) => {
+test('closing the Studio host leaves Core unchanged and a restart replays nothing', async ({ page }) => {
   await connect(page, true)
-  await page.getByRole('region', { name: 'Plan controls' }).getByRole('button', { name: 'Run plan' }).click()
+  await page
+    .getByRole('region', { name: 'Plan controls' })
+    .getByRole('button', { name: 'Run plan' })
+    .click()
   await expect(page.getByRole('region', { name: 'Plan controls' })).toContainText('Plan running')
   const writes = [...host.state.controls]
   expect(writes).toEqual(['queue/start {}'])

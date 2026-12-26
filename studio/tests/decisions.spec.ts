@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test'
+import { fixture } from './fixture.ts'
+
+let host: Awaited<ReturnType<typeof fixture>>
+
+test.beforeEach(async () => {
+  host = await fixture()
+  Object.assign(host.state.escalations[0], {
+    classification: 'REQUIRE_HUMAN_DECISION',
+    type: 'dependency_conflict',
+    summary: 'Use the older package.',
+  })
+})
+test.afterEach(() => host.close())
+
+async function openNeedsYou(page: Page) {
+  await page.goto(host.issueLink(true))
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await page.locator('.request-link').click()
+  return page.getByRole('dialog')
+}
+
+test('a question row opens one card with both choices and Technical details closed', async ({
+  page,
+}) => {
+  const dialog = await openNeedsYou(page)
+  const row = dialog.locator('.decision-row').first()
+  await expect(row).toContainText('Should the team continue')
+  await row.click()
+  await expect(dialog.getByText('If you say yes')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Continue', exact: true })).toHaveClass(/primary/)
+  await expect(dialog.getByRole('button', { name: 'Wait', exact: true })).toBeVisible()
+  await expect(dialog.locator('details.technical')).not.toHaveAttribute('open', '')
+  await dialog.locator('details.technical summary').click()
+  await expect(dialog.locator('details.technical')).toContainText('Request ID')
+  expect(host.state.forwarded).toEqual([])
+})
+
+test('without a plain explanation Studio asks for one instead of offering an approval', async ({
+  page,
+}) => {
+  host.state.explanations['esc-1'] = 'none'
+  const dialog = await openNeedsYou(page)
+  await dialog.locator('.decision-row').first().click()
+  await expect(dialog).toContainText('There’s no plain explanation yet.')
+  await expect(dialog.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Ask for a simpler explanation' }).click()
+  await expect(dialog).toContainText('Explanation requested. This decision is still open.')
+  expect(host.state.explanationAsks).toHaveLength(1)
+  expect(host.state.forwarded).toEqual([])
+})
+
+for (const width of [1440, 390]) {
+  test(`the decision card fits without overflow at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const dialog = await openNeedsYou(page)
+    await dialog.locator('.decision-row').first().click()
+    await page.screenshot({ path: `test-results/decision-card-${width}.png` })
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+}

@@ -1,0 +1,75 @@
+.decision-card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.decision-card h3 {
+  overflow-wrap: anywhere;
+}
+
+.decision-card .facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  text-align: start;
+}
+
+.decision-card .facts > .fact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  min-height: 0;
+}
+
+.decision-card .facts > .fact dt {
+  font-weight: 600;
+}
+
+.decision-card .facts > .fact dd {
+  margin: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.decision-card .actions {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.decision-card .actions .button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.decision-card .confirm {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.decision-list {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.decision-list .decision-row {
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+}
+
+.technical summary {
+  min-height: 44px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.technical p {
+  overflow-wrap: anywhere;
+}

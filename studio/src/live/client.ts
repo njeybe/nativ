@@ -84,7 +84,7 @@ let generation = 0
 export function remember(session?: Session) {
   if (!session) {
     generation++
-    review = { batches: [] }
+    review = { batches: [], requested: [] }
     listeners.forEach((notify) => notify())
   } else if (review.needsRefresh || (review.fresh && session.snapshot.at >= review.fresh.snapshot.at)) {
     updateReview({ fresh: undefined, needsRefresh: false })
@@ -117,10 +117,12 @@ type ReviewStatus = {
   fresh?: Session
   needsRefresh?: boolean
   batches: Batch[]
+  // Keys of requests whose simpler explanation Core has confirmed, as id and version.
+  requested: string[]
 }
 
 // Keep outstanding writes and undo windows across inspector navigation.
-let review: ReviewStatus = { batches: [] }
+let review: ReviewStatus = { batches: [], requested: [] }
 const listeners = new Set<() => void>()
 export const reviewStatus = () => review
 export function subscribeReview(listener: () => void) {
@@ -194,6 +196,19 @@ export function bulk(selected: RequestCard[]) {
     const skipped = reply.skipped.map((item) => item.id + ' skipped. ' + item.reason).join(' ')
     return { batches, result: count + ' approved. ' + skipped + ' ' + states(reply.tasks) }
   })
+}
+
+// Shows "Explanation requested" only after Core accepts the request for this version.
+export function askExplanation(id: string, version: string | null) {
+  return submit(async () => {
+    await api('explanations/request', 'POST', { id, version })
+    const requested = [...review.requested, requestKey(id, version)]
+    return { requested }
+  })
+}
+
+export function requestKey(id: string, version: string | null) {
+  return id + '@' + (version ?? '')
 }
 
 export function undo(batchId: string) {
