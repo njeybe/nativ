@@ -49,7 +49,7 @@ export function describe(provider: ProviderInfo): Status {
   return {
     word: 'Could not be checked',
     tone: 'bad',
-    reason: 'The team has not written this in plain words yet.',
+    reason: 'Studio does not know this state. Refresh, or look in the terminal.',
   }
 }
 
@@ -73,9 +73,10 @@ interface Props {
   provider: ProviderInfo
   canAct: boolean
   onChecked: (list: ProviderInfo[]) => void
+  onKey: (provider: ProviderInfo) => void
 }
 
-export function ProviderRow({ provider, canAct, onChecked }: Props) {
+export function ProviderRow({ provider, canAct, onChecked, onKey }: Props) {
   const { id, label, state } = provider
   const refresh = useJob('refresh', id)
   const sign = useSignIn(id)
@@ -160,18 +161,18 @@ export function ProviderRow({ provider, canAct, onChecked }: Props) {
             Sign in with a command
           </Button>
         )}
-        {connected && !!provider.models.length && (
+        {cli && connected && !!provider.models.length && (
           <Button variant="link" aria-expanded={showModels} onClick={() => setShowModels(!showModels)}>
             Models
           </Button>
         )}
         {!cli && signedOut && (
-          <Button variant="glass" disabled={!canAct}>
+          <Button variant="glass" disabled={!canAct} onClick={() => onKey(provider)}>
             Add key
           </Button>
         )}
         {!cli && connected && (
-          <Button variant="link" disabled={!canAct}>
+          <Button variant="link" disabled={!canAct} onClick={() => onKey(provider)}>
             Manage key
           </Button>
         )}
