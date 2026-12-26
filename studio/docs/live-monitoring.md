@@ -141,7 +141,7 @@ Find a tool with **Ctrl K** (**Cmd K** on a Mac) by its name. Each tool appears 
 - **/** focuses the search on **Tasks** when no text field has focus.
 - An opened task shows its plain words first. The technical part stays closed behind it, so a
   reader sees the outcome and the next choice before the internal detail. The technical part
-  arrives with task-565 and is not yet merged.
+  sits in a closed **Technical details** section below it, with links to **Runs** and **Changes**.
 
 ## Decide and control
 
