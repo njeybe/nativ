@@ -231,6 +231,31 @@ const inTime = await connect(root5, 'openai-api', { apiKey: NEW }, deps(patient,
 assert.equal(inTime.state, 'connected');
 assert.equal(patient.map.get('openai-api'), NEW);
 
+// An answer or a rejection that arrives after the limit stays unreachable and raises nothing.
+const { checkTypedKey } = await import('../dist/providers/key-check.js');
+const unhandled = [];
+const onUnhandled = (reason) => unhandled.push(reason);
+process.on('unhandledRejection', onUnhandled);
+const lateAnswer = await checkTypedKey(root5, 'openai-api', NEW, {
+  fetch: async () => {
+    await sleep(60);
+    return accepting();
+  },
+  keyCheckMs: 20,
+});
+assert.equal(lateAnswer, 'unreachable');
+const lateRejection = await checkTypedKey(root5, 'openai-api', NEW, {
+  fetch: async () => {
+    await sleep(60);
+    throw new TypeError('fake network');
+  },
+  keyCheckMs: 20,
+});
+assert.equal(lateRejection, 'unreachable');
+await sleep(120);
+process.off('unhandledRejection', onUnhandled);
+assert.deepEqual(unhandled, []);
+
 // Bad characters and length are refused before any call; the value is never echoed.
 let providerCalls = 0;
 const countingFetch = async () => {
