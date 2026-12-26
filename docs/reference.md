@@ -912,7 +912,7 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 
 #### Test integrity
 
-The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts.
+The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
 
 To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be under `tests/`. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
 
@@ -1207,7 +1207,7 @@ For each task the pack shows:
 | :--- | :--- |
 | Acceptance criteria | The plan |
 | Gate | Every gate run for the task: the last result, the phase that failed and the number of runs. A task completed with `--no-verify` is flagged and never shown as passed |
-| Scope | The files the task changed against its `targetFiles`. `task complete` records the list before it clears the task's start commit; an unfinished task is read from git |
+| Scope | The files the task changed against its `targetFiles`. `task complete` records the list before it clears the task's start commit; an unfinished task is read from git. After an approved release of a blocked task, the scope and no-change checks count from the first start after the release, so commits of other tasks made in between do not count. A plain restart or `task reclaim` keeps the original start |
 | Hooks | Writes the hooks blocked or warned about for the task, by rule |
 | Contract drift | The [contract drift](#contract-drift) check in the changed files |
 | Verifier | The verifier's latest [verdict](#nativ-verdict) with the findings it filed in that round, and every finding filed for the task. A verdict older than the task's latest completion is marked stale |

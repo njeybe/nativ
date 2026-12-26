@@ -10,6 +10,12 @@
 - Lessons approved after this fix still expire for no gain as before, once they have 10 deliveries and no gain over a known baseline
 - An unreadable activity log no longer stops a lesson approval: the baseline is stored as unknown and one line on stderr names the lesson. Recalculating older lessons still stops on a read error and saves nothing
 - Rejecting a lesson reads no history
+- After an approved release of a blocked task, the next start takes a new start point for the scope check and the no-change check, so commits of other tasks made meanwhile no longer count as the task's change (#76). The check for deleted or weakened tests keeps the original start. A plain restart and `nativ task reclaim` change nothing
+- A check change that only puts `npm ci` or `npm --prefix <folder> ci` in front of the unchanged check no longer needs your approval. Any other step in front still does (#75)
+- The missing-field message of a lesson decision lists only the fields a lesson needs: `--source`, `--risk` and `--reason` (#67)
+- The refusal for setting the state-folder variable in an agent shell names what matched and the ways out. What is refused did not change (#48)
+- `nativ init` says what the user-level deny rules do, and that nothing is left to do after a yes (#112)
+- The code style rules tell workers to reuse existing helpers and to build only what the task asks for (#105)
 
 ## 3.9.0 - 2026-12-26
 
