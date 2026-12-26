@@ -314,6 +314,26 @@ function inspectorReplies(query: URLSearchParams, at: string) {
   }
 }
 
+// The saved explanation Core returns for a record, or its none and stale states.
+function explanationItem(saved: 'none' | 'stale' | undefined, id: string, at: string) {
+  const base = { id, pending: false, failure: null }
+  if (saved) return { ...base, state: saved, explanation: null, author: null }
+  const explanation = {
+    question: 'Should the team continue with ' + id + '?',
+    yesEffect: 'The team continues with the work.',
+    noEffect: 'The work waits until someone decides.',
+    yesLabel: 'Continue',
+    noLabel: 'Wait',
+    riskLevel: 'low',
+    riskReason: 'The change can be undone.',
+    reversible: 'yes',
+    reversibleNote: 'Undo removes the change.',
+    advice: 'Continue',
+    adviceReason: 'The checks passed.',
+  }
+  return { ...base, state: 'current', explanation, author: { role: 'pm', from: 'review', savedAt: at } }
+}
+
 export async function fixture(options: Options = {}) {
   const key = randomBytes(32).toString('hex')
   const expectedCookie = 'nativ_studio_key=' + key
@@ -390,6 +410,11 @@ export async function fixture(options: Options = {}) {
     terminal: [] as string[],
     clock: Date.now(),
     proofReads: 0,
+    // Explanation state per request record id; a record not listed has a current explanation.
+    explanations: {} as Record<string, 'none' | 'stale'>,
+    // Explanation requests that reached Core as 'kind id', and report reads as query strings.
+    explanationAsks: [] as string[],
+    reportQueries: [] as string[],
     detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
@@ -488,6 +513,20 @@ export async function fixture(options: Options = {}) {
       res.end(JSON.stringify({ ok: true, ...state.home }))
       return
     }
+    if (req.method === 'GET' && path === 'explanations') {
+      const ids = (url.searchParams.get('ids') ?? '').split(',')
+      const explanations = ids.map((id) => explanationItem(state.explanations[id], id, at))
+      res.end(JSON.stringify({ ok: true, kind: url.searchParams.get('kind'), explanations }))
+      return
+    }
+    if (req.method === 'POST' && path === 'explanations/request' && human) {
+      const buffers = []
+      for await (const chunk of req) buffers.push(chunk)
+      const input = JSON.parse(Buffer.concat(buffers).toString())
+      state.explanationAsks.push(input.kind + ' ' + input.id)
+      res.end(JSON.stringify({ ok: true, status: 'queued', kind: input.kind, id: input.id }))
+      return
+    }
     if (req.method === 'POST' && path === 'proofs/decide' && human) {
       const buffers = []
       for await (const chunk of req) buffers.push(chunk)
@@ -566,6 +605,7 @@ export async function fixture(options: Options = {}) {
     // Held open without a reply; closeAllConnections on close ends it.
     if (req.method === 'GET' && state.hang.includes(path)) return
     if (req.method === 'GET' && path === 'settings') state.settingsQueries.push(url.search)
+    if (req.method === 'GET' && path === 'report') state.reportQueries.push(url.search)
     if (req.method !== 'GET') state.unauthorizedWrites++
     if (path === 'proofs/artifact' && human) {
       const file = url.searchParams.get('file')
@@ -702,6 +742,20 @@ export async function fixture(options: Options = {}) {
         ],
       },
       attention: { cards: [], ...shape('attention') },
+      report: {
+        ok: true,
+        report: {
+          title: 'This week',
+          from: '2026-12-21',
+          to: '2026-12-26',
+          results: [{ taskId: 'task-86', text: 'The changelog is written.', completedAt: at }],
+          quality: { finished: 1, checked: 1, passed: 1, failed: 0, unchecked: 0,
+            problems: { high: 0, medium: 0, low: 0 } },
+          cost: { usd: 1.5, pricedRecords: 2, unpricedRecords: 0 },
+          openRisks: [{ kind: 'blocked', taskId: 'task-89', text: 'Three checks timed out.' }],
+          missing: [],
+        },
+      },
       escalations: { escalations: state.escalations, ...shape('escalations') },
       'plan-changes': { changes: state.changes, human, ...shape('plan-changes') },
       learnings: { learnings: state.learnings, ...shape('learnings') },
