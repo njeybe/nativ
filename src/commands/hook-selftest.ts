@@ -1,9 +1,8 @@
 // `nativ hook selftest`: feed each hook a sample payload in one CLI's dialect and report what it did.
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LEGACY_DIRS, legacyRelPath, resolveCliEntry } from '../modules/state/index.js';
+import { LEGACY_DIRS, legacyRelPath, resolveCliEntry, runSync } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
 
 export const SELFTEST_CLIS = ['claude', 'gemini', 'codex', 'antigravity', 'cursor', 'opencode'] as const;
@@ -88,7 +87,7 @@ interface Run {
 function runHook(bin: string, args: string[], dir: string, payload: unknown, home: string): Run {
   const env: NodeJS.ProcessEnv = { ...process.env, NATIV_HOME: home, NATIV_PROVIDER_CHILD: '1' };
   delete env.NATIV_RUN_ID;
-  const res = spawnSync(process.execPath, [bin, 'hook', ...args], {
+  const res = runSync(process.execPath, [bin, 'hook', ...args], {
     cwd: dir, input: JSON.stringify(payload), env, encoding: 'utf8', timeout: 20000,
   });
   return { status: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '', error: res.error?.message };

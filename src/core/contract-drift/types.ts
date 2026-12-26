@@ -36,7 +36,15 @@ export interface DriftIssue {
 }
 
 export interface DriftReport {
-  api: { checked: boolean; reason?: string; codeRoutes: number; contractRoutes: number; matched: number };
+  api: {
+    checked: boolean;
+    reason?: string;
+    codeRoutes: number;
+    contractRoutes: number;
+    matched: number;
+    /** Languages with a web backend nativ cannot read; a missing route may be served there. */
+    notChecked?: string[];
+  };
   ui: { checked: boolean; reason?: string; components: number };
   issues: DriftIssue[];
 }

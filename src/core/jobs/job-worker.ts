@@ -2,11 +2,13 @@
 import fs from 'node:fs';
 import { executeVerification } from '../verifier/executor.js';
 import { openIsolation } from '../verifier/isolation.js';
+import { homeBlockedMessage, resolveStateHome } from '../../modules/state/index.js';
 import { acquireTurn, type TurnOptions } from './job-lock.js';
 import { jobLogPath, readJob, updateJob, type JobRecord } from './job-store.js';
 
 export interface JobWorkerDeps extends TurnOptions {
   heartbeatMs?: number;
+  acquire?: (jobId: string, opts: TurnOptions) => Promise<() => void>;
 }
 
 const JOB_ID = /^j[0-9a-z]{4,40}$/;
@@ -29,7 +31,15 @@ export async function runJob(jobId: string, deps: JobWorkerDeps): Promise<JobRec
   );
   let release = () => {};
   try {
-    release = await acquireTurn(jobId, deps);
+    try {
+      release = await (deps.acquire ?? acquireTurn)(jobId, deps);
+    } catch (err) {
+      const blocked = homeBlockedMessage(err, deps.home ?? resolveStateHome());
+      if (!blocked) throw err;
+      // The check never ran, so the job is lost and the gate does not count it as an attempt.
+      appendLog(deps.jobsDir, jobId, `${blocked}\n`);
+      return updateJob(deps.jobsDir, jobId, { status: 'lost', finishedAt: Date.now() });
+    }
     const now = Date.now();
     updateJob(deps.jobsDir, jobId, {
       status: 'running', pid: process.pid, startedAt: now, heartbeatAt: now,

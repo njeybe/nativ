@@ -4,6 +4,7 @@ import { humanOnlyRelease } from './attempts.js';
 import { ownerEscalation } from './review/hard-rules.js';
 import type { Decider, Proposer } from './decider.js';
 import { freeTaskId, indexPlan, openMilestone } from './plan-change-checks.js';
+import { resolveTargetPath } from '../modules/state/index.js';
 import { appendDigest } from './review-digest.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
@@ -37,6 +38,32 @@ function cleanPathList(paths: string[] | undefined): string[] {
 }
 
 const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
+
+/** Paths as the plan keeps them, or the refusal naming the first one outside the project. */
+function storedFiles(root: string, files: string[]): string[] | PlanChangeRefusal {
+  const out: string[] = [];
+  for (const file of files) {
+    const target = resolveTargetPath(root, file);
+    if (!target.ok) return refuse('CHANGE_REFUSED', target.message);
+    out.push(target.path);
+  }
+  return out;
+}
+
+/** The body built from the input, with every file it adds checked against the project. */
+export function buildStoredBody(root: string, input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
+  const body = buildBody(input);
+  if (isRefusal(body)) return body;
+  const added = body.addTargetFiles && storedFiles(root, body.addTargetFiles);
+  if (isRefusal(added)) return added;
+  const draftFiles = body.addTask && storedFiles(root, body.addTask.targetFiles);
+  if (isRefusal(draftFiles)) return draftFiles;
+  return {
+    ...body,
+    ...(added ? { addTargetFiles: added } : {}),
+    ...(body.addTask && draftFiles ? { addTask: { ...body.addTask, targetFiles: draftFiles } } : {}),
+  };
+}
 
 export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
   const no = (m: string) => refuse('CHANGE_REFUSED', m);
@@ -228,7 +255,7 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
   const first = indexPlan(plan).live.get(taskId);
   const guard = editGuard(root, raw, first);
   if (guard) return refuse('CHANGE_REFUSED', guard);
-  const change = buildBody({ ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
+  const change = buildStoredBody(root, { ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
   if (isRefusal(change)) return change;
   const reason = clean(raw.reason, MAX_REASON)!;
   const decider = architectDecider(root);

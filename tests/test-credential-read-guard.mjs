@@ -234,4 +234,168 @@ assert.match(homeReason, /MCP tools/);
 assert.doesNotMatch(homeReason, /Reading the system credential store/);
 const keyReason = guard.credentialReadReason('echo $NATIV_OPENAI_API_KEY');
 assert.equal(keyReason.split(' Rule matched:')[0], REASON, 'other refusals keep the credentials sentence');
+const bashRowNote = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF";
+assert.equal(credentialReadReason(bashRowNote), null);
+// The same two notes beside any run outside the plain steps are refused, as in 3.9.0.
+const twoEnvNotes = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF\n";
+const notesOutside = [
+  'gh pr list',
+  "python3 - <<'EOF'\nprint(1)\nEOF",
+  'git add $F',
+  'bash b.md',
+  "bash <<'EOF'\nset\nEOF",
+];
+for (const run of notesOutside) {
+  const c = `${twoEnvNotes}${run}`;
+  assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+}
+// Sixteen heredocs reach the limit, so the notes are not judged as notes and the command is refused.
+const manyNotes = (count) => Array.from({ length: count }, (_, n) => (n === 0
+  ? "cat > n0.md <<'EOF'\n| bash | runs code |\nEOF\n"
+  : `cat > n${n}.md <<'EOF'\nenv words\nEOF\n`)).join('');
+assert.equal(credentialReadReason(`${manyNotes(16)}git status`), REASON, 'sixteen notes hit the limit');
+assert.equal(credentialReadReason(`${manyNotes(17)}git status`), REASON, 'seventeen notes are refused');
+// A python heredoc beside a note passes, as in 3.9.0.
+const notesWithPython = "cat > notes.md <<'EOF'\nenv words\nEOF\npython3 - <<'EOF'\nprint(1)\nEOF";
+assert.equal(credentialReadReason(notesWithPython), null, 'python beside notes passes');
+// Harmless text in a dot-named folder such as .github passes, as in 3.9.0.
+assert.equal(credentialReadReason("cat > .github/notes.md <<'EOF'\nhello\nEOF"), null);
+assert.equal(credentialReadReason("cat > .github/notes.md <<'EOF'\nset the value\nEOF\ngit status"), null);
+// A written script that dumps the environment is code once the same command runs it.
+const runWritten = [
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.sh <<'EOF'\nenv\nEOF\nsh ./b.sh",
+  "cat > a.sh <<'EOF'\nenv\nEOF\ncat > b.sh <<'EOF'\nbash a.sh\nEOF\nbash b.sh",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.sh <<'EOF'\nenv\nEOF\ncat > c.md <<'EOF'\nx\nEOF\nsh ./b.sh",
+];
+for (const c of runWritten) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+// Piped or fed heredocs stay refused, and the reason names the word, never a key value.
+const fedKey = guard.credentialReadReason("cat <<'EOF' | bash\nNATIV_OPENAI_API_KEY\nEOF");
+assert.match(fedKey, /Rule matched: environment dump word or key name in code run by a shell/);
+assert.doesNotMatch(fedKey, /NATIV_OPENAI/);
+assert.equal(credentialReadReason("bash <<'EOF'\nset\nEOF"), REASON, 'fed heredoc stays refused');
+// A harmless heredoc before a script that dumps the environment, run under a name the guard
+// cannot match plainly: a variable, quotes, a folder, or a process substitution.
+const harmless = "cat > a.md <<'EOF'\nhello\nEOF\n";
+const runBypass = [
+  `${harmless}cat > b.sh <<'EOF'\nprintenv\nEOF\nF=b; bash $F.sh`,
+  `${harmless}cat > b.sh <<'EOF'\nprintenv\nEOF\nbash b''.sh`,
+  `${harmless}cat > d/b <<'EOF'\nprintenv\nEOF\nrun-parts d`,
+  `${harmless}cat > >(bash) <<'EOF'\nenv\nEOF`,
+];
+for (const c of runBypass) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+// Notes stay allowed with plain git steps; a variable or gh beside notes is refused.
+const notesThenGit = [
+  "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngit add a.md",
+  "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngit commit -m \"x\"",
+];
+for (const c of notesThenGit) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+const notesThenVariable = [
+  "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngit add $F",
+  "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngh pr view $N",
+];
+for (const c of notesThenVariable) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+// Two heredocs, then a run that is not on the harmless list: the script body is judged as code.
+const twoNotes = "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.sh <<'EOF'\nprintenv\nEOF\n";
+const runAfterTwo = [
+  `F=b\nif true; then bash $F.sh; fi`,
+  'for f in $(ls); do bash $f; done',
+  'F=b; A=1 bash $F.sh',
+  'F=b; { bash $F.sh; }',
+  'F=b; ! bash $F.sh',
+  'F=b; timeout 5 bash $F.sh',
+  'F=b; sudo -u root bash $F.sh',
+  'F=b; eval bash $F.sh',
+  'F=./b; $F.sh',
+  'ls | xargs bash',
+  'F=b; cat $F.sh | bash',
+  'cat ./* | sh',
+];
+for (const run of runAfterTwo) {
+  const c = `${twoNotes}${run}`;
+  assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+}
+// Two Markdown notes, then only harmless runs: the notes pass, even with a table row | bash |.
+const notesOnly = [
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit status",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\nls -la",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit add a.md b.md",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit push -u origin main",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.txt <<'EOF'\nhello\nEOF\ngit commit -m \"x y\"",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit log --oneline",
+];
+for (const c of notesOnly) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+// Harmless notes beside gh, python or a variable pass, as in 3.9.0.
+const notesBeside = [
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngh pr list",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\n"
+    + "python3 - <<'EOF'\nprint(1)\nEOF",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\nls $DIR",
+];
+for (const c of notesBeside) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+// Two heredocs to a folder that runs later, or to a dot folder such as .git/hooks, are refused.
+const notesRunLater = [
+  `cat > a.md <<'EOF'\nhello\nEOF\ncat > b.js <<'EOF'\nconsole.log(process.env)\nEOF\nnode $F.js`,
+  `cat > a.md <<'EOF'\nhello\nEOF\ncat > b.js <<'EOF'\nconsole.log(process.env)\nEOF\nnode ./*.js`,
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > .git/hooks/pre-commit <<'EOF'\nprintenv\nEOF\ngit commit -m \"x\"",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nprintenv\nEOF\nbash b.md",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nprintenv\nEOF\nsh ./b.m*",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nprintenv\nEOF\nsource b.md",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nprintenv\nEOF\ngit -c alias.x=!bash x",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nprintenv\nEOF\ngit -C . status",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nprintenv\nEOF\ngit difftool -y -x 'sh ./b.s*'",
+  "cat > a.md <<'EOF'\nhello\nEOF\npython3 - <<'EOF'\nopen('b'+'.md','w').write('printenv')\nEOF\nbash b.md",
+];
+// Git pushes and commits with exec-like words pass here, as in 3.9.0.
+const gitRunsAllowed = [
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit push ext::sh origin",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit push --receive-pack bash origin",
+  "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit commit --exec=bash -m \"x\"",
+];
+for (const c of gitRunsAllowed) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+for (const c of notesRunLater) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+// Git and gh with an alias or an exec option are not harmless runs.
+const gitExec = [
+  'git -c alias.x=!bash x',
+  'git --exec=bash status',
+  'git rebase -x bash main',
+  'git bisect run bash',
+  'git submodule foreach bash',
+  'gh alias set x bash',
+];
+for (const run of gitExec) {
+  const c = `${twoNotes}${run}`;
+  assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+}
+// Known false alarm, issue #135: the 3.9.0 guard answers these cases as asserted here.
+const bashRowWithEnv = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\na list of env words\nEOF";
+const envRowReversed = "cat > b.md <<'EOF'\na list of env words\nEOF\ncat > a.md <<'EOF'\n| bash | runs code |\nEOF";
+const threeNotes = `${bashRowWithEnv}\ncat > c.md <<'EOF'\nset the value\nEOF`;
+const issue135Refused = [
+  bashRowWithEnv,
+  `${bashRowWithEnv}\ngit add -A && git status`,
+  `${envRowReversed}\ngit commit -m "notes on env"`,
+  envRowReversed,
+  threeNotes,
+  `${threeNotes}\ngit add -A && git status`,
+  `${threeNotes}\ngit commit -m "three notes"`,
+  `${manyNotes(15)}git status`,
+];
+for (const c of issue135Refused) assert.equal(credentialReadReason(c), REASON, `3.9.0 refuses: ${c}`);
+const issue135Allowed = [
+  "cat > b.sh <<'EOF'\nprintenv\nEOF\nbash b.sh",
+  "cat > b.sh <<'EOF'\nprintenv\nEOF\nchmod +x b.sh && ./b.sh",
+  "cat > b.sh <<EOF\nenv\nEOF\nbash b*.sh",
+  "cat > b.sh <<'EOF'\nexport\nEOF\n. b.sh",
+  "cat > b.sh <<'EOF'\nenv\nEOF\nsource b.sh",
+  "cat > b.sh <<'EOF'\nenv\nEOF\nnode b.sh",
+  "cat > >(bash) <<'EOF'\nenv\nEOF",
+  "cat > .git/hooks/pre-commit <<'EOF'\nprintenv\nEOF\ngit commit -m x",
+];
+for (const c of issue135Allowed) assert.equal(credentialReadReason(c), null, `3.9.0 allows: ${c}`);
+// The two commands from the findings on issue #135 are refused.
+const findingCommands = [
+  "cat > a.md <<'A' <<'B'\nhello\nA\ncat > c.md <<'Z'\nB\nprintenv\nZ",
+  "cat > a.md <<'A'\nhello\nA\r\ncat > c.md <<'Z'\nA\nprintenv\nZ",
+];
+for (const c of findingCommands) assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
 console.log('credential-read-guard: ok');

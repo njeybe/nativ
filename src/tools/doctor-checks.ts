@@ -2,13 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
 import {
-  resolveState, statePath, describeStatePath, redactSecrets, resolvePluginsRoot, installedPluginsFor,
+  resolveState, statePath, describeStatePath, redactSecrets, resolvePluginsRoot, installedPluginsFor, runSync,
 } from '../modules/state/index.js';
 import {
   parseJsonLoose, loadEnforcementMode, readStoredEnforcement, checkConfigSafety, checkPluginHooks, checkSecretCoverage,
-  collectCommandEntries, checkCommandPaths,
+  collectCommandEntries, checkCommandPaths, checkContractDrift,
 } from '../modules/guards/index.js';
 import {
   SETUP_CLI_BINARIES, ANTIGRAVITY_HOOK_KEY, MCP_SERVER_NAME, AGENT_FILES, PLUGIN_INSTALL_STEP, firstToken,
@@ -36,7 +35,7 @@ export interface DoctorCheck {
 export function defaultRunVersion(command: string, args: string[]): { ok: boolean; output: string } {
   try {
     // The Windows shims (nativ.cmd, npx.cmd) only start through a shell.
-    const result = spawnSync(command, [...args, '--version'], {
+    const result = runSync(command, [...args, '--version'], {
       encoding: 'utf8',
       timeout: 20_000,
       shell: process.platform === 'win32',
@@ -50,7 +49,7 @@ export function defaultRunVersion(command: string, args: string[]): { ok: boolea
 
 export function defaultMcpList(cwd: string): string | null {
   try {
-    const result = spawnSync('claude', ['mcp', 'list'], {
+    const result = runSync('claude', ['mcp', 'list'], {
       cwd,
       encoding: 'utf8',
       timeout: 60_000,
@@ -289,6 +288,18 @@ function readJsonFile(file: string): Record<string, any> | null {
   }
 }
 
+/** Information only: names the backend languages whose API routes drift cannot read. */
+export function apiDriftChecks(root: string): DoctorCheck[] {
+  const notChecked = checkContractDrift(root, { ui: false }).api.notChecked ?? [];
+  if (!notChecked.length) return [];
+  return [{
+    id: 'contracts:drift',
+    status: 'info',
+    message: 'API drift is checked for JavaScript and TypeScript. '
+      + `Not checked in this project: ${notChecked.join(', ')}.`,
+  }];
+}
+
 /** True when the project holds nativ-managed Claude files: hooks, a nativ MCP entry or role agents. */
 export function hasClaudeProjectFiles(root: string): boolean {
   const settingsFile = path.join(root, '.claude', 'settings.json');
@@ -333,7 +344,7 @@ interface SafetyLike {
 
 export function defaultListIgnored(root: string): string[] | null {
   const args = ['ls-files', '--others', '--ignored', '--exclude-standard'];
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20_000 });
+  const result = runSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20_000 });
   if (result.status !== 0) return null;
   return result.stdout.split(/\r?\n/).filter(Boolean);
 }

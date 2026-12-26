@@ -3,7 +3,6 @@ import { isNativRole } from './nativ-roles.js';
 import { toProjectRelative } from '../path-match.js';
 import { redactSecrets } from '../redact.js';
 import { resolveMainRoot } from '../root-resolver.js';
-import { loadSettings, ROLES, type SettingsRole } from '../../modules/settings/index.js';
 import { resolveState, taskOfWorktree } from '../../modules/state/index.js';
 import {
   EVENT_LOG_VERSION,
@@ -206,15 +205,15 @@ export function agentTypeFields(session: string, agentType: string): Partial<Eve
   return { helperOf: `s:${session}` };
 }
 
-// A settings load error propagates; hook-event catches it and drops the whole event.
-function roleEffort(agentType: string, cwd: string): Partial<EventLane> {
-  const role = agentType.replace(/^nativ:/, '') as SettingsRole;
-  if (!isNativRole(agentType) || !ROLES.includes(role)) return {};
-  const effort = loadSettings(resolveMainRoot(cwd)).roles[role].effort;
-  return effort ? { effort } : {};
+const EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+
+// The level the agent really ran with, from Claude Code's payload; absent on models without effort.
+function payloadEffort(p: Json): Partial<EventLane> {
+  const level = isObj(p.effort) ? p.effort.level : undefined;
+  return typeof level === 'string' && EFFORT_LEVELS.has(level) ? { effort: level } : {};
 }
 
-function hookLane(p: Json, env: NodeJS.ProcessEnv, cwd: string): EventLane | null {
+function hookLane(p: Json, env: NodeJS.ProcessEnv): EventLane | null {
   const session = clean(p.session_id);
   if (!session) return null;
   const agent = clean(p.agent_id);
@@ -224,8 +223,7 @@ function hookLane(p: Json, env: NodeJS.ProcessEnv, cwd: string): EventLane | nul
   }
   const id = agent ? `s:${session}/a:${agent}` : `s:${session}/t:${agentType}`;
   const typed = agentType ? agentTypeFields(session, agentType) : {};
-  const effort = agentType ? roleEffort(agentType, cwd) : {};
-  return compact({ id, session, agent, agentType, ...typed, ...effort });
+  return compact({ id, session, agent, agentType, ...typed, ...payloadEffort(p) });
 }
 
 /** Turns a PostToolUse, SubagentStart or SubagentStop payload into an event; null when unknown. */
@@ -236,7 +234,7 @@ export function fromHookPayload(
 ): ActivityEvent | null {
   if (!isObj(payload)) return null;
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
-  const lane = hookLane(payload, env, cwd);
+  const lane = hookLane(payload, env);
   if (!lane) return null;
   const event = payload.hook_event_name;
   if (event === 'SubagentStart' || event === 'SubagentStop') {

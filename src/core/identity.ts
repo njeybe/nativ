@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { runSync } from '../modules/state/run-sync.js';
 import { HIDDEN_AND_NEWLINE } from './hidden-chars.js';
 
 /**
@@ -10,7 +10,7 @@ const MAX_NAME = 64;
 
 export function resolvePerson(cwd: string): string | undefined {
   try {
-    const r = spawnSync('git', ['config', 'user.name'], {
+    const r = runSync('git', ['config', 'user.name'], {
       cwd,
       encoding: 'utf8',
       windowsHide: true,

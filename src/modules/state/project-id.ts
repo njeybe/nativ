@@ -1,12 +1,12 @@
-import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { execText } from './run-sync.js';
 
 const CONFIG_KEY = 'nativ.projectId';
 const MAX_SLUG = 24;
 
 function git(root: string, args: string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execText('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 /** Safe display slug from a folder name: lowercase letters, digits and dashes, at most 24 characters. */

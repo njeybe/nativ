@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { safetyChecks } from '../dist/tools/doctor-checks.js';
+import { safetyChecks, apiDriftChecks } from '../dist/tools/doctor-checks.js';
 import { collectChecks, runDoctorChecks } from '../dist/tools/doctor.js';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
+import { NO_ECOSYSTEM_CHECK } from '../dist/scanner/detectors/ecosystem-detector.js';
 
 console.log('--- Starting Doctor Safety Tests ---');
 
@@ -136,6 +138,70 @@ for (const [k, v] of Object.entries(savedHome)) {
   else process.env[k] = v;
 }
 const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+// API drift: an info line naming the unread backend; no contract means no line
+{
+  const apiRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-drift-'));
+  fs.mkdirSync(path.join(apiRoot, '.ai'));
+  fs.mkdirSync(path.join(apiRoot, 'app'));
+  fs.writeFileSync(path.join(apiRoot, '.ai', 'api_contracts.json'),
+    JSON.stringify({ endpoints: [{ method: 'GET', path: '/health' }] }));
+  fs.writeFileSync(path.join(apiRoot, 'requirements.txt'), 'fastapi\n');
+  fs.writeFileSync(path.join(apiRoot, 'app', 'main.py'), 'from fastapi import FastAPI\n');
+  const [line] = apiDriftChecks(apiRoot);
+  assert.equal(line.id, 'contracts:drift');
+  assert.equal(line.status, 'info', 'information only, never a failure');
+  assert.equal(line.message, 'API drift is checked for JavaScript and TypeScript. '
+    + 'Not checked in this project: Python.');
+  fs.rmSync(path.join(apiRoot, '.ai', 'api_contracts.json'));
+  assert.deepEqual(apiDriftChecks(apiRoot), [], 'no API contract, no line');
+  fs.rmSync(apiRoot, cleanup);
+}
+
+// The starter check warns while an open code task still has it, and is silent once a real check is set
+{
+  const starterRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-doctor-starter-'));
+  fs.mkdirSync(path.join(starterRoot, '.ai'));
+  const planFile = statePath(resolveState(starterRoot), 'plan');
+  const starterTask = (extra = {}) => ({
+    id: 'task-01', title: 'Starter task', description: '', assignedSubagent: 'backend', dependencies: [],
+    targetFiles: [], status: 'pending', verificationCommand: NO_ECOSYSTEM_CHECK, verificationKind: 'unit',
+    notes: '', ...extra,
+  });
+  const writePlan = (tasks) => fs.writeFileSync(planFile, JSON.stringify({
+    version: '1.0.0', projectName: 'starter', lastUpdated: '', overallStatus: 'in_progress',
+    activeMilestoneId: 'm1', milestones: [{ id: 'm1', name: 'One', status: 'in_progress', tasks }],
+  }));
+  const placeholderCheck = async () => (await collectChecks(starterRoot, { safety, hasBinary: () => false }))
+    .find((c) => c.id === 'checks:placeholder');
+
+  writePlan([starterTask()]);
+  const warned = await placeholderCheck();
+  assert.equal(warned?.status, 'warn', 'starter plan of an unrecognised project warns');
+  assert.match(warned.message, /task-01 \(Starter task\)/);
+
+  writePlan([starterTask({ verificationCommand: 'npm test' })]);
+  assert.equal(await placeholderCheck(), undefined, 'silent after the check is replaced');
+
+  writePlan([starterTask({ verificationKind: 'docs' })]);
+  assert.equal(await placeholderCheck(), undefined, 'a documentation task needs no check');
+
+  writePlan([starterTask({ status: 'completed' })]);
+  assert.equal(await placeholderCheck(), undefined, 'a completed task is not open');
+
+  // A valid JSON plan without milestones, or a milestone without tasks, still gets a report
+  fs.writeFileSync(planFile, JSON.stringify({ version: '1.0.0', projectName: 'starter' }));
+  const noMilestones = await collectChecks(starterRoot, { safety, hasBinary: () => false });
+  assert.ok(noMilestones.some((c) => c.id === 'project'), 'no report for a plan without milestones');
+  fs.writeFileSync(planFile, JSON.stringify({ milestones: [{ id: 'm1', name: 'One' }, null, 'x'] }));
+  const noTasks = await collectChecks(starterRoot, { safety, hasBinary: () => false });
+  assert.ok(noTasks.some((c) => c.id === 'project'), 'no report for a milestone without tasks');
+  assert.equal(await placeholderCheck(), undefined, 'no task means no starter warning');
+
+  fs.rmSync(planFile);
+  assert.equal(await placeholderCheck(), undefined, 'no plan, no warning');
+  fs.rmSync(starterRoot, cleanup);
+}
+
 for (const d of [realHome, markerHome, plain]) fs.rmSync(d, cleanup);
 fs.rmSync(root, cleanup);
 fs.rmSync(home, cleanup);

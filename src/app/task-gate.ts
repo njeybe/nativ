@@ -273,10 +273,21 @@ function recordVerifiedJob(
   updateJob(jobsDir, job.id, { status: 'passed', exitCode: 0, finishedAt: Date.now() });
 }
 
+function readJobLog(jobsDir: string, id: string): string {
+  const logFile = jobLogPath(jobsDir, id);
+  return fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+}
+
+// Only the three-line blocked-folder message: a crashed worker may leave other output in the log.
+export function blockedFolderNote(log: string): string | null {
+  const lines = log.split('\n');
+  const start = lines.findIndex((line) => line.startsWith('nativ could not write '));
+  return start < 0 ? null : lines.slice(start, start + 3).join('\n');
+}
+
 function jobResult(command: string, jobsDir: string, id: string): VerificationResult {
   const job = readJob(jobsDir, id)!;
-  const logFile = jobLogPath(jobsDir, id);
-  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  const log = readJobLog(jobsDir, id);
   const success = job.status === 'passed';
   const durationMs = (job.finishedAt ?? Date.now()) - (job.startedAt ?? job.createdAt);
   const result: VerificationResult = {
@@ -325,7 +336,9 @@ async function runJobCheck(
     return { stop: { ok: false, code: 'pending', pending: true, jobId: job.id, reason } };
   }
   if (status === 'lost') {
-    const reason = `Check job ${job.id} stopped without a result. Not counted as an attempt. ` +
+    const note = blockedFolderNote(readJobLog(jobsDir, job.id));
+    const cause = note ?? `Check job ${job.id} stopped without a result.`;
+    const reason = `${cause}\nNot counted as an attempt. ` +
       `Run \`nativ task complete ${task.id}\` again to start a new check.`;
     return { stop: { ok: false, code: 'job_lost', jobId: job.id, reason } };
   }
