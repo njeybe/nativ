@@ -43,14 +43,14 @@ type Load = 'loading' | 'ready' | 'ended' | 'ambiguous' | 'error'
 type LiveAgent = { key: string; role: string; taskId: string | null }
 
 // One live agent for this job is the only one messaged; several are refused rather than guessed.
-export function liveAgentKey(agents: LiveAgent[], role: string, task: string | null | undefined) {
+function liveAgentKey(agents: LiveAgent[], role: string, task: string | null | undefined) {
   const byRole = agents.filter((agent) => agent.role === role)
   const matches = task === undefined ? byRole : byRole.filter((agent) => agent.taskId === task)
   if (matches.length === 1) return { key: matches[0].key, load: 'ready' as const }
   return { key: undefined, load: matches.length ? ('ambiguous' as const) : ('ended' as const) }
 }
 
-export function deliveryText(message: Message) {
+function deliveryText(message: Message) {
   if (message.deliveredStep !== null) return `Read at step ${message.deliveredStep}`
   if (message.deliveredAt !== null) return 'Delivered'
   return 'Sent · Waiting for the next step'

@@ -2,16 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError } from '../src/live/client.ts'
 import {
-  canStart,
   firstPollMs,
   needsPoll,
   nextEntry,
   pollMs,
-  signInCommand,
-  signInReplySchema,
   startFailure,
   statusFor,
-} from '../src/live/technical/sign-in-steps.ts'
+} from '../src/live/job-status.ts'
+import { canStart, signInCommand, signInReplySchema } from '../src/live/technical/sign-in-steps.ts'
 
 const running = { state: 'running' }
 const done = { state: 'done', connected: true }
@@ -20,11 +18,11 @@ const unknown = { state: 'unknown' }
 
 test('a provider with no entry, or another provider, shows idle', () => {
   assert.deepEqual(statusFor(undefined, 'claude-cli'), { state: 'idle' })
-  assert.deepEqual(statusFor({ provider: 'codex-cli', status: running }, 'claude-cli'), { state: 'idle' })
+  assert.deepEqual(statusFor({ subject: 'codex-cli', status: running }, 'claude-cli'), { state: 'idle' })
 })
 
 test('the provider in view shows the status its entry holds', () => {
-  assert.deepEqual(statusFor({ provider: 'claude-cli', status: running }, 'claude-cli'), running)
+  assert.deepEqual(statusFor({ subject: 'claude-cli', status: running }, 'claude-cli'), running)
 })
 
 test('starting is not polled and cannot be started again', () => {
@@ -65,10 +63,10 @@ test('a 5xx start or a start whose reply never came is lost', () => {
 })
 
 test('each read of a sign-in leaves that state for its provider', () => {
-  assert.deepEqual(nextEntry('claude-cli', running), { provider: 'claude-cli', status: running })
-  assert.deepEqual(nextEntry('claude-cli', done), { provider: 'claude-cli', status: done })
-  assert.deepEqual(nextEntry('claude-cli', failed), { provider: 'claude-cli', status: failed })
-  assert.deepEqual(nextEntry('claude-cli', unknown), { provider: 'claude-cli', status: unknown })
+  assert.deepEqual(nextEntry('claude-cli', running), { subject: 'claude-cli', status: running })
+  assert.deepEqual(nextEntry('claude-cli', done), { subject: 'claude-cli', status: done })
+  assert.deepEqual(nextEntry('claude-cli', failed), { subject: 'claude-cli', status: failed })
+  assert.deepEqual(nextEntry('claude-cli', unknown), { subject: 'claude-cli', status: unknown })
 })
 
 test('the host reply keeps done with its connected flag and rejects an unknown state', () => {

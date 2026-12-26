@@ -177,6 +177,26 @@ test('the Needs you button opens decisions from the keyboard', async ({ page }) 
   await expect(button).toBeVisible()
 })
 
+test('Escape returns the focus to the Needs you button', async ({ page }) => {
+  await connect(page, true)
+  await page.locator('.needs-you').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: 'Needs you' })).toHaveCount(0)
+  await expect(page.locator('.needs-you')).toBeFocused()
+})
+
+test('the Overview link returns the focus to the Needs you row', async ({ page }) => {
+  await connect(page, true)
+  await row(page, 'Needs you').click()
+  const requests = page.getByRole('region', { name: 'Needs you' })
+  await expect(requests).toBeVisible()
+  await requests.getByRole('button', { name: 'Overview', exact: true }).click()
+  await expect(requests).toHaveCount(0)
+  await expect(row(page, 'Needs you')).toBeFocused()
+})
+
 test('the Overview panel fits a 390 px phone without overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await connect(page)

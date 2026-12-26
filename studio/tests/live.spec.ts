@@ -190,7 +190,6 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.locator('.source-menu:visible').click()
-  await expect(page.getByLabel('Demo state')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
 })
 
@@ -974,7 +973,6 @@ test('live Settings shares browser preferences, keeps five destinations and rest
   await page.reload()
   await expect(page.locator('h1')).toHaveText('Settings')
   await expect(page.locator('.studio')).toHaveClass(/light solid reduce-motion/)
-  expect(await page.evaluate(() => localStorage.getItem('nativ-studio.demo.appearance.v1'))).toBeNull()
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(

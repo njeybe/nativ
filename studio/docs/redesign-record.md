@@ -1,8 +1,15 @@
 # Redesign record: #111 trial
 
 This record covers the #111 trial of the business design and the technical tools. The approved guides are
-`studio-business.md` and `studio-tools.md` in this folder. No trial entries were found in the repository or its
-history when this record was created. Add them from the trial notes before the design is adopted.
+`studio-business.md` and `studio-tools.md` in this folder. The trial is this redesign itself.
+
+## Trial summary for the owner
+
+Result proposal: keep the steps of the build. Two additions:
+
+- A task lists every file that a new screen touches before it starts.
+- Each screen is compared with its approved picture, using data that nativ itself accepts, before anyone calls it
+  done.
 
 ## Tests that lock the old look
 
@@ -74,23 +81,63 @@ the test titles in `studio/tests`; check each body before the build starts.
 
 Counted as one line per escalation ID raised during the #111 trial, including those that were later resolved.
 
-No entries recorded yet.
+- Total: 15 (esc-77 to esc-91).
+- About the design or its wording: 1 (esc-79, an old test against the approved Overview).
+- About missing data or meaning: 3 (esc-77, esc-78, esc-80).
+- About files missing from a task: 10.
+- About a too strict test: 1 (esc-81).
+- No layout gap was escalated: workers settled those themselves.
+- The clean-up after the redesign raised two more, esc-92 and esc-93, both about files missing from a task.
 
 ## Changes asked for after the build
 
 Counted as one line per change request made after the first build, whether the owner, the architect or the
 verifier asked for it.
 
-No entries recorded yet.
+- 1 change: more space and fewer boxes. The owner took it back in favour of the approved design.
+
+## Found before the owner saw the screen
+
+Found by comparing the screenshots with the approved design. None of these reached the owner.
+
+- The first Needs you screen was a side panel instead of a page, and its advice did not show real data.
+- Row order on Overview.
+- Button padding.
+- Page titles.
+- Settings still used technical words.
+- The technical task panel.
+- Rows of Needs you were broken by the style sheet of another page.
 
 ## Bugs found by the verifier
 
 Counted as one line per verifier finding, with its finding ID, the screen and the file. A repeated finding counts
 once.
 
-No entries recorded yet.
+- False failures shown after a finished change.
+- A lost undo was shown as a failure.
+- The date of the goal was shown as the date of a task.
+- Silence after an unknown result.
+- No meaning of yes and no for access problems.
+- Missing tests.
+
+## Where each page is now
+
+- Overview: the progress ring, Active runs and Blocked work are removed; the page is the Needs you button, the
+  business panel and the latest activity.
+- Needs you: a full page with an Overview link and Escape; both return the focus to the control that opened it.
+- Activity: three sections, Updates, Decisions and Reports, with a search; the open section is kept in the page link.
+- Tasks: a board with the filters All tasks, Paused, In progress and Finished, a search, and a choice of goal (milestone).
+- Agents: a directory of who is working on the project, the next run models, a timeline, and a sheet to message an agent.
+- Models: one group for each role, primary roles first, with a search; a missing provider links to Settings, Providers and keys.
+- Settings: the project's settings card, the Appearance card, and a Technical list that opens one tool at a time.
+
+## Changed test files
+
+- `studio/tests/overview.spec.ts`: two tests for focus return, from Escape and from the Overview link.
+- `studio/tests/wording.test.mjs`: the exceptions for the two deleted files are removed.
 
 ## Result
 
-Counted as the number of the six pages (Overview, Needs you, Activity, Tasks, Agents, Models) that passed review
-without a change request, out of six. Not counted until the entries above are filled in.
+All six pages (Overview, Needs you, Activity, Tasks, Agents, Models) were merged on 2026-12-26 with PR #121. One
+change was asked for after the build and taken back. The review result of each page was not recorded, so it is not
+given. The decision to keep, change or revert the steps is the owner's and is open.

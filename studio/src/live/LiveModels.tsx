@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import {
   Clock3,
   CloudOff,
@@ -14,11 +14,11 @@ import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListRow } from '../components/ui/ListRow'
 import { Skeleton } from '../components/ui/Skeleton'
-import { ApiError } from './client'
-import { openWeekReport, readWeek, type WeekState } from './overview/BusinessPanel'
+import { openWeekReport } from './overview/BusinessPanel'
 import { RoleGroup, type RoleRow } from './models/RoleGroup'
 import { jobOf } from './role-names'
 import { inheritedRoles, settingFor } from './summary'
+import { money, useWeek, type WeekState } from './week-report'
 import type { Session } from './contract'
 import { goTo, type View } from './view'
 import './models/models-page.css'
@@ -117,17 +117,6 @@ function ModelNotice({ reason, refresh }: { reason: Reason; refresh: () => unkno
   )
 }
 
-// A forbidden read means this view has no report; any other failure can be retried.
-function failedWeek(error: unknown): WeekState {
-  return error instanceof ApiError && error.status === 403
-    ? { status: 'unavailable' }
-    : { status: 'error' }
-}
-
-function money(usd: number) {
-  return usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
-}
-
 function CostLine({ week, onRetry }: { week: WeekState; onRetry: () => void }) {
   if (week.status === 'loading') return <Skeleton label="Loading" rows={1} />
   if (week.status === 'unavailable') return <p>The cost is not available here.</p>
@@ -161,28 +150,7 @@ function CostLine({ week, onRetry }: { week: WeekState; onRetry: () => void }) {
 
 export function LiveModels({ view, session, query, clear, refresh }: Props) {
   const { data, offline } = view
-  const [week, setWeek] = useState<WeekState>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    if (offline) return
-    let current = true
-    readWeek()
-      .then((report) => {
-        if (current) setWeek({ status: 'ready', report })
-      })
-      .catch((error: unknown) => {
-        if (current) setWeek(failedWeek(error))
-      })
-    return () => {
-      current = false
-    }
-  }, [offline, data.at, attempt])
-
-  function retry() {
-    setWeek({ status: 'loading' })
-    setAttempt((n) => n + 1)
-  }
+  const { week, retry } = useWeek(offline, data.at)
 
   if (!data.roles.length)
     return (

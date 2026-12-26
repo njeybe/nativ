@@ -57,6 +57,8 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   const [notice, setNotice] = useState('')
   // The decision closed last is focused again when its row returns to the list.
   const [returnTo, setReturnTo] = useState<string>()
+  // The data-opener of the control that opened Needs you, focused again when it closes.
+  const opener = useRef<string | undefined>(undefined)
   const decision = requests?.decision
   const previousDecision = useRef(decision)
   // Lives here so the search survives a visit to Settings.
@@ -98,6 +100,9 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   }
 
   function openRequests(next: Requests) {
+    // Only the control that opens Needs you is remembered, not the decision rows inside it.
+    const control = document.activeElement?.closest<HTMLElement>('[data-opener]')
+    if (!requests) opener.current = control?.dataset.opener
     visit({ ...route, requests: next, stack: [] })
   }
 
@@ -144,6 +149,16 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     // Only leaving a decision names the row to focus; opening or leaving the page clears it.
     setReturnTo(before && !decision ? before : undefined)
   }, [decision, onRequests])
+
+  // Leaving Needs you by Escape or a back link puts the focus on the control that opened it.
+  const wasOnRequests = useRef(false)
+  useEffect(() => {
+    const leaving = wasOnRequests.current && !onRequests
+    wasOnRequests.current = onRequests
+    if (leaving && opener.current) {
+      document.querySelector<HTMLElement>(`[data-opener="${opener.current}"]`)?.focus()
+    }
+  }, [onRequests])
 
   useEffect(() => {
     function escape(event: KeyboardEvent) {
@@ -268,7 +283,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
           />
         )}
         {!requests && page === 'Settings' && <LiveSettings session={session} offline={offline} />}
-        {!requests && page === 'Overview' && <Overview view={view} baseline={baseline} />}
+        {!requests && page === 'Overview' && <Overview view={view} />}
         {!requests && page === 'Agents' && (
           <div className="dashboard agent-board">
             <LiveDirectory view={view} query={query} clear={() => setQuery('')} />

@@ -8,14 +8,14 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { api, ApiError } from '../client'
+import { money, weekReportSchema } from '../week-report'
 import type { View } from '../view'
 import { UNWRITTEN_TEXT } from './Updates'
 
-const reportSchema = z.object({
+const reportSchema = weekReportSchema.extend({
   title: z.string(),
   from: z.string().nullable(),
   to: z.string().nullable(),
-  results: z.array(z.object({ taskId: z.string(), text: z.string(), completedAt: z.string() })),
   quality: z.object({
     finished: z.number(),
     checked: z.number(),
@@ -23,12 +23,6 @@ const reportSchema = z.object({
     failed: z.number(),
     unchecked: z.number(),
   }),
-  cost: z.object({
-    usd: z.number().nullable(),
-    pricedRecords: z.number(),
-    unpricedRecords: z.number(),
-  }),
-  openRisks: z.array(z.object({ kind: z.string(), taskId: z.string().nullable(), text: z.string() })),
 })
 const reportReplySchema = z.object({ ok: z.literal(true), report: reportSchema })
 type Report = z.infer<typeof reportSchema>
@@ -89,7 +83,7 @@ function qualityText(quality: Report['quality']) {
 
 function costText(cost: Report['cost']) {
   if (cost.usd === null) return 'No cost estimate is available. Prices are missing for this work.'
-  const amount = cost.usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  const amount = money(cost.usd)
   if (cost.unpricedRecords) {
     const noun = cost.unpricedRecords === 1 ? 'record' : 'records'
     return `At least ${amount} in estimated AI costs. ${cost.unpricedRecords} ${noun} had no price. This is not a bill.`

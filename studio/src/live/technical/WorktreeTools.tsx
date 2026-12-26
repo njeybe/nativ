@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FileCode2, GitBranch, GitMerge, Terminal } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { Card } from '../../components/ui/Card'
 import { Dialog } from '../../components/ui/Dialog'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Input } from '../../components/ui/Input'
@@ -11,9 +10,8 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { api } from '../client'
 import type { Snapshot, WorktreesReply, WorktreeView, WorktreeDiffReply } from '../contract'
 import { codeStyle, useDetail } from '../RunLog'
-import { stamp } from '../summary'
 import { useJob } from '../useJob'
-import { offlineText } from './job-texts'
+import { OfflineNotice, ReadOnlyNotice, TechnicalIntro, TechnicalPanel } from './Panel'
 import { RunDetail, runRows, type RunRow } from './Runs'
 
 interface Props {
@@ -330,25 +328,15 @@ export function WorktreeTools({ data, owner, offline }: Props) {
     }
   }
 
-  if (!owner) {
-    return <Notice>Read-only. To change worktrees, run nativ studio in a terminal.</Notice>
-  }
-  if (offline) {
-    return (
-      <Notice error>
-        {offlineText} Showing the last update from {stamp(data.at)}. Changes are paused.
-      </Notice>
-    )
-  }
+  if (!owner) return <ReadOnlyNotice purpose="To change worktrees" />
+  if (offline) return <OfflineNotice at={data.at} />
   return (
     <>
-      <div className="technical-intro">
-        <span>
-          <GitBranch size={17} aria-hidden="true" />
-          Worktrees keep each task’s changes separate.
-        </span>
-        <span>Merges go to main</span>
-      </div>
+      <TechnicalIntro
+        icon={<GitBranch size={17} aria-hidden="true" />}
+        text="Worktrees keep each task’s changes separate."
+        aside="Merges go to main"
+      />
       {outcome && (
         <Notice error={outcome.error}>
           {outcome.message}
@@ -370,11 +358,7 @@ export function WorktreeTools({ data, owner, offline }: Props) {
       )}
       {trees && !trees.worktrees.length && <EmptyState title="No worktrees available" />}
       {trees && trees.worktrees.length > 0 && (
-        <Card className="technical-panel">
-          <div className="technical-panel-head">
-            <h2>Worktrees</h2>
-            <small>{countLabel(trees.worktrees.length)}</small>
-          </div>
+        <TechnicalPanel title="Worktrees" note={countLabel(trees.worktrees.length)}>
           {trees.worktrees.map((tree) => (
             <WorktreeRow
               key={tree.path}
@@ -388,7 +372,7 @@ export function WorktreeTools({ data, owner, offline }: Props) {
               onRemove={remove}
             />
           ))}
-        </Card>
+        </TechnicalPanel>
       )}
     </>
   )

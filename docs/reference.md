@@ -1107,7 +1107,17 @@ nativ digest seen <id|all>     # you only, interactive terminal
 - **Unsure means you.** A malformed, unsure or failed answer leaves the proposal waiting for you. A rejected or approved proposal is recorded with the decider's role, provider, model and reason. A proposal held with reason `unclear-answer` or `reviewer-failed` can be reviewed again with `nativ review`, and a readable answer settles it. Holds for any other reason stay final.
 - **The digest.** Every applied decision lands in `.ai/review_digest.json`: what changed, who decided, the reason and a short note. Read it with `nativ digest`, or on the Studio Review page, where unread entries are marked. Entries older than 90 days are removed.
 - **Undo.** You can undo any entry for 30 days with `nativ digest undo <id>`. It restores the record to waiting, held for you, so no agent decides it again. An undo is refused with one sentence when the work has moved on, for example when a task is already in progress or done. Agents cannot undo or mark entries seen.
-- **Still yours.** Releasing a task blocked after three failed checks, dropping a task, a destructive database change, a credential, and anything an agent cannot classify. Also `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide` as owner overrides. An active [owner delegation](#owner-delegation) lets the project manager decide held plan changes and lessons and release a blocked task after three attempts. Those decisions carry the delegation in the digest.
+- **Still yours.** The rule holds these for you when the wording matches:
+  - Releasing a task blocked after three failed checks, and dropping a task.
+  - A destructive database change: a drop, remove, purge, erase, wipe, clear, destroy, prune, empty or discard of a table, column, row, record, index, constraint, database, schema, migration, field, collection, view, order, customer, user, account or invoice, in one sentence.
+  - Any deletion, except a plain order to delete one or more whole code files by path: `delete src/a.ts`, `delete the files src/a.ts, tests/b.mjs and tests/c.mjs`, ending the text or a full stop. Any other form, a passive (`src/a.ts is deleted`) or a clause after the paths is held.
+  - A code file is `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.css`, `.html` or `.md`. A folder, or a `.json`, `.yml` or `.yaml` file, is never excused.
+  - A credential, and anything an agent cannot classify.
+  - Owner overrides: `learn approve`, `reject` and `retire`, `plan approve` and `reject`, and `style decide`.
+
+  The rule looks for words, so some wordings can be missed. An item it misses goes through the normal agent review and appears in the digest, where you can undo it.
+
+  An active [owner delegation](#owner-delegation) lets the project manager decide held plan changes and lessons and release a blocked task after three attempts. Those decisions carry the delegation in the digest.
 - **Reviews start on their own.** A few seconds after an agent files a proposal through a hooked CLI (Claude Code, Codex, Gemini, Cursor, OpenCode or Antigravity), a background `nativ review --auto` reviews what is waiting, with or without Studio open. It waits for a review already running rather than skip, and stays out while the queue runs the loop, which reviews on its own. Studio also starts reviews when a proposal file changes. `review.auto: false` in `.nativ/config.json` turns both off; then run `nativ review` yourself.
 - **Running it yourself.** If another review holds the lock, `nativ review` says it is waiting, then reviews the records that still wait. If the wait gives up with the lock still held, it prints that the run was skipped and lists the records still waiting. It prints "Nothing to review." only when no record waits.
 - **Studio.** The Review page shows the queue and the digest.
@@ -1208,7 +1218,7 @@ The architect settles an escalation with a written note. `--release` also moves 
 nativ escalation settle <escId> --notes "<how it was settled>" [--release] [--to architect] [--json]
 ```
 
-`settle` takes the same `--notes` and `--release`. With `--release` it moves the escalated task from blocked back to pending, unless the task is locked after three attempts: then only you, or an active [owner delegation](#owner-delegation), may release it. `--to architect` passes the escalation on instead.
+`settle` takes the same `--notes` and `--release`. With `--release` it moves the escalated task from blocked back to pending, unless the task is locked after three attempts: then only you, or an active [owner delegation](#owner-delegation), may release it. `--to architect` passes the escalation on instead. An escalation that is for you (a database change, a credential) is refused here with or without `--release`: run `nativ triage <escId>` instead.
 
 #### `nativ triage`
 
@@ -1225,7 +1235,7 @@ nativ triage [escalationId] [targetDir] [options]
 | `--threshold <policy>` | `safe_contracts_only` (default) or `all_non_destructive` |
 | `--json` | Output evaluations as JSON (no prompts) |
 
-`--all` lists each escalation it skips, with the reason. Escalations still at the project manager stage are not triaged: the project manager settles them or passes them on. Escalations already past architect review stay out of `--all`.
+`--all` lists each escalation it skips, with the reason. Escalations still at the project manager stage are not triaged: the project manager settles them or passes them on. One that is for you is the exception: `nativ triage <escId>` accepts it by id, and `--all` gives that command as its reason. Escalations already past architect review stay out of `--all`.
 
 When an escalation is settled, its resolution notes reach the next worker on that task as `priorEscalations`.
 
