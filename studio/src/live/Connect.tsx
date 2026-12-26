@@ -92,7 +92,7 @@ function Body({ monitor }: { monitor: Monitor }) {
 }
 
 export function Connect({ monitor }: { monitor: Monitor }) {
-  const { dark, solid } = useAppearance(false)
+  const { dark, solid } = useAppearance()
   const scheme = [
     'theme connect',
     dark ? 'dark' : 'light',

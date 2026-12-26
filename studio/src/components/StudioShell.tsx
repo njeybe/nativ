@@ -54,7 +54,7 @@ export function StudioShell({
   onSettings,
   onFind,
 }: Props) {
-  const appearance = useAppearance(false)
+  const appearance = useAppearance()
   const { dark, solid } = appearance
   const liveSettings = page === 'Settings'
   const heading = useRef<HTMLHeadingElement>(null)
