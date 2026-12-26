@@ -1194,6 +1194,7 @@
         "--json",
         "--milestone <id>",
         "--pm",
+        "--report <period>",
         "--since <date>",
         "--task <id>"
       ]
@@ -3029,6 +3030,7 @@
       "GET /api/pipeline/proofs/artifact",
       "GET /api/pipeline/providers",
       "GET /api/pipeline/queue",
+      "GET /api/pipeline/report",
       "GET /api/pipeline/risk",
       "GET /api/pipeline/runs/transcript",
       "GET /api/pipeline/scorecard",
