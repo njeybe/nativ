@@ -117,6 +117,42 @@ try {
   assert.notEqual(info.repositoryType, 'Polyrepo / Multi-Service Workspace');
   assert.ok(!info.framework.startsWith('Services detected'));
 
+  const twoServices = detectProject(makeProject({
+    'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+    'api/pyproject.toml': '[project]\nname = "api"\n',
+  }));
+  assert.equal(twoServices.verificationCommand, 'cd api && pytest && cd .. && cd web && npm test');
+  assert.equal(twoServices.verificationNote, undefined);
+
+  const spacedFolder = detectProject(makeProject({
+    'my app/package.json': JSON.stringify({ name: 'app', scripts: { test: 'node --test' } }),
+  }));
+  assert.equal(spacedFolder.verificationCommand, 'cd "my app" && npm test');
+
+  const monorepo = detectProject(makeProject({
+    'package.json': JSON.stringify({ name: 'mono', workspaces: ['packages/*'], scripts: { test: 'node --test' } }),
+    'packages/ui/package.json': JSON.stringify({ name: 'ui', scripts: { test: 'vitest run' } }),
+    'apps/web/pubspec.yaml': 'name: web\n',
+    'services/api/pyproject.toml': '[project]\nname = "api"\n',
+  }));
+  assert.equal(
+    monorepo.verificationCommand,
+    'npm test && cd apps && cd web && flutter test && cd .. && cd .. && cd services && cd api && pytest',
+  );
+  assert.ok(!monorepo.verificationCommand.includes('packages/ui'), 'root check already runs the JS workspace');
+
+  const withUnknown = detectProject(makeProject({
+    'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+    'docs/README.md': '',
+    'ios/App.xcodeproj/project.pbxproj': '',
+  }));
+  assert.equal(withUnknown.verificationCommand, 'cd web && npm test');
+  assert.match(withUnknown.verificationNote, /ios/);
+  assert.doesNotMatch(withUnknown.verificationNote, /docs/);
+
+  const noKnownCheck = detectProject(makeProject({ 'docs/README.md': '' }));
+  assert.equal(noKnownCheck.verificationCommand, 'git diff --check');
+
   console.log('starter checks ok');
 } finally {
   for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });

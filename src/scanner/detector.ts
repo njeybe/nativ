@@ -4,6 +4,7 @@ import { ProjectInfo } from './types.js';
 import { detectWorkspacesAndServices } from './detectors/workspace-detector.js';
 import { detectEcosystems } from './detectors/ecosystem-detector.js';
 import { detectOrm } from './detectors/orm-detector.js';
+import { buildServiceCheck } from './detectors/service-check.js';
 
 export function detectProject(targetDir: string): ProjectInfo {
   const resolvedTarget = path.resolve(targetDir);
@@ -42,6 +43,7 @@ export function detectProject(targetDir: string): ProjectInfo {
   const wsResult = detectWorkspacesAndServices(resolvedTarget, fileExists, readFileSafe);
   const monorepoIndicators = [...wsResult.monorepoIndicators];
   const monorepoWorkspaces = [...wsResult.monorepoWorkspaces];
+  const declaredWorkspaces = [...wsResult.declaredWorkspaces];
   const keyDirectories = [...wsResult.keyDirectories];
   const ecosystemManifests = [...wsResult.ecosystemManifests];
   const { detectedSubpackagesCount, independentServices } = wsResult;
@@ -98,13 +100,18 @@ export function detectProject(targetDir: string): ProjectInfo {
 
     const allSubManifests = independentServices.flatMap((s) => s.manifests.map((m) => `${s.name}/${m}`));
     ecosystemManifests.push(...allSubManifests);
-
-    verificationCommand = independentServices.map((s) => `cd ${s.name} && test`).join('; ');
   } else if (ecosystemManifests.length > 0) {
     repositoryType = 'Standard Monolith';
   } else {
     repositoryType = 'Generic Application (Greenfield)';
   }
+
+  // 4b. Each service runs its own check from its folder; one failing part fails the whole check
+  const serviceCheck = buildServiceCheck(resolvedTarget, {
+    rootCheck: ecoResult.verificationCommand,
+    declaredWorkspaces: [...declaredWorkspaces, ...ecoResult.monorepoWorkspaces],
+  });
+  verificationCommand = serviceCheck.command;
 
   // 5. Check Key Directories & Source Root
   const candidateDirs = [
@@ -135,6 +142,7 @@ export function detectProject(targetDir: string): ProjectInfo {
     architecturePattern,
     keyDirectories,
     verificationCommand,
+    verificationNote: serviceCheck.note,
     repositoryType,
     monorepoWorkspaces,
     detectedOrmConfig,

@@ -15,10 +15,42 @@ export interface SubServiceInfo {
 export interface WorkspaceDetectionResult {
   monorepoIndicators: string[];
   monorepoWorkspaces: string[];
+  declaredWorkspaces: string[];
   keyDirectories: string[];
   detectedSubpackagesCount: number;
   independentServices: SubServiceInfo[];
   ecosystemManifests: string[];
+}
+
+const SKIPPED_ROOT_ITEMS = ['node_modules', 'vendor', 'dist', 'build', 'templates', 'bin', 'public'];
+const NESTED_SERVICE_PARENTS = ['apps', 'packages', 'services'];
+
+function listChildDirs(dir: string): string[] {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((name) => !name.startsWith('.'))
+    .filter((name) => fs.statSync(path.join(dir, name)).isDirectory())
+    .sort();
+}
+
+// Folder paths relative to the root: direct children, then apps/*, packages/* and services/*.
+export function listServiceFolders(resolvedTarget: string): string[] {
+  const direct = listChildDirs(resolvedTarget).filter((name) => !SKIPPED_ROOT_ITEMS.includes(name));
+  const nested = NESTED_SERVICE_PARENTS.flatMap((parent) =>
+    listChildDirs(path.join(resolvedTarget, parent)).map((child) => `${parent}/${child}`),
+  );
+  return [...direct, ...nested];
+}
+
+// Supports the workspace forms "dir/*", "dir/**" and an exact folder path.
+export function matchesWorkspace(folder: string, patterns: string[]): boolean {
+  return patterns.some((raw) => {
+    const pattern = raw.replace(/^\.\//, '').replace(/\/$/, '');
+    if (pattern.endsWith('/**')) return folder.startsWith(`${pattern.slice(0, -3)}/`);
+    if (pattern.endsWith('/*')) return path.posix.dirname(folder) === pattern.slice(0, -2);
+    return folder === pattern;
+  });
 }
 
 export function detectWorkspacesAndServices(
@@ -28,6 +60,7 @@ export function detectWorkspacesAndServices(
 ): WorkspaceDetectionResult {
   const monorepoIndicators: string[] = [];
   const monorepoWorkspaces: string[] = [];
+  const declaredWorkspaces: string[] = [];
   const keyDirectories: string[] = [];
   const ecosystemManifests: string[] = [];
   let detectedSubpackagesCount = 0;
@@ -43,6 +76,7 @@ export function detectWorkspacesAndServices(
       .map((l) => l.replace(/^-\s*['"]?/, '').replace(/['"]?$/, '').trim());
     if (packageLines.length > 0) {
       monorepoWorkspaces.push(...packageLines);
+      declaredWorkspaces.push(...packageLines);
     }
   }
 
@@ -270,6 +304,7 @@ export function detectWorkspacesAndServices(
   return {
     monorepoIndicators,
     monorepoWorkspaces,
+    declaredWorkspaces,
     keyDirectories,
     detectedSubpackagesCount,
     independentServices,
