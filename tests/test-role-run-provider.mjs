@@ -30,6 +30,14 @@ const s4 = spy();
 await runRole(base, s4.fn);
 assert.equal(s4.calls.length, 1);
 
+const s5 = spy();
+await runRole({ ...base, provider: 'claude-cli', effort: 'high' }, s5.fn);
+assert.equal(s5.calls[0][s5.calls[0].indexOf('--effort') + 1], 'high');
+
+const s6 = spy();
+await runRole({ ...base, effort: null }, s6.fn);
+assert.ok(!s6.calls[0].includes('--effort'));
+
 let architectCalls = 0;
 let added = 0;
 let verifyCalls = 0;
