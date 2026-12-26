@@ -157,6 +157,24 @@ test('the read routes answer named fields and drop Core extras', async (t) => {
   assert.equal(risk.body.files[0].reasons, undefined)
 })
 
+test('the usage breakdown forwards the period and zone, names its rows and drops Core extras', async (t) => {
+  const { f, request } = await signedHost(t)
+  const { status, body } = await request('GET', 'usage/breakdown?period=this-week&timeZone=Asia%2FManila')
+  assert.equal(status, 200)
+  assert.deepEqual(f.state.breakdownQueries, ['?period=this-week&timeZone=Asia%2FManila'])
+  assert.deepEqual(Object.keys(body.breakdown.total).sort(), [
+    'estimateUsd', 'inputTokens', 'outputTokens', 'records', 'unpricedRecords',
+  ])
+  assert.deepEqual(Object.keys(body.breakdown.models[0]).sort(), [
+    'estimateUsd', 'inputTokens', 'model', 'outputTokens', 'records', 'unpricedRecords',
+  ])
+  assert.equal(body.breakdown.models[1].model, null)
+  assert.doesNotMatch(JSON.stringify(body), /private prompt|cacheRead/)
+  const refused = await request('GET', 'usage/breakdown?period=milestone')
+  assert.equal(refused.status, 400)
+  assert.equal(f.state.breakdownQueries.length, 1)
+})
+
 test('a read with Core down answers core-unavailable', async (t) => {
   const { f, request } = await signedHost(t)
   f.state.offline = true

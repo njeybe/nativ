@@ -351,6 +351,39 @@ async function readUsage(input: ActionInput) {
   }
 }
 
+const USAGE_COUNTS = ['inputTokens', 'outputTokens', 'estimateUsd', 'unpricedRecords', 'records'] as const
+const usageBreakdownQuery = z.strictObject({
+  period: z.enum(['this-week', 'last-week', 'last-30-days']),
+  timeZone: z.string().regex(/^[A-Za-z0-9_+/-]{1,64}$/).nullish(),
+})
+
+// Named fields only: each row keeps the day, model or role name as Core recorded it.
+async function readUsageBreakdown(input: ActionInput) {
+  const query = parse(
+    usageBreakdownQuery,
+    { period: input.query.get('period'), timeZone: input.query.get('timeZone') },
+    'Invalid usage period.',
+  )
+  const params = new URLSearchParams({ period: query.period })
+  if (query.timeZone) params.set('timeZone', query.timeZone)
+  const { breakdown } = await call(input, 'GET /api/pipeline/usage/breakdown', {
+    query: params.toString(),
+    failure: READ,
+  })
+  return {
+    ok: true,
+    breakdown: {
+      period: breakdown.period,
+      from: breakdown.from,
+      to: breakdown.to,
+      total: named(breakdown.total, USAGE_COUNTS),
+      days: breakdown.days.map((row) => named(row, ['day', ...USAGE_COUNTS])),
+      models: breakdown.models.map((row) => named(row, ['model', ...USAGE_COUNTS])),
+      roles: breakdown.roles.map((row) => named(row, ['role', ...USAGE_COUNTS])),
+    },
+  }
+}
+
 async function readHomeStats(input: ActionInput) {
   const reply = await call(input, 'GET /api/pipeline/studio/home/stats', { failure: READ })
   const { spend, mix } = reply
@@ -459,6 +492,7 @@ export const ACTIONS: Record<string, Action> = {
   'GET /api/triage/status': readTriageStatus,
   'POST /api/triage/config': configTriage,
   'GET /api/usage': readUsage,
+  'GET /api/usage/breakdown': readUsageBreakdown,
   'GET /api/studio/home/stats': readHomeStats,
   'GET /api/telemetry/detailed': readTelemetry,
   'GET /api/benchmarks': readBenchmarks,

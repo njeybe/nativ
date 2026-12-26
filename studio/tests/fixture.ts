@@ -433,6 +433,7 @@ export async function fixture(options: Options = {}) {
     // Explanation requests that reached Core as 'kind id', and report reads as query strings.
     explanationAsks: [] as string[],
     reportQueries: [] as string[],
+    breakdownQueries: [] as string[],
     detailReads: [] as string[],
     // Extra raw Core lanes and events, in the shapes the activity feed returns.
     lanes: [] as Record<string, unknown>[],
@@ -624,6 +625,7 @@ export async function fixture(options: Options = {}) {
     if (req.method === 'GET' && state.hang.includes(path)) return
     if (req.method === 'GET' && path === 'settings') state.settingsQueries.push(url.search)
     if (req.method === 'GET' && path === 'report') state.reportQueries.push(url.search)
+    if (req.method === 'GET' && path === 'usage/breakdown') state.breakdownQueries.push(url.search)
     if (req.method !== 'GET') state.unauthorizedWrites++
     if (path === 'proofs/artifact' && human) {
       const file = url.searchParams.get('file')
@@ -690,6 +692,21 @@ export async function fixture(options: Options = {}) {
         usage: { windowStart: null, freshTokens: 0, observedLimit: null, share: null, basis: 'not-measured',
           lastHitAt: null },
         resetsAt: null,
+      },
+      'usage/breakdown': {
+        ok: true,
+        breakdown: {
+          period: 'this-week', from: '2026-12-21', to: '2026-12-26',
+          total: { inputTokens: 12, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 1, records: 2,
+            cacheRead: 99, rawPrompt: 'private prompt' },
+          days: [{ day: '2026-12-25', inputTokens: 12, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 1,
+            records: 2 }],
+          models: [{ model: 'claude-x', inputTokens: 10, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 0,
+            records: 1 }, { model: null, inputTokens: 2, outputTokens: 0, estimateUsd: null, unpricedRecords: 1,
+            records: 1 }],
+          roles: [{ role: null, inputTokens: 12, outputTokens: 4, estimateUsd: 1.5, unpricedRecords: 1,
+            records: 2 }],
+        },
       },
       'studio/home/stats': {
         spend: { weekUsd: 1.5, highestDay: { day: '2026-12-25', usd: 1.5 }, unpricedEvents: 0,
