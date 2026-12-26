@@ -3103,9 +3103,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--explain <json or file>",
+        "description": "Plain explanation for the owner: JSON text, or a path to a JSON file (saved with the request)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ task escalate [options] <taskId> [targetDir]\n\nEscalate an architectural/contract blocker to the Architect role\n(.ai/escalation.json)\n\nOptions:\n  -t, --type <type>           Escalation type (contract_drift, schema_flaw,\n                              missing_credential, dependency_conflict,\n                              architectural_ambiguity)\n  -d, --details <details>     Detailed explanation of the blocker\n  -a, --affected <contracts>  Comma-separated affected contracts\n  -h, --help                  display help for command\n"
+    "help": "Usage: nativ task escalate [options] <taskId> [targetDir]\n\nEscalate an architectural/contract blocker to the Architect role\n(.ai/escalation.json)\n\nOptions:\n  -t, --type <type>           Escalation type (contract_drift, schema_flaw,\n                              missing_credential, dependency_conflict,\n                              architectural_ambiguity)\n  -d, --details <details>     Detailed explanation of the blocker\n  -a, --affected <contracts>  Comma-separated affected contracts\n  --explain <json or file>    Plain explanation for the owner: JSON text, or a\n                              path to a JSON file (saved with the request)\n  -h, --help                  display help for command\n"
   },
   {
     "name": "nativ task propose-patch",
@@ -4955,6 +4968,19 @@
         "choices": null
       },
       {
+        "flags": "--explain <json or file>",
+        "description": "Plain explanation for the owner: JSON text, or a path to a JSON file (saved with the request)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--json",
         "description": "Output the stored learning as JSON",
         "required": false,
@@ -4968,7 +4994,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>            Only workers with this role see it\n  --files <globs>          Comma-separated files, dirs or globs; only tasks\n                           touching them see it\n  --task <taskId>          The task where it came up\n  -d, --details <details>  Longer explanation\n  --rule <json or file>    Project rule and its passing and failing examples\n  --by <who>               Who proposes it (defaults to NATIV_ROLE)\n  --json                   Output the stored learning as JSON\n  -h, --help               display help for command\n"
+    "help": "Usage: nativ learn propose [options] <insight> [targetDir]\n\nPropose a lesson for later workers (it waits for a human to approve it)\n\nOptions:\n  --role <role>             Only workers with this role see it\n  --files <globs>           Comma-separated files, dirs or globs; only tasks\n                            touching them see it\n  --task <taskId>           The task where it came up\n  -d, --details <details>   Longer explanation\n  --rule <json or file>     Project rule and its passing and failing examples\n  --by <who>                Who proposes it (defaults to NATIV_ROLE)\n  --explain <json or file>  Plain explanation for the owner: JSON text, or a\n                            path to a JSON file (saved with the request)\n  --json                    Output the stored learning as JSON\n  -h, --help                display help for command\n"
   },
   {
     "name": "nativ learn approve",
@@ -5409,6 +5435,19 @@
         "choices": null
       },
       {
+        "flags": "--explain <json or file>",
+        "description": "Plain explanation for the owner: JSON text, or a path to a JSON file (saved with the request)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--drop",
         "description": "Drop the task (excludes every other change option)",
         "required": false,
@@ -5448,7 +5487,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ plan propose [options] [taskId] [targetDir]\n\nPropose a change to one task, or a refactor task (it waits for a human to\napprove it)\n\nOptions:\n  --reason <why>                   Why the plan should change (at most 500\n                                   characters); a refactor defaults to its\n                                   hotspot facts\n  --refactor <file>                Propose a task that refactors this hotspot\n                                   file without changing behaviour\n  --files <paths>                  With --refactor: more target files,\n                                   comma-separated\n  --task <taskId>                  The task where it came up\n  --by <who>                       Who proposes it (defaults to NATIV_AGENT_ID\n                                   or NATIV_ROLE)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --drop                           Drop the task (excludes every other change\n                                   option)\n  --replaced-by <taskId>           With --drop: the task that takes over its\n                                   dependents\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
+    "help": "Usage: nativ plan propose [options] [taskId] [targetDir]\n\nPropose a change to one task, or a refactor task (it waits for a human to\napprove it)\n\nOptions:\n  --reason <why>                   Why the plan should change (at most 500\n                                   characters); a refactor defaults to its\n                                   hotspot facts\n  --refactor <file>                Propose a task that refactors this hotspot\n                                   file without changing behaviour\n  --files <paths>                  With --refactor: more target files,\n                                   comma-separated\n  --task <taskId>                  The task where it came up\n  --by <who>                       Who proposes it (defaults to NATIV_AGENT_ID\n                                   or NATIV_ROLE)\n  --add-deps <ids>                 Comma-separated dependencies to add\n  --remove-deps <ids>              Comma-separated dependencies to remove\n  --add-files <paths>              Comma-separated target files to add\n  --retires-tests <paths>          Comma-separated tests/ files the task may\n                                   delete (\"\" clears)\n  --notes <text>                   Replace the task notes\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --verify <command>               Replace the task verification command\n  --acceptance-map <json or file>  Replace the whole acceptance map: JSON text,\n                                   or a path to a JSON file\n  --release                        Move a blocked task back to pending\n  --explain <json or file>         Plain explanation for the owner: JSON text,\n                                   or a path to a JSON file (saved with the\n                                   request)\n  --drop                           Drop the task (excludes every other change\n                                   option)\n  --replaced-by <taskId>           With --drop: the task that takes over its\n                                   dependents\n  --json                           Output the stored record as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ plan edit",

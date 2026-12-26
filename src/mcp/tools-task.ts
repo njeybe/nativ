@@ -5,11 +5,12 @@ import {
 import { SUBAGENT_TYPES, ESCALATION_TYPES } from './tools-parts.js';
 import path from 'node:path';
 import pc from 'picocolors';
-import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
+import { loadPlan, resolveMainRoot, resolveState, statePath } from '../modules/state/index.js';
 import {
   listTasks, nextTask, showTask, addTask, startTask, completeTask, blockTask, reclaimTasks, escalateTask,
   takeInboxLines, archiveMilestone, renderArchive, verifyTasks, renderVerifyJson,
   renderAdd, renderStart, renderComplete, renderBlock, renderReclaim, renderEscalate,
+  checkExplainValue, escalationRequest, recordExplanation,
 } from '../modules/app/index.js';
 import { printLine, printRendered } from '../tools/print-rendered.js';
 import type { NextParts, ListParts } from '../modules/app/index.js';
@@ -326,12 +327,25 @@ export function registerTaskTools({ targetDir, registerNativTool, chooseComplete
         type: z.enum(ESCALATION_TYPES).describe('Escalation type'),
         details: z.string().min(1).describe('Explanation of the contract gap or blocker'),
         affected: z.array(z.string()).optional().describe('Affected contract paths, e.g. [".ai/db_schema.json"]'),
+        explain: z.record(z.string(), z.unknown()).optional()
+          .describe('Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...'),
       },
     },
-    ({ taskId, type, details, affected }) =>
+    ({ taskId, type, details, affected, explain }) =>
       captureOutput(async () => {
+        const checked = checkExplainValue(explain);
+        if (checked.error) {
+          console.error(checked.error);
+          process.exitCode = 1;
+          return;
+        }
         const input = { taskId, root: targetDir, type, details, affected: affected?.join(',') };
-        printRendered(renderEscalate(await escalateTask(input, { contractsBase: process.cwd() })));
+        const result = await escalateTask(input, { contractsBase: process.cwd() });
+        printRendered(renderEscalate(result));
+        if (!result.ok) return;
+        const root = resolveMainRoot(path.resolve(targetDir));
+        const note = recordExplanation(root, escalationRequest(result), checked.explanation);
+        if (note) console.error(note);
       }),
   );
 

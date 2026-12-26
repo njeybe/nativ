@@ -67,6 +67,10 @@ const ACCEPTANCE_MAP: OptionSpec = {
   help: 'Replace the whole acceptance map: JSON text, or a path to a JSON file',
 };
 const RELEASE: OptionSpec = { flags: '--release', help: 'Move a blocked task back to pending' };
+export const EXPLAIN: OptionSpec = {
+  flags: '--explain <json or file>',
+  help: 'Plain explanation for the owner: JSON text, or a path to a JSON file (saved with the request)',
+};
 const STORED_JSON: OptionSpec = { flags: '--json', help: 'Output the stored record as JSON' };
 
 export const PLAN_GROUPS: GroupSpec[] = [
@@ -98,6 +102,7 @@ export const LEARN_RECORDS: CommandRecord[] = [
       { flags: '-d, --details <details>', help: 'Longer explanation' },
       { flags: '--rule <json or file>', help: 'Project rule and its passing and failing examples' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_ROLE)' },
+      EXPLAIN,
       { flags: '--json', help: 'Output the stored learning as JSON' },
     ],
     load: async () => (await learnMod()).runLearnPropose as Fn,
@@ -159,6 +164,7 @@ export const PLAN_RECORDS: CommandRecord[] = [
       { flags: '--task <taskId>', help: 'The task where it came up' },
       { flags: '--by <who>', help: 'Who proposes it (defaults to NATIV_AGENT_ID or NATIV_ROLE)' },
       ADD_DEPS, REMOVE_DEPS, ADD_FILES, RETIRES, NOTES, VERIFY_TIMEOUT, VERIFY, ACCEPTANCE_MAP, RELEASE,
+      EXPLAIN,
       { flags: '--drop', help: 'Drop the task (excludes every other change option)' },
       { flags: '--replaced-by <taskId>', help: 'With --drop: the task that takes over its dependents' },
       STORED_JSON,

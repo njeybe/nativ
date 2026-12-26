@@ -29,7 +29,9 @@ import {
   type TaskDraft,
 } from '../core/plan-changes.js';
 import { checkFeatureMap, loosensFeatureMap, planStore } from '../modules/plan/index.js';
-import { buildHotspotReport, readAcceptanceMapArg } from '../modules/app/index.js';
+import {
+  buildHotspotReport, planChangeRequest, readAcceptanceMapArg, readExplainArg, recordExplanation,
+} from '../modules/app/index.js';
 import type { FeatureMap } from '../modules/state/index.js';
 import type { AcceptanceMap, MasterPlan } from '../scanner/types.js';
 
@@ -52,6 +54,7 @@ export interface PlanProposeOptions {
   acceptanceMap?: string;
   refactor?: string;
   files?: string;
+  explain?: string;
   json?: boolean;
 }
 
@@ -171,6 +174,8 @@ export async function runPlanPropose(
   taskId: string | undefined, targetDirArg?: string, options: PlanProposeOptions = {},
 ) {
   const root = rootOf(targetDirArg);
+  const explain = readExplainArg(options.explain);
+  if (explain.error) return fail(explain.error);
   const acceptanceMap = mapOf(options.acceptanceMap);
   if (acceptanceMap === null) return;
   const refactor = refactorPart(root, options);
@@ -199,6 +204,8 @@ export async function runPlanPropose(
     fail(result.message);
     return;
   }
+  const note = recordExplanation(root, planChangeRequest(result), explain.explanation);
+  if (note) console.error(pc.yellow(note));
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));
     return;

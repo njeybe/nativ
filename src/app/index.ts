@@ -22,3 +22,4 @@ export * from './evidence.js';
 export * from './risk.js';
 export * from './hotspots.js';
 export * from './hotspot-facts.js';
+export * from './explain.js';
