@@ -161,6 +161,8 @@ export type VerificationNote =
 export interface CompleteInfo {
   integrityOverride?: { taskId: string; details: string[] };
   verification?: VerificationNote;
+  /** Suggestion for a criterion that states a rule; shown after the acceptance lines. */
+  propertyHint?: string;
   lateNotFound?: string;
 }
 

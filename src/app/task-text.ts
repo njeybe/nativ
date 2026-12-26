@@ -87,6 +87,7 @@ function infoLines(info: CompleteInfo): TextLine[] {
     for (const w of v.warnings) lines.push(out(pc.yellow(`  ⚠ ${w}`)));
     if (v.staticText) lines.push(err(v.staticText));
     if (v.acceptanceText) lines.push(err(v.acceptanceText));
+    if (info.propertyHint) lines.push(out(pc.dim(`  Suggestion: ${info.propertyHint}`)));
   }
   return lines;
 }
