@@ -147,7 +147,7 @@ const TSX_SUITES = [
   'parts-templates', 'init-lite', 'caller', 'parallel-picks', 'models-suggest', 'check-quick',
   'scorecard-by-effort', 'scorecard-effort', 'scorecard-effort-wiring', 'chat-lane-effort',
   'check-quick-followups', 'scorecard-trends',
-  'bench-trend-wiring',
+  'bench-trend-wiring', 'path-match',
   'parts-cli', 'session-parts', 'db-driver-missing',
   'playbook-parts-text', 'task-size-warning',
   'db-driver-prefix', 'eval-judge', 'eval-calibration', 'benchmark-evals', 'eval-wiring',
