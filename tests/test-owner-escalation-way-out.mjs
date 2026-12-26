@@ -127,6 +127,12 @@ try {
     'delete test customers',
     'delete source accounts',
     'deletes the test accounts',
+    'orders and src/a.ts are deleted',
+    'orders, src/a.ts was deleted',
+    'all orders in src/a.ts are deleted',
+    'delete src/a.ts (and all orders)',
+    'delete studio/src/data (and all orders)',
+    'Deleting studio/src/data (required by step 1) breaks typecheck',
   ];
   for (const details of dbSentences) {
     assert.equal(escalationNeedsOwner({ details }), true, details);
@@ -137,7 +143,6 @@ try {
     'Delete src/data/tasks.ts.',
     'Delete tests/a.mjs, tests/b.mjs and tests/c.mjs.',
     'Delete the file src/db/schema.ts.',
-    'Deleting studio/src/data (required by step 1) breaks typecheck',
     'Remove src/db/schema.ts because nothing imports it.',
     'Drop the unused import from src/core/plan-edit.ts.',
     'Remove the dead branch in src/runner/triage-run.ts.',
@@ -148,6 +153,9 @@ try {
     'Deleting studio/src/data breaks typecheck, because stories/Fields.stories.tsx imports models from src/data/models',
     'remove the old example data',
     'FilterSelect.tsx is deleted because nothing imports it.',
+    'The file src/a.ts was deleted.',
+    'It builds. src/a.ts and src/b.ts are deleted.',
+    'Remove the stale notes; src/a.ts was deleted.',
   ];
   for (const details of sourceSentences) {
     assert.equal(escalationNeedsOwner({ details }), false, details);

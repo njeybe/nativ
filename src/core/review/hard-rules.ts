@@ -55,14 +55,17 @@ const SOURCE_EXT = 'ts|tsx|js|jsx|mjs|cjs|json|md|css|html|yml|yaml';
 const PATH = String.raw`(?:(?:[\w.-]+\/)*[\w.-]+\.(?:${SOURCE_EXT})\b|[\w.-]+(?:\/[\w.-]+){2,})`;
 const PATH_LIST = String.raw`${PATH}(?:\s*(?:,|\band\b)\s*${PATH})*`;
 const FILE_PATH = new RegExp(PATH, 'gi');
-// What may follow an excused phrase: the end, a full stop, a semicolon, a bracket or a clause word.
-const PHRASE_END = String.raw`(?=\s*(?:$|[.;()[\]{}]|\b(?:because|since|breaks|fails)\b))`;
+// What may follow an excused phrase: the end, a full stop, a semicolon, a closing bracket or a clause word.
+const PHRASE_END = String.raw`(?=\s*(?:$|[.;)\]}]|\b(?:because|since|breaks|fails)\b))`;
 const DELETED_PATHS = new RegExp(
   String.raw`\bdele(?:tes?|ted|ting)\s+(?:the\s+files?\s+)?(?:${PATH_LIST})${PHRASE_END}`,
   'gi',
 );
+// The passive form counts only when its paths begin the text or a sentence, not a clause.
+const SENTENCE_START = String.raw`(?<=^|\.\s+|;\s*|\n\s*\n\s*)`;
+const PASSIVE_VERB = String.raw`(?:is|was|are|were|has\s+been|have\s+been)`;
 const PATH_DELETED = new RegExp(
-  String.raw`(?<![\w./-])(?:${PATH})\s+(?:is|was|are|were|has\s+been|have\s+been)\s+deleted${PHRASE_END}`,
+  String.raw`${SENTENCE_START}(?:the\s+files?\s+)?(?:${PATH_LIST})\s+${PASSIVE_VERB}\s+deleted${PHRASE_END}`,
   'gi',
 );
 // A sentence ends at a blank line, or at . ! ? before whitespace and a capital letter.
