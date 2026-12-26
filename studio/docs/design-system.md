@@ -55,7 +55,8 @@ on the Overview and Agents screens.
 
 The [Tasks demo](../design/tasks.html) puts blocked work first, followed by running and queued
 tasks. Expand completed work at the bottom or find it directly by ID, title, agent or model.
-Use **Ctrl K** or **⌘ K** to focus search. On a phone, tap the magnifying glass in the header.
+Press **/** to focus the search when no text field has focus. **Ctrl K** or **⌘ K** opens
+**Find a page** from any page. On a phone, tap the magnifying glass in the header.
 
 **Dependencies** links queued tasks to the work or checks they need. Search for a prerequisite
 to see its waiting tasks, or search for a waiting task to see its prerequisite. The list keeps
@@ -114,9 +115,51 @@ Evidence and Decisions. The route keeps the open panels and tab in the URL hash,
 returns to the parent.
 
 The live [Settings page](../src/live/LiveSettings.tsx) is the sixth destination, not a dock
-item. It uses Cards in three groups: **This browser**, **Project** and **Host tools**. It
+item. It shows the project name, the **Appearance** card and one row, **Technical**. It
 reuses the shared Switch, Select and Dialog, and the same appearance card as the demo.
 Writes ask for confirmation. Read-only and offline states disable the fields.
+
+## Business pages
+
+The live pages speak to a business owner first. [The business guide](studio-business.md) sets
+the wording and layout, and the approved prototype is [studio-business.html](../design/studio-business.html).
+
+- **Overview** is a weekly report: **Needs you**, **Finished**, **In progress**, **At risk**
+  and **Cost** rows, then **Latest activity**. **Weekly report** opens the report.
+- **Needs you** lists questions, one decision card each. See the next section.
+- **Agents**, **Tasks** and **Models** use plain names for jobs and work. Technical identifiers
+  stay in a closed disclosure.
+- **Activity** has three tabs: **Updates**, **Past decisions** and **Reports**. Past decisions
+  offers undo where Core allows it. Reports has **Copy report**.
+- **Settings** is the gear. It shows the project name, **Appearance** and one **Technical** row.
+
+Use the neutral gray tokens. Reserve the three status colors, teal, coral and gold, for
+outcomes, problems and attention, and always pair them with words. Studio never invents a cause,
+an effect or a date: a missing value is shown as missing.
+
+## Decision card
+
+[DecisionCard](../src/live/decisions/DecisionCard.tsx) follows one short question. It shows
+**If you say yes** and **If you say no**, the risk word with its reason and reversibility, and
+the advice. It has one closed **Technical details** disclosure
+([TechnicalDetails](../src/live/decisions/TechnicalDetails.tsx)).
+
+Both buttons name their action. The recommended choice gets the primary style, and neither
+button is focused automatically. Choosing one opens a confirmation that starts on **Cancel**.
+A request with no explanation says so and offers **Ask for a simpler explanation**, which
+approves and rejects nothing. A request that changed shows its current explanation again.
+
+## Technical area
+
+**Settings → Technical** is one closed area with a list of tools. It opens on the list, and
+**Close tools** returns to Overview. Each tool keeps its own row: worktrees, code changes and
+file risk, usage, benchmarks, transcripts and raw logs, the agent run timeline, providers and
+keys, triage, project limits, database and previous Studio, and add task. The area adds no
+sixth page and keeps the other pages unchanged.
+
+Its markup uses the shared Card, ListRow and Notice components. Keys are entered in a password
+field that is cleared at once. The 6-digit code for a key change is typed in a dialog that is
+dropped after two minutes. See [live monitoring](live-monitoring.md#provider-keys).
 
 ## Reuse a control
 

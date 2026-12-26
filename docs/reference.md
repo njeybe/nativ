@@ -1545,7 +1545,17 @@ nativ studio --legacy [targetDir] [-p, --port <port>] [--no-open]
 
 `nativ db ui` still opens the previous Studio page.
 
-The page table below describes the previous Studio (`nativ studio --legacy`). For the new Studio, see [live monitoring](../studio/docs/live-monitoring.md).
+#### The new Studio
+
+The new Studio is written for a business owner. Its five pages are **Overview**, **Agents**, **Tasks**, **Activity** and **Models**, and the gear opens **Settings**. Overview is a weekly report with **Needs you**, **Finished**, **In progress**, **At risk** and **Cost**. **Needs you** lists questions, one decision card each, with **If you say yes**, **If you say no**, the risk and the advice. **Technical details** on a card is closed by default. **Activity** has **Updates**, **Past decisions** (with undo where Core allows it) and **Reports** (with **Copy report**). An agent can be messaged from **Agents → Directory**.
+
+**Settings → Technical** is one closed area with its tools: worktrees, code changes and file risk, usage, benchmarks, transcripts and raw logs, the agent run timeline, providers and keys, triage, project limits, database and previous Studio, and add task. **Ctrl K** (**Cmd K** on a Mac) opens **Find a page** on every page, and **/** focuses the search on Tasks.
+
+Changing a provider key in Studio needs a code from the terminal. Studio prints `Studio code to add a key for Claude API: 482913 (valid 2 minutes)` in the terminal where `nativ studio` runs. Type the six digits in Studio. The code is valid for 2 minutes, and three wrong codes wait 30 seconds, then 2 minutes, then 10 minutes. A key set by a `NATIV_` variable cannot be changed in Studio.
+
+The code protects against a stolen browser session. It does not protect against a hostile program: a program running under the same user account of this computer can reach what that user can reach. Only the database browser, schema drift and migrations stay on the computer, in the previous Studio.
+
+The page table below describes the previous Studio (`nativ studio --legacy`), which shows one line saying it is deprecated. For the new Studio in detail, see [live monitoring](../studio/docs/live-monitoring.md).
 
 | Page | Shows |
 | :--- | :--- |
@@ -2026,7 +2036,7 @@ The older id `gemini` is read as `gemini-api`.
 
 **API keys.** nativ looks at the `NATIV_ANTHROPIC_API_KEY`, `NATIV_OPENAI_API_KEY` or `NATIV_GEMINI_API_KEY` variable first, then its own entry in the operating system's credential store. No command or Studio screen saves a key there yet, so set the `NATIV_` variable. nativ never uses the generic names such as `ANTHROPIC_API_KEY`, or keys in `.env`, to call a provider. `nativ models --disconnect <provider>` removes a saved key. `nativ models` names where a key was found and never prints the value. Your credentials never leave your machine, except a provider key sent in the header of a call to that provider's official API. Set the `NATIV_` variable in the environment that runs nativ; nativ does not read it from `.env`. [SECURITY.md](../SECURITY.md) says what is and is not protected.
 
-**Saving a key.** Studio can save a key for `claude-api`, `openai-api` or `gemini-api`, for a person only. nativ asks the provider to list its models with the typed key first, and saves the key only when the provider accepts it. The check gives up after 20 seconds. An accepted key is saved in the system credential store and replaces the saved key, then nativ checks access again. If that check does not show `connected`, the save is undone: the previous key comes back, or the new entry is removed when there was none. The key is never returned or shown in a response or an error.
+**Saving a key.** Studio can save a key for `claude-api`, `openai-api` or `gemini-api`, for a person only. nativ asks the provider to list its models with the typed key first, and saves the key only when the provider accepts it. The check gives up after 20 seconds. In the new Studio, each change also needs the 6-digit code that `nativ studio` prints in its terminal (see [The new Studio](#the-new-studio)). An accepted key is saved in the system credential store and replaces the saved key, then nativ checks access again. If that check does not show `connected`, the save is undone: the previous key comes back, or the new entry is removed when there was none. The key is never returned or shown in a response or an error.
 
 | Result | Response | What happens |
 | :--- | :--- | :--- |
@@ -2048,7 +2058,7 @@ A `200` with `ok: false` still gives `state`, `present: false` and a `reason` in
 
 **Removing a key.** Only a person can remove a saved key, with Studio's disconnect action or `nativ models --disconnect <provider>`. Access is checked again afterwards. A key set by a `NATIV_` variable is refused with `KEY_FROM_ENVIRONMENT`, and a removal while a save of the same provider is running is refused with `KEY_CHANGE_RUNNING`.
 
-**Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. nativ's provider code can start these sign-ins and refuses to do so without a person at a terminal, but no command or Studio screen calls it yet. nativ never sees the sign-in tokens.
+**Sign-in.** Sign in with each CLI's own command: `claude auth login`, `codex login`, or run `agy` once for Antigravity. The new Studio's Providers and keys page can start these sign-ins for a person at the computer, and nativ's provider code refuses to start one without a person at a terminal. nativ never sees the sign-in tokens.
 
 **Models.** Each route's model list comes from the provider when it offers one:
 
