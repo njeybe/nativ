@@ -8,39 +8,13 @@ import {
   Clock3,
   RotateCw,
 } from 'lucide-react'
-import { z } from 'zod'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
-import { api } from '../client'
 import { inbox } from '../request-list'
 import type { Snapshot } from '../contract'
+import { money, type WeekState } from '../week-report'
 import type { View } from '../view'
-
-const reportSchema = z.object({
-  results: z.array(z.object({ taskId: z.string(), text: z.string(), completedAt: z.string() })),
-  cost: z.object({
-    usd: z.number().nullable(),
-    pricedRecords: z.number(),
-    unpricedRecords: z.number(),
-  }),
-  openRisks: z.array(z.object({ kind: z.string(), taskId: z.string().nullable(), text: z.string() })),
-})
-const weekReplySchema = z.object({ ok: z.literal(true), report: reportSchema })
-
-export type WeekReport = z.infer<typeof reportSchema>
-export type WeekState =
-  | { status: 'loading' }
-  | { status: 'ready'; report: WeekReport }
-  | { status: 'unavailable' }
-  | { status: 'error' }
-
-// The calendar week in the browser's zone; the host refuses anything else.
-export async function readWeek(): Promise<WeekReport> {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const query = new URLSearchParams({ period: 'this-week', timeZone: zone })
-  return weekReplySchema.parse(await api('report?' + query.toString())).report
-}
 
 const UNWRITTEN_NAME = 'The milestone name is not written yet.'
 const UNWRITTEN_TITLE = 'The team has not written this in plain words yet.'
@@ -48,10 +22,6 @@ const NO_PROBLEM = 'The team has not described the problem yet.'
 
 function plural(count: number, one: string, many: string) {
   return count === 1 ? one : many
-}
-
-function money(usd: number) {
-  return usd.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
 // The weekly report is the Reports section of Activity; the hash keeps that section open.

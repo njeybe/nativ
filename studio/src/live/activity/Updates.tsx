@@ -3,9 +3,10 @@ import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListRow } from '../../components/ui/ListRow'
 import type { Snapshot, Work } from '../contract'
-import { stamp, time } from '../summary'
+import { dayAndMonth, dayWord } from '../dates'
+import { stamp } from '../summary'
 import type { Panel, View } from '../view'
-import { mergeHistory, sameDay, type Item } from './history'
+import { mergeHistory, type Item } from './history'
 
 export const UNWRITTEN_TEXT = 'The team has not written this in plain words yet.'
 
@@ -73,12 +74,6 @@ function textOf(update: Update) {
   return [update.plain, update.happened].filter(Boolean).join(' ')
 }
 
-function dayWord(at: number, now: number) {
-  if (sameDay(at, now)) return time(at)
-  if (sameDay(at, now - 24 * 60 * 60 * 1000)) return 'Yesterday'
-  return stamp(at)
-}
-
 interface Props {
   view: View
   query: string
@@ -89,7 +84,7 @@ export function Updates({ view, query, setQuery }: Props) {
   const { data, open } = view
   const all = updatesFrom(data)
   const shown = all.filter((update) => textOf(update).toLowerCase().includes(query.trim().toLowerCase()))
-  const today = new Date(data.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+  const today = dayAndMonth(data.at)
 
   return (
     <Card className="activity-card">
@@ -135,7 +130,7 @@ function UpdateRow({ update, now, onOpen }: RowProps) {
   const title = update.plain ?? update.happened ?? UNWRITTEN_TEXT
   const second = update.plain ? update.happened : update.happened && UNWRITTEN_TEXT
   const moment = (
-    <time dateTime={new Date(update.at).toISOString()}>{dayWord(update.at, now)}</time>
+    <time dateTime={new Date(update.at).toISOString()}>{dayWord(update.at, now, stamp)}</time>
   )
   const text = (
     <>

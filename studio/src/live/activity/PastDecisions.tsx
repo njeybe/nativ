@@ -8,19 +8,12 @@ import { Dialog } from '../../components/ui/Dialog'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
 import { Skeleton } from '../../components/ui/Skeleton'
-import { ApiError, api } from '../client'
-import { stamp, time } from '../summary'
-import { sameDay } from './history'
+import { api } from '../client'
+import { dayAndMonth, dayWord } from '../dates'
+import { stamp } from '../summary'
+import { writeFailure } from '../useJob'
 import type { View } from '../view'
 import { UNWRITTEN_TEXT } from './Updates'
-
-const lostReply = 'Reply lost. Check the latest state before trying again.'
-
-// A refusal says why; any other failure may still have happened on the host.
-function writeFailure(error: unknown) {
-  if (error instanceof ApiError && error.status < 500) return error.message
-  return lostReply
-}
 
 const entrySchema = z.object({
   id: z.string(),
@@ -66,13 +59,6 @@ interface Loaded {
   attempt: number
   entries: Entry[]
   unread: number
-}
-
-// Today shows the time, yesterday its name, and older dates the day and month.
-function dayWord(at: number, now: number) {
-  if (sameDay(at, now)) return time(at)
-  if (sameDay(at, now - 24 * 60 * 60 * 1000)) return 'Yesterday'
-  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
 
 function matches(entry: Entry, query: string) {
@@ -271,7 +257,7 @@ function DecisionRow({ entry, now, disabled, onUndo }: RowProps) {
   // The owner's own words for the decision come first; the kind is the fallback.
   const title = entry.note || entry.reason || kindWords.get(entry.kind) || UNWRITTEN_TEXT
   const decided = decisionWords.get(entry.decision) ?? 'Decision recorded'
-  const when = dayWord(Date.parse(entry.at), now)
+  const when = dayWord(Date.parse(entry.at), now, dayAndMonth)
   const { status, undoneAt } = entry.undo
   return (
     <article className="decision-row">
