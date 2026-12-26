@@ -37,6 +37,7 @@ const NODE_SUITES = [
   'rules-code',
   'rules-contracts',
   'rules-architecture',
+  'rules-modules',
   'rules-baseline',
   'baseline-shrink',
   'rules-gate',
