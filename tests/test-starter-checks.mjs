@@ -153,6 +153,43 @@ try {
   const noKnownCheck = detectProject(makeProject({ 'docs/README.md': '' }));
   assert.equal(noKnownCheck.verificationCommand, 'git diff --check');
 
+  const capacitorApp = detectProject(makeProject({
+    'package.json': JSON.stringify({
+      name: 'shop',
+      dependencies: { '@capacitor/core': '7.0.0', react: '19.0.0' },
+      scripts: { build: 'vite build' },
+    }),
+    'android/settings.gradle.kts': '',
+    'android/gradlew': '',
+    'android/app/build.gradle.kts': '',
+    'ios/App.xcodeproj/project.pbxproj': '',
+    'ios/App.xcodeproj/xcshareddata/xcschemes/Shop.xcscheme': '',
+  }));
+  assert.equal(capacitorApp.verificationCommand, 'npm run build');
+  assert.equal(capacitorApp.verificationNote, undefined);
+
+  const webWithNativeFolder = detectProject(makeProject({
+    'package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+    'android/settings.gradle.kts': '',
+    'android/gradlew': '',
+    'android/app/build.gradle.kts': '',
+  }));
+  assert.equal(webWithNativeFolder.verificationCommand, 'npm test && cd android && ./gradlew test');
+
+  const appsFlutterShell = detectProject(makeProject({
+    'apps/shop/pubspec.yaml': 'name: shop\n',
+    'apps/shop/android/settings.gradle.kts': '',
+    'apps/shop/android/gradlew': '',
+    'apps/shop/android/app/build.gradle.kts': '',
+    'apps/shop/ios/App.xcodeproj/project.pbxproj': '',
+    'apps/web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+  }));
+  assert.equal(
+    appsFlutterShell.verificationCommand,
+    'cd apps && cd shop && flutter test && cd .. && cd .. && cd apps && cd web && npm test',
+  );
+  assert.equal(appsFlutterShell.verificationNote, undefined);
+
   console.log('starter checks ok');
 } finally {
   for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });

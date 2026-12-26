@@ -34,6 +34,32 @@ function checkFolder(root: string, folder: string): { manifests: string[]; check
   return { manifests: profile.ecosystemManifests, check: profile.verificationCommand };
 }
 
+const NATIVE_SHELL_FOLDERS = ['android', 'ios', 'macos', 'windows', 'linux'];
+const MOBILE_DEPENDENCY = /^(react-native|expo|@capacitor\/|@ionic\/)/;
+
+// A broken package.json is not a mobile app here; the ecosystem detector reports it.
+function hasMobileDependency(pkgPath: string): boolean {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    return Object.keys(deps).some((name) => MOBILE_DEPENDENCY.test(name));
+  } catch {
+    return false;
+  }
+}
+
+function isMobileAppFolder(absolute: string): boolean {
+  if (fs.existsSync(path.join(absolute, 'pubspec.yaml'))) return true;
+  return hasMobileDependency(path.join(absolute, 'package.json'));
+}
+
+// The android or ios folder of a mobile app belongs to that app, not to the service list.
+function isNativeShellOfMobileApp(root: string, folder: string): boolean {
+  if (!NATIVE_SHELL_FOLDERS.includes(path.posix.basename(folder))) return false;
+  const owner = path.join(root, path.posix.dirname(folder));
+  return isMobileAppFolder(owner);
+}
+
 function isCoveredByRootCheck(root: string, folder: string, declared: string[]): boolean {
   const rootHasPackage = fs.existsSync(path.join(root, 'package.json'));
   const folderHasPackage = fs.existsSync(path.join(root, folder, 'package.json'));
@@ -63,6 +89,7 @@ export function buildServiceCheck(root: string, input: ServiceCheckInput): Servi
   const parts: CheckPart[] = rootHasCheck ? [{ folder: '', check: rootCheck }] : [];
   const unknownFolders: string[] = [];
   for (const folder of listServiceFolders(root)) {
+    if (isNativeShellOfMobileApp(root, folder)) continue;
     if (isCoveredByRootCheck(root, folder, declaredWorkspaces)) continue;
     const { manifests, check } = checkFolder(root, folder);
     if (manifests.length === 0) continue;
