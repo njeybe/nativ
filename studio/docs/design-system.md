@@ -1,8 +1,8 @@
 # Studio design system
 
-The Studio demo and Storybook import the same [styles](../src/styles/index.css) and
+Studio and Storybook import the same [styles](../src/styles/index.css) and
 [React components](../src/components/ui/). The UI receives values and callbacks.
-Feature components own inheritance, the recorded run model, future assignments and
+Live feature components own inheritance, the recorded run model, future assignments and
 the rules for read-only and offline access.
 
 ## Find a pattern
@@ -23,12 +23,12 @@ phone, tablet and desktop layouts.
 
 ## Overview prototype
 
-The demo adapts [shadcn/ui Tabs](https://ui.shadcn.com/docs/components/radix/tabs) and
+Studio adapts [shadcn/ui Tabs](https://ui.shadcn.com/docs/components/radix/tabs) and
 [Tooltip](https://ui.shadcn.com/docs/components/radix/tooltip) in [the shared UI kit](../src/components/ui/shadcn/).
 They use the individual Radix packages and [Studio tokens](../src/styles/shadcn.css).
 The [upstream license](../src/components/ui/shadcn/LICENSE.md) accompanies the components.
 
-The demo replays a visit at 09:25 and a snapshot at 09:42. The agent tracks share a ten-minute
+The overview prototype replays a visit at 09:25 and a snapshot at 09:42. The agent tracks share a ten-minute
 window. Focus an agent or open its task for the event times.
 A failed check can block work without creating an owner decision.
 
@@ -63,7 +63,7 @@ to see its waiting tasks, or search for a waiting task to see its prerequisite. 
 its status filter when you switch views. Open any task for details. The model shown for queued
 work is the planned assignment, while earlier runs keep their recorded models.
 
-This design uses the sample release only. The live screens use the same layouts. See
+This design is a static prototype. The live screens use the same layouts. See
 [live states](live-states.md).
 
 ## Activity prototype
@@ -88,7 +88,7 @@ The effort bars correspond to Low, Medium, High and Max. Model choices apply to 
 runs on this device. Running and finished tasks retain their recorded models. Read-only and
 offline sessions can inspect assignments.
 
-These prototypes use demo data. The live screens use the same layouts with live data. See
+These prototypes use static sample text. The live screens use the same layouts with live data. See
 [live states](live-states.md).
 
 ## Settings prototype
@@ -101,10 +101,10 @@ Both themes use flat, neutral grays for surfaces, text, icons, actions, focus an
 Dark uses a `#101010` canvas and `#1a1a1a` panels. Light uses a `#f5f5f5` canvas and white panels.
 Reserve `--teal`, `--coral` and `--gold` for status indicators only.
 
-**Dark** is the default. **System** follows the device theme. The demo saves appearance in
+**Dark** is the default. **System** follows the device theme. Studio saves appearance in
 this browser when storage is available. **Reset** only affects appearance. The device’s
-motion preference takes priority over animation. **Demo state** changes the sample release
-for this visit. The quick controls in the status menu share the same values.
+motion preference takes priority over animation. The quick controls in the status menu
+share the same values.
 
 ## Live inspector and Settings
 
@@ -116,7 +116,7 @@ returns to the parent.
 
 The live [Settings page](../src/live/LiveSettings.tsx) is the sixth destination, not a dock
 item. It shows the project name, the **Appearance** card and one row, **Technical**. It
-reuses the shared Switch, Select and Dialog, and the same appearance card as the demo.
+reuses the shared Switch, Select and Dialog, and the same appearance card as the prototype.
 Writes ask for confirmation. Read-only and offline states disable the fields.
 
 ## Business pages
@@ -215,7 +215,7 @@ offline cache for Storybook assets.
 `npm run test:storybook` builds the catalog separately, renders every story and checks
 field associations, hover, keyboard focus, overlays, materials and notifications.
 Storybook uses explicit controls for TypeScript 7 and a separate Vite configuration. Loading placeholders are available
-in the catalog without adding a delay to the local demo.
+in the catalog without adding a delay to the local Studio.
 
 For a second browser engine, install Playwright WebKit and run
 `npx playwright test --browser=webkit` after building the app. Browser emulation covers

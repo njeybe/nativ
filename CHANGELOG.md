@@ -29,6 +29,10 @@
 - Studio pages use plain business names and the approved business design (#104, #111). Ctrl K no longer focuses the page search; it opens Find a page
 - Settings shows your project name, Appearance and one Technical row; the project limits, Home layout and database tools moved under Technical (#104)
 
+### Removed
+
+- The built-in example version of Studio, with its sample data and demo state controls, is removed. `nativ studio` shows the live Studio as before
+
 ### Deprecated
 
 - The previous Studio (`nativ studio --legacy` and `nativ db ui`) is deprecated. It shows one line on every page saying so, and it still works. Removal needs your explicit approval in issue #104; `nativ studio --legacy` keeps working until then. See [migration](studio/docs/migration.md)
