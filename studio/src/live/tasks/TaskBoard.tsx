@@ -1,88 +1,87 @@
-import { useState } from 'react'
-import { ChevronDown, CircleCheck } from 'lucide-react'
-import { Status } from '../../components/Status'
-import { Button } from '../../components/ui/Button'
 import { ListRow } from '../../components/ui/ListRow'
 import type { Work } from '../contract'
-import { RoleMark } from '../RoleMark'
-import { label } from '../summary'
 import type { View } from '../view'
 
 type Props = {
   view: View
   rows: Work[]
-  models: (task: Work) => string
-  collapseDone: boolean
 }
 
-const open = ['Blocked', 'Running', 'Queued', 'Dropped']
+export const noPlainName = 'No plain description yet'
 
-function detail(task: Work, view: View) {
-  if (task.reason) return task.reason
-  if (task.waiting.length) return 'Waiting on ' + task.waiting.join(', ')
-  if (task.status !== 'Running') return undefined
-  const lane = view.data.lanes.find((item) => item.task === task.id)
-  return lane ? lane.step : 'No run reported'
+const words: Record<Work['status'], string> = {
+  Blocked: 'Paused',
+  Running: 'In progress',
+  Queued: 'Waiting',
+  Done: 'Finished',
+  Dropped: 'Dropped',
 }
 
-function Row({ task, view, models }: { task: Work; view: View; models: Props['models'] }) {
-  const missing = task.status === 'Queued' ? 'Provider default' : 'Model not reported'
+// Paused first, then in progress, waiting and finished, as the design lists them.
+const rank: Record<Work['status'], number> = { Blocked: 0, Running: 1, Queued: 2, Done: 3, Dropped: 4 }
+
+export function statusWords(task: Work) {
+  if (task.status === 'Queued' && !task.waiting.length) return 'Not started'
+  return words[task.status]
+}
+
+// Colour follows the words: coral for trouble, gold for waiting, teal for finished.
+export function tone(text: string) {
+  const tones: Record<string, string> = { Paused: 'coral', Waiting: 'gold', Finished: 'teal' }
+  return tones[text] ?? 'neutral'
+}
+
+function expected(date: string) {
+  const day = new Date(date + 'T00:00:00Z')
+  return day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+}
+
+// The line under the name says what still fails, who is waiting, or what was delivered.
+export function detailLine(task: Work) {
+  if (task.status === 'Done') return task.outcomeResult ?? 'Work finished.'
+  if (task.status === 'Blocked') return task.outcomeProblem ?? 'The problem is not written down yet.'
+  if (task.status === 'Queued' && task.waiting.length) return 'Waiting on another task.'
+  if (task.status === 'Running') return 'The team is working on this now.'
+  return 'Not started yet.'
+}
+
+function dateLine(task: Work) {
+  if (task.status === 'Done') return undefined
+  return task.outcomeExpectedAt ? 'Expected ' + expected(task.outcomeExpectedAt) + '.' : 'No finish date yet.'
+}
+
+function Row({ task, view }: { task: Work; view: View }) {
+  const date = dateLine(task)
   return (
-    <ListRow
-      className="task-row"
-      onClick={() => view.open({ kind: 'task', id: task.id })}
-      description={detail(task, view)}
-      trailing={
-        <>
-          <span className="task-role">
-            <RoleMark role={task.role} />
-            {label(task.role)}
+    <li className="task-entry">
+      <ListRow
+        className="task-row"
+        onClick={() => view.open({ kind: 'task', id: task.id })}
+        description={
+          <>
+            {detailLine(task)}
+            {date && <span className="task-date"> {date}</span>}
+          </>
+        }
+        trailing={
+          <span className="task-state" data-tone={tone(statusWords(task))}>
+            {statusWords(task)}
           </span>
-          <span className="task-model">{models(task) || missing}</span>
-          <span className="task-status">
-            {task.status === 'Dropped' ? <small>Dropped</small> : <Status state={task.status} />}
-          </span>
-        </>
-      }
-    >
-      <b>{task.title}</b> <span className="task-id">{task.id}</span>
-    </ListRow>
+        }
+      >
+        <b>{task.outcomeTitle ?? noPlainName}</b>
+      </ListRow>
+    </li>
   )
 }
 
-export function TaskBoard({ view, rows, models, collapseDone }: Props) {
-  const [expanded, setExpanded] = useState(false)
-  const active = open.flatMap((status) => rows.filter((task) => task.status === status))
-  const done = rows.filter((task) => task.status === 'Done')
-  const shown = collapseDone ? active : [...active, ...done]
-  const row = (task: Work) => <Row key={task.id} task={task} view={view} models={models} />
-
+export function TaskBoard({ view, rows }: Props) {
+  const sorted = [...rows].sort((a, b) => rank[a.status] - rank[b.status])
   return (
-    <div className="task-list">
-      <div className="task-columns" aria-hidden="true">
-        <span>Task</span>
-        <span>Agent</span>
-        <span>Model</span>
-        <span>Status</span>
-      </div>
-      {shown.map(row)}
-      {collapseDone && done.length > 0 && (
-        <>
-          <Button
-            className="completed-toggle"
-            aria-expanded={expanded}
-            aria-controls="completed-tasks"
-            onClick={() => setExpanded(!expanded)}
-          >
-            <CircleCheck size={17} />
-            {expanded ? 'Hide' : 'Show'} {done.length} completed {done.length === 1 ? 'task' : 'tasks'}
-            <ChevronDown size={16} />
-          </Button>
-          <div id="completed-tasks" hidden={!expanded}>
-            {expanded && done.map(row)}
-          </div>
-        </>
-      )}
-    </div>
+    <ul className="task-list">
+      {sorted.map((task) => (
+        <Row key={task.id} task={task} view={view} />
+      ))}
+    </ul>
   )
 }

@@ -7,7 +7,7 @@ import { Connect } from './Connect'
 import { ConnectionNotice, isVersionCause } from './ConnectionNotice'
 import { ProjectStamp } from './ProjectStamp'
 import { Overview } from './Overview'
-import { Runs } from './Runs'
+import { LiveDirectory } from './agents/LiveDirectory'
 import { LiveActivity } from './LiveActivity'
 import { LiveTasks } from './LiveTasks'
 import { LiveModels } from './LiveModels'
@@ -31,6 +31,7 @@ import {
 } from './view'
 import type { Page } from '../pages'
 import './live.css'
+import './agents/agents.css'
 
 const titles = { task: 'Task', lane: 'Agent', model: 'Models' }
 
@@ -260,7 +261,11 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
         )}
         {!requests && page === 'Settings' && <LiveSettings session={session} offline={offline} />}
         {!requests && page === 'Overview' && <Overview view={view} baseline={baseline} />}
-        {!requests && page === 'Agents' && <Runs view={view} canEdit={!locked} />}
+        {!requests && page === 'Agents' && (
+          <div className="dashboard agent-board">
+            <LiveDirectory view={view} query={query} clear={() => setQuery('')} />
+          </div>
+        )}
         {!requests && page === 'Tasks' && (
           <LiveTasks
             owner={session.owner}

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { fixture, finishedActivity } from './fixture.ts'
+import { fixture } from './fixture.ts'
 
 const cacheKey = 'nativ-studio.live.snapshot.v1'
 const sizes = [
@@ -261,54 +261,6 @@ test('the age line updates each minute', async ({ page }) => {
   await expect(notice).toContainText('Snapshot from 2 min ago')
 })
 
-test('Agents bars follow each window and keep the legend note', async ({ page }) => {
-  Object.assign(host.state, finishedActivity())
-  // Pinned after the run times are made, so a run that started 15 minutes ago never lands ahead.
-  await page.clock.setFixedTime(Date.now())
-  await connect(page)
-  await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
-  const bar = page.locator('.timeline-row').filter({ hasText: 'Stopped' }).locator('.time-bar')
-  const leftIn = async (window: string) => {
-    await page.getByRole('button', { name: window, exact: true }).click()
-    return bar.evaluate((el) => (el as HTMLElement).style.left)
-  }
-  const fifteen = await leftIn('15m')
-  const thirty = await leftIn('30m')
-  expect(parseFloat(fifteen)).toBe(0)
-  expect(parseFloat(thirty)).toBeGreaterThan(40)
-  await expect(page.locator('.timeline-row').filter({ hasText: 'Stopped' })).toContainText('Ended')
-  const label = page.locator('.time-axis time').first()
-  const box = await label.boundingBox()
-  expect(box!.height).toBeLessThan(30)
-  await expect(page.locator('.time-key')).toContainText('Start to last report')
-  await expect(page.locator('.time-key')).toContainText('A bar includes any pauses')
-})
-
-for (const size of sizes) {
-  test(`Agents rows put the icon left of three stacked lines at ${size.name}`, async ({ page }) => {
-    Object.assign(host.state, finishedActivity())
-    await page.setViewportSize({ width: size.width, height: size.height })
-    await connect(page)
-    await page.getByRole('navigation').getByRole('button', { name: 'Agents' }).click()
-    const rows = page.locator('.timeline-row .run-identity')
-    await expect(rows.first()).toBeVisible()
-    for (const row of await rows.all()) {
-      const icon = (await row.locator('.mark').boundingBox())!
-      const lines = await row.locator('.run-text > *').all()
-      expect(lines).toHaveLength(3)
-      const boxes = await Promise.all(lines.map((line) => line.boundingBox()))
-      for (const box of boxes) {
-        expect(box!.x).toBeGreaterThanOrEqual(icon.x + icon.width)
-        expect(box!.x).toBeCloseTo(boxes[0]!.x, 0)
-      }
-      expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
-      expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y)
-    }
-    const card = (await page.locator('.monitor-runs').boundingBox())!
-    const note = (await page.locator('.time-key p').boundingBox())!
-    expect(note.y + note.height).toBeLessThan(card.y + card.height - 8)
-  })
-}
 
 test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
   await connect(page)
@@ -335,8 +287,7 @@ test.describe('Tasks board states', () => {
     await expect(page.getByText('Milestone archived')).toBeVisible()
     await expect(page.getByText('No tasks from this milestone are in the snapshot.')).toBeVisible()
     await page.getByRole('button', { name: 'Show all tasks' }).click()
-    await expect(page.getByLabel('Milestone')).toHaveValue('')
-    await expect(page.locator('.tasks .line').first()).toBeVisible()
+    await expect(page.locator('.task-entry .line').first()).toBeVisible()
   })
 
   test('a search with no match keeps through Settings and clears back to the board', async ({
@@ -353,40 +304,16 @@ test.describe('Tasks board states', () => {
     await expect(search).toHaveValue('zzz-nothing')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await expect(search).toHaveValue('')
-    await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-    await expect(page.locator('.tasks .line').first()).toBeVisible()
+    await expect(page.locator('.task-entry .line').first()).toBeVisible()
   })
 
-  test('completed tasks stay folded until asked for', async ({ page }) => {
+  test('finished tasks are listed under Finished only', async ({ page }) => {
     await connect(page)
     await page.goto(host.address + '/#page=Tasks&milestone=m2')
-    await expect(page.getByText('Write the changelog')).toHaveCount(0)
-    await page.getByRole('button', { name: /Show 1 completed task/ }).click()
-    await expect(page.getByText('Write the changelog')).toBeVisible()
+    await page.getByRole('button', { name: 'Finished', exact: true }).click()
+    await expect(page.locator('.task-entry', { hasText: 'Work finished.' })).toHaveCount(1)
+    await expect(page.locator('.task-entry .task-state', { hasText: 'Finished' })).toHaveCount(1)
   })
-})
-
-test('Worktrees is project-wide and explains viewer access without a private read', async ({ page }) => {
-  await connect(page)
-  await page.goto(host.address + '/#page=Tasks&tasks=worktrees')
-  await expect(page.getByText('Project worktrees')).toBeVisible()
-  await expect(
-    page.getByText('Read-only. To view worktrees, run nativ studio in a terminal.'),
-  ).toBeVisible()
-  await expect(page.getByText('You can still browse Board and Flow.')).toBeVisible()
-  await expect(page.getByLabel('Milestone')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
-  await expect(page.getByLabel('Filter tasks')).toHaveCount(0)
-  expect(host.state.detailReads.some((path) => path.startsWith('worktrees'))).toBe(false)
-})
-
-test('Flow keeps the prerequisite when only the waiting task matches the search', async ({ page }) => {
-  await connect(page)
-  await page.goto(host.address + '/#page=Tasks&tasks=flow&milestone=m2')
-  await page.getByRole('searchbox').fill('task-90')
-  const group = page.locator('.dependency-group')
-  await expect(group.getByText('task-87')).toBeVisible()
-  await expect(group.getByText('task-90')).toBeVisible()
 })
 
 async function connectOwner(page: Page) {

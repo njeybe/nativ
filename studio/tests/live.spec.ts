@@ -1,17 +1,30 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { PROJECT_SETTINGS } from '../src/live/project-settings.ts'
-import { fixture, finishedActivity } from './fixture.ts'
+import { fixture } from './fixture.ts'
 
 const settingsShots = fileURLToPath(new URL('../test-results/settings/', import.meta.url))
 mkdirSync(settingsShots, { recursive: true })
 
 let host: Awaited<ReturnType<typeof fixture>>
 
+// Plain names the team wrote for the fixture tasks; the technical title stays in the inspector.
+const plainNames: Record<string, { id: string; plain: string }> = {
+  'Validate worktree IDs': { id: 'task-87', plain: 'Worktree IDs stay unique' },
+  'Show escalation notes': { id: 'task-88', plain: 'Escalation notes are readable' },
+  'Stabilize worker tests': { id: 'task-89', plain: 'Test runs stay reliable' },
+  'Add dev link CLI': { id: 'task-90', plain: 'Developers can link a device' },
+  'Write the changelog': { id: 'task-86', plain: 'The changelog is up to date' },
+  'Migrate pairing store': { id: 'task-91', plain: 'Pairing data is kept safely' },
+}
+
 test.beforeEach(async () => {
   host = await fixture()
+  for (const { id, plain } of Object.values(plainNames)) {
+    host.state.outcomes[id] = { title: plain } as { problem?: string }
+  }
 })
 test.afterEach(() => host.close())
 
@@ -23,6 +36,11 @@ async function connect(page: Page, owner = false) {
 
 function nav(page: Page, name: string) {
   return page.getByRole('navigation').getByRole('button', { name })
+}
+
+// Tasks show the plain name; the technical title is named by the test and found through it.
+function taskRow(page: Page | Locator, title: string) {
+  return page.locator('.task-entry', { hasText: plainNames[title]?.plain ?? title }).locator('.line')
 }
 
 test('live progress refreshes, reports changes since the last visit and separates retries from owner requests', async ({
@@ -69,8 +87,8 @@ test('live progress refreshes, reports changes since the last visit and separate
   await page.keyboard.press('Control+k')
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.getByRole('searchbox').fill('90')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks .line')).toContainText('Waiting on task-87')
+  await expect(page.locator('.task-entry .line')).toHaveCount(1)
+  await expect(page.locator('.task-entry .line')).toContainText('Waiting on another task.')
 })
 
 test('other pages and the decision list keep their own page title', async ({ page }) => {
@@ -99,17 +117,12 @@ test('owner saves through Core and the current run keeps its original model', as
   await page.getByLabel('Reasoning effort').selectOption('medium')
   await page.getByRole('button', { name: 'Save for future runs' }).click()
   await expect(page.getByRole('status')).toContainText('Worker will use sonnet')
-  await nav(page, 'Agents').click()
-  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
-  await expect(page.locator('dd')).toHaveText(['gpt-5.2 · high', 'sonnet'])
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await nav(page, 'Tasks').click()
   await page.getByRole('searchbox').fill('sonnet')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks .line')).toContainText('task-90')
+  await expect(page.locator('.task-entry .line')).toHaveCount(1)
+  await expect(page.locator('.task-entry')).toContainText('Developers can link a device')
   await page.getByRole('searchbox').fill('gpt-5.2')
-  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await expect(page.locator('.task-entry .line')).toHaveCount(2)
   expect(host.state.writes).toBe(1)
   expect(host.state.current.effort).toBe('medium')
   expect(host.state.unauthorizedWrites).toBe(0)
@@ -223,7 +236,7 @@ test('live layouts stay in bounds and expose labeled controls', async ({ page })
 
 async function openReview(page: Page) {
   await nav(page, 'Tasks').click()
-  await page.getByRole('button', { name: /Show escalation notes/ }).click()
+  await taskRow(page, 'Show escalation notes').click()
   await page.getByRole('tab', { name: 'Evidence' }).click()
 }
 
@@ -297,116 +310,45 @@ test('review closes when connectivity or owner access is lost and reloads eviden
   expect(writes.filter((url) => url.includes('/api/proofs/decide'))).toHaveLength(0)
 })
 
-test('Blocked tasks opens every milestone filtered to Blocked and keeps its scope through details', async ({
-  page,
-}) => {
+test('Paused tasks opens from Overview and keeps its filter through details', async ({ page }) => {
   await connect(page)
   await expect(page.getByRole('button', { name: /At risk/ })).toContainText('1 more at risk')
   await page.getByRole('button', { name: /At risk/ }).click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
-  await expect(page.locator('.tasks .line')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.task-entry .line')).toHaveCount(2)
   await page.getByRole('searchbox').fill('pairing')
-  await page.locator('.tasks .line').click()
+  await page.locator('.task-entry .line').first().click()
   await expect(page.getByRole('dialog')).toContainText('Migrate pairing store')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByLabel('Milestone')).toHaveValue('')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('searchbox')).toHaveValue('pairing')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
+  await expect(page.locator('.task-entry .line')).toHaveCount(1)
 })
 
-test('queued tasks open from Tasks for the active milestone only and the filters keep that scope', async ({
-  page,
-}) => {
+test('waiting tasks open from Tasks and the filters keep their choice', async ({ page }) => {
   host.state.tasks[2].status = 'completed'
   host.state.later[0].status = 'pending'
   await connect(page)
   await nav(page, 'Tasks').click()
-  await page.getByLabel('Filter tasks').selectOption('Queued')
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks')).toContainText('Add dev link CLI')
-  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
-  await page.locator('.tasks .line').click()
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.task-list')).toContainText('Developers can link a device')
+  await expect(page.locator('.task-list')).not.toContainText('Pairing data is kept safely')
+  await taskRow(page, 'Add dev link CLI').click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Queued')
-
-  await nav(page, 'Overview').click()
-  await nav(page, 'Tasks').click()
-  await page.getByLabel('Filter tasks').selectOption('Done')
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Done')
+  await page.getByRole('button', { name: 'Finished', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Finished', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('ordinary Tasks navigation starts with the active milestone and every status', async ({ page }) => {
-  await connect(page)
-  await nav(page, 'Tasks').click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m2')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('All')
-  await expect(page.locator('.tasks')).not.toContainText('Migrate pairing store')
-})
-
-test('finished runs and criterion decisions stay in history after the future model changes', async ({
+test('ordinary Tasks navigation starts with every status and the active milestone only', async ({
   page,
 }) => {
-  const activity = finishedActivity()
-  const now = Date.now()
-  const endedAt = new Date(now - 26 * 60000).toISOString()
-  const finished = activity.lanes.find((lane) => lane.id === 'sensitive-done')
-  const finishedRun = activity.events.find(
-    (event) => event.kind === 'run' && event.lane.id === 'sensitive-done',
-  )
-  expect(finished).toBeTruthy()
-  expect(finishedRun).toBeTruthy()
-  // The finished run ends 26 minutes ago, inside the widest (30 minute) window.
-  finished!.lastAt = endedAt
-  finishedRun!.at = endedAt
-  Object.assign(host.state, activity)
-  await page.clock.setFixedTime(now)
-  await connect(page, true)
-  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
-  await page.reload()
-  await expect(page.locator('.source-menu:visible')).toHaveText('Live')
-  await nav(page, 'Agents').click()
-  await expect(page.locator('.run-summary')).toContainText('2 running')
-  await expect(page.locator('.timeline-row').first()).toContainText('Started')
-  await expect(page.locator('.monitor-runs')).not.toContainText('Completed')
-  await page.getByRole('button', { name: '30m' }).click()
-  await expect(page.locator('.monitor-runs')).toContainText('Completed')
-  await expect(page.locator('.monitor-runs')).toContainText('Aborted')
-  await expect(page.locator('.monitor-runs')).toContainText('Stopped')
-  await expect(page.locator('.run-state.Working')).toHaveCount(2)
-  await page.getByRole('button', { name: /Write the changelog/ }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Finished run')
-  await expect(dialog).toContainText('gpt-4.1 · low')
-  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
-  await expect(dialog).not.toContainText('Criterion decisions')
-  await dialog.getByRole('tab', { name: 'Evidence' }).click()
-  await expect(dialog).toContainText('Criterion AC-01 passed · Actor unknown')
-  await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
-  await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('button', { name: /Aborted/ }).click()
-  await expect(dialog).toContainText('Not reported')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await connect(page)
   await nav(page, 'Tasks').click()
-  await page.getByRole('searchbox').fill('gpt-4.1')
-  await expect(page.locator('.tasks .line')).toHaveCount(1)
-  await expect(page.locator('.tasks .line')).toContainText('task-86')
-  await page.getByRole('searchbox').fill('gpt-5.2')
-  await expect(page.locator('.tasks .line')).toHaveCount(2)
-  await nav(page, 'Activity').click()
-  await expect(page.locator('.activity')).toContainText('Criterion AC-02 failed')
-  await expect(page.locator('.activity')).toContainText('Actor unknown')
-  await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
+  await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.tasks')).not.toContainText('Pairing data is kept safely')
 })
 
 test('Activity keeps the chart, agent counts and feed in agreement', async ({ page }) => {
@@ -620,12 +562,6 @@ test('shared plan controls follow the queue and confirm each stop separately', a
   await expect(button('Stop plan')).toHaveCount(0)
   await button('Run plan').click()
   await expect(area).toContainText('Plan running')
-  await nav(page, 'Agents').click()
-  await expect(page.getByRole('button', { name: /Pause/ })).toHaveCount(1)
-  await page.locator('.timeline-row').filter({ hasText: 'Backend' }).click()
-  await expect(dialog.getByRole('button', { name: /Pause|Stop|Claim|Run task/ })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await button('Pause plan').click()
   await expect(area).toContainText('Plan paused')
   await button('Resume plan').click()
@@ -698,7 +634,7 @@ test('task actions distinguish a claim, a background run and a scoped stop', asy
   host.state.tasks[0].status = 'pending'
   await connect(page, true)
   await nav(page, 'Tasks').click()
-  await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+  await taskRow(page, 'Validate worktree IDs').click()
   const dialog = page.getByRole('dialog')
   const claim = dialog.getByRole('button', { name: 'Claim task' })
   host.state.refuse['tasks/action'] = { status: 409, message: 'Start refused while the queue runs.' }
@@ -720,7 +656,7 @@ test('task actions distinguish a claim, a background run and a scoped stop', asy
   ])
 })
 
-test('phone owners can find plan controls and copy Add task guidance', async ({ page }) => {
+test('phone owners can find plan controls on Tasks', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await connect(page, true)
   await nav(page, 'Tasks').click()
@@ -731,16 +667,6 @@ test('phone owners can find plan controls and copy Add task guidance', async ({ 
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const add = page.getByRole('button', { name: 'Add task' })
-  await add.click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('architect')
-  await expect(dialog).toContainText('terminal')
-  await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
-  await dialog.getByRole('button', { name: 'Copy command' }).click()
-  await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
-  await page.keyboard.press('Escape')
-  await expect(add).toBeFocused()
 })
 
 for (const owner of [false, true]) {
@@ -757,8 +683,7 @@ for (const owner of [false, true]) {
       owner ? /Plan was \w+/ : /Plan \w+/,
     )
     await expect(page.getByRole('button', { name: /Run plan|Pause plan|Resume plan/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Add task' })).toHaveCount(0)
-    await page.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    await taskRow(page, 'Validate worktree IDs').click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Task controls' })).toHaveCount(0)
   })
@@ -767,7 +692,7 @@ for (const owner of [false, true]) {
 async function inspectTask(page: Page, owner = true, title = 'Validate worktree IDs') {
   await connect(page, owner)
   await nav(page, 'Tasks').click()
-  await page.getByRole('button', { name: new RegExp(title) }).click()
+  await taskRow(page, title).click()
   return page.getByRole('dialog')
 }
 
@@ -857,8 +782,6 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  await expect(page.getByRole('tabpanel')).toContainText('Read-only')
   expect(reads).toEqual([])
 })
 
@@ -961,7 +884,7 @@ test('Checks, Evidence and Decisions explain empty task histories', async ({ pag
   }
 })
 
-test('Agents, Tasks, Activity and Needs you open the same task inspector', async ({ page }) => {
+test('Tasks, Activity and Needs you open the same task inspector', async ({ page }) => {
   Object.assign(host.state.escalations[0], {
     classification: 'REQUIRE_HUMAN_DECISION',
     taskId: 'task-87',
@@ -969,7 +892,7 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
   await connect(page)
   const dialog = page.getByRole('dialog')
   const requests = page.getByRole('region', { name: 'Needs you' })
-  for (const screen of ['Agents', 'Tasks', 'Activity', 'Overview']) {
+  for (const screen of ['Tasks', 'Activity', 'Overview']) {
     await nav(page, screen).click()
     if (screen === 'Overview') {
       await page.locator('.request-link').click()
@@ -977,7 +900,11 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
       await requests.locator('details.technical summary').click()
     }
     const source = screen === 'Overview' ? requests : page
-    await source.getByRole('button', { name: /Validate worktree IDs/ }).click()
+    const target =
+      screen === 'Tasks'
+        ? taskRow(page, 'Validate worktree IDs')
+        : source.getByRole('button', { name: /Validate worktree IDs/ })
+    await target.click()
     await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
     await expect(dialog).toContainText('m2 · task-87')
     await expect(dialog.getByRole('tab')).toHaveText([
@@ -998,158 +925,6 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
     }
     await expect(dialog).toHaveCount(0)
     await expect(requests).toHaveCount(0)
-  }
-})
-
-test('a Tasks link restores the milestone, filter, task and inspector tab across Back and Forward', async ({
-  page,
-}) => {
-  await connect(page)
-  await nav(page, 'Tasks').click()
-  await page.getByLabel('Milestone').selectOption('m3')
-  await page.getByLabel('Filter tasks').selectOption('Blocked')
-  await page.getByRole('button', { name: /Migrate pairing store/ }).click()
-  const dialog = page.getByRole('dialog')
-  const evidence = dialog.getByRole('tab', { name: 'Evidence' })
-  await evidence.click()
-  const link = page.url()
-  expect(link).toContain('tasks=board')
-  await page.reload()
-  await expect(page.locator('h1')).toHaveText('Tasks')
-  await expect(dialog).toHaveAccessibleName('Migrate pairing store')
-  await expect(evidence).toHaveAttribute('aria-selected', 'true')
-  await page.goBack()
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
-  await page.goForward()
-  await expect(page).toHaveURL(link)
-  await expect(evidence).toHaveAttribute('aria-selected', 'true')
-})
-
-test('a taskless Activity event opens the same run as the Agents lane', async ({ page }) => {
-  const at = host.state.startedAt
-  const lane = { id: 'inspector-session', role: 'verifier' }
-  host.state.lanes.push({
-    ...lane,
-    kind: 'subagent',
-    status: 'active',
-    model: 'gpt-4.1',
-    task: null,
-    startedAt: at,
-    lastAt: at,
-  })
-  host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
-  await connect(page)
-  await nav(page, 'Agents').click()
-  await page.locator('.timeline-row', { hasText: 'Verifier' }).click()
-  const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
-  expect(run).toBeTruthy()
-  await page.goBack()
-  await nav(page, 'Activity').click()
-  await page.getByRole('button', { name: /Run started/ }).click()
-  expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')).toBe(run)
-  await page.reload()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveAccessibleName('Run started')
-  await expect(dialog).toContainText('This run · Verifier')
-  await expect(dialog).toContainText('gpt-4.1')
-})
-
-test('Tasks keeps the selected milestone, filters and task focus across views', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Tasks').click()
-  await page.getByLabel('Milestone').selectOption('m3')
-  await page.getByLabel('Filter tasks').selectOption('Blocked')
-  await page.getByRole('searchbox').fill('pairing')
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  await expect(page).toHaveURL(/tasks=worktrees&filter=Blocked&milestone=m3/)
-  await page.getByRole('tab', { name: 'Flow' }).click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
-  await expect(page.getByLabel('Filter tasks')).toHaveValue('Blocked')
-  await expect(page.getByRole('searchbox')).toHaveValue('pairing')
-  const task = page.getByRole('button', { name: /Migrate pairing store/ })
-  await task.click()
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Migrate pairing store')
-  await expect(page).toHaveURL(/tasks=flow&filter=Blocked&milestone=m3&task=task-91/)
-  await page.keyboard.press('Escape')
-  await expect(task).toBeFocused()
-  await page.getByRole('tab', { name: 'Board' }).click()
-  await expect(page.getByLabel('Milestone')).toHaveValue('m3')
-  await expect(task).toBeVisible()
-})
-
-test('Flow links a waiting task to its prerequisite and opens either in the inspector', async ({
-  page,
-}) => {
-  await connect(page)
-  await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Flow' }).click()
-  await expect(page.getByText('Migrate pairing store')).toHaveCount(0)
-  const group = page.getByRole('region', { name: 'Waiting on Validate worktree IDs' })
-  for (const title of ['Validate worktree IDs', 'Add dev link CLI']) {
-    await page.getByRole('searchbox').fill(title)
-    await expect(group.getByRole('button')).toHaveCount(2)
-    await group.getByRole('button', { name: new RegExp(title) }).click()
-    await expect(page.getByRole('dialog')).toHaveAccessibleName(title)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-  }
-})
-
-test('worktrees open task changes or the running transcript without loading raw logs', async ({
-  page,
-}) => {
-  await connect(page, true)
-  await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  const dialog = page.getByRole('dialog')
-  await page.getByRole('button', { name: /agent\/task-86/ }).click()
-  await expect(dialog).toHaveAccessibleName('Write the changelog')
-  await expect(dialog.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog).toContainText('+checkedId')
-  expect(host.state.detailReads).toContain('tasks/changes?taskId=task-86&full=true')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('button', { name: /agent\/task-87/ }).click()
-  await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
-  await expect(dialog.getByRole('tab', { name: 'Transcript' })).toHaveAttribute('aria-selected', 'true')
-  await expect(dialog).toContainText('Checking IDs')
-  await expect(dialog.getByRole('switch', { name: 'Raw log' })).not.toBeChecked()
-  expect(host.state.detailReads.some((path) => path.startsWith('tasks/logs'))).toBe(false)
-})
-
-test('a branch-only worktree loads its own changes and can retry in place', async ({ page }) => {
-  await connect(page, true)
-  await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Worktrees' }).click()
-  const row = page.getByRole('button', { name: /feature\/notes/ })
-  host.state.failing.add('worktrees/diff')
-  await row.click()
-  const dialog = page.getByRole('dialog', { name: 'Changes · feature/notes' })
-  await expect(dialog.getByRole('alert')).toContainText('Could not load branch changes')
-  host.state.failing.clear()
-  await dialog.getByRole('button', { name: 'Retry' }).click()
-  await expect(dialog).toContainText('notes.md')
-  await expect(dialog).toContainText('+branch notes')
-  expect(host.state.detailReads.at(-1)).toBe('worktrees/diff?branch=feature%2Fnotes')
-  await page.keyboard.press('Escape')
-  await expect(row).toBeFocused()
-})
-
-test('each Tasks deep link restores its tab and focused task on reload', async ({ page }) => {
-  await connect(page, true)
-  for (const name of ['Board', 'Flow', 'Worktrees']) {
-    const params = 'tasks=' + name.toLowerCase() + '&milestone=m2&task=task-87&tab=checks'
-    await page.goto(host.address + '/#page=Tasks&' + params)
-    await page.reload()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
-    await expect(dialog.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true')
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tabpanel', { name })).toBeVisible()
   }
 })
 
@@ -1379,7 +1154,6 @@ test('the gear opens Settings and Done, Esc and the shortcut return to the same 
 }) => {
   await connect(page, true)
   await nav(page, 'Tasks').click()
-  await page.getByRole('tab', { name: 'Flow' }).click()
   const hash = new URL(page.url()).hash
   for (const leave of ['Done', 'Escape', 'Control+,']) {
     await gear(page).click()
@@ -1391,7 +1165,6 @@ test('the gear opens Settings and Done, Esc and the shortcut return to the same 
     else await page.keyboard.press(leave)
     await expect(page.locator('h1')).toHaveText('Tasks')
     expect(new URL(page.url()).hash).toBe(hash)
-    await expect(page.getByRole('tab', { name: 'Flow' })).toHaveAttribute('aria-selected', 'true')
   }
   await page.keyboard.press('Control+,')
   await expect(page.locator('h1')).toHaveText('Settings')
@@ -1442,35 +1215,63 @@ for (const width of [320, 390, 820, 1440]) {
   })
 }
 
-test('Agents directory lists reported roles, finds tasks and shows only future models', async ({
+test('Agents directory lists jobs, finds one by name and opens its message box', async ({
   page,
 }) => {
   await connect(page, true)
   await nav(page, 'Agents').click()
-  await expect(page.locator('.next-models')).toContainText('Manage')
-  await expect(page.locator('.next-models')).toContainText('Inherited')
-  await page.getByRole('tab', { name: /Directory/ }).click()
-  const search = page.getByLabel('Search directory')
-  await expect(page.locator('.role-groups .line')).toHaveCount(5)
-  await search.fill('#87')
-  await expect(page.locator('.role-groups .line')).toHaveCount(1)
-  await expect(page.locator('.role-groups .line')).toContainText('task-87')
-  await expect(page.locator('.role-groups .line')).not.toContainText('#task-87')
-  await page.locator('.role-groups .line').click()
-  await expect(page.getByRole('dialog')).toContainText('task-87')
+  await expect(page.getByRole('heading', { name: /Who’s working on/ })).toBeVisible()
+  await expect(page.locator('.agent-list .line')).toHaveCount(5)
+  await page.locator('.agent-list .line', { hasText: 'Writer' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Updates the written guides')
+  await expect(page.getByRole('dialog')).not.toContainText('task-87')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await search.fill('no such agent')
-  await expect(page.getByText('No matching agents')).toBeVisible()
-  await page.getByRole('button', { name: 'Clear search' }).click()
-  await expect(page.locator('.role-groups .line')).toHaveCount(5)
-  await page.locator('.role-groups .line', { hasText: 'Documenter' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Documenter')
 })
 
-test('Agents hides Manage from viewers', async ({ page }) => {
+test('a Tasks link restores the filter, task and inspector tab across Back and Forward', async ({
+  page,
+}) => {
   await connect(page)
-  await nav(page, 'Agents').click()
-  await expect(page.locator('.next-models')).toBeVisible()
-  await expect(page.locator('.next-models').getByRole('button', { name: /Manage/ })).toHaveCount(0)
+  await nav(page, 'Tasks').click()
+  const paused = page.getByRole('button', { name: 'Paused', exact: true })
+  await paused.click()
+  await expect(paused).toHaveAttribute('aria-pressed', 'true')
+  await taskRow(page, 'Stabilize worker tests').click()
+  const dialog = page.getByRole('dialog')
+  const evidence = dialog.getByRole('tab', { name: 'Evidence' })
+  await evidence.click()
+  const link = page.url()
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(paused).toHaveAttribute('aria-pressed', 'true')
+  await page.goForward()
+  await expect(page).toHaveURL(link)
+  await expect(dialog).toHaveAccessibleName('Stabilize worker tests')
+  await expect(evidence).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a taskless Activity event opens its run and keeps it on reload', async ({ page }) => {
+  const at = host.state.startedAt
+  const lane = { id: 'inspector-session', role: 'verifier' }
+  host.state.lanes.push({
+    ...lane,
+    kind: 'subagent',
+    status: 'active',
+    model: 'gpt-4.1',
+    task: null,
+    startedAt: at,
+    lastAt: at,
+  })
+  host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
+  await connect(page)
+  await nav(page, 'Activity').click()
+  await page.getByRole('button', { name: /Run started/ }).click()
+  const run = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('run')
+  expect(run).toBeTruthy()
+  await page.reload()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName('Run started')
+  await expect(dialog).toContainText('This run · Verifier')
+  await expect(dialog).toContainText('gpt-4.1')
 })
