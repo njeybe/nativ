@@ -205,11 +205,7 @@ export class CircuitBreaker {
     });
   }
 
-  /**
-   * Pins the commit a task started from. Restarting a blocked task keeps the
-   * original baseline so deletions made before the block still count. After an
-   * approved release the restart also sets the scope start point.
-   */
+  /** Keeps the first start commit; after an approved release a restart sets the scope start. */
   static recordBaseline(targetDir: string, taskId: string, ref: string): void {
     tryMutateLedger(targetDir, (ledger) => {
       const entry = ledger[taskId] ?? newEntry();
@@ -223,10 +219,7 @@ export class CircuitBreaker {
     });
   }
 
-  /**
-   * Keeps the first snapshot, like the baseline, so a restart cannot absorb earlier edits.
-   * After an approved release the snapshot is replaced and the fresh start is used up.
-   */
+  /** Keeps the first snapshot; an approved release replaces it and uses up the fresh start. */
   static recordStartSnapshot(targetDir: string, taskId: string, files: Record<string, string>): void {
     tryMutateLedger(targetDir, (ledger) => {
       const entry = ledger[taskId] ?? newEntry();

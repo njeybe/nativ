@@ -10,6 +10,7 @@ import { proposePlanChange, decidePlanChange, isRefusal } from '../dist/core/pla
 import { ledgerBaseline, loadLedger } from '../dist/core/task-ledger.js';
 import { CircuitBreaker } from '../dist/governor/circuit-breaker.js';
 import { TestIntegrityGuard } from '../dist/governor/test-integrity.js';
+import { resolveState, worktreeDirFor } from '../dist/modules/state/index.js';
 
 console.log('--- Approved release gives a blocked task a new start point ---');
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -40,7 +41,7 @@ try {
   git(dir, 'config', 'user.email', 't@example.com');
   git(dir, 'config', 'user.name', 'T');
   git(dir, 'config', 'commit.gpgsign', 'false');
-  fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '.ai/\n');
+  fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '.ai/\n.worktrees/\n');
   for (const file of ['src/a.txt', 'src/c.txt', 'b.txt', 'tests/test-keep.mjs']) write(file, 'v0\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'init');
@@ -51,7 +52,10 @@ try {
     overallStatus: 'pending', activeMilestoneId: 'm1',
     milestones: [{
       id: 'm1', name: 'One', status: 'pending',
-      tasks: [task('t-1', ['src/a.txt', 'src/c.txt', 'tests/']), task('t-2', ['b.txt'])],
+      tasks: [
+        task('t-1', ['src/a.txt', 'src/c.txt', 'tests/']), task('t-2', ['b.txt']),
+        task('t-3', ['src/e.txt']), task('t-4', ['src/d.txt']),
+      ],
     }],
   };
   fs.writeFileSync(path.join(dir, '.ai', 'master_plan.json'), JSON.stringify(plan));
@@ -141,6 +145,42 @@ try {
   assert.deepEqual(restarted.startSnapshot, firstT2.startSnapshot);
   assert.equal(restarted.scopeBaseRef, undefined);
   console.log('  ok a plain restart keeps the first start point');
+
+  // A target file dirty before the first start and unchanged at the restart stays in the new snapshot.
+  write('src/d.txt', 'dirty\n');
+  await start('t-4');
+  assert.deepEqual(Object.keys(CircuitBreaker.getStartSnapshot(dir, 't-4')), ['src/d.txt']);
+  setPlanStatus('t-4', 'blocked');
+  const releaseT4 = proposePlanChange(dir, { taskId: 't-4', release: true, reason: 'retry after block' });
+  assert.ok(!isRefusal(releaseT4), JSON.stringify(releaseT4));
+  decidePlanChange(dir, releaseT4.id, 'approved', { via: 'cli' });
+  await start('t-4');
+  assert.deepEqual(Object.keys(CircuitBreaker.getStartSnapshot(dir, 't-4')), ['src/d.txt']);
+  const t4Changes = (await taskChanges(dir, 't-4')).files.map((f) => f.path);
+  assert.ok(!t4Changes.includes('src/d.txt'), t4Changes.join(', '));
+  const t4Idle = await checkTaskChange(dir, task('t-4', ['src/d.txt']), dir);
+  assert.equal(t4Idle?.code, 'no_change');
+  console.log('  ok unchanged target file stays in the new snapshot and is not counted');
+
+  // A restart in a worktree after an approved release uses up the fresh start and sets scopeBaseRef.
+  await start('t-3');
+  setPlanStatus('t-3', 'blocked');
+  const releaseT3 = proposePlanChange(dir, { taskId: 't-3', release: true, reason: 'retry in worktree' });
+  assert.ok(!isRefusal(releaseT3), JSON.stringify(releaseT3));
+  decidePlanChange(dir, releaseT3.id, 'approved', { via: 'cli' });
+  assert.equal(loadLedger(dir)['t-3'].freshStart, true);
+  git(dir, 'worktree', 'add', '-q', '-b', 'agent/t-3', worktreeDirFor(resolveState(dir), 't-3'));
+  const worktreeHead = git(dir, 'rev-parse', 'HEAD');
+  await start('t-3');
+  const inWorktree = loadLedger(dir)['t-3'];
+  assert.equal(inWorktree.freshStart, undefined, 'worktree restart kept the fresh start');
+  assert.equal(inWorktree.scopeBaseRef, worktreeHead);
+  setPlanStatus('t-3', 'pending');
+  await start('t-3');
+  const laterT3 = loadLedger(dir)['t-3'];
+  assert.equal(laterT3.scopeBaseRef, worktreeHead, 'plain restart dropped the scope start');
+  assert.equal(laterT3.freshStart, undefined);
+  console.log('  ok worktree restart uses up the fresh start and a later plain restart keeps it');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

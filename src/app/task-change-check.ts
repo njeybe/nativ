@@ -30,7 +30,7 @@ async function isGitRepo(dir: string): Promise<boolean> {
 }
 
 /** A target is a file, a folder or a glob; a glob counts by the folder before its first star. */
-function matches(file: string, target: string): boolean {
+export function isUnderTarget(file: string, target: string): boolean {
   const t = slash(target).replace(/\/+$/, '');
   const star = t.indexOf('*');
   if (star >= 0) return file.startsWith(t.slice(0, star));
@@ -110,7 +110,7 @@ async function mainCheckoutEdits(
   const atStart = CircuitBreaker.getStartSnapshot(root, task.id) ?? {};
   const dirty = withoutBookkeeping(root, withoutNativLinks(root, await dirtyPaths(root)));
   return dirty
-    .filter((file) => targets.some((t) => matches(file, t)))
+    .filter((file) => targets.some((t) => isUnderTarget(file, t)))
     .filter((file) => atStart[file] !== hashWorkFile(root, file))
     .sort();
 }
@@ -131,7 +131,7 @@ export async function checkTaskChange(
     }
   }
   const changed = await changedPaths(root, task.id, workDir);
-  if (changed.some((file) => targets.some((t) => matches(file, t)))) return null;
+  if (changed.some((file) => targets.some((t) => isUnderTarget(file, t)))) return null;
   const reason = `Task [${task.id}] changed none of its target files (${targets.join(', ')}). ` +
     'Make the change in those files, then complete again.';
   return refused('no_change', reason);
@@ -148,7 +148,7 @@ export async function checkTaskScope(
   const leftovers = gateLeftoverFiles(root, workDir, changed);
   const outside = changed
     .filter((file) => !leftovers.has(file))
-    .filter((file) => !targets.some((t) => matches(file, t)))
+    .filter((file) => !targets.some((t) => isUnderTarget(file, t)))
     .sort();
   if (outside.length === 0) return null;
   const list = outside.join(', ');
