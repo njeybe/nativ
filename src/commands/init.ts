@@ -39,7 +39,11 @@ export async function offerUserDenyMirror(options: InitCommandOptions): Promise<
     return;
   }
   if (!plan.missing.length) return;
-  console.log(`\nOptional: add these deny rules to ${plan.file} (outside every project):`);
+  console.log(`\nOptional: add these deny rules to ${plan.file}.`);
+  console.log(
+    'They stop agents from running owner-only commands and reading secret files, ' +
+      'in every project on this computer. If you answer yes, nativ makes the change.',
+  );
   for (const rule of plan.missing) console.log(`  ${rule}`);
   const ask = options.askYesNo ?? askTerminal;
   const answer = (await ask('Add them? (yes/no) ')).trim();
@@ -48,7 +52,11 @@ export async function offerUserDenyMirror(options: InitCommandOptions): Promise<
     return;
   }
   const result = applyUserDenyMirror(invocation, { confirmed: true, home: options.home });
-  console.log(result.written ? `Added ${result.missing.length} deny rules to ${result.file}.` : 'Nothing written.');
+  if (!result.written) {
+    console.log('Nothing written.');
+    return;
+  }
+  console.log(`Added ${result.missing.length} deny rules to ${result.file}. Nothing else to do.`);
 }
 
 /** Runs init; bootstrap options (newId, adopt, confirm, legacyState) pass to initProject. */
