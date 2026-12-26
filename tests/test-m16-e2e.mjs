@@ -7,14 +7,18 @@ import { scanEnvReads } from '../dist/core/env-reads.js';
 
 console.log('--- Starting M16 End-to-End Scenario ---');
 
+// A private temp folder, so other checks running in parallel cannot add folders to the leftover check.
+const tmpBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-m16-tmp-')));
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = tmpBase;
+
 // One invented git project, driven through the real CLI: init, skip policy, clean-copy checks,
 // timeout cleanup, config fallbacks and the docs check.
 const CLI = path.resolve('bin', 'cli.js');
-const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-m16-home-'));
+const stateHome = fs.mkdtempSync(path.join(tmpBase, 'nativ-m16-home-'));
 const env = { ...process.env, NATIV_PROVIDER_CHILD: '1', NATIV_HOME: stateHome };
 for (const k of ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'NATIV_ROLE', 'NATIV_CI_OVERRIDE']) delete env[k];
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-m16-e2e-'));
+const root = fs.mkdtempSync(path.join(tmpBase, 'nativ-m16-e2e-'));
 const at = (...p) => path.join(root, ...p);
 const opts = { cwd: root, encoding: 'utf8', env, timeout: 120_000 };
 const nativ = (...a) => spawnSync(process.execPath, [CLI, ...a], opts);
@@ -23,7 +27,7 @@ const write = (rel, text) => {
   fs.mkdirSync(path.dirname(at(rel)), { recursive: true });
   fs.writeFileSync(at(rel), text);
 };
-const leftovers = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('nativ-verify-')).sort();
+const leftovers = () => fs.readdirSync(tmpBase).filter((n) => n.startsWith('nativ-verify-')).sort();
 
 try {
   git('init', '-q');
@@ -92,5 +96,6 @@ try {
   assert.deepEqual(JSON.parse(docs.stdout).findings.map((f) => f.kind), ['placeholder']);
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(tmpBase, { recursive: true, force: true, maxRetries: 5 });
 }
 console.log('M16 end-to-end scenario passed.');
