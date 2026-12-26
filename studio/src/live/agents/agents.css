@@ -149,7 +149,9 @@
 
 .agent-compose textarea {
   width: 100%;
-  min-height: 96px;
+  height: 48px;
+  min-height: 48px;
+  resize: vertical;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);

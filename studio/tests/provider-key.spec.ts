@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { fixture } from './fixture.ts'
 
 let host: Awaited<ReturnType<typeof fixture>>
@@ -12,6 +12,19 @@ async function connect(page: Page) {
   await page.goto(host.issueLink(true))
   await expect(page.locator('h1')).toHaveText('Overview')
   await expect(page.locator('.source-menu:visible')).toHaveText('Live')
+}
+
+async function boxOf(locator: Locator) {
+  const found = await locator.boundingBox()
+  if (!found) throw new Error('No box for ' + locator)
+  return found
+}
+
+// The buttons sit at least one space unit (16 px) below the field.
+async function expectGapBelow(field: Locator, button: Locator) {
+  const fieldBox = await boxOf(field)
+  const buttonBox = await boxOf(button)
+  expect(buttonBox.y - (fieldBox.y + fieldBox.height)).toBeGreaterThanOrEqual(16)
 }
 
 // The refresh reply the host would give, so each state is shown without a real provider.
@@ -93,6 +106,25 @@ test('a wrong code is refused and the key has to be typed again', async ({ page 
   await page.getByRole('button', { name: 'Check code' }).click()
   await expect(page.getByText('That code is not right. Check the terminal for the code.')).toBeVisible()
   await expectNoLeak(page, key, logs)
+})
+
+test('the key field and the buttons do not touch at both widths', async ({ page }) => {
+  await connect(page)
+  await answerRefresh(page, [claudeApi])
+  await openKeys(page)
+  await page.getByRole('button', { name: 'Add key' }).click()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByLabel('API key')).toHaveCSS('height', '48px')
+    await expectGapBelow(page.getByLabel('API key'), page.getByRole('button', { name: 'Save key' }))
+  }
+  await page.getByLabel('API key').fill('sk-made-up-layout-' + Date.now())
+  await page.getByRole('button', { name: 'Save key' }).click()
+  await expect(page.getByRole('textbox', { name: 'Code', exact: true })).toBeVisible()
+  await expectGapBelow(
+    page.getByRole('textbox', { name: 'Code', exact: true }),
+    page.getByRole('button', { name: 'Check code' }),
+  )
 })
 
 test('a saved key is removed after a confirmation and a terminal code', async ({ page }) => {

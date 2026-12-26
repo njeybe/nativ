@@ -121,3 +121,26 @@
     margin-left: 0;
   }
 }
+
+/* The key and code fields look like the model selects; the buttons keep a gap below them. */
+.key-form,
+.key-code {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.key-form .field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.key-code .input-control {
+  min-height: 48px;
+  background: var(--surface);
+  border-color: var(--line);
+}

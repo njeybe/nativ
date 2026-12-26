@@ -55,6 +55,19 @@ test('Tasks put paused work first, then in progress, waiting and finished', asyn
   expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
 })
 
+test('the message box and the send button do not touch', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Agents').click()
+  await page.locator('.agent-list .line', { hasText: 'Builder' }).click()
+  const dialog = page.getByRole('dialog')
+  const box = dialog.getByLabel('Message to Builder')
+  await expect(box).toHaveCSS('height', '48px')
+  const field = await box.boundingBox()
+  const send = await dialog.getByRole('button', { name: 'Send message' }).boundingBox()
+  if (!field || !send) throw new Error('The message box or the send button has no box')
+  expect(send.y - (field.y + field.height)).toBeGreaterThanOrEqual(16)
+})
+
 test('a message to a working agent shows Sent until the agent reads it', async ({ page }) => {
   await connect(page)
   await nav(page, 'Agents').click()
