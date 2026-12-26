@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
-import { isDocPath, resolveState, statePath } from '../modules/state/index.js';
+import { isDocPath, resolveState, resolveTargetPath, statePath } from '../modules/state/index.js';
 import type { StateName } from '../modules/state/index.js';
 import { isSettled } from '../modules/plan/index.js';
 import { loadSettings, isPartEnabled } from '../modules/settings/index.js';
@@ -40,6 +40,21 @@ function checkDocumenterTargets(say: Say, milestones: any[]): boolean {
     if (t?.assignedSubagent !== 'documenter' || !Array.isArray(t.targetFiles)) continue;
     for (const file of t.targetFiles.filter((f: string) => !isDocPath(f))) {
       say(pc.red(`  ✖ Documenter task ${t.id} targets a non-doc path: ${file}`));
+      found = true;
+    }
+  }
+  return found;
+}
+
+// An open task may not target a path that leaves the project; settled tasks are not judged.
+function checkTargetPaths(say: Say, milestones: any[], root: string): boolean {
+  let found = false;
+  for (const t of milestones.flatMap((m) => (Array.isArray(m?.tasks) ? m.tasks : []))) {
+    if (isSettled(t) || !Array.isArray(t?.targetFiles)) continue;
+    for (const file of t.targetFiles.filter((f: unknown) => typeof f === 'string')) {
+      const target = resolveTargetPath(root, file);
+      if (target.ok) continue;
+      say(pc.red(`  ✖ Task ${t.id}: ${target.message}`));
       found = true;
     }
   }
@@ -180,6 +195,7 @@ export function validateContracts(targetDirArg?: string, options: { strict?: boo
   if (plan && Array.isArray(plan.milestones)) {
     if (checkDuplicateIds(say, plan.milestones)) hasErrors = true;
     if (checkDocumenterTargets(say, plan.milestones)) hasErrors = true;
+    if (checkTargetPaths(say, plan.milestones, targetDir)) hasErrors = true;
     for (const m of plan.milestones) {
       if (m?.archived && !checkArchive(m)) hasErrors = true;
     }

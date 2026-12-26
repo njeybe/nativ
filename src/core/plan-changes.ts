@@ -59,7 +59,7 @@ export function checkPlanChange(
 }
 export { editPlanDirect, ownerHeld, type EditPlanInput } from './plan-edit.js';
 export { buildRefactorDraft, type RefactorFacts } from './refactor-draft.js';
-import { applyChange, buildBody, inEffect } from './plan-edit.js';
+import { applyChange, buildStoredBody, inEffect } from './plan-edit.js';
 
 export const PLAN_CHANGE_STATUSES = ['proposed', 'approved', 'rejected', 'applied'] as const;
 export type PlanChangeStatus = (typeof PLAN_CHANGE_STATUSES)[number];
@@ -268,7 +268,7 @@ export function proposePlanChange(root: string, input: ProposePlanChangeInput): 
   const given = clean(input.taskId, MAX_ID);
   const reason = clean(input.reason, MAX_REASON);
   if (!reason) return no('A plan change needs a reason.');
-  const change = buildBody(input);
+  const change = buildStoredBody(root, input);
   if (isRefusal(change)) return change;
   const plan = readPlan(root);
   if (isRefusal(plan)) return plan;
