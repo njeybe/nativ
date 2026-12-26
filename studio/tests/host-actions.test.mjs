@@ -321,6 +321,14 @@ test('a benchmark run that Core reports as BENCHMARK_FAILED names that failure i
   assert.deepEqual(job, { state: 'failed', message: 'The benchmark run failed. Check the terminal.' })
 })
 
+test('a provider key from the environment keeps its key source through the host', async (t) => {
+  const { request } = await signedHost(t)
+  await request('POST', 'providers/refresh', {})
+  const job = await settle(request, 'refresh', 'all')
+  const envKey = job.result.providers.find((provider) => provider.id === 'openai-api')
+  assert.equal(envKey.keySource, 'environment')
+})
+
 test('a provider refresh with an unreachable credential store names that store, not Core', async (t) => {
   const { f, request } = await signedHost(t)
   f.state.movedRefuse['providers/refresh'] = {

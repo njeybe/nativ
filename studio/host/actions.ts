@@ -165,7 +165,7 @@ const digestView = (entry: z.infer<(typeof STUDIO_API_SCHEMAS)['GET /api/pipelin
 })
 
 const providerView = (p: z.infer<(typeof STUDIO_API_SCHEMAS)['POST /api/pipeline/providers/refresh']>['providers'][number]) => ({
-  ...named(p, ['id', 'label', 'state', 'fetchedAt']),
+  ...named(p, ['id', 'label', 'state', 'fetchedAt', 'keySource']),
   models: p.models.map((m) => named(m, ['id', 'label', 'efforts', 'tier', 'locked'])),
 })
 

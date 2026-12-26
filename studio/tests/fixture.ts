@@ -172,7 +172,9 @@ function movedWrite(state: MovedState, path: string, input: Row) {
     const models = [{ id: 'gpt-5.2', label: 'GPT 5.2', efforts: ['low', 'high'], tier: null, locked: false }]
     const provider = { id: 'codex-cli', family: 'codex', label: 'Codex', via: null, state: 'connected',
       expiresAt: null, models, fetchedAt: at, error: undefined }
-    return { status: 200, body: { ok: true, providers: [provider] } }
+    const envKey = { id: 'openai-api', family: 'openai', label: 'OpenAI API', via: null, state: 'connected',
+      expiresAt: null, keySource: 'environment', models: [], fetchedAt: at, error: undefined }
+    return { status: 200, body: { ok: true, providers: [provider, envKey] } }
   }
   const report = { version: '1', timestamp: at, summary: { secret: 'internal-only' }, measures: {}, scenarios: [] }
   return { status: 200, body: { ok: true, report } }

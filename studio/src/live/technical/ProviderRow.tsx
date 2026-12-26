@@ -11,6 +11,7 @@ export const providerSchema = z.object({
   label: z.string(),
   state: z.string(),
   fetchedAt: z.string(),
+  keySource: z.enum(['environment', 'store']).optional(),
   models: z.array(z.object({ id: z.string(), label: z.string(), locked: z.boolean() })),
 })
 export type ProviderInfo = z.infer<typeof providerSchema>
@@ -26,12 +27,19 @@ interface Status {
   reason: string
 }
 
+// Without Core's key source the key row keeps its older text.
+function keyReason(label: string, keySource: ProviderInfo['keySource']) {
+  if (keySource === 'environment') return 'Key set in this computer’s environment.'
+  if (keySource === 'store') return 'Key saved in the system credential store.'
+  return `Key is set for ${label}.`
+}
+
 // Words for each connection state; the reason names the next step in plain words.
 export function describe(provider: ProviderInfo): Status {
   const { label, state } = provider
   const cli = !provider.id.endsWith('-api')
   if (state === 'connected') {
-    const reason = cli ? `Signed in with ${label}.` : `Key is set for ${label}.`
+    const reason = cli ? `Signed in with ${label}.` : keyReason(label, provider.keySource)
     return { word: 'Connected', tone: 'ok', reason }
   }
   if (state === 'signed-out') {
@@ -171,7 +179,12 @@ export function ProviderRow({ provider, canAct, onChecked, onKey }: Props) {
             Add key
           </Button>
         )}
-        {!cli && connected && (
+        {!cli && connected && provider.keySource === 'environment' && (
+          <Button variant="link" onClick={() => onKey(provider)}>
+            Details
+          </Button>
+        )}
+        {!cli && connected && provider.keySource !== 'environment' && (
           <Button variant="link" disabled={!canAct} onClick={() => onKey(provider)}>
             Manage key
           </Button>

@@ -43,6 +43,8 @@ export function KeyPanel({ provider, onClose, onChanged }: Props) {
   const [environment, setEnvironment] = useState(false)
   const [noStore, setNoStore] = useState(false)
   const [wait, setWait] = useState(0)
+  // A key from the environment is shown as set there, with no form, whatever the host said.
+  const inEnvironment = environment || provider.keySource === 'environment'
 
   useEffect(() => {
     if (wait <= 0) return undefined
@@ -126,10 +128,10 @@ export function KeyPanel({ provider, onClose, onChanged }: Props) {
       <h2 id="key-panel-title" tabIndex={-1}>
         {label}
       </h2>
-      {environment && (
+      {inEnvironment && (
         <p>This key is set in your computer’s environment. You can only change it there.</p>
       )}
-      {!environment && removing && (
+      {!inEnvironment && removing && (
         <section>
           <h3>Remove the {label} key?</h3>
           <p>
@@ -146,12 +148,12 @@ export function KeyPanel({ provider, onClose, onChanged }: Props) {
           </div>
         </section>
       )}
-      {!environment && !removing && noStore && (
+      {!inEnvironment && !removing && noStore && (
         <p>
           This computer cannot save keys to its credential store. Set the key in the environment instead.
         </p>
       )}
-      {!environment && !removing && !noStore && (
+      {!inEnvironment && !removing && !noStore && (
         <section>
           <h3>{connected ? 'Replace key' : 'Add key'}</h3>
           <KeyForm
@@ -163,7 +165,7 @@ export function KeyPanel({ provider, onClose, onChanged }: Props) {
           />
         </section>
       )}
-      {connected && !environment && !removing && (
+      {connected && !inEnvironment && !removing && (
         <Button variant="glass" disabled={busy} onClick={() => setRemoving(true)}>
           Remove key
         </Button>

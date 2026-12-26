@@ -140,3 +140,15 @@ test('a saved key is removed after a confirmation and a terminal code', async ({
   await page.getByRole('button', { name: 'Check code' }).click()
   await expect(page.getByText('Key removed.')).toBeVisible()
 })
+
+test('Details for a key from the environment shows the text and no form', async ({ page }) => {
+  await connect(page)
+  await answerRefresh(page, [{ ...claudeApi, state: 'connected', keySource: 'environment' }])
+  await openKeys(page)
+  await page.getByRole('button', { name: 'Details' }).click()
+  await expect(
+    page.getByText('This key is set in your computer’s environment. You can only change it there.'),
+  ).toBeVisible()
+  await expect(page.getByLabel('API key')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Remove key' })).toHaveCount(0)
+})
