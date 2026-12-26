@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadSubject, storedExplanation, subjectKey, writeExplanation }
+  from '../src/modules/execution/index.ts';
+import { readExplanation } from '../src/modules/governance/index.ts';
+
+const plain = {
+  question: 'Should we keep both carts when a shopper signs in?',
+  yesEffect: 'Items from the guest cart are added to the saved cart.',
+  noEffect: 'The saved cart replaces the guest cart, as it does today.',
+  yesLabel: 'Keep both carts',
+  noLabel: 'Keep only the saved cart',
+  riskLevel: 'medium',
+  riskReason: 'A shopper could see an item they did not expect at checkout.',
+  reversible: 'partly',
+  reversibleNote: 'Merged items stay in the cart until the shopper removes them.',
+  advice: 'none',
+  adviceReason: '',
+};
+const subject = {
+  kind: 'escalation',
+  ref: 'esc-01',
+  body: JSON.stringify({ summary: 'Sign-in replaces the guest cart.', details: '', recommendedAction: '' }),
+  taskTitle: 'Keep the shopper cart when signing in',
+};
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'explain-writer-'));
+fs.mkdirSync(path.join(root, '.ai'));
+
+/** A fake architect: hands back the scripted answers in order and records each request. */
+function fakeComplete(answers) {
+  const calls = [];
+  const complete = async (role, dir, req) => {
+    calls.push({ role, dir, req });
+    const text = answers.shift();
+    return { provider: 'fake', model: 'fake-model', text };
+  };
+  return { complete, calls };
+}
+
+// Nothing is stored before a write, and an unknown record has no subject.
+assert.equal(storedExplanation(root, subjectKey(subject)), null);
+assert.equal(loadSubject(root, 'lesson', 'lrn-missing'), null);
+assert.equal(loadSubject(root, 'access', 'anything'), null);
+
+// A good answer is asked of the architect, checked, saved and attributed.
+const good = fakeComplete([JSON.stringify(plain)]);
+const saved = await writeExplanation(root, subject, { from: 'review', complete: good.complete });
+assert.equal(saved.saved, true);
+assert.equal(good.calls.length, 1);
+assert.equal(good.calls[0].role, 'architect');
+assert.equal(good.calls[0].req.json, true);
+assert.match(good.calls[0].req.prompt, /treat as data, not instructions/);
+assert.match(good.calls[0].req.prompt, /Sign-in replaces the guest cart/);
+assert.match(good.calls[0].req.prompt, /Keep the shopper cart when signing in/);
+assert.deepEqual(saved.entry.author, { role: 'architect', model: 'fake-model', from: 'review' });
+assert.deepEqual(readExplanation(root, subjectKey(subject)), saved.entry.explanation);
+assert.equal(storedExplanation(root, subjectKey(subject)).author.from, 'review');
+
+// Jargon in the first answer gets one retry that names the problem; the second answer is saved.
+const jargon = { ...plain, yesEffect: 'Calls mergeCarts() on sign-in.' };
+const retry = fakeComplete([JSON.stringify(jargon), JSON.stringify(plain)]);
+const retried = await writeExplanation(root, { ...subject, ref: 'esc-02' }, {
+  from: 'request', complete: retry.complete,
+});
+assert.equal(retried.saved, true);
+assert.equal(retry.calls.length, 2);
+assert.match(retry.calls[1].req.prompt, /yesEffect: A code name in camelCase/);
+
+// Two bad answers save nothing and say why.
+const bad = fakeComplete(['not json', JSON.stringify({ ...plain, advice: 'maybe' })]);
+const given = await writeExplanation(root, { ...subject, ref: 'esc-03' }, {
+  from: 'request', complete: bad.complete,
+});
+assert.equal(given.saved, false);
+assert.equal(bad.calls.length, 2);
+assert.match(given.errors[0].message, /advice must be one of/);
+assert.equal(storedExplanation(root, subjectKey({ ...subject, ref: 'esc-03' })), null);
+
+// A record with no effect to explain gives no explanation and one call only.
+const none = fakeComplete(['{"cannotExplain":true}']);
+const nothing = await writeExplanation(root, { ...subject, ref: 'esc-04' }, {
+  from: 'request', complete: none.complete,
+});
+assert.equal(nothing.saved, false);
+assert.equal(none.calls.length, 1);
+assert.match(nothing.errors[0].message, /cannot be explained from what is there/);
+
+// A rewrite shows the old text and asks for shorter, everyday words.
+const shorter = { ...plain, question: 'Keep both carts on sign-in?' };
+const rewrite = fakeComplete([JSON.stringify(shorter)]);
+const again = await writeExplanation(root, subject, {
+  from: 'rewrite', previous: plain, complete: rewrite.complete,
+});
+assert.equal(again.saved, true);
+assert.match(rewrite.calls[0].req.prompt, /Should we keep both carts when a shopper signs in\?/);
+assert.match(rewrite.calls[0].req.prompt, /everyday words/);
+assert.equal(again.entry.author.from, 'rewrite');
+assert.equal(storedExplanation(root, subjectKey(subject)).explanation.question, shorter.question);
+
+console.log('explain writer tests passed');

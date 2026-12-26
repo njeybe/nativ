@@ -1,7 +1,9 @@
 import { resolveState } from '../../modules/state/index.js';
 import { settingsWrite } from '../../modules/settings/index.js';
 import { planStore } from '../../modules/plan/index.js';
-import { escalationStore } from '../../modules/governance/index.js';
+import {
+  escalationStore, readExplanation, type ExplanationKind,
+} from '../../modules/governance/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -24,6 +26,7 @@ import { asEscalation, runHardRules, type EscalationReview, type ReviewRecord } 
 import { buildPacket } from './packet.js';
 import { logDecision, refOf, settle, taskOf, type Ctx, type Json } from './review-apply.js';
 import { parseVerdict, SYSTEM_PROMPTS, type ReviewKind, type Verdict } from './rubric.js';
+import { loadSubject, subjectKey, writeExplanation } from '../explain/writer.js';
 
 /** nativ · One review run (design/agent-approvals.md#review-run). The decider is never the caller. */
 
@@ -168,6 +171,27 @@ async function hold(
   ctx.out.push({
     kind: r.kind, ref: refOf(r), result: 'held', reason, ...(note ? { note } : {}), reviewId: state.id,
   });
+  await explainHeld(ctx, r);
+}
+
+const EXPLAIN_KIND: Record<ReviewKind, ExplanationKind> = {
+  lesson: 'lesson', plan_change: 'plan-change', style: 'style', escalation: 'escalation',
+};
+
+/** The owner reads a plain explanation of a held record; a failure to write one never changes the review. */
+async function explainHeld(ctx: Ctx, r: ReviewRecord): Promise<void> {
+  const ref = refOf(r);
+  const subject = loadSubject(ctx.root, EXPLAIN_KIND[r.kind], ref);
+  if (!subject) return;
+  const current = readExplanation(ctx.root, subjectKey(subject));
+  if (current && current !== 'stale') return;
+  try {
+    const saved = await writeExplanation(ctx.root, subject, { from: 'review', complete: ctx.deps.complete });
+    if (!saved.saved) ctx.deps.log(`No plain explanation for ${subject.kind} ${ref}: ${saved.errors[0].message}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    ctx.deps.log(`No plain explanation for ${subject.kind} ${ref}: ${message}`);
+  }
 }
 
 /** One fresh tool-less provider call; stop codes end the run, other failures hold the record. */

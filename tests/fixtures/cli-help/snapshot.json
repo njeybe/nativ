@@ -6475,6 +6475,71 @@
     "help": "Usage: nativ review [options] [ids...]\n\nRun agent reviews of pending proposals (the reviewer decides, not the caller)\n\nOptions:\n  --kind <kind>  lesson, plan_change, style or escalation\n  --max <n>      Most proposals to review in one run\n  --dry-run      Show what would be reviewed\n  --json         Print outcomes as JSON\n  --auto         The quiet background run a proposal starts: waits a moment and\n                 for a running review\n  --dir <dir>    Project directory\n  -h, --help     display help for command\n"
   },
   {
+    "name": "nativ explain",
+    "aliases": [],
+    "description": "Show the plain explanation of a held request, writing one when none is saved",
+    "arguments": [
+      {
+        "name": "kind",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      },
+      {
+        "name": "id",
+        "required": true,
+        "variadic": false,
+        "description": "",
+        "defaultValue": null,
+        "choices": null
+      }
+    ],
+    "options": [
+      {
+        "flags": "--again",
+        "description": "Write a simpler explanation from the one shown now",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--json",
+        "description": "Print the explanation as JSON",
+        "required": false,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--dir <dir>",
+        "description": "Project directory",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      }
+    ],
+    "help": "Usage: nativ explain [options] <kind> <id>\n\nShow the plain explanation of a held request, writing one when none is saved\n\nOptions:\n  --again      Write a simpler explanation from the one shown now\n  --json       Print the explanation as JSON\n  --dir <dir>  Project directory\n  -h, --help   display help for command\n"
+  },
+  {
     "name": "nativ digest",
     "aliases": [],
     "description": "What agent reviews decided, with undo",

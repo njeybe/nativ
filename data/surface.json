@@ -423,6 +423,19 @@
       ]
     },
     {
+      "name": "explain",
+      "aliases": [],
+      "arguments": [
+        "kind",
+        "id"
+      ],
+      "options": [
+        "--again",
+        "--dir <dir>",
+        "--json"
+      ]
+    },
+    {
       "name": "finding",
       "aliases": [],
       "arguments": [],
