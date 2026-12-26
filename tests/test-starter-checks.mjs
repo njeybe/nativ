@@ -72,17 +72,35 @@ try {
   assert.equal(iosNoScheme.verificationCommand, NO_ECOSYSTEM_CHECK);
   assert.notEqual(iosNoScheme.verificationCommand, 'test');
 
+  const iosSpacedScheme = profileOf({
+    'App.xcodeproj/project.pbxproj': '',
+    'App.xcodeproj/xcshareddata/xcschemes/My Shop.xcscheme': '',
+  });
+  assert.equal(iosSpacedScheme.verificationCommand, 'xcodebuild test -scheme "My Shop"');
+
+  const iosUnsafeScheme = profileOf({
+    'App.xcodeproj/project.pbxproj': '',
+    'App.xcodeproj/xcshareddata/xcschemes/$(touch x).xcscheme': '',
+  });
+  assert.equal(iosUnsafeScheme.verificationCommand, NO_ECOSYSTEM_CHECK, 'an unsafe scheme reached the command');
+  assert.match(iosUnsafeScheme.verificationNote, /no shared scheme/);
+
   const aspnet = profileOf({
-    'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+    'Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
   });
   assert.equal(aspnet.framework, 'ASP.NET Core');
   assert.equal(aspnet.verificationCommand, 'dotnet test');
 
   const maui = profileOf({
-    'App/App.csproj': '<Project><PropertyGroup><UseMaui>true</UseMaui></PropertyGroup></Project>',
+    'App.csproj': '<Project><PropertyGroup><UseMaui>true</UseMaui></PropertyGroup></Project>',
   });
   assert.equal(maui.projectType, 'MAUI Mobile App');
   assert.equal(maui.verificationCommand, 'dotnet test');
+
+  const dotnetBelow = profileOf({
+    'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+  });
+  assert.equal(dotnetBelow.verificationCommand, NO_ECOSYSTEM_CHECK, 'a folder one level down set the root check');
 
   const rails = profileOf({
     Gemfile: "source 'https://rubygems.org'\ngem 'rails', '~> 7.1'\n",
@@ -151,6 +169,42 @@ try {
     }));
     assert.equal(quoted.verificationCommand, 'cd web && npm test', 'quote or backslash reached the command');
     assert.ok(quoted.verificationNote.includes('say "hi"'), 'note misses the quoted folder');
+  }
+
+  const dotnetService = detectProject(makeProject({
+    'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+    'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+  }));
+  assert.equal(dotnetService.verificationCommand, 'cd Api && dotnet test && cd .. && cd web && npm test');
+
+  const dotnetInMonorepo = detectProject(makeProject({
+    'package.json': JSON.stringify({ name: 'mono', workspaces: ['apps/*'], scripts: { test: 'node --test' } }),
+    'apps/api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+  }));
+  assert.equal(dotnetInMonorepo.verificationCommand, 'npm test && cd apps && cd api && dotnet test');
+
+  const iosWithWeb = detectProject(makeProject({
+    'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+    'ios/App.xcodeproj/project.pbxproj': '',
+    'ios/App.xcodeproj/xcshareddata/xcschemes/Shop.xcscheme': '',
+  }));
+  assert.equal(iosWithWeb.verificationCommand, 'cd ios && xcodebuild test -scheme Shop && cd .. && cd web && npm test');
+  assert.match(iosWithWeb.verificationNote, /ios: xcodebuild runs only on macOS/);
+
+  if (process.platform !== 'win32') {
+    const danglingRoot = makeProject({
+      'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+      'apps/api/pyproject.toml': '[project]\nname = "api"\n',
+    });
+    fs.symlinkSync(path.join(danglingRoot, 'missing'), path.join(danglingRoot, 'broken'));
+    fs.symlinkSync(path.join(danglingRoot, 'missing'), path.join(danglingRoot, 'apps', 'broken'));
+    fs.symlinkSync(path.join(danglingRoot, 'missing'), path.join(danglingRoot, 'apps', 'api', 'broken'));
+    const withDangling = detectProject(danglingRoot);
+    assert.equal(
+      withDangling.verificationCommand,
+      'cd web && npm test && cd .. && cd apps && cd api && pytest',
+    );
+    assert.equal(withDangling.verificationNote, undefined);
   }
 
   const monorepo = detectProject(makeProject({

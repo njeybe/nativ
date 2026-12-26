@@ -28,10 +28,21 @@ const GRADLE_FILES = [
 ];
 const IOS_CONTAINER = /\.(xcodeproj|xcworkspace)$/;
 const DOTNET_FILE = /\.(sln|slnx|csproj)$/;
-const DOTNET_SKIPPED_DIRS = ['node_modules', 'bin', 'obj'];
 const MAUI_PATTERN = /Microsoft\.Maui|<UseMaui>\s*true/;
 const ASPNET_PATTERN = /Microsoft\.NET\.Sdk\.Web|Microsoft\.AspNetCore/;
 const RAILS_GEM = /gem\s+['"]rails['"]/;
+// Only letters, digits, spaces and . _ - @ + may reach a command; a name may not start with a dash.
+const SAFE_NAME = /^[\p{L}\p{Nd} ._@+-]+$/u;
+const PLAIN_NAME = /^[\w.@+-]+$/;
+
+export function isSafeName(name: string): boolean {
+  return SAFE_NAME.test(name) && !name.startsWith('-');
+}
+
+// Plain names stay bare; names with a space or other letters are double-quoted.
+export function quoteName(name: string): string {
+  return PLAIN_NAME.test(name) ? name : `"${name}"`;
+}
 
 function isGradleRoot(ctx: NativeContext): boolean {
   return ctx.fileExists('settings.gradle') || ctx.fileExists('settings.gradle.kts') || ctx.fileExists('gradlew');
@@ -86,9 +97,11 @@ function findScheme(ctx: NativeContext, container: string): string | undefined {
 }
 
 function matchIosApp(ctx: NativeContext): NativeProfile | null {
-  const containers = ctx.listNames('').filter((name) => IOS_CONTAINER.test(name));
+  const containers = ctx.listNames('').filter((name) => IOS_CONTAINER.test(name) && ctx.fileExists(name));
   if (containers.length === 0) return null;
-  const scheme = containers.map((container) => findScheme(ctx, container)).find(Boolean);
+  const found = containers.map((container) => findScheme(ctx, container)).find(Boolean);
+  // A scheme name that could not be typed safely in a command counts as no scheme.
+  const scheme = found && isSafeName(found) ? found : undefined;
   const notes = ['xcodebuild runs only on macOS'];
   if (!scheme) notes.push('no shared scheme found in xcshareddata/xcschemes');
   return {
@@ -96,21 +109,14 @@ function matchIosApp(ctx: NativeContext): NativeProfile | null {
     framework: 'iOS Native',
     projectType: 'iOS Mobile App',
     manifests: containers,
-    check: scheme ? `xcodebuild test -scheme ${scheme}` : null,
+    check: scheme ? `xcodebuild test -scheme ${quoteName(scheme)}` : null,
     note: notes.join('; '),
   };
 }
 
+// Only the folder itself counts: dotnet test runs where a solution or project file sits.
 function dotnetFiles(ctx: NativeContext): string[] {
-  const rootNames = ctx.listNames('');
-  const rootFiles = rootNames.filter((name) => DOTNET_FILE.test(name));
-  const folders = rootNames.filter(
-    (name) => !name.startsWith('.') && !DOTNET_SKIPPED_DIRS.includes(name),
-  );
-  const nestedFiles = folders.flatMap((folder) =>
-    ctx.listNames(folder).filter((name) => DOTNET_FILE.test(name)).map((name) => `${folder}/${name}`),
-  );
-  return [...rootFiles, ...nestedFiles];
+  return ctx.listNames('').filter((name) => DOTNET_FILE.test(name) && ctx.fileExists(name));
 }
 
 function dotnetProfile(files: string[], framework: string, projectType: string): NativeProfile {
