@@ -2876,6 +2876,7 @@
     "migration": "state:migration.json",
     "modelPrices": "settings:model-prices.json",
     "modelsCache": "settings:models-cache.json",
+    "moduleMap": "state:module_map.json",
     "notifyState": "settings:notify-state.json",
     "ownerShadow": "state:owner_shadow.jsonl",
     "plan": "state:master_plan.json",

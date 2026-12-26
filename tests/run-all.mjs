@@ -138,7 +138,7 @@ const TSX_SUITES = [
   'studio-proofs-routes',
   'worktree-lifecycle', 'command-deprecation',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
-  'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
+  'routing-shadow', 'settings-set', 'task-next-root', 'task-size', 'module-map-format',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',
   'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
   'external-no-intree', 'db-diff-fk',
