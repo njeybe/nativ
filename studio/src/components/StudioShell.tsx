@@ -17,6 +17,7 @@ interface Props {
   state: string
   offline: boolean
   page: Page | 'Settings'
+  title?: string
   navigate: (page: Page) => void
   children: ReactNode
   demo?: DemoControls & { initialSettings?: boolean }
@@ -32,6 +33,7 @@ export function StudioShell({
   state,
   offline,
   page,
+  title,
   navigate,
   children,
   demo,
@@ -214,7 +216,7 @@ export function StudioShell({
         <div className="top">
           <img src={logo} alt="nativ" />
           <h1 ref={heading} tabIndex={showSettings || liveSettings ? -1 : undefined}>
-            {showSettings ? 'Settings' : page}
+            {showSettings ? 'Settings' : (title ?? page)}
           </h1>
           {plan && !inSettings && <div className="plan-slot">{plan}</div>}
           {inSettings && (

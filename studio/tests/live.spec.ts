@@ -68,6 +68,18 @@ test('live progress refreshes, reports changes since the last visit and separate
   await expect(page.locator('.tasks .line')).toContainText('Waiting on task-87')
 })
 
+test('other pages and the decision list keep their own page title', async ({ page }) => {
+  await connect(page)
+  await nav(page, 'Tasks').click()
+  await expect(page.locator('h1')).toHaveText('Tasks')
+  await nav(page, 'Activity').click()
+  await expect(page.locator('h1')).toHaveText('Activity')
+  await nav(page, 'Overview').click()
+  await page.locator('.request-link').click()
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
+  await expect(page.locator('h1')).toHaveText('Overview')
+})
+
 test('owner saves through Core and the current run keeps its original model', async ({ page }) => {
   await connect(page, true)
   await nav(page, 'Models').click()

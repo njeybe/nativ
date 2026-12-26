@@ -196,6 +196,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     <StudioShell
       inspecting={!!panel}
       page={page}
+      title={decision ? 'Needs you' : undefined}
       navigate={navigate}
       state={state}
       offline={offline}

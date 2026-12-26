@@ -38,6 +38,18 @@ test('a question row opens one card with both choices and Technical details clos
   expect(host.state.forwarded).toEqual([])
 })
 
+test('an open decision is titled Needs you while the menu stays on Overview', async ({ page }) => {
+  const dialog = await openNeedsYou(page)
+  await dialog.locator('.decision-row').first().click()
+  await expect(page.locator('h1')).toHaveText('Needs you')
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Overview' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await page.keyboard.press('Escape')
+  await expect(page.locator('h1')).toHaveText('Overview')
+})
+
 test('without a plain explanation Studio asks for one instead of offering an approval', async ({
   page,
 }) => {
