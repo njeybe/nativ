@@ -401,11 +401,22 @@ function missingFileRefusal(root: string, draft: TaskDraft): PlanChangeRefusal |
   return refuse('CHANGE_REFUSED', `${file} does not exist, so no refactor task can be proposed for it.`);
 }
 
+/** The live task an earlier approval of this change already added. */
+function taskAddedBy(plan: MasterPlan, changeId: string): MasterPlanTask | undefined {
+  return plan.milestones.flatMap((m) => m.tasks).find((t) => t.refactor?.changeId === changeId);
+}
+
 /** Adds the task to the open milestone under the plan lock; applyChange picks its final id. */
 function addTaskInPlan(root: string, r: PlanChange): PlanChangeRefusal | null {
   const missing = r.change.addTask && missingFileRefusal(root, r.change.addTask);
   if (missing) return missing;
   const out = planStore.editSync(root, (plan, ctx) => {
+    const added = taskAddedBy(plan, r.id);
+    if (added) {
+      ctx.abort();
+      r.effects = { rewired: [], addedTaskId: added.id };
+      return { refusal: null };
+    }
     const verdict = checkPlanChange(plan, r.taskId, r.change);
     if (typeof verdict === 'string') {
       ctx.abort();

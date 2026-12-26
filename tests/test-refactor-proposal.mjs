@@ -81,7 +81,7 @@ assert.equal(approved.status, 'approved');
 assert.equal(approved.effects.addedTaskId, 'task-2');
 const added = planTasks().find((t) => t.id === 'task-2');
 assert.equal(added.status, 'pending');
-assert.deepEqual(added.refactor, { file: FILE, module: 'orders' });
+assert.deepEqual(added.refactor, { file: FILE, module: 'orders', changeId: next.id });
 assert.deepEqual(added.targetFiles, [FILE]);
 
 // Undo of the approval removes the added task and reopens the record.
@@ -93,6 +93,34 @@ assert.equal(undoDigestEntry(root, entry.id, 'Ann').ok, true);
 assert.equal(planTasks().some((t) => t.id === 'task-2'), false);
 const reopened = loadPlanChanges(root).changes.find((c) => c.id === next.id);
 assert.equal(reopened.status, 'proposed');
+
+// A stop between the plan write and the stamp: the task is in the plan, the record is still proposed.
+decidePlanChange(root, next.id, 'rejected', { by: 'Ann', via: 'cli' });
+const crashedDraft = draftFor().draft;
+writePlan();
+const crashed = proposePlanChange(root, { taskId: '', addTask: crashedDraft, reason: built.reason });
+const planAfterStop = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+planAfterStop.milestones[0].tasks.push({
+  ...crashedDraft, id: 'task-2', status: 'pending', refactor: { ...crashedDraft.refactor, changeId: crashed.id },
+});
+fs.writeFileSync(planFile, JSON.stringify(planAfterStop));
+const retried = decidePlanChange(root, crashed.id, 'approved', { by: 'Ann', via: 'cli' });
+assert.equal(retried.status, 'approved');
+assert.equal(retried.effects.addedTaskId, 'task-2');
+assert.equal(planTasks().length, 2);
+assert.equal(planTasks().filter((t) => t.id === 'task-2').length, 1);
+
+// An id taken after the proposal: the added task gets the next free id and nothing is overwritten.
+writePlan();
+const pending = proposePlanChange(root, { taskId: '', addTask: draftFor().draft, reason: built.reason });
+assert.equal(pending.taskId, 'task-2');
+const takenPlan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+takenPlan.milestones[0].tasks.push(task('task-2', { title: 'Someone else' }));
+fs.writeFileSync(planFile, JSON.stringify(takenPlan));
+const granted = decidePlanChange(root, pending.id, 'approved', { by: 'Ann', via: 'cli' });
+assert.equal(granted.effects.addedTaskId, 'task-3');
+assert.equal(planTasks().find((t) => t.id === 'task-2').title, 'Someone else');
+assert.equal(planTasks().find((t) => t.id === 'task-3').refactor.changeId, pending.id);
 
 // A file that does not exist is refused at proposal, before anything is recorded.
 const countBefore = loadPlanChanges(root).changes.length;
