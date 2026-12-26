@@ -7,7 +7,7 @@ import { unconfirmedOf } from './job-texts'
 import { signInCommand, type SignInStatus } from './sign-in-steps'
 import { useSignIn } from './useSignIn'
 
-export const providerSchema = z.object({
+const providerSchema = z.object({
   id: z.string(),
   label: z.string(),
   state: z.string(),

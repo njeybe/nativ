@@ -181,11 +181,6 @@
   gap: var(--space-2);
 }
 
-.technical-number {
-  color: var(--soft);
-  font-weight: normal;
-}
-
 .tech-tone {
   display: inline-flex;
   align-items: center;

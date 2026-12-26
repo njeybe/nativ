@@ -23,7 +23,7 @@ export function age(at: number, now: number) {
   return days + ' days'
 }
 
-export function snapshotAge(at: number, now: number) {
+function snapshotAge(at: number, now: number) {
   const text = age(at, now)
   if (!text) return 'Updated on ' + stamp(at) + '. Changes are paused.'
   return 'Updated ' + text + ' ago. Changes are paused.'

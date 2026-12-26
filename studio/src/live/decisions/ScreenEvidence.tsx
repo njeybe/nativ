@@ -13,7 +13,7 @@ export type Evidence =
 const PICTURE_KINDS = ['screenshot', 'recording']
 
 /** Current only when the latest attempt holds this criterion with a picture and nothing changed since. */
-export function evidenceOf(proof: Proof, criterionId: string): Evidence {
+function evidenceOf(proof: Proof, criterionId: string): Evidence {
   const criterion = proof.criteria.find((item) => item.id === criterionId)
   const picture = criterion?.artifacts.some((file) => PICTURE_KINDS.includes(file.kind))
   if (!criterion || criterion.stale || !proof.attempt || !picture) return { status: 'stale' }
