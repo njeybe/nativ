@@ -1,6 +1,7 @@
 import type { BaselineEntry, BaselineMatch } from './rule-baseline.js';
 import type { ImportGraph } from './import-graph.js';
 import type { RuleFiles } from './rule-files.js';
+import type { ModuleMap } from './module-map.js';
 
 export type RuleMode = 'off' | 'warn' | 'block';
 
@@ -21,7 +22,8 @@ export interface RuleFinding {
   path?: string[];
 }
 
-export type RuleCheckName = 'imports' | 'cycles' | 'code' | 'raw-sql' | 'db-tables' | 'design-tokens';
+export type RuleCheckName = 'imports' | 'cycles' | 'code' | 'raw-sql' | 'db-tables' | 'design-tokens'
+  | 'modules' | 'exports';
 
 export interface ProjectRule {
   id: string;
@@ -52,6 +54,10 @@ export interface CheckInput {
   graph: ImportGraph;
   source: RuleFiles;
   facts?: import('./contract-facts.js').ContractFacts;
+  /** The project's module map; null when the project has none. */
+  map?: ModuleMap | null;
+  /** Report notes a check adds, such as a listed export that is gone. */
+  notes: string[];
 }
 
 export type RuleCheck = (input: CheckInput) => RuleHit[];

@@ -12,6 +12,8 @@ export interface ImportGraph {
   refs(file: string): ResolvedRef[];
   resolve(from: string, spec: string): ImportTarget;
   trace(file: string, name: string, forbidden: Forbidden): Trace | null;
+  /** Names a file exports, including those passed on by export *; line 1 is all the parser gives. */
+  exportNames(file: string): string[];
 }
 
 export function targetLabel(target: ImportTarget): string {
@@ -179,5 +181,25 @@ export function createGraph(files: RuleFiles): ImportGraph {
     return result.hit;
   }
 
-  return { refs: (file) => load(file).refs, resolve, trace };
+  function exportNames(file: string): string[] {
+    const names = new Set<string>();
+    const seen = new Set<string>();
+    // export * never passes on a default export, so default counts only for the file itself
+    function collect(current: string, viaStar: boolean) {
+      if (seen.has(current)) return;
+      seen.add(current);
+      const { exports } = load(current);
+      for (const name of [...exports.own, ...exports.from.keys()]) {
+        if (!viaStar || name !== 'default') names.add(name);
+      }
+      for (const star of exports.stars) {
+        const target = resolve(current, star.spec);
+        if (target.kind === 'file') collect(target.path, true);
+      }
+    }
+    collect(file, false);
+    return [...names];
+  }
+
+  return { refs: (file) => load(file).refs, resolve, trace, exportNames };
 }
