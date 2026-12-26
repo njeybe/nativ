@@ -38,6 +38,24 @@ test('a question row opens one card with both choices and Technical details clos
   expect(host.state.forwarded).toEqual([])
 })
 
+test('a reload keeps the open decision with its question and back link, and the list stays a list', async ({
+  page,
+}) => {
+  const dialog = await openNeedsYou(page)
+  await dialog.locator('.decision-row').first().click()
+  await expect(page.locator('h1')).toHaveText('Needs you')
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Needs you')
+  await expect(page.getByText('Should the online shop keep taking orders')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'All requests', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'All requests', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
+  await expect(page.locator('.decision-row').first()).toContainText('Should the online shop keep taking orders')
+  await expect(page.getByRole('button', { name: 'All requests', exact: true })).toHaveCount(0)
+})
+
 test('an open decision is titled Needs you while the menu stays on Overview', async ({ page }) => {
   const dialog = await openNeedsYou(page)
   await dialog.locator('.decision-row').first().click()

@@ -194,12 +194,14 @@ assert.match(accessSubject.body, /Use a fallback/);
 resolveCard(root, access.id);
 assert.equal(loadSubject(root, 'access', access.id), null);
 
-// An access card has no yes or no saved, so its prompt states no choice.
+// An access problem says what a yes and a no do, since nothing is saved by either.
 const accessAsk = fakeComplete([JSON.stringify(plain), JSON.stringify(plain)]);
 await writeExplanation(root, { kind: 'access', ref: 'card-1', body: '{}' }, {
   from: 'review', complete: accessAsk.complete,
 });
-assert.doesNotMatch(accessAsk.calls[0].req.prompt, /For this decision/);
+const accessChoices = 'For this decision, a yes lets you restore the access yourself on this computer, '
+  + 'then the work can continue and a no keeps the work that needs this access waiting.';
+assert.ok(accessAsk.calls[0].req.prompt.includes(accessChoices));
 
 // A proof criterion waits for its judgement with its review text; a decided one has no subject.
 const proofRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'explain-proof-'));

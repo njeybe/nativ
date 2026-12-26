@@ -318,7 +318,7 @@ test('waiting tasks open from Tasks and the filters keep their choice', async ({
   )
 })
 
-test('ordinary Tasks navigation starts with every status and the active milestone only', async ({
+test('ordinary Tasks navigation starts with the active milestone and keeps an address milestone on reload', async ({
   page,
 }) => {
   await connect(page)
@@ -328,6 +328,11 @@ test('ordinary Tasks navigation starts with every status and the active mileston
     'true',
   )
   await expect(page.locator('.tasks')).not.toContainText('Pairing data is kept safely')
+  await page.goto(host.address + '/#page=Tasks&milestone=m3')
+  await expect(page.locator('.task-entry').first()).toBeVisible()
+  const shown = await page.locator('.task-entry').count()
+  await page.reload()
+  await expect(page.locator('.task-entry')).toHaveCount(shown)
 })
 
 test('Activity updates follow the search and never show internal ids', async ({ page }) => {
@@ -1184,7 +1189,7 @@ for (const width of [320, 390, 820, 1440]) {
   })
 }
 
-test('Agents directory lists jobs, finds one by name and opens its message box', async ({ page }) => {
+test('Agents directory lists its jobs and opens one job’s message box', async ({ page }) => {
   await connect(page, true)
   await nav(page, 'Agents').click()
   await expect(page.getByRole('heading', { name: /Who’s working on/ })).toBeVisible()

@@ -61,6 +61,11 @@ const DECISION_CHOICES: Partial<Record<ExplanationKind, { yes: string; no: strin
     no: 'dismisses the escalation and leaves the task blocked',
   },
   style: { yes: 'makes the code follow nativ\'s rule', no: 'keeps the code the way it is written today' },
+  // Nothing is saved here: the person restores the access on this computer, or the work waits.
+  access: {
+    yes: 'lets you restore the access yourself on this computer, then the work can continue',
+    no: 'keeps the work that needs this access waiting',
+  },
 };
 
 export function subjectKey(subject: ExplainSubject): ExplanationKey {
