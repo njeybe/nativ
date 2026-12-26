@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveState, statePath } from '../dist/modules/state/state-paths.js';
-import { connect } from '../dist/providers/connect.js';
+import { connect, disconnect } from '../dist/providers/connect.js';
 
 const KEY = 'fake-key-value-12345';
 const OLD = 'old-fake-key-999';
@@ -236,6 +236,17 @@ const overlapStore = fakeStore();
 const first = connect(root5, 'openai-api', { apiKey: NEW }, deps(overlapStore, { fetch: gated }));
 const second = await connect(root5, 'openai-api', { apiKey: 'fake-second-key-2' }, deps(overlapStore));
 assert.equal(second.code, 'KEY_CHANGE_RUNNING');
+// A removal during the save is refused and deletes nothing, so the saved key is the new one.
+let deletedDuringSave = false;
+const removed = await disconnect(root5, 'openai-api', {
+  ...deps(overlapStore),
+  deleteKey: () => {
+    deletedDuringSave = true;
+    return true;
+  },
+});
+assert.equal(removed.code, 'KEY_CHANGE_RUNNING');
+assert.equal(deletedDuringSave, false);
 release();
 assert.equal((await first).state, 'connected');
 assert.equal(overlapStore.map.get('openai-api'), NEW);

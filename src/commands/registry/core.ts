@@ -4,7 +4,7 @@ import { assignableRoles, MCP_TOOLS, ROLE_TABLE } from '../../modules/state/inde
 import { registerUndoer } from '../../modules/governance/index.js';
 import { updateArchivedTasks } from '../../modules/gate/index.js';
 import { gatedLoad, record, type Fn } from './plan.js';
-import { TASK_LIST, TASK_VERIFY } from './task.js';
+import { TASK_LIST, TASK_VERIFY, withPolicy } from './task.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Opts = Record<string, any>;
@@ -175,7 +175,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--refresh', help: 'Ask the providers again instead of using the cache' },
       JSON_RESULT,
       { flags: '--disconnect <provider>', help: 'Remove the saved API key for a provider' },
-    ],
+    ].map((o) => withPolicy('models', o)),
     load: async () => {
       const { runModels, runModelsDisconnect } = await import('../models.js');
       return async (dir, o) => {
@@ -381,7 +381,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       },
       { flags: '--auto', help: 'Dry-run, copy and verify in one step; removal stays with you' },
       { flags: '--json', help: 'Output as JSON' },
-    ],
+    ].map((o) => withPolicy('migrate', o)),
     load: async () => (await import('../migrate.js')).runMigrate as Fn,
   }),
   record({

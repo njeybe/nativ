@@ -117,7 +117,9 @@ async function connectApi(
   if (refuse(`connect ${id}`)) {
     return { state: 'failed', code: 'REFUSED', reason: 'REFUSED: only a person can save a key here.' };
   }
-  if (typeof input.apiKey !== 'string') return { state: 'failed', code: 'KEY_INVALID_FORMAT', reason: KEY_FORMAT_REASON };
+  if (typeof input.apiKey !== 'string') {
+    return { state: 'failed', code: 'KEY_INVALID_FORMAT', reason: KEY_FORMAT_REASON };
+  }
   const variable = apiKeyVariable(id);
   const env = deps.env ?? process.env;
   if (variable && env[variable]) {
@@ -185,6 +187,7 @@ export type DisconnectCode =
   | 'REFUSED'
   | 'LOGIN_UNSUPPORTED'
   | 'KEY_FROM_ENVIRONMENT'
+  | 'KEY_CHANGE_RUNNING'
   | 'CREDENTIAL_STORE_UNAVAILABLE'
   | 'CREDENTIAL_STORE_INVALID';
 
@@ -213,6 +216,8 @@ export async function disconnect(
   if (!API_IDS.includes(id)) {
     return disconnectFail(id, 'LOGIN_UNSUPPORTED', `${id} signs in through its own CLI; sign out there.`);
   }
+  // A save in flight would store its key after this removal, so the removal waits for the person.
+  if (changesInFlight.has(id)) return disconnectFail(id, 'KEY_CHANGE_RUNNING', CHANGE_RUNNING_REASON);
   const variable = apiKeyVariable(id);
   const env = deps.env ?? process.env;
   if (variable && env[variable]) {
