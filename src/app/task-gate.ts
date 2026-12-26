@@ -273,10 +273,14 @@ function recordVerifiedJob(
   updateJob(jobsDir, job.id, { status: 'passed', exitCode: 0, finishedAt: Date.now() });
 }
 
+function readJobLog(jobsDir: string, id: string): string {
+  const logFile = jobLogPath(jobsDir, id);
+  return fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+}
+
 function jobResult(command: string, jobsDir: string, id: string): VerificationResult {
   const job = readJob(jobsDir, id)!;
-  const logFile = jobLogPath(jobsDir, id);
-  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  const log = readJobLog(jobsDir, id);
   const success = job.status === 'passed';
   const durationMs = (job.finishedAt ?? Date.now()) - (job.startedAt ?? job.createdAt);
   const result: VerificationResult = {
@@ -325,7 +329,10 @@ async function runJobCheck(
     return { stop: { ok: false, code: 'pending', pending: true, jobId: job.id, reason } };
   }
   if (status === 'lost') {
-    const reason = `Check job ${job.id} stopped without a result. Not counted as an attempt. ` +
+    // The worker writes a sandbox message to the log when the home was blocked; nothing else is written there.
+    const note = readJobLog(jobsDir, job.id).trim();
+    const cause = note || `Check job ${job.id} stopped without a result.`;
+    const reason = `${cause}\nNot counted as an attempt. ` +
       `Run \`nativ task complete ${task.id}\` again to start a new check.`;
     return { stop: { ok: false, code: 'job_lost', jobId: job.id, reason } };
   }

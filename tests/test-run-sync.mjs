@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { execText, runSync } from '../dist/modules/state/index.js';
+import { execText, homeBlockedMessage, runSync } from '../dist/modules/state/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ALLOWED_FILE = 'src/modules/state/run-sync.ts';
@@ -208,6 +208,35 @@ function fakeSpawn(result) {
   const result = runSync(process.execPath, ['-e', 'console.log("text")'], { encoding: 'utf8' });
   assert.equal(typeof result.stdout, 'string');
   assert.equal(result.stdout, 'text\n');
+}
+
+// A sandbox refusal inside the home gives three plain lines; a made-up error and an injected home, no real permissions.
+{
+  const home = path.resolve('nativ-home-under-test');
+  const inside = path.join(home, 'check.lock');
+  const readOnly = Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS', path: inside });
+  const message = homeBlockedMessage(readOnly, home);
+  assert.equal(message.split('\n').length, 3);
+  assert.match(message, /check\.lock/);
+  assert.match(message, /sandbox/);
+  assert.match(message, /nativ_task_complete/);
+  assert.doesNotMatch(message, /\n\s+at /);
+  assert.equal(message.includes(home), false);
+}
+
+// Other codes, paths outside the home and non-error values keep today's behaviour.
+{
+  const home = path.resolve('nativ-home-under-test');
+  const outside = path.resolve('elsewhere', 'file.txt');
+  const sibling = path.resolve('nativ-home-under-test-other', 'file.txt');
+  const noCode = Object.assign(new Error('no code'), { path: path.join(home, 'x') });
+  assert.equal(homeBlockedMessage(Object.assign(new Error('x'), { code: 'EROFS', path: outside }), home), null);
+  assert.equal(homeBlockedMessage(Object.assign(new Error('x'), { code: 'EROFS', path: sibling }), home), null);
+  const missing = Object.assign(new Error('x'), { code: 'ENOENT', path: path.join(home, 'x') });
+  assert.equal(homeBlockedMessage(missing, home), null);
+  assert.equal(homeBlockedMessage(noCode, home), null);
+  assert.equal(homeBlockedMessage('EROFS', home), null);
+  assert.equal(homeBlockedMessage(null, home), null);
 }
 
 console.log('test-run-sync: all assertions passed');
