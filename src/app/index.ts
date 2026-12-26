@@ -24,3 +24,5 @@ export * from './hotspots.js';
 export * from './hotspot-facts.js';
 export * from './explain.js';
 export * from './business-report.js';
+export * from './business-report-source.js';
+export * from './business-report-text.js';

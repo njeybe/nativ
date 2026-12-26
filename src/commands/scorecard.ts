@@ -1,6 +1,8 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import { pmDigestSection, loadRatings, loadJudgements } from '../modules/governance/index.js';
+import {
+  pmDigestSection, loadRatings, loadJudgements, EXPLANATION_KINDS, readExplanation, type ExplanationKind,
+} from '../modules/governance/index.js';
 import { resolveMainRoot } from '../modules/state/index.js';
 import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
 import { scoreTasksOf } from '../modules/gate/index.js';
@@ -12,6 +14,7 @@ import {
   buildHotspotReport, buildScorecard, businessReport, localTimeZone, renderBusinessReport, routingText,
   type ScorecardOptions, type ScorecardResult,
 } from '../modules/app/index.js';
+import { loadSubject, subjectKey } from '../modules/execution/index.js';
 import { readShadow, renderOwnerShadow } from '../modules/insights/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
 import { judgeGroups, judgeGroupsText } from '../modules/insights/index.js';
@@ -68,10 +71,27 @@ function runHotspotsCli(root: string, options: ScorecardOptions): void {
   console.log(options.json ? JSON.stringify(result.report, null, 2) : renderHotspots(result.report));
 }
 
+function isExplanationKind(kind: string): kind is ExplanationKind {
+  return (EXPLANATION_KINDS as readonly string[]).includes(kind);
+}
+
+/** The risk of the request's current version; null when no explanation is saved or the request changed since. */
+function currentRiskOf(root: string, kind: string, ref: string): string | null {
+  if (!isExplanationKind(kind)) return null;
+  const subject = loadSubject(root, kind, ref);
+  if (!subject) return null;
+  const saved = readExplanation(root, subjectKey(subject));
+  return saved === null || saved === 'stale' ? null : saved.riskLevel;
+}
+
 /** `nativ scorecard --report <period>`: the business report as plain text, or JSON. */
 function runReportCli(root: string, period: string, options: ScorecardOptions): void {
   const report = businessReport(root, {
-    period, milestoneId: options.milestone, now: new Date(), timeZone: localTimeZone(),
+    period,
+    milestoneId: options.milestone,
+    now: new Date(),
+    timeZone: localTimeZone(),
+    riskOf: (kind, ref) => currentRiskOf(root, kind, ref),
   });
   if ('error' in report) return fail(report.error);
   console.log(options.json ? JSON.stringify(report, null, 2) : renderBusinessReport(report));

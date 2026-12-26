@@ -1,8 +1,8 @@
 // The business report: weeks in a time zone, what finished, what is at risk, and what is missing.
 import assert from 'node:assert/strict';
-import {
-  buildBusinessReport, businessReport, renderBusinessReport, weekWindow,
-} from '../src/app/business-report.ts';
+import { buildBusinessReport } from '../src/app/business-report.ts';
+import { businessReport, weekWindow } from '../src/app/business-report-source.ts';
+import { renderBusinessReport } from '../src/app/business-report-text.ts';
 
 const NOW = new Date('2026-12-23T12:00:00Z');
 const usage = (at, costUsd, model = 'claude-x') => ({
@@ -148,8 +148,44 @@ function weekSource(overrides = {}) {
 
 // Input is checked before any plan is read.
 {
-  assert.match(businessReport('/nonexistent', { period: 'soon', now: NOW, timeZone: 'UTC' }).error, /period must be/);
-  assert.match(businessReport('/nonexistent', { period: 'this-week', now: NOW, timeZone: 'No/Zone' }).error, /Unknown time zone/);
+  const riskOf = () => null;
+  assert.match(businessReport('/nonexistent', { period: 'soon', now: NOW, timeZone: 'UTC', riskOf }).error, /period must be/);
+  const zone = { period: 'this-week', now: NOW, timeZone: 'No/Zone', riskOf };
+  assert.match(businessReport('/nonexistent', zone).error, /Unknown time zone/);
+}
+
+// A task blocked earlier is no open risk once the plan shows it finished this week.
+{
+  const report = buildBusinessReport(weekSource({
+    tasks: [{ id: 'task-10', milestoneId: 'm1', status: 'completed', completedAt: '2026-12-22T16:00:00Z',
+      outcome: { result: 'Fixed.' } }],
+    events: [task('task-10', '2026-12-22T09:00:00Z', 'block')],
+  }));
+  assert.deepEqual(report.openRisks, []);
+}
+
+// A closed week reads its events; a completion dated after the block ends it, one without stays a risk.
+{
+  const report = buildBusinessReport(weekSource({
+    title: 'Last week',
+    window: weekWindow(NOW, 'UTC', 'last-week'),
+    tasks: [
+      { id: 'task-11', milestoneId: 'm1', status: 'completed', completedAt: '2026-12-17T10:00:00Z', outcome: {} },
+      { id: 'task-12', milestoneId: 'm1', status: 'blocked', outcome: { problem: 'Still stuck.' } },
+    ],
+    events: [task('task-11', '2026-12-16T09:00:00Z', 'block'), task('task-12', '2026-12-16T09:30:00Z', 'block')],
+  }));
+  assert.deepEqual(report.openRisks, [{ kind: 'blocked', taskId: 'task-12', text: 'Still stuck.' }]);
+}
+
+// A hold whose explanation is missing or stale is named as a gap, never as a known level.
+{
+  const report = buildBusinessReport(weekSource({
+    riskOf: () => null,
+    events: [hold('escalation', 'e1', '2026-12-22T14:00:00Z')],
+  }));
+  assert.ok(report.missing.includes('Risk not known: 1 request on hold'));
+  assert.ok(report.openRisks.every((r) => r.kind !== 'held'));
 }
 
 // The plain text copy holds the title, dates and sections, with no technical ids.
