@@ -168,6 +168,8 @@ export interface MasterPlanTask {
   fixes?: TaskFix[];
   /** Repo-relative test files this task deletes on purpose; the test-integrity check allows only these. */
   retiresTests?: string[];
+  /** Set on a task proposed as a refactor of one hotspot file (`plan propose --refactor`). */
+  refactor?: TaskRefactor;
   /** Set by `task start` while in_progress: who claimed it (NATIV_AGENT_ID or --agent) and when. */
   claimedBy?: string;
   claimedAt?: string;
@@ -230,6 +232,18 @@ export const CHECK_OVERRIDE_NAMES = /NATIV_(CI_OVERRIDE|HEADLESS_OVERRIDE|HOME\b
 /** Lists every structural problem with a task; empty when the task is valid. */
 export const FIX_REASONS = ['regression', 'finding', 'gap'] as const;
 export type FixReason = (typeof FIX_REASONS)[number];
+/** The hotspot file a refactor task works on, with its module when the module map knows it. */
+export interface TaskRefactor {
+  file: string;
+  module?: string;
+}
+
+function isTaskRefactor(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.file === 'string' && (r.module === undefined || typeof r.module === 'string');
+}
+
 export interface TaskFix {
   taskId: string;
   reason: FixReason;
@@ -285,6 +299,9 @@ export function validateMasterPlanTask(task: unknown): string[] {
   }
   if (t.fixes !== undefined && !(Array.isArray(t.fixes) && t.fixes.every(isTaskFix))) {
     errors.push(`${label}: "fixes" must be an array of { taskId, reason } entries`);
+  }
+  if (t.refactor !== undefined && !isTaskRefactor(t.refactor)) {
+    errors.push(`${label}: "refactor" must be an object with a "file" path and an optional "module"`);
   }
   if (t.complexity !== undefined && !(TASK_COMPLEXITIES as readonly unknown[]).includes(t.complexity)) {
     errors.push(`${label}: "complexity" must be one of ${TASK_COMPLEXITIES.join(', ')}`);

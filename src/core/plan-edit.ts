@@ -3,7 +3,7 @@ import { resolveRole } from '../modules/settings/index.js';
 import { humanOnlyRelease } from './attempts.js';
 import { ownerHoldsTask } from './review/hard-rules.js';
 import type { Decider, Proposer } from './decider.js';
-import { indexPlan } from './plan-change-checks.js';
+import { freeTaskId, indexPlan, openMilestone } from './plan-change-checks.js';
 import { appendDigest } from './review-digest.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
@@ -16,7 +16,7 @@ import {
   planPath, readPlan, refuse, supersedeOlder,
   unreadablePlan,
   type PlanChange, type PlanChangeBody, type PlanChangeRefusal, type ProposePlanChangeInput,
-  type Rewire,
+  type Rewire, type TaskDraft,
 } from './plan-changes.js';
 
 /** nativ · Plan edits: building and applying a change body, and the architect direct path. */
@@ -57,9 +57,13 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
   const command = clean(input.verificationCommand, MAX_COMMAND + 1);
   if (input.verificationCommand !== undefined && !command) return no('The verify command cannot be empty.');
   if (command && command.length > MAX_COMMAND) return no(`The verify command is over ${MAX_COMMAND} characters.`);
+  const others = Boolean(add || remove || files || retires || skills || notes !== undefined || limit !== undefined
+    || command || kind || input.acceptanceMap || input.release);
+  if (input.addTask) {
+    if (others || input.drop) return no('--refactor excludes every other change option.');
+    return { addTask: input.addTask };
+  }
   if (input.drop) {
-    const others = add || remove || files || retires || skills || notes !== undefined || limit !== undefined
-      || command || kind || input.acceptanceMap || input.release;
     if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
@@ -85,7 +89,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
 /** True when a crash left the plan changed but the record proposed. */
 export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boolean {
   const c = r.change;
-  if (!task) return false;
+  if (!task || c.addTask) return false;
   if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
   if (c.release && task.status !== 'pending') return false;
   if (c.notes !== undefined && task.notes !== c.notes) return false;
@@ -116,8 +120,19 @@ function unclaim(task: MasterPlanTask): void {
   delete task.claimedAt;
 }
 
+/** Adds the draft to the open milestone; the id is the proposed one unless it is taken now. */
+function addDraftTask(plan: MasterPlan, r: PlanChange, draft: TaskDraft): void {
+  const id = freeTaskId(plan, r.taskId);
+  openMilestone(plan)!.tasks.push({ ...structuredClone(draft), id, status: 'pending' });
+  r.effects = { rewired: [], addedTaskId: id };
+}
+
 export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]): void {
   const c = r.change;
+  if (c.addTask) {
+    addDraftTask(plan, r, c.addTask);
+    return;
+  }
   const milestone = plan.milestones.find((m) => m.tasks.some((t) => t.id === r.taskId))!;
   const task = milestone.tasks.find((t) => t.id === r.taskId)!;
   const remove = new Set(c.removeDependencies ?? []);

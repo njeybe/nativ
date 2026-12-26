@@ -118,6 +118,7 @@
         "src/core/plan-edit.ts",
         "src/core/plan-changes.ts",
         "src/core/plan-change-checks.ts",
+        "src/core/refactor-draft.ts",
         "src/core/attempts.ts",
         "src/core/inbox.ts",
         "src/core/attention.ts",

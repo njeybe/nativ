@@ -140,6 +140,7 @@ const NODE_SUITES = [
 const TSX_SUITES = [
   'hotspots',
   'property-invariants',
+  'refactor-proposal',
   'studio-new-launch',
   'studio-proofs-routes',
   'worktree-lifecycle', 'command-deprecation',
