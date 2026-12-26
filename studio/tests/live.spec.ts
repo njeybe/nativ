@@ -39,6 +39,8 @@ test('live progress refreshes, reports changes since the last visit and separate
   await page.getByRole('button', { name: 'Review request' }).click()
   await expect(page.getByRole('dialog')).toContainText('Review on this computer')
   await expect(page.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0)
+  await page.getByRole('dialog').locator('.decision-row').first().click()
+  await page.getByRole('dialog').locator('details.technical summary').click()
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /Stabilize worker tests/ })
@@ -123,14 +125,12 @@ test('the progress ring has 80 ticks and the phone header keeps its counts on on
   await page.setViewportSize({ width: 320, height: 700 })
   const compact = page.locator('.release-panel .release-compact')
   const box = await compact.boundingBox()
-  const parts = await compact
-    .locator('span, b')
-    .evaluateAll((els) =>
-      els.map((e) => {
-        const r = e.getBoundingClientRect()
-        return r.y + r.height / 2
-      }),
-    )
+  const parts = await compact.locator('span, b').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect()
+      return r.y + r.height / 2
+    }),
+  )
   expect(box).not.toBeNull()
   expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(3)
 })
@@ -230,7 +230,9 @@ test('viewers and disconnected owners are told why review is unavailable and not
 }) => {
   await connect(page)
   await openReview(page)
-  await expect(page.getByRole('dialog')).toContainText('Read-only. To review evidence, run nativ studio in a terminal.')
+  await expect(page.getByRole('dialog')).toContainText(
+    'Read-only. To review evidence, run nativ studio in a terminal.',
+  )
   await expect(page.getByRole('button', { name: /^(Pass|Fail)$/ })).toHaveCount(0)
   expect(host.state.proofReads).toBe(0)
 })
@@ -469,6 +471,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   await review.press('Enter')
   await expect(dialog).toContainText('Your decisions · 1 open')
   await expect(dialog).toContainText('No matching task')
+  await dialog.locator('.decision-row').first().click()
   await expect(dialog).toContainText('The proposed change needs owner review.')
   await expect(dialog).toContainText('Task task-999 stays blocked')
   await expect(dialog).toContainText('Review on this computer')
@@ -500,24 +503,27 @@ function proposedChanges() {
   )
 }
 
-for (const choice of ['Approve', 'Reject']) {
+const outcomes = [
+  ['Continue', 'Approval recorded', 'task-89 is waiting'],
+  ['Wait', 'Rejection recorded', 'task-89 is still blocked'],
+] as const
+
+for (const [choice, recorded, state] of outcomes) {
   test(choice + ' records a decision separately from the task state', async ({ page }) => {
     ownerRequest()
     await connect(page, true)
     await page.locator('.request-link').click()
     const dialog = page.getByRole('dialog')
-    const review = dialog.getByRole('button', { name: 'Review', exact: true })
-    await review.press('Enter')
+    const row = dialog.locator('.decision-row').first()
+    await row.press('Enter')
     await expect(dialog).toContainText('Use the older package.')
     await dialog.getByRole('button', { name: 'Leave pending' }).click()
-    await review.click()
-    await dialog.getByRole('button', { name: choice }).click()
+    await row.click()
+    await dialog.getByRole('button', { name: choice, exact: true }).click()
     expect(host.state.forwarded).toEqual([])
     await dialog.getByRole('button', { name: /Confirm/ }).click()
-    await expect(dialog).toContainText(choice === 'Approve' ? 'Approval recorded' : 'Rejection recorded')
-    await expect(dialog).toContainText(
-      choice === 'Approve' ? 'task-89 is waiting' : 'task-89 is still blocked',
-    )
+    await expect(dialog).toContainText(recorded)
+    await expect(dialog).toContainText(state)
     await expect(dialog).toContainText('No decisions waiting')
     expect(host.state.forwarded).toEqual(['escalations/resolve'])
   })
@@ -531,7 +537,7 @@ test('only the detailed low-risk list allows selection and a batch can be undone
   await page.locator('.request-link').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Review on this computer')
-  await expect(dialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(4)
+  await expect(dialog.locator('.decision-row')).toHaveCount(5)
   await expect(dialog.getByRole('checkbox')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /Approve/ })).toHaveCount(0)
   await dialog.getByRole('button', { name: /Review low-risk/ }).click()
@@ -560,8 +566,12 @@ for (const owner of [false, true]) {
       await expect(page.getByRole('dialog')).toContainText('Last update')
     }
     const dialog = page.getByRole('dialog')
+    await dialog.locator('.decision-row', { hasText: 'pc-1' }).click()
     await expect(dialog).toContainText('Check the link.')
-    await expect(dialog.getByRole('button', { name: /Review|Approve|Reject|Undo/ })).toHaveCount(0)
+    await expect(dialog.locator('.decision-row:enabled')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: /Continue|Wait|Approve|Reject|Undo/ })).toHaveCount(
+      0,
+    )
     expect(host.state.forwarded).toEqual([])
   })
 }
@@ -571,10 +581,10 @@ test('a lost approval reply triggers a fresh read without replaying the write', 
   await connect(page, true)
   await page.locator('.request-link').click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: 'Review', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Approve' }).click()
+  await dialog.locator('.decision-row').first().click()
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
   host.state.lostResponse = true
-  await dialog.getByRole('button', { name: /Confirm approval/ }).click()
+  await dialog.getByRole('button', { name: /Confirm/ }).click()
   await expect(dialog.getByRole('alert')).toContainText('Reply lost')
   await expect(dialog).toContainText('No decisions waiting')
   expect(host.state.forwarded).toEqual(['escalations/resolve'])
@@ -744,10 +754,17 @@ async function inspectTask(page: Page, owner = true, title = 'Validate worktree 
   return page.getByRole('dialog')
 }
 
-test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({ page }) => {
+test('the inspector loads a recorded transcript on demand and keeps the raw log separate', async ({
+  page,
+}) => {
   const dialog = await inspectTask(page)
   await expect(dialog.getByRole('tab')).toHaveText([
-    'Overview', 'Transcript', 'Changes', 'Checks', 'Evidence', 'Decisions',
+    'Overview',
+    'Transcript',
+    'Changes',
+    'Checks',
+    'Evidence',
+    'Decisions',
   ])
   await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
   await expect(dialog).toContainText('Model assignment')
@@ -810,7 +827,8 @@ test('viewer tabs explain access without requesting owner data', async ({ page }
   const reads: string[] = []
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname
-    const details = /^(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff|scorecard|proofs)$/
+    const details =
+      /^(runs|transcript|logs|lane-transcript|changes|worktrees|worktree-diff|scorecard|proofs)$/
     if (details.test(path.split('/').at(-1)!)) reads.push(path)
   })
   const dialog = await inspectTask(page, false)
@@ -863,7 +881,10 @@ test('Evidence loads all four artifact kinds on demand', async ({ page }) => {
   expect(host.state.proofReads).toBe(0)
   await dialog.getByRole('tab', { name: 'Evidence' }).click()
   await expect(dialog.getByRole('img', { name: 'screen.png' })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: 'Download recording' })).toHaveAttribute('download', files[1])
+  await expect(dialog.getByRole('link', { name: 'Download recording' })).toHaveAttribute(
+    'download',
+    files[1],
+  )
   await expect(dialog.getByRole('link', { name: 'Request log' })).toHaveAttribute('download', files[2])
   await expect(dialog.getByRole('link', { name: 'Console log' })).toHaveAttribute('download', files[3])
 })
@@ -871,8 +892,18 @@ test('Evidence loads all four artifact kinds on demand', async ({ page }) => {
 test('Decisions scopes proposals and recorded outcomes to the inspected task', async ({ page }) => {
   ownerRequest()
   proposedChanges()
-  const proposal = { taskId: 'task-89', createdAt: host.state.startedAt, seen: 'original', status: 'proposed' }
-  const approved = { ...proposal, status: 'approved', decidedBy: 'Morgan', decidedAt: proposal.createdAt }
+  const proposal = {
+    taskId: 'task-89',
+    createdAt: host.state.startedAt,
+    seen: 'original',
+    status: 'proposed',
+  }
+  const approved = {
+    ...proposal,
+    status: 'approved',
+    decidedBy: 'Morgan',
+    decidedAt: proposal.createdAt,
+  }
   const plan = { change: { notes: 'Update the test.' }, reason: 'Avoid a timeout.' }
   host.state.changes.push(
     { ...proposal, ...plan, id: 'pc-4' },
@@ -921,13 +952,22 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
   const dialog = page.getByRole('dialog')
   for (const screen of ['Agents', 'Tasks', 'Activity', 'Overview']) {
     await nav(page, screen).click()
-    if (screen === 'Overview') await page.getByRole('button', { name: 'Review request' }).click()
+    if (screen === 'Overview') {
+      await page.getByRole('button', { name: 'Review request' }).click()
+      await dialog.locator('.decision-row').first().click()
+      await dialog.locator('details.technical summary').click()
+    }
     const source = screen === 'Overview' ? dialog : page
     await source.getByRole('button', { name: /Validate worktree IDs/ }).click()
     await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
     await expect(dialog).toContainText('m2 · task-87')
     await expect(dialog.getByRole('tab')).toHaveText([
-      'Overview', 'Transcript', 'Changes', 'Checks', 'Evidence', 'Decisions',
+      'Overview',
+      'Transcript',
+      'Changes',
+      'Checks',
+      'Evidence',
+      'Decisions',
     ])
     await dialog.getByRole('tab', { name: 'Decisions' }).click()
     await expect(dialog).toContainText('The proposed change needs owner review.')
@@ -970,7 +1010,13 @@ test('a taskless Activity event opens the same run as the Agents lane', async ({
   const at = host.state.startedAt
   const lane = { id: 'inspector-session', role: 'verifier' }
   host.state.lanes.push({
-    ...lane, kind: 'subagent', status: 'active', model: 'gpt-4.1', task: null, startedAt: at, lastAt: at,
+    ...lane,
+    kind: 'subagent',
+    status: 'active',
+    model: 'gpt-4.1',
+    task: null,
+    startedAt: at,
+    lastAt: at,
   })
   host.state.events.push({ at, kind: 'run', lane, data: { status: 'running' } })
   await connect(page)
@@ -1012,7 +1058,9 @@ test('Tasks keeps the selected milestone, filters and task focus across views', 
   await expect(task).toBeVisible()
 })
 
-test('Flow links a waiting task to its prerequisite and opens either in the inspector', async ({ page }) => {
+test('Flow links a waiting task to its prerequisite and opens either in the inspector', async ({
+  page,
+}) => {
   await connect(page)
   await nav(page, 'Tasks').click()
   await page.getByRole('tab', { name: 'Flow' }).click()
@@ -1028,7 +1076,9 @@ test('Flow links a waiting task to its prerequisite and opens either in the insp
   }
 })
 
-test('worktrees open task changes or the running transcript without loading raw logs', async ({ page }) => {
+test('worktrees open task changes or the running transcript without loading raw logs', async ({
+  page,
+}) => {
   await connect(page, true)
   await nav(page, 'Tasks').click()
   await page.getByRole('tab', { name: 'Worktrees' }).click()
@@ -1343,7 +1393,8 @@ test('on a phone the gear sits in the header and a right swipe leaves Settings',
       target.dispatchEvent(
         new TouchEvent(type, {
           bubbles: true,
-          touches: type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
+          touches:
+            type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
           changedTouches: [new Touch({ identifier: 1, target, clientX: x, clientY: 300 })],
         }),
       )
