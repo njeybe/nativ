@@ -131,6 +131,28 @@ try {
   }));
   assert.equal(spacedFolder.verificationCommand, 'cd "my app" && npm test');
 
+  const script = JSON.stringify({ name: 'svc', scripts: { test: 'node --test' } });
+  const unsafeNames = ['pay$(x)', 'a`b', '100%', "it's", '-flag', 'semi;colon'];
+  const unsafeFiles = Object.fromEntries(unsafeNames.map((name) => [`${name}/package.json`, script]));
+  const unsafeProject = detectProject(makeProject({
+    'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+    ...unsafeFiles,
+  }));
+  assert.equal(unsafeProject.verificationCommand, 'cd web && npm test', 'unsafe folders reached the command');
+  for (const name of unsafeNames) {
+    assert.ok(unsafeProject.verificationNote.includes(name), `note misses ${name}`);
+  }
+
+  if (process.platform !== 'win32') {
+    const quoted = detectProject(makeProject({
+      'web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'vitest run' } }),
+      'say "hi"/package.json': script,
+      'back\\slash/package.json': script,
+    }));
+    assert.equal(quoted.verificationCommand, 'cd web && npm test', 'quote or backslash reached the command');
+    assert.ok(quoted.verificationNote.includes('say "hi"'), 'note misses the quoted folder');
+  }
+
   const monorepo = detectProject(makeProject({
     'package.json': JSON.stringify({ name: 'mono', workspaces: ['packages/*'], scripts: { test: 'node --test' } }),
     'packages/ui/package.json': JSON.stringify({ name: 'ui', scripts: { test: 'vitest run' } }),

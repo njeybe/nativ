@@ -18,7 +18,15 @@ interface CheckPart {
   check: string;
 }
 
-// Plain names stay bare; anything else is double-quoted, which sh and cmd.exe both accept.
+// Only letters, digits, spaces and . _ - @ + reach the command, so double quotes are safe.
+const SAFE_SEGMENT = /^[\p{L}\p{Nd} ._@+-]+$/u;
+
+// A folder with another character, or a segment starting with a dash, is left out of the command.
+function isSafeFolder(folder: string): boolean {
+  return folder.split('/').every((segment) => SAFE_SEGMENT.test(segment) && !segment.startsWith('-'));
+}
+
+// Plain names stay bare; names with a space are double-quoted.
 function quoteSegment(segment: string): string {
   return /^[\w.@+-]+$/.test(segment) ? segment : `"${segment}"`;
 }
@@ -93,7 +101,7 @@ export function buildServiceCheck(root: string, input: ServiceCheckInput): Servi
     if (isCoveredByRootCheck(root, folder, declaredWorkspaces)) continue;
     const { manifests, check } = checkFolder(root, folder);
     if (manifests.length === 0) continue;
-    if (check === NO_ECOSYSTEM_CHECK) {
+    if (check === NO_ECOSYSTEM_CHECK || !isSafeFolder(folder)) {
       unknownFolders.push(folder);
     } else {
       parts.push({ folder, check });
