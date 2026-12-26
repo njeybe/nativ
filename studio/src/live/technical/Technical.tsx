@@ -3,8 +3,10 @@ import {
   ArrowLeft,
   Coins,
   FileCode2,
+  Gauge,
   GitBranch,
   KeyRound,
+  ShieldCheck,
   Terminal,
   X,
   type LucideIcon,
@@ -14,9 +16,11 @@ import { Card } from '../../components/ui/Card'
 import { ListRow } from '../../components/ui/ListRow'
 import type { Snapshot } from '../contract'
 import { goTo, type Route, type TechnicalScreen, type TechnicalTool } from '../view'
+import { Benchmarks } from './Benchmarks'
 import { Providers } from './Providers'
 import { Risk } from './Risk'
 import { Runs } from './Runs'
+import { Triage } from './Triage'
 import { Usage } from './Usage'
 import { WorktreeTools } from './WorktreeTools'
 import './providers.css'
@@ -67,6 +71,13 @@ const tools: Tool[] = [
     component: Usage,
   },
   {
+    id: 'benchmarks',
+    title: 'Benchmarks',
+    line: 'See first tries by milestone and the latest benchmark report.',
+    icon: Gauge,
+    component: Benchmarks,
+  },
+  {
     id: 'runs',
     title: 'Transcripts and raw logs',
     line: 'Read the steps and output for a run.',
@@ -79,6 +90,13 @@ const tools: Tool[] = [
     line: 'Connect the AI tools and keys this project uses.',
     icon: KeyRound,
     component: Providers,
+  },
+  {
+    id: 'triage',
+    title: 'Triage',
+    line: 'Check escalations and choose how Studio fixes what it can.',
+    icon: ShieldCheck,
+    component: Triage,
   },
 ]
 
