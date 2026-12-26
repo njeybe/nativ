@@ -85,6 +85,14 @@ try {
   assert.equal(iosUnsafeScheme.verificationCommand, NO_ECOSYSTEM_CHECK, 'an unsafe scheme reached the command');
   assert.match(iosUnsafeScheme.verificationNote, /no shared scheme/);
 
+  const iosUnsafeThenSafe = profileOf({
+    'App.xcodeproj/project.pbxproj': '',
+    'App.xcodeproj/xcshareddata/xcschemes/$(touch x).xcscheme': '',
+    'App.xcodeproj/xcshareddata/xcschemes/Shop.xcscheme': '',
+  });
+  assert.equal(iosUnsafeThenSafe.verificationCommand, 'xcodebuild test -scheme Shop', 'the safe scheme was skipped');
+  assert.doesNotMatch(iosUnsafeThenSafe.verificationNote ?? '', /no shared scheme/);
+
   const aspnet = profileOf({
     'Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
   });
@@ -176,6 +184,13 @@ try {
     'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
   }));
   assert.equal(dotnetService.verificationCommand, 'cd Api && dotnet test && cd .. && cd web && npm test');
+
+  const dotnetOnly = detectProject(makeProject({
+    'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+  }));
+  assert.equal(dotnetOnly.verificationCommand, 'cd Api && dotnet test');
+  assert.equal(dotnetOnly.framework, 'Services detected: Api (ASP.NET Core)');
+  assert.equal(dotnetOnly.projectType, 'ASP.NET Core Web Application');
 
   const dotnetInMonorepo = detectProject(makeProject({
     'package.json': JSON.stringify({ name: 'mono', workspaces: ['apps/*'], scripts: { test: 'node --test' } }),

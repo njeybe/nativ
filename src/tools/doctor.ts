@@ -53,9 +53,12 @@ export interface DoctorOptions extends SetupOptions {
 const OPEN_STATUSES = ['pending', 'in_progress', 'blocked'];
 
 /** The first open code task still on the starter check; docs and manual tasks need none. */
+// A plan that is valid JSON but incomplete counts as having no tasks at that point.
 function firstOpenStarterTask(root: string) {
   const plan = planStore.readPlan(root);
-  const tasks = plan ? plan.milestones.flatMap((milestone) => milestone.tasks) : [];
+  const milestones = Array.isArray(plan?.milestones) ? plan.milestones : [];
+  const tasks = milestones.flatMap((milestone) => Array.isArray(milestone?.tasks) ? milestone.tasks : [])
+    .filter((task) => task !== null && typeof task === 'object');
   return tasks.find((task) => OPEN_STATUSES.includes(task.status) &&
     isPlaceholderCheck(task.verificationCommand) &&
     task.verificationKind !== 'docs' && task.verificationKind !== 'manual');

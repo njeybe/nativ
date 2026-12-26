@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { detectEcosystems, NO_ECOSYSTEM_CHECK } from './ecosystem-detector.js';
+import type { EcosystemProfile } from './ecosystem-detector.js';
 import { isSafeName, quoteName } from './native-ecosystems.js';
 import { listServiceFolders, matchesWorkspace } from './workspace-detector.js';
 
@@ -24,22 +25,42 @@ function isSafeFolder(folder: string): boolean {
   return folder.split('/').every(isSafeName);
 }
 
-function checkFolder(
-  root: string,
-  folder: string,
-): { manifests: string[]; check: string; note?: string } {
+function profileOfFolder(root: string, folder: string): EcosystemProfile {
   const absolute = path.join(root, folder);
-  const profile = detectEcosystems(
+  return detectEcosystems(
     absolute,
     path.basename(absolute),
     (relPath) => fs.existsSync(path.join(absolute, relPath)),
     (filePath) => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''),
   );
+}
+
+function checkFolder(
+  root: string,
+  folder: string,
+): { manifests: string[]; check: string; note?: string } {
+  const profile = profileOfFolder(root, folder);
   return {
     manifests: profile.ecosystemManifests,
     check: profile.verificationCommand,
     note: profile.verificationNote,
   };
+}
+
+export interface NamedService {
+  name: string;
+  framework: string;
+  projectType: string;
+}
+
+// Service folders with a native toolchain that the service list does not show, such as a lone .NET API.
+export function nativeServices(root: string): NamedService[] {
+  return listServiceFolders(root).flatMap((folder) => {
+    const profile = profileOfFolder(root, folder);
+    const isNamed = profile.ecosystemManifests.length > 0 && profile.framework !== 'None detected';
+    if (!isNamed || !profile.projectType) return [];
+    return [{ name: folder, framework: profile.framework, projectType: profile.projectType }];
+  });
 }
 
 const NATIVE_SHELL_FOLDERS = ['android', 'ios', 'macos', 'windows', 'linux'];
