@@ -1,7 +1,12 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
-import { fixture } from './fixture.ts'
+import { fixture, finishedActivity } from './fixture.ts'
 
 let host: Awaited<ReturnType<typeof fixture>>
+
+const sizes = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone 390 px', width: 390, height: 844 },
+]
 
 test.beforeEach(async () => {
   host = await fixture()
@@ -14,10 +19,23 @@ async function connect(page: Page, owner = true) {
   await expect(page.locator('.source-menu:visible')).toHaveText(owner ? 'Live' : 'Read-only')
 }
 
-async function openTools(page: Page, tool: 'worktrees' | 'risk' | 'runs') {
-  await connect(page)
+function nav(page: Page, name: string) {
+  return page.getByRole('navigation').getByRole('button', { name })
+}
+
+async function openTools(page: Page, tool: string, owner = true) {
+  await connect(page, owner)
   await page.goto(host.address + `/#page=Settings&technical=${tool}`)
   await expect(page.locator('h1')).toHaveText('Settings')
+}
+
+// The old Tasks → Flow address opens the runs tool; its Dependencies tab is the Flow.
+async function openRunDependencies(page: Page, title: string) {
+  await page.goto(host.address + '/#page=Settings&technical=runs')
+  await page.getByRole('button', { name: new RegExp(title) }).first().click()
+  const sheet = page.getByRole('dialog', { name: new RegExp(title) })
+  await sheet.getByRole('tab', { name: 'Dependencies' }).click()
+  return sheet
 }
 
 function tree(overrides: Record<string, unknown>) {
@@ -266,4 +284,261 @@ test('the worktree tool fits a 320 px screen without sideways scrolling', async 
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   )
   expect(overflow).toBe(false)
+})
+
+test('finished runs and criterion decisions stay in history after the future model changes', async ({
+  page,
+}) => {
+  const activity = finishedActivity()
+  const now = Date.now()
+  const endedAt = new Date(now - 26 * 60000).toISOString()
+  const finished = activity.lanes.find((lane) => lane.id === 'sensitive-done')
+  const finishedRun = activity.events.find(
+    (event) => event.kind === 'run' && event.lane.id === 'sensitive-done',
+  )
+  expect(finished).toBeTruthy()
+  expect(finishedRun).toBeTruthy()
+  // The finished run ends 26 minutes ago, inside the widest (30 minute) window.
+  finished!.lastAt = endedAt
+  finishedRun!.at = endedAt
+  Object.assign(host.state, activity)
+  await page.clock.setFixedTime(now)
+  await connect(page)
+  host.state.current = { provider: 'claude-cli', model: 'sonnet', effort: 'medium' }
+  await page.reload()
+  await page.goto(host.address + '/#page=Settings&technical=timeline')
+  await expect(page.locator('.run-summary')).toContainText('2 running')
+  await expect(page.locator('.timeline-row').first()).toContainText('Started')
+  await expect(page.locator('.monitor-runs')).not.toContainText('Completed')
+  await page.getByRole('button', { name: '30m' }).click()
+  await expect(page.locator('.monitor-runs')).toContainText('Completed')
+  await expect(page.locator('.monitor-runs')).toContainText('Aborted')
+  await expect(page.locator('.monitor-runs')).toContainText('Stopped')
+  await expect(page.locator('.run-state.Working')).toHaveCount(2)
+  await page.getByRole('button', { name: /Write the changelog/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Finished run')
+  await expect(dialog).toContainText('gpt-4.1 · low')
+  await expect(dialog.locator('dd').last()).toHaveText('sonnet')
+  await expect(dialog).not.toContainText('Criterion decisions')
+  await dialog.getByRole('tab', { name: 'Evidence' }).click()
+  await expect(dialog).toContainText('Criterion AC-01 passed · Actor unknown')
+  await expect(dialog).toContainText('Criterion AC-02 failed · Actor unknown')
+  await expect(dialog).toContainText('Criterion AC-03 passed · Decided by Verifier')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // Opening a timeline row leaves for the Tasks inspector, so the timeline is opened again.
+  await page.goto(host.address + '/#page=Settings&technical=timeline')
+  await page.getByRole('button', { name: '30m' }).click()
+  await page.getByRole('button', { name: /Aborted/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('Not reported')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await nav(page, 'Tasks').click()
+  await page.getByRole('searchbox').fill('gpt-4.1')
+  await expect(page.locator('.task-row')).toHaveCount(1)
+  await expect(page.locator('.task-row')).toContainText('Finished')
+  await page.getByRole('searchbox').fill('gpt-5.2')
+  await expect(page.locator('.task-row')).toHaveCount(2)
+  await expect(page.locator('body')).not.toContainText(/sensitive-|cli:/)
+})
+
+test('Tasks keeps the selected milestone, filters and task focus across views', async ({
+  page,
+}) => {
+  await connect(page)
+  // The milestone is chosen by address; the board itself no longer has a milestone control.
+  await page.goto(host.address + '/#page=Tasks&milestone=m3')
+  await page.getByRole('button', { name: 'Paused', exact: true }).click()
+  await page.getByRole('searchbox').fill('pairing')
+  await expect(page).toHaveURL(/filter=Blocked&milestone=m3/)
+  await page.keyboard.press('Control+,')
+  await expect(page.locator('h1')).toHaveText('Settings')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page).toHaveURL(/milestone=m3/)
+  await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('searchbox')).toHaveValue('pairing')
+  const task = page.locator('.tasks').getByRole('button').first()
+  await task.click()
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Migrate pairing store')
+  await expect(page).toHaveURL(/task=task-91/)
+  await page.keyboard.press('Escape')
+  await expect(task).toBeFocused()
+  await expect(page).toHaveURL(/milestone=m3/)
+  await expect(task).toBeVisible()
+})
+
+test('Flow links a waiting task to its prerequisite and opens either in the inspector', async ({
+  page,
+}) => {
+  await connect(page)
+  for (const title of ['Validate worktree IDs', 'Add dev link CLI']) {
+    const sheet = await openRunDependencies(page, 'Validate worktree IDs')
+    const group = sheet.getByRole('region', { name: 'Waiting on Validate worktree IDs' })
+    await expect(group.getByRole('button')).toHaveCount(2)
+    await group.getByRole('button', { name: new RegExp(title) }).click()
+    await expect(page.getByRole('dialog')).toHaveAccessibleName(title)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+})
+
+test('worktrees open task changes or the running transcript without loading raw logs', async ({
+  page,
+}) => {
+  await openTools(page, 'worktrees')
+  const dialog = page.getByRole('dialog')
+  const changelog = page.locator('.technical-row', { hasText: 'Write the changelog' })
+  await changelog.getByRole('button', { name: 'Changes' }).click()
+  await expect(dialog).toContainText('+branch notes')
+  expect(host.state.detailReads).toContain('worktrees/diff?branch=agent%2Ftask-86')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const running = page.locator('.technical-row', { hasText: 'Validate worktree IDs' })
+  await running.getByRole('button', { name: 'Transcript' }).click()
+  await expect(dialog).toHaveAccessibleName('Validate worktree IDs #87')
+  await expect(dialog.getByRole('tab', { name: 'Transcript' })).toHaveAttribute('aria-selected', 'true')
+  await expect(dialog).toContainText('Checking IDs')
+  await expect(dialog.getByRole('switch', { name: 'Raw log' })).not.toBeChecked()
+  expect(host.state.detailReads.some((path) => path.startsWith('tasks/logs'))).toBe(false)
+})
+
+test('a branch-only worktree loads its own changes and can retry in place', async ({ page }) => {
+  await openTools(page, 'worktrees')
+  host.state.failing.add('worktrees/diff')
+  const row = page.locator('.technical-row', { hasText: 'feature/notes' })
+  await row.getByRole('button', { name: 'Changes' }).click()
+  const dialog = page.getByRole('dialog', { name: 'feature/notes' })
+  await expect(dialog.getByRole('alert')).toContainText('Could not load changes')
+  host.state.failing.clear()
+  await dialog.getByRole('button', { name: 'Retry' }).click()
+  await expect(dialog).toContainText('1 files changed on this branch.')
+  await expect(dialog).toContainText('+branch notes')
+  expect(host.state.detailReads.at(-1)).toBe('worktrees/diff?branch=feature%2Fnotes')
+  await page.keyboard.press('Escape')
+  await expect(row.getByRole('button', { name: 'Changes' })).toBeFocused()
+})
+
+test('each Tasks deep link restores its tab and focused task on reload', async ({ page }) => {
+  await connect(page)
+  const tools = { board: undefined, flow: 'Transcripts and raw logs', worktrees: 'Worktrees' }
+  for (const [name, tool] of Object.entries(tools)) {
+    const params = 'tasks=' + name + '&milestone=m2&task=task-87&tab=checks'
+    await page.goto(host.address + '/#page=Tasks&' + params)
+    await page.reload()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
+    await expect(dialog.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    if (tool) await expect(page.locator('#technical-tool-title')).toHaveText(tool)
+    else await expect(page).toHaveURL(/milestone=m2/)
+  }
+})
+
+test('Agents hides Manage from viewers', async ({ page }) => {
+  await openTools(page, 'timeline', false)
+  await expect(page.locator('.next-models')).toBeVisible()
+  await expect(page.locator('.next-models').getByRole('button', { name: /Manage/ })).toHaveCount(0)
+})
+
+test('phone owners can find Add task guidance under Technical', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await openTools(page, 'add')
+  const add = page.getByRole('button', { name: 'Add task' })
+  await add.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('architect')
+  await expect(dialog).toContainText('terminal')
+  await expect(dialog.locator('code')).toHaveText('nativ task add "Task title"')
+  await dialog.getByRole('button', { name: 'Copy command' }).click()
+  await expect(dialog.getByRole('status')).toContainText(/Command copied|copy it manually/)
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+})
+
+test('Agents bars follow each window and keep the legend note', async ({ page }) => {
+  Object.assign(host.state, finishedActivity())
+  // Pinned after the run times are made, so a run that started 15 minutes ago never lands ahead.
+  await page.clock.setFixedTime(Date.now())
+  await openTools(page, 'timeline')
+  const bar = page.locator('.timeline-row').filter({ hasText: 'Stopped' }).locator('.time-bar')
+  const leftIn = async (window: string) => {
+    await page.getByRole('button', { name: window, exact: true }).click()
+    return bar.evaluate((el) => (el as HTMLElement).style.left)
+  }
+  const fifteen = await leftIn('15m')
+  const thirty = await leftIn('30m')
+  expect(parseFloat(fifteen)).toBe(0)
+  expect(parseFloat(thirty)).toBeGreaterThan(40)
+  await expect(page.locator('.timeline-row').filter({ hasText: 'Stopped' })).toContainText('Ended')
+  const label = page.locator('.time-axis time').first()
+  const box = await label.boundingBox()
+  expect(box!.height).toBeLessThan(30)
+  await expect(page.locator('.time-key')).toContainText('Start to last report')
+  await expect(page.locator('.time-key')).toContainText('A bar includes any pauses')
+})
+
+for (const size of sizes) {
+  test(`Agents rows put the icon left of three stacked lines at ${size.name}`, async ({ page }) => {
+    Object.assign(host.state, finishedActivity())
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await openTools(page, 'timeline')
+    const rows = page.locator('.timeline-row .run-identity')
+    await expect(rows.first()).toBeVisible()
+    for (const row of await rows.all()) {
+      const icon = (await row.locator('.mark').boundingBox())!
+      const lines = await row.locator('.run-text > *').all()
+      expect(lines).toHaveLength(3)
+      const boxes = await Promise.all(lines.map((line) => line.boundingBox()))
+      for (const box of boxes) {
+        expect(box!.x).toBeGreaterThanOrEqual(icon.x + icon.width)
+        expect(box!.x).toBeCloseTo(boxes[0]!.x, 0)
+      }
+      expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
+      expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y)
+    }
+    const card = (await page.locator('.monitor-runs').boundingBox())!
+    const note = (await page.locator('.time-key p').boundingBox())!
+    expect(note.y + note.height).toBeLessThan(card.y + card.height - 8)
+  })
+}
+
+test('Worktrees is project-wide and explains viewer access without a private read', async ({
+  page,
+}) => {
+  await openTools(page, 'worktrees')
+  await expect(page.locator('.technical-row')).toHaveCount(3)
+  const ownerReads = host.state.detailReads.length
+  await page.context().clearCookies()
+  await openTools(page, 'worktrees', false)
+  await expect(
+    page.getByText('Read-only. To change worktrees, run nativ studio in a terminal.'),
+  ).toBeVisible()
+  expect(host.state.detailReads.slice(ownerReads).some((path) => path.startsWith('worktrees'))).toBe(
+    false,
+  )
+})
+
+test('Flow keeps the prerequisite when only the waiting task matches the search', async ({
+  page,
+}) => {
+  // Only the waiting task has a run, so its Flow must still show the prerequisite above it.
+  host.state.lanes.push({
+    id: 'waiting-90',
+    kind: 'subagent',
+    status: 'active',
+    role: 'backend',
+    task: { id: 'task-90' },
+    model: 'gpt-5.2',
+    effort: 'high',
+    startedAt: new Date().toISOString(),
+    lastAt: new Date().toISOString(),
+    last: { text: 'raw tool output' },
+  })
+  await connect(page)
+  const sheet = await openRunDependencies(page, 'Add dev link CLI')
+  const group = sheet.getByRole('region', { name: 'Waiting on Validate worktree IDs' })
+  await expect(group).toContainText('task-87')
+  await expect(group).toContainText('task-90')
 })
