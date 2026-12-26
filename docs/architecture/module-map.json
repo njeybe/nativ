@@ -1,17 +1,8 @@
 {
   "version": 1,
-  "about": "Logical module map. Files stay where they are; src/modules/<name>/index.ts re-exports them. Layers: L0 state, L1 model, L2 guards, L3 execution, L4 use cases. Interfaces sit above L4.",
-  "layers": {
-    "L0": "state and leaves",
-    "L1": "workflow model",
-    "L2": "guards",
-    "L3": "execution",
-    "L4": "use cases"
-  },
+  "layout": "modular-monolith",
   "modules": {
     "state": {
-      "layer": "L0",
-      "part": "core",
       "owns": [
         "src/core/lock-manager.ts",
         "src/core/asset-dir.ts",
@@ -36,11 +27,13 @@
         "src/core/hooks/tool-names.ts",
         "src/scanner/**",
         "src/modules/state/**"
-      ]
+      ],
+      "entry": [
+        "src/modules/state/index.ts"
+      ],
+      "mayImport": []
     },
     "settings": {
-      "layer": "L0",
-      "part": "core",
       "owns": [
         "src/core/settings/load.ts",
         "src/core/settings/provider-ids.ts",
@@ -50,21 +43,42 @@
         "src/core/model-routing.ts",
         "src/core/prices.ts",
         "src/modules/settings/**"
+      ],
+      "entry": [
+        "src/modules/settings/index.ts"
+      ],
+      "mayImport": [
+        "state"
       ]
     },
     "db": {
-      "layer": "L0",
-      "part": "db",
-      "owns": ["src/db/**", "src/modules/db/**"]
+      "owns": [
+        "src/db/**",
+        "src/modules/db/**"
+      ],
+      "entry": [
+        "src/modules/db/index.ts"
+      ],
+      "mayImport": [
+        "state"
+      ]
     },
     "release": {
-      "layer": "L1",
-      "part": "core",
-      "owns": ["src/core/version.ts", "src/core/release/**", "src/modules/release/**"]
+      "owns": [
+        "src/core/version.ts",
+        "src/core/release/**",
+        "src/modules/release/**"
+      ],
+      "entry": [
+        "src/modules/release/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "plan",
+        "settings"
+      ]
     },
     "plan": {
-      "layer": "L1",
-      "part": "core",
       "owns": [
         "src/core/plan-status.ts",
         "src/core/task-claims.ts",
@@ -73,17 +87,31 @@
         "src/core/skills/**",
         "src/core/acceptance-map/**",
         "src/modules/plan/**"
+      ],
+      "entry": [
+        "src/modules/plan/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "learning"
       ]
     },
     "learning": {
-      "layer": "L1",
-      "part": "core",
-      "owns": ["src/core/learnings.ts", "src/core/lessons/**", "src/modules/learning/**"]
+      "owns": [
+        "src/core/learnings.ts",
+        "src/core/lessons/**",
+        "src/modules/learning/**"
+      ],
+      "entry": [
+        "src/modules/learning/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings"
+      ]
     },
     "insights": {
-      "layer": "L1",
-      "part": "core",
-      "optionalParts": { "evals": ["src/golden/**"] },
       "owns": [
         "src/core/activity/attempt-facts.ts",
         "src/core/activity/event-log.ts",
@@ -100,11 +128,17 @@
         "src/core/task-size.ts",
         "src/golden/**",
         "src/modules/insights/**"
+      ],
+      "entry": [
+        "src/modules/insights/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "plan"
       ]
     },
     "governance": {
-      "layer": "L1",
-      "part": "core",
       "owns": [
         "src/core/review-digest.ts",
         "src/core/release-classify.ts",
@@ -134,22 +168,36 @@
         "src/governor/store.ts",
         "src/governor/types.ts",
         "src/modules/governance/**"
+      ],
+      "entry": [
+        "src/modules/governance/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "plan",
+        "learning",
+        "insights"
       ]
     },
     "setup": {
-      "layer": "L1",
-      "part": "core",
       "owns": [
         "src/core/setup/**",
         "src/core/setup-assets.ts",
         "src/core/legacy-templates.ts",
         "src/core/harness-integrity.ts",
         "src/modules/setup/**"
+      ],
+      "entry": [
+        "src/modules/setup/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "release"
       ]
     },
     "guards": {
-      "layer": "L2",
-      "part": "core",
       "owns": [
         "src/core/notify.ts",
         "src/core/grants.ts",
@@ -184,11 +232,19 @@
         "src/core/contract-drift/**",
         "src/core/rules/**",
         "src/modules/guards/**"
+      ],
+      "entry": [
+        "src/modules/guards/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "plan",
+        "governance",
+        "insights"
       ]
     },
     "gate": {
-      "layer": "L2",
-      "part": "core",
       "owns": [
         "src/core/verifier.ts",
         "src/core/verifier/**",
@@ -204,28 +260,42 @@
         "src/governor/circuit-breaker.ts",
         "src/governor/test-integrity.ts",
         "src/modules/gate/**"
+      ],
+      "entry": [
+        "src/modules/gate/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "plan",
+        "governance",
+        "insights",
+        "guards"
       ]
     },
     "app": {
-      "layer": "L4",
-      "part": "core",
-      "owns": ["src/app/**", "src/modules/app/**", "src/core/routing-shadow.ts"]
+      "owns": [
+        "src/app/**",
+        "src/modules/app/**",
+        "src/core/routing-shadow.ts"
+      ],
+      "entry": [
+        "src/modules/app/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "release",
+        "plan",
+        "learning",
+        "insights",
+        "governance",
+        "setup",
+        "guards",
+        "gate"
+      ]
     },
     "contracts": {
-      "layer": "L2",
-      "part": "contracts",
-      "optionalParts": {
-        "design": ["src/core/design-rules.ts"],
-        "style": [
-          "src/core/style/conflicts.ts",
-          "src/core/style/formatters.ts",
-          "src/core/style/style-health.ts",
-          "src/core/style/style-scan.ts",
-          "src/core/style/style-slice.ts",
-          "src/core/style/style-sources.ts",
-          "src/core/style/style-store.ts"
-        ]
-      },
       "owns": [
         "src/governor/index.ts",
         "src/governor/evaluator.ts",
@@ -248,11 +318,21 @@
         "src/core/test-gen-run.ts",
         "src/governor/propose-patch.ts",
         "src/modules/contracts/**"
+      ],
+      "entry": [
+        "src/modules/contracts/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "plan",
+        "governance",
+        "insights",
+        "guards",
+        "gate"
       ]
     },
     "execution": {
-      "layer": "L3",
-      "part": "queue",
       "owns": [
         "src/runner/**",
         "src/providers/**",
@@ -265,16 +345,33 @@
         "src/core/review/review-run.ts",
         "src/core/activity/transcript-capture.ts",
         "src/modules/execution/**"
+      ],
+      "entry": [
+        "src/modules/execution/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "plan",
+        "learning",
+        "insights",
+        "governance",
+        "setup",
+        "guards",
+        "gate",
+        "contracts"
       ]
     },
     "studio-api": {
-      "layer": "L0",
-      "part": "studio",
-      "owns": ["src/modules/studio-api/**"]
+      "owns": [
+        "src/modules/studio-api/**"
+      ],
+      "entry": [
+        "src/modules/studio-api/index.ts"
+      ],
+      "mayImport": []
     },
     "studio": {
-      "layer": "L4",
-      "part": "studio",
       "owns": [
         "src/server/activity-feed.ts",
         "src/server/cli-runner.ts",
@@ -283,94 +380,77 @@
         "src/server/plan-utils.ts",
         "src/server/studio-session.ts",
         "src/modules/studio/**"
+      ],
+      "entry": [
+        "src/modules/studio/index.ts"
+      ],
+      "mayImport": [
+        "state",
+        "settings",
+        "db",
+        "release",
+        "plan",
+        "learning",
+        "insights",
+        "governance",
+        "setup",
+        "guards",
+        "gate",
+        "contracts",
+        "execution",
+        "app"
       ]
-    }
-  },
-  "groups": {
+    },
     "cli": {
-      "kind": "interface",
-      "owns": ["src/index.ts", "src/commands/**"],
-      "except": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts", "src/commands/hook-stop.ts", "src/commands/hook-payload.ts"]
+      "owns": [
+        "src/index.ts",
+        "src/commands/**"
+      ],
+      "except": [
+        "src/commands/hook.ts",
+        "src/commands/hook-event.ts",
+        "src/commands/hook-inbox.ts",
+        "src/commands/hook-stop.ts",
+        "src/commands/hook-payload.ts"
+      ],
+      "mayImport": "*"
     },
     "hooks": {
-      "kind": "interface",
-      "owns": ["src/commands/hook.ts", "src/commands/hook-event.ts", "src/commands/hook-inbox.ts", "src/commands/hook-stop.ts", "src/commands/hook-payload.ts"]
+      "owns": [
+        "src/commands/hook.ts",
+        "src/commands/hook-event.ts",
+        "src/commands/hook-inbox.ts",
+        "src/commands/hook-stop.ts",
+        "src/commands/hook-payload.ts"
+      ],
+      "mayImport": "*"
     },
     "mcp": {
-      "kind": "interface",
-      "owns": ["src/mcp/**"]
+      "owns": [
+        "src/mcp/**"
+      ],
+      "mayImport": "*"
     },
     "studio-routes": {
-      "kind": "interface",
       "owns": [
         "src/server/routes/**",
         "src/server/studio-server.ts",
         "src/server/studio-ui.ts",
         "src/server/studio-ui/**"
-      ]
+      ],
+      "mayImport": "*"
     },
     "bench": {
-      "kind": "tool",
-      "owns": ["src/core/benchmark.ts"]
+      "owns": [
+        "src/core/benchmark.ts"
+      ],
+      "mayImport": "*"
     },
     "tools": {
-      "kind": "tool",
-      "owns": ["src/tools/**"]
+      "owns": [
+        "src/tools/**"
+      ],
+      "mayImport": "*"
     }
-  },
-  "allowedEdges": {
-    "state": [],
-    "studio-api": [],
-    "settings": ["state"],
-    "db": ["state"],
-    "release": ["state", "plan", "settings"],
-    "plan": ["state", "settings", "learning"],
-    "learning": ["state", "settings"],
-    "insights": ["state", "settings", "plan"],
-    "governance": ["state", "settings", "plan", "learning", "insights"],
-    "setup": ["state", "settings", "release"],
-    "guards": ["state", "settings", "plan", "governance", "insights"],
-    "gate": ["state", "settings", "plan", "governance", "insights", "guards"],
-    "contracts": ["state", "settings", "plan", "governance", "insights", "guards", "gate"],
-    "app": [
-      "state", "settings", "release", "plan", "learning", "insights", "governance", "setup", "guards", "gate"
-    ],
-    "execution": [
-      "state", "settings", "plan", "learning", "insights", "governance", "setup",
-      "guards", "gate", "contracts"
-    ],
-    "studio": [
-      "state", "settings", "db", "release", "plan", "learning", "insights", "governance",
-      "setup", "guards", "gate", "contracts", "execution", "app"
-    ]
-  },
-  "groupEdges": {
-    "interface": "any module or tool",
-    "tool": "any module"
-  },
-  "interfaceEdgesReported": {
-    "note": "Interface-to-interface edges are reported separately, not as module cycles, until milestone 5.",
-    "edges": [["cli", "mcp"], ["cli", "studio-routes"]]
-  },
-  "stateOwners": {
-    ".ai/master_plan.json": "plan",
-    ".ai/escalation.json": "governance",
-    ".ai/db_schema.json": "contracts",
-    ".ai/api_contracts.json": "contracts",
-    ".ai/plan_changes.json": "governance",
-    ".ai/owner_shadow.jsonl": "insights",
-    ".ai/learnings.json": "learning",
-    ".ai/code_style.json": "contracts",
-    ".ai/review_digest.json": "governance",
-    ".nativ/config.json": "settings",
-    ".nativ/telemetry.json": "insights",
-    ".claude/settings.json": "setup"
-  },
-  "undoOwners": {
-    "lesson": "learning",
-    "plan_change": "governance",
-    "style": "contracts",
-    "escalation": "governance",
-    "task_add": "plan"
   }
 }
