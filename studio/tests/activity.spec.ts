@@ -97,11 +97,13 @@ test('the report period is switched with the keyboard', async ({
   await expect(page.locator('.report-card')).toBeVisible()
 })
 
-test('a read-only viewer sees the owner-only notice in Reports', async ({ page }) => {
+test('a read-only viewer sees how to view reports in Reports', async ({ page }) => {
   await connect(page)
   await nav(page, 'Activity').click()
   await page.getByRole('tab', { name: 'Reports' }).click()
-  await expect(page.getByText('Reports are available to the project owner only.')).toBeVisible()
+  await expect(
+    page.getByText('Read-only. To view reports, run nativ studio in a terminal.'),
+  ).toBeVisible()
 })
 
 test('the Activity sections fit a 390 px phone without horizontal scroll', async ({ page }) => {

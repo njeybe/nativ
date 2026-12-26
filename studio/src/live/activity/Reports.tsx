@@ -179,7 +179,7 @@ export function Reports({ view }: Props) {
         <Notice>Reports are not saved in this browser. Reconnect to read them.</Notice>
       )}
       {!needsMilestone && answer?.failed === 'owner' && (
-        <Notice>Reports are available to the project owner only.</Notice>
+        <Notice>Read-only. To view reports, run nativ studio in a terminal.</Notice>
       )}
       {!needsMilestone && !offline && answer?.failed === 'error' && (
         <Notice error>

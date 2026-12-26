@@ -13,6 +13,7 @@
 
 .activity-card {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 24px;
   padding: 0 clamp(17px, 2.6vw, 32px);
   min-width: 0;
@@ -135,7 +136,7 @@ button.update-row:hover {
 
 .decision-row .technical {
   grid-column: 1 / -1;
-  border-top: 1px dashed var(--line);
+  margin-top: -18px;
 }
 
 .technical summary {
@@ -332,18 +333,21 @@ button.update-row:hover {
   display: flex;
   width: max-content;
   gap: 3px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .activity-page .switcher button {
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 22px;
+  border-radius: 20px;
   font-size: 14px;
   color: var(--soft);
 }
 
 .activity-page .switcher button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--ink) 14%, var(--surface));
+  background: color-mix(in srgb, var(--ink) 11%, var(--surface));
   color: var(--ink);
 }
 
@@ -393,4 +397,27 @@ button.update-row:hover {
 
 .activity-page .fact dd {
   text-align: left;
+}
+
+.activity-page .fact dd p {
+  color: inherit;
+}
+
+.activity-page .tabs-content {
+  margin-top: 21px;
+}
+
+.update-row:last-child,
+.decision-row:last-child {
+  padding-bottom: 20px;
+}
+
+.report-card .fact:last-child {
+  padding-bottom: 26px;
+}
+
+@media (max-width: 680px) {
+  .activity-page .tabs-content {
+    margin-top: 16px;
+  }
 }
