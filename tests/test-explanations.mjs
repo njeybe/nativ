@@ -25,7 +25,43 @@ assert.deepEqual(checkExplanation(plain), []);
 assert.deepEqual(checkExplanation(withField('advice', 'none')), []);
 assert.equal(checkExplanation(null)[0].field, 'explanation');
 
-// Text a business owner cannot read is refused, and the message says what to write.
+// Everyday sentences pass: brand names, dates, prices, percentages, web and e-mail addresses,
+// version words, names with apostrophes or capitals, accented words, and everyday "gate" and "baseline".
+const everyday = [
+  'Customers can pay with an iPhone.',
+  'The shop sells the new iPad Air.',
+  'Owners can read reports on an iPod or iPad.',
+  'Updates the iOS app for every shopper.',
+  'Syncs photos through iCloud.',
+  'Sends the receipt by iMessage.',
+  'Lists the item on eBay.',
+  'Sells eSIM plans to travelers.',
+  'Adds the eBook to the catalog.',
+  'Works on macOS and watchOS.',
+  'Supports iPhones and iPads at the counter.',
+  "Shows the price on the shopper's iPhone screen.",
+  'Support runs 24/7/365 at $12.50 per month.',
+  'Books the event for 12/24/2026.',
+  'Raises the fee by 8% this year.',
+  'Ships to the card address and/or the store.',
+  'Customers can visit shop.example.com to buy online.',
+  'Send questions to help@shop.example.com.',
+  'Keep version 2 of the price list.',
+  "Ask O'Neill and McDonald to confirm the order.",
+  'Kumusta po! Salamat sa inyong pagbili.',
+  'Confirm the order for mañana at the café.',
+  'The gate for the parking lot stays open.',
+  'Staff check the gate at the airport.',
+  'The event starts at the garden gate.',
+  'The baseline sales figure stays the same.',
+  'The team sets the baseline budget for next year.',
+  'Ask for the price of 3 bags.',
+];
+for (const text of everyday) {
+  assert.deepEqual(fieldsOf(withField('yesEffect', text)), [], text);
+}
+
+// Technical text is refused, and the message says what to write.
 const jargon = {
   'task id': 'Ready after task-12 is done.',
   'file name': 'Changes the file cart-merge.ts.',
@@ -35,16 +71,32 @@ const jargon = {
   flag: 'Runs with --force on.',
   call: 'Calls mergeCarts() on sign-in.',
   'commit hash': 'Matches commit 3fa9c21b.',
-  'internal word': 'Changes the checkout gate.',
   'file path': 'Changes src/cart/merge.ts files.',
+  'folder path': 'Updates src/shop/cart/index.ts.',
+  'gate passes': 'Changes the order after the gate passes.',
+  'quality gate': 'Runs the quality gate before sign-in.',
+  'verification gate': 'Needs the verification gate to pass.',
+  'completion gate': 'Run the completion gate first.',
+  'rules baseline': 'Updates the rules baseline.',
+  'baseline violations': 'Clears the baseline violations list.',
+  schema: 'Uses the database schema for orders.',
+  regex: 'Runs the regex on the input.',
+  'api contract': 'Sends the API contract to the shop.',
+  cli: 'Calls the CLI to sync the order.',
+  worktree: 'Re-runs the worktree merge.',
+  'verify command': 'Sets the verify command to npm test.',
+  'target files': 'Adds it to target files.',
+  refactor: 'Refactor the cart code.',
 };
 for (const [name, text] of Object.entries(jargon)) {
   const errors = checkExplanation(withField('yesEffect', text));
   assert.deepEqual(errors.map((e) => e.field), ['yesEffect'], name);
   assert.match(errors[0].message, /Describe it in plain words|internal term/, name);
+  assert.doesNotMatch(errors[0].message, /^yesEffect/, name);
 }
 assert.deepEqual(fieldsOf(withField('yesEffect', 'Keeps the cart for the shopper.')), []);
-assert.match(checkExplanation(withField('noEffect', 'The gate stays closed.'))[0].message, /gate/);
+assert.deepEqual(fieldsOf(withField('noEffect', 'The gate stays closed.')), []);
+assert.match(checkExplanation(withField('noEffect', 'The gate passes after each save.'))[0].message, /gate/);
 
 // Labels name the action, differ, and are not the generic words.
 assert.deepEqual(fieldsOf(withField('yesLabel', 'Approve')), ['yesLabel']);
