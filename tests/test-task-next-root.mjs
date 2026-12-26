@@ -11,6 +11,8 @@ import { buildStyleSlice } from '../src/core/style/style-slice.ts';
 import { taskEscalationHistory } from '../src/modules/governance/escalation-store.ts';
 import { readEvents } from '../src/core/activity/event-log.ts';
 import { resolveState, statePath } from '../src/modules/state/state-paths.ts';
+import { runTaskNext } from '../src/commands/task/task-query.ts';
+import { NO_ECOSYSTEM_CHECK } from '../src/scanner/detectors/ecosystem-detector.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-next-root-'));
 process.env.NATIV_HOME = path.join(tmp, 'home');
@@ -89,4 +91,27 @@ assert.equal(next.priorEscalations[0].id, 'esc-01');
 const shadows = readEvents(root).events
   .filter((e) => e.kind === 'task' && e.data.action === 'routing_shadow');
 assert.equal(shadows.length, 1);
+
+// task next flags a starter check in its JSON and text, and says nothing once a real check is set
+async function nextOutput(json, verificationCommand) {
+  const starter = { ...task, id: 'p1', title: 'Starter', verificationCommand };
+  const milestones = [{ id: 'm1', name: 'One', status: 'in_progress', tasks: [starter] }];
+  fs.writeFileSync(statePath(location, 'plan'), JSON.stringify({ ...plan, milestones }));
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (...args) => lines.push(args.join(' '));
+  try {
+    await runTaskNext(root, { json, task: 'p1' });
+  } finally {
+    console.log = originalLog;
+  }
+  return lines.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
+}
+const warnText = /No real check found/;
+const starterJson = JSON.parse(await nextOutput(true, NO_ECOSYSTEM_CHECK));
+assert.match(starterJson.checkWarning, warnText);
+assert.match(await nextOutput(false, NO_ECOSYSTEM_CHECK), warnText);
+const realJson = JSON.parse(await nextOutput(true, 'npm test'));
+assert.equal(realJson.checkWarning, undefined);
+assert.doesNotMatch(await nextOutput(false, 'npm test'), warnText);
 console.log('task next root: ok');
