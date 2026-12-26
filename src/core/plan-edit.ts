@@ -123,7 +123,9 @@ function unclaim(task: MasterPlanTask): void {
 /** Adds the draft to the open milestone; the id is the proposed one unless it is taken now. */
 function addDraftTask(plan: MasterPlan, r: PlanChange, draft: TaskDraft): void {
   const id = freeTaskId(plan, r.taskId);
-  openMilestone(plan)!.tasks.push({ ...structuredClone(draft), id, status: 'pending' });
+  const task = { ...structuredClone(draft), id, status: 'pending' as const };
+  if (task.refactor) task.refactor.changeId = r.id;
+  openMilestone(plan)!.tasks.push(task);
   r.effects = { rewired: [], addedTaskId: id };
 }
 

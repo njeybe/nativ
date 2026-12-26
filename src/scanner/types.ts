@@ -247,12 +247,16 @@ export type FixReason = (typeof FIX_REASONS)[number];
 export interface TaskRefactor {
   file: string;
   module?: string;
+  /** The plan change that added this task, so a retried approval finds it instead of adding it again. */
+  changeId?: string;
 }
 
 function isTaskRefactor(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
   const r = value as Record<string, unknown>;
-  return typeof r.file === 'string' && (r.module === undefined || typeof r.module === 'string');
+  return typeof r.file === 'string'
+    && (r.module === undefined || typeof r.module === 'string')
+    && (r.changeId === undefined || typeof r.changeId === 'string');
 }
 
 export interface TaskFix {
