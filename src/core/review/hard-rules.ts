@@ -41,7 +41,20 @@ export type HardRuleResult =
   | { result: 'human'; rule: string; reason: ReviewReason; note?: string }
   | { result: 'reject'; rule: string; reason: ReviewReason };
 
-const DESTRUCTIVE = /drop\s+table|drop\s+column|delete|truncate|destructive/i;
+// A database change is a verb and an object in one sentence, or one of these words or marks.
+const DB_VERB = /\b(drops?|dropp(?:ed|ing)|deletes?|deleted|deleting|removes?|removed|removing)\b/i;
+const DB_OBJECT_WORDS = [
+  'tables?', 'columns?', 'rows?', 'records?', 'index(?:es)?', 'indices', 'constraints?', 'databases?',
+  'schemas?', 'migrations?', 'fields?', 'collections?', '(?:customer|user|production|stored|live) data',
+];
+const DB_OBJECT = new RegExp(`\\b(?:${DB_OBJECT_WORDS.join('|')})\\b`, 'i');
+// Matched in the whole text, line breaks included: the old rule's phrases, and the bare words and marks.
+const DB_WORD =
+  /drop\s+table|drop\s+column|truncat(?:e|es|ed|ing)|destructive|delete\s+from|\[(?:DROPPED|DESTRUCTIVE)\]/i;
+// A file path names a source file, not a database object.
+const FILE_PATH = /[\w.-]*\/[\w./-]*\.[a-z]{1,5}\b|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|sql|css|html|ya?ml)\b/gi;
+// A sentence ends at a blank line, or at . ! ? before whitespace and a capital letter.
+const SENTENCE_END = /\n\s*\n|[.!?]+\s+(?=[A-Z])/;
 const REVIEW_OK: HardRuleResult = { result: 'review' };
 
 // An unreadable reply is no decision, so these two holds may be reviewed again.
@@ -133,9 +146,20 @@ function scopeRule(r: ReviewRecord): HardRuleResult | null {
   return { result: 'reject', rule: 'H5', reason: 'unsafe-scope' };
 }
 
+function databaseChange(text: string): boolean {
+  if (DB_WORD.test(text)) return true;
+  const prose = text.replace(FILE_PATH, ' ');
+  return prose.split(SENTENCE_END).some((s) => DB_VERB.test(s) && DB_OBJECT.test(s));
+}
+
 function sendsToOwner(e: EscalationReview): boolean {
   const owned = e.classification === 'REQUIRE_HUMAN_DECISION' || e.type === 'missing_credential';
-  return owned || DESTRUCTIVE.test(e.details ?? '');
+  return owned || databaseChange(e.details ?? '');
+}
+
+/** True when the owner must decide this escalation (H6). Triage, settle and plan holds all use it. */
+export function escalationNeedsOwner(e: Record<string, any>): boolean {
+  return sendsToOwner(asEscalation(e));
 }
 
 const OWNER = { result: 'human' as const, rule: 'H6', reason: 'needs-owner' as const };
@@ -152,12 +176,16 @@ export function asEscalation(e: Record<string, any>): EscalationReview {
   return { ...(e as EscalationReview), hasPatch: !!e.proposedPatch, classification: known ? raw : undefined };
 }
 
+/** The pending escalation on a task that the owner must decide, when there is one. */
+export function ownerEscalation(root: string, taskId: string): EscalationRecord | undefined {
+  return loadEscalationFile(root, path.basename(root)).escalations.find(
+    (e) => e.taskId === taskId && e.status === 'pending_review' && escalationNeedsOwner(e),
+  );
+}
+
 /** H9: a plan change is held when H6 would send a pending escalation on its task to the owner. */
 export function ownerHoldsTask(root: string, taskId: string): boolean {
-  const open = loadEscalationFile(root, path.basename(root)).escalations;
-  return open.some(
-    (e) => e.taskId === taskId && e.status === 'pending_review' && sendsToOwner(asEscalation(e)),
-  );
+  return ownerEscalation(root, taskId) !== undefined;
 }
 
 function planOwnerRule(root: string, r: ReviewRecord): HardRuleResult | null {

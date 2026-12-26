@@ -3,7 +3,7 @@ import * as escalationStore from '../modules/governance/escalation-store.js';
 import { resolveRole } from '../modules/settings/index.js';
 import { humanOnlyRelease } from './attempts.js';
 import { editPlanDirect, isRefusal, ownerHeld } from './plan-changes.js';
-import { ownerHoldsTask } from './review/hard-rules.js';
+import { escalationNeedsOwner, ownerEscalation } from './review/hard-rules.js';
 import { indexPlan } from './plan-change-checks.js';
 import { appendDigest } from './review-digest.js';
 import type { Decider } from './decider.js';
@@ -37,7 +37,8 @@ function releaseGuard(root: string, taskId: string, humanOnly = 'only a person m
   const plan = readPlan(root);
   const task: MasterPlanTask | undefined = plan ? indexPlan(plan).live.get(taskId) : undefined;
   if (!task) return `No task ${taskId} in the plan.`;
-  if (ownerHoldsTask(root, taskId)) return ownerHeld(taskId);
+  const held = ownerEscalation(root, taskId);
+  if (held) return ownerHeld(taskId, held.id);
   const me = process.env.NATIV_AGENT_ID;
   if (me && task.claimedBy === me) return `${taskId} is claimed by you, so you cannot release it.`;
   if (task.status !== 'blocked') return `${taskId} is ${task.status}, not blocked, so it cannot be released.`;
@@ -90,6 +91,9 @@ function settleGuard(root: string, input: SettleInput, rec?: EscalationRecord): 
   if (rec.status !== 'pending_review') return `${rec.id} is ${rec.status}, not pending review.`;
   if ((rec.stage ?? 'architect') !== 'pm') return `${rec.id} is for the architect, not the PM.`;
   if (rec.type === 'missing_credential') return `${rec.id} needs the owner; the PM cannot settle it.`;
+  if (input.to !== 'architect' && escalationNeedsOwner(rec)) {
+    return `${rec.id} is for the owner, so the PM cannot settle it: the owner runs "nativ triage ${rec.id}".`;
+  }
   if (input.release && input.to !== 'architect') return releaseGuard(root, rec.taskId, SETTLE_HUMAN_ONLY);
   return null;
 }

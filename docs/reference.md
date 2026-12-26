@@ -1208,7 +1208,7 @@ The architect settles an escalation with a written note. `--release` also moves 
 nativ escalation settle <escId> --notes "<how it was settled>" [--release] [--to architect] [--json]
 ```
 
-`settle` takes the same `--notes` and `--release`. With `--release` it moves the escalated task from blocked back to pending, unless the task is locked after three attempts: then only you, or an active [owner delegation](#owner-delegation), may release it. `--to architect` passes the escalation on instead.
+`settle` takes the same `--notes` and `--release`. With `--release` it moves the escalated task from blocked back to pending, unless the task is locked after three attempts: then only you, or an active [owner delegation](#owner-delegation), may release it. `--to architect` passes the escalation on instead. An escalation that is for you (a database change, a credential) is refused here with or without `--release`: run `nativ triage <escId>` instead.
 
 #### `nativ triage`
 
@@ -1225,7 +1225,7 @@ nativ triage [escalationId] [targetDir] [options]
 | `--threshold <policy>` | `safe_contracts_only` (default) or `all_non_destructive` |
 | `--json` | Output evaluations as JSON (no prompts) |
 
-`--all` lists each escalation it skips, with the reason. Escalations still at the project manager stage are not triaged: the project manager settles them or passes them on. Escalations already past architect review stay out of `--all`.
+`--all` lists each escalation it skips, with the reason. Escalations still at the project manager stage are not triaged: the project manager settles them or passes them on. One that is for you is the exception: `nativ triage <escId>` accepts it by id, and `--all` gives that command as its reason. Escalations already past architect review stay out of `--all`.
 
 When an escalation is settled, its resolution notes reach the next worker on that task as `priorEscalations`.
 

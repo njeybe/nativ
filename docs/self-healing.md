@@ -30,7 +30,7 @@ nativ climbs this ladder and stops at the first rung that fixes the problem. Onl
 
 ## When nativ needs you
 
-You get a four-part decision card: what the user would see, why it happened, what is affected, and your options. Answer it with `nativ triage <escalationId>` or in Studio's Self-Healing tab. Routine proposals are decided by another agent first; their outcomes appear in `nativ digest`.
+You get a four-part decision card: what the user would see, why it happened, what is affected, and your options. Answer it with `nativ triage <escalationId>` or in Studio's Self-Healing tab. The project manager cannot settle an escalation that is for you, even with `--release`; the command is the same. Routine proposals are decided by another agent first; their outcomes appear in `nativ digest`.
 
 The agent reviews are a convention backed by code, not a sandbox. Read the limits in [Agent review and the digest](reference.md#agent-review-and-the-digest).
 

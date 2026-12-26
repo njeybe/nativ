@@ -1,0 +1,146 @@
+// An owner-held escalation names a command that works: triage by id, or the owner's release.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { escalationNeedsOwner } from '../dist/core/review/hard-rules.js';
+import { settleEscalation } from '../dist/core/architect-edits.js';
+import { ownerHeld } from '../dist/core/plan-edit.js';
+import { skippedEscalations } from '../dist/runner/triage-run.js';
+import { triageBlocker } from '../dist/runner/triage-store.js';
+
+const task = (id) => ({
+  id, title: id, description: '', assignedSubagent: 'backend', dependencies: [], targetFiles: ['a.ts'],
+  status: 'blocked', verificationCommand: 'true',
+});
+function setup(escalations) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-way-out-'));
+  fs.mkdirSync(path.join(root, '.ai'));
+  fs.writeFileSync(path.join(root, '.ai', 'master_plan.json'), JSON.stringify({
+    version: '1.0.0', projectName: 'd', lastUpdated: 'x', overallStatus: 'in_progress', activeMilestoneId: 'm1',
+    milestones: [{ id: 'm1', name: 'M', status: 'in_progress', tasks: [task('t1')] }],
+  }));
+  fs.writeFileSync(path.join(root, '.ai', 'escalation.json'), JSON.stringify({
+    version: '1', projectName: 'd', lastUpdated: 'x', escalations,
+  }));
+  return root;
+}
+const base = { taskId: 't1', type: 'schema_flaw', summary: 's', status: 'pending_review', stage: 'pm' };
+const ownerHeldPm = { ...base, id: 'esc-1', classification: 'REQUIRE_HUMAN_DECISION' };
+const ordinaryPm = { ...base, id: 'esc-2', details: 'a plan note' };
+const settle = (root, escalationId, extra = {}) => settleEscalation(root, {
+  escalationId, notes: 'settled', ...extra,
+});
+const saved = { ...process.env };
+
+try {
+  delete process.env.NATIV_RUN_ID;
+  process.env.NATIV_AGENT_ID = 'me';
+
+  // Triage: an owner-held pm-stage escalation is accepted by id; an ordinary one is refused.
+  const root = setup([ownerHeldPm, ordinaryPm]);
+  assert.equal(triageBlocker(root, 'esc-1'), null);
+  assert.match(triageBlocker(root, 'esc-2'), /stage pm/);
+
+  // The --all report names the owner's command for the held one.
+  const skipped = skippedEscalations(root);
+  const forOwner = skipped.find((s) => s.escalationId === 'esc-1');
+  assert.match(forOwner.reason, /for the owner/);
+  assert.match(forOwner.reason, /nativ triage esc-1/);
+  assert.match(skipped.find((s) => s.escalationId === 'esc-2').reason, /PM settles it first/);
+
+  // Settle: refused with and without release, and each refusal names the owner's command.
+  for (const extra of [{}, { release: true }]) {
+    const refused = settle(root, 'esc-1', extra);
+    assert.equal(refused.ok, false);
+    assert.match(refused.message, /nativ triage esc-1/);
+  }
+  assert.equal(fs.readFileSync(path.join(root, '.ai', 'escalation.json'), 'utf8').includes('"resolved"'), false);
+  assert.equal(settle(root, 'esc-1', { to: 'architect' }).ok, true);
+
+  // An ordinary pm-stage escalation still settles for the project manager.
+  assert.equal(settle(setup([ordinaryPm]), 'esc-2').ok, true);
+
+  // The plan hold names the escalation id and the owner's two ways out.
+  const held = ownerHeld('t1', 'esc-1');
+  assert.match(held, /only the owner can decide/);
+  assert.match(held, /nativ triage esc-1/);
+  assert.match(held, /--release/);
+  assert.match(ownerHeld('t1'), /nativ triage <escalation id>/);
+
+  // Word list: database changes are held, source-file deletions are not.
+  const dbSentences = [
+    'Drop the users table before the rerun.',
+    'The old column was dropped from the orders table.',
+    'We are dropping the legacy index on sessions.',
+    'Delete from the audit rows before the migration.',
+    'The script deletes the stale records in the database.',
+    'Removing the constraint breaks the schema.',
+    'They removed every row from the invoices table.',
+    'Truncate the logs.',
+    'This change is destructive to the schema.',
+    'Mark it [DROPPED] in the plan.',
+    'Remove the column named email.',
+    'Deleting the migrations folder loses history.',
+    'DROP TABLE users',
+    'A schema is deleted when the project is reset.',
+    'The table was removed in the last run.',
+    'Delete the stale comment. Drop the users table.',
+    'DROP\nTABLE users',
+    'we must delete\nthe email column',
+    'delete e.g. the email column',
+    'Truncates the cache.',
+    'The job truncated the export.',
+    'truncating logs',
+    'Delete `users` table',
+    'drop public.users table',
+    'drop index idx_a',
+    'remove indices',
+    'Remove the field from the form.',
+    'Delete the old collections.',
+    'Delete the customer data before the run.',
+    'delete production data',
+    'Keep the live data safe, then delete user data.',
+  ];
+  for (const details of dbSentences) {
+    assert.equal(escalationNeedsOwner({ details }), true, details);
+  }
+
+  const sourceSentences = [
+    'Delete the old helper in studio/src/data/tasks.ts.',
+    'Remove src/db/schema.ts because nothing imports it.',
+    'Delete tests/test-old.mjs.',
+    'Drop the unused import from src/core/plan-edit.ts.',
+    'Remove the dead branch in src/runner/triage-run.ts.',
+    'Deleting a source file is fine if the build passes.',
+    'Remove the stale comment in src/app/index.ts.',
+    'Delete the file src/db/schema.ts.',
+    'Remove the schema.ts file.',
+    'Drop the old helper from src/core/review/hard-rules.ts.',
+    'Delete the temporary script in src/scripts/cleanup.ts.',
+    'Remove the unused variable and keep the tests.',
+    'Deleting studio/src/data breaks typecheck, because stories/Fields.stories.tsx imports models from src/data/models',
+    'delete the unused stories files',
+    'remove the old example data',
+    'Delete the example data files in studio/src/data.',
+  ];
+  for (const details of sourceSentences) {
+    assert.equal(escalationNeedsOwner({ details }), false, details);
+  }
+
+  // Every text the old rule matched stays held, line breaks included.
+  const OLD_RULE = /drop\s+table|drop\s+column|truncate|destructive/i;
+  const oldMatched = [
+    'drop table users', 'drop\ntable users', 'drop\n\ntable users', 'DROP   COLUMN email',
+    'drop\tcolumn email', 'Truncate the logs', 'the truncated rows', 'truncates the cache',
+    'destructive to the schema', 'nondestructive change', 'We\n\ndrop\n\ncolumn x',
+    'we must drop\ncolumn x', 'the job\n\ntruncate', 'an\n\ndestructive step',
+  ];
+  for (const details of oldMatched) {
+    assert.equal(OLD_RULE.test(details), true, `old rule matches ${JSON.stringify(details)}`);
+    assert.equal(escalationNeedsOwner({ details }), true, JSON.stringify(details));
+  }
+} finally {
+  process.env = saved;
+}
+console.log('owner escalation way out ok');
