@@ -1,6 +1,6 @@
 // Root help: a short grouped view, plus advanced and full listings built from the command records.
 import type { Command } from 'commander';
-import type { CommandRecord } from './types.js';
+import type { CliSpec, CommandRecord } from './types.js';
 
 type Entry = [name: string, summary: string];
 
@@ -45,10 +45,16 @@ function rootHelp(program: Command): string {
   return `${lines.join('\n')}\n`;
 }
 
+function aliasNote(cli: CliSpec, alias: string, parent: string[]): string {
+  const name = [...parent, alias].join(' ');
+  return cli.aliasReplacedBy?.[alias] ? `deprecated alias: ${name}` : `alias: ${name}`;
+}
+
 function entryOf(record: CommandRecord): Entry {
   const cli = record.cli!;
   const parent = cli.path.slice(0, -1);
-  const notes = (cli.aliases ?? []).map((alias) => `alias: ${[...parent, alias].join(' ')}`);
+  const notes = (cli.aliases ?? []).map((alias) => aliasNote(cli, alias, parent));
+  if (cli.replacedBy) notes.unshift(`deprecated: use ${cli.replacedBy}`);
   if (cli.isDefault) notes.push(`also: ${parent.join(' ')}`);
   const suffix = notes.length ? ` (${notes.join(', ')})` : '';
   return [[...parent, cli.usage].join(' '), `${cli.description}${suffix}`];

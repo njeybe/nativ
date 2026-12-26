@@ -135,7 +135,7 @@ const NODE_SUITES = [
 const TSX_SUITES = [
   'studio-new-launch',
   'studio-proofs-routes',
-  'worktree-lifecycle',
+  'worktree-lifecycle', 'command-deprecation',
   'scorecard-agreement', 'starter-plan', 'change-kind', 'judge-milestone', 'lesson-retire', 'routing-catalog',
   'routing-shadow', 'settings-set', 'task-next-root', 'task-size',
   'where-forget', 'migrate', 'migrate-cleanup', 'worktree-outside',

@@ -29,6 +29,8 @@ interface Def {
   description: string;
   options?: OptionSpec[];
   aliases?: string[];
+  replacedBy?: string;
+  aliasReplacedBy?: Record<string, string>;
   load: () => Promise<Fn>;
   roles?: string[];
 }
@@ -50,6 +52,8 @@ export function record(def: Def): CommandRecord {
       usage: def.usage,
       description: def.description,
       aliases: def.aliases,
+      replacedBy: def.replacedBy,
+      aliasReplacedBy: def.aliasReplacedBy,
       options: (def.options ?? []).map((o) => withPolicy(def.id, o)),
     },
     mcpTool: MCP_TOOLS[def.id] ?? null,
@@ -220,7 +224,10 @@ export const TASK_RECORDS: CommandRecord[] = [
       });
     },
   }),
-  record({ id: 'task.verify', path: ['task', 'verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY }),
+  record({
+    id: 'task.verify', path: ['task', 'verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY,
+    replacedBy: 'verify',
+  }),
   record({
     id: 'task.ask', path: ['task', 'ask'], usage: 'ask <taskId> <question> [targetDir]',
     description: 'Record a question on a task you are working on and wait for the answer',
