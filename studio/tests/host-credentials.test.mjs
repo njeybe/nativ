@@ -1,0 +1,200 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fixture } from './fixture.ts'
+import { STUDIO_CLIENT } from '../src/live/contract.ts'
+
+const client = String(STUDIO_CLIENT)
+const marker = 'sk-test-marker-7f3a'
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function signedHost(t, { owner = true, options } = {}) {
+  const f = await fixture(options)
+  t.after(f.close)
+  const grant = await fetch(f.issueLink(owner), { redirect: 'manual' })
+  assert.equal(grant.status, 303)
+  const cookie = grant.headers.get('set-cookie').split(';')[0]
+  const request = async (method, path, payload) => {
+    const response = await fetch(f.address + '/api/' + path, {
+      method,
+      headers: {
+        origin: f.address,
+        'Content-Type': 'application/json',
+        'X-Studio': '1',
+        'X-Studio-Client': client,
+        cookie,
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    })
+    const text = await response.text()
+    return { status: response.status, text, body: text ? JSON.parse(text) : null }
+  }
+  return { f, request }
+}
+
+// The code is only ever read from the terminal line the host printed.
+const codeFromTerminal = (f) => f.state.terminal.at(-1).match(/: (\d{6}) \(valid/)[1]
+const wrongCode = (code) => (code === '000000' ? '111111' : '000000')
+
+async function requestCode(request, action = 'save', provider = 'claude-api') {
+  return request('POST', 'providers/code', { action, provider })
+}
+
+async function saveKey(request, code, provider = 'claude-api', key = marker) {
+  return request('POST', 'providers/key', { provider, key, code })
+}
+
+test('a key change without a terminal is refused and Core is not called', async (t) => {
+  const { f, request } = await signedHost(t, { options: { noTerminal: true } })
+  const reply = await requestCode(request)
+  assert.equal(reply.status, 403)
+  assert.equal((await saveKey(request, '123456')).status, 403)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('a code request prints one terminal line and the reply has no code', async (t) => {
+  const { f, request } = await signedHost(t)
+  const reply = await requestCode(request)
+  assert.equal(reply.status, 200)
+  assert.equal(f.state.terminal.length, 1)
+  const code = codeFromTerminal(f)
+  assert.equal(f.state.terminal[0], `Studio code to add a key for Claude API: ${code} (valid 2 minutes)`)
+  assert.equal(reply.text.includes(code), false)
+})
+
+test('a right code saves the key once, and the same code does not work again', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const code = codeFromTerminal(f)
+  const saved = await saveKey(request, code)
+  assert.equal(saved.status, 200)
+  assert.equal(saved.body.ok, true)
+  assert.equal(saved.text.includes(marker), false)
+  assert.deepEqual(f.state.keyWrites, ['providers/key'])
+  const again = await saveKey(request, code)
+  assert.equal(again.status, 422)
+  assert.deepEqual(f.state.keyWrites, ['providers/key'])
+})
+
+test('a wrong code is refused before Core is called', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const reply = await saveKey(request, wrongCode(codeFromTerminal(f)))
+  assert.equal(reply.status, 422)
+  assert.equal(reply.text.includes(marker), false)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('a code works only for its own action and provider', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request, 'save', 'claude-api')
+  const code = codeFromTerminal(f)
+  const removed = await request('POST', 'providers/remove', { provider: 'claude-api', code })
+  assert.equal(removed.status, 422)
+  const otherProvider = await saveKey(request, code, 'openai-api')
+  assert.equal(otherProvider.status, 422)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('three wrong tries end the code and wait 30 seconds before a new one', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const wrong = wrongCode(codeFromTerminal(f))
+  const statuses = []
+  for (let i = 0; i < 3; i++) statuses.push((await saveKey(request, wrong)).status)
+  assert.deepEqual(statuses, [422, 422, 429])
+  assert.equal((await requestCode(request)).status, 429)
+  f.state.clock += 30_000
+  assert.equal((await requestCode(request)).status, 200)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('a code expires two minutes after it was printed', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const code = codeFromTerminal(f)
+  f.state.clock += 120_000
+  assert.equal((await saveKey(request, code)).status, 422)
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('a new request replaces the open code', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const first = codeFromTerminal(f)
+  await requestCode(request)
+  const second = codeFromTerminal(f)
+  if (first !== second) assert.equal((await saveKey(request, first)).status, 422)
+  assert.equal((await saveKey(request, second)).status, 200)
+})
+
+test('a key call that times out answers unknown and is never retried', async (t) => {
+  const { f, request } = await signedHost(t, {
+    options: { limits: { key: 50 }, keyRoute: () => new Promise(() => {}) },
+  })
+  await requestCode(request)
+  const reply = await saveKey(request, codeFromTerminal(f))
+  assert.equal(reply.status, 200)
+  assert.equal(reply.body.ok, false)
+  assert.equal(reply.body.outcome, 'unknown')
+  await sleep(20)
+  assert.deepEqual(f.state.keyWrites, ['providers/key'])
+})
+
+test('Core key codes map to fixed texts that never echo the key', async (t) => {
+  const cases = [
+    ['KEY_REJECTED', 200, 422, 'The provider did not accept this key. The saved key is unchanged.'],
+    ['KEY_FROM_ENVIRONMENT', 409, 409, 'An environment variable sets this key, so Studio cannot change it.'],
+    ['CREDENTIAL_STORE_UNAVAILABLE', 503, 503, 'Core cannot reach the system credential store on this computer.'],
+  ]
+  for (const [code, coreStatus, status, text] of cases) {
+    const keyRoute = async () => ({ status: coreStatus, body: { ok: false, code, error: marker } })
+    const { f, request } = await signedHost(t, { options: { keyRoute } })
+    await requestCode(request)
+    const reply = await saveKey(request, codeFromTerminal(f))
+    assert.equal(reply.status, status, code)
+    assert.equal(reply.body.error, text, code)
+    assert.equal(reply.text.includes(marker), false, code)
+  }
+})
+
+test('invalid key requests are refused before Core is called', async (t) => {
+  const { f, request } = await signedHost(t)
+  await requestCode(request)
+  const code = codeFromTerminal(f)
+  const bodies = [
+    { provider: 'claude-api', key: marker, code, extra: 1 },
+    { provider: 'unknown-api', key: marker, code },
+    { provider: 'claude-api', key: 'k'.repeat(513), code },
+    { provider: 'claude-api', key: '', code },
+  ]
+  for (const body of bodies) {
+    const reply = await request('POST', 'providers/key', body)
+    assert.equal(reply.status, 400)
+    assert.equal(reply.body.error, 'Invalid key request.')
+  }
+  assert.deepEqual(f.state.keyWrites, [])
+})
+
+test('a CLI sign-in starts without a code and reads back as done', async (t) => {
+  const { request } = await signedHost(t)
+  const started = await request('POST', 'providers/connect', { provider: 'codex-cli' })
+  assert.equal(started.status, 200)
+  let job = started.body.job
+  for (let i = 0; i < 80 && job.state === 'running'; i++) {
+    await sleep(25)
+    job = (await request('GET', 'providers/connect?provider=codex-cli')).body.job
+  }
+  assert.deepEqual(job, { state: 'done', connected: true })
+})
+
+test('a sign-in for an API provider is refused', async (t) => {
+  const { request } = await signedHost(t)
+  const reply = await request('POST', 'providers/connect', { provider: 'claude-api' })
+  assert.equal(reply.status, 400)
+})
+
+test('a browser that is not the owner cannot change keys', async (t) => {
+  const { f, request } = await signedHost(t, { owner: false })
+  assert.equal((await requestCode(request)).status, 403)
+  assert.deepEqual(f.state.keyWrites, [])
+})

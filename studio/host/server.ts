@@ -4,6 +4,13 @@ import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
 import { ACTIONS } from './actions.ts'
+import { type Confirm } from './confirm.ts'
+import {
+  CREDENTIAL_ROUTES,
+  DEFAULT_LIMITS,
+  credentialRoute,
+  type ConnectJob,
+} from './credentials.ts'
 import { Core, HostError, SIGN_IN_AGAIN, signInAgain } from './core.ts'
 import { Sessions, linkMessage, type Session } from './sessions.ts'
 
@@ -33,6 +40,7 @@ const ownerRoutes = [
   'GET /api/home',
   ...Object.keys(READS),
   ...Object.keys(ACTIONS),
+  ...CREDENTIAL_ROUTES,
   'PUT /api/home',
   'PUT /api/settings',
 ]
@@ -57,6 +65,9 @@ type Options = {
   core: Core
   sessions: Sessions
   dist: string
+  // Absent when no terminal can show a code, so key changes are refused.
+  confirm?: Confirm
+  limits?: typeof DEFAULT_LIMITS
 }
 
 const types: Record<string, string> = {
@@ -159,7 +170,8 @@ function redirect(res: ServerResponse, location: string) {
   res.end()
 }
 
-export function studioHost({ core, sessions, dist }: Options) {
+export function studioHost({ core, sessions, dist, confirm, limits = DEFAULT_LIMITS }: Options) {
+  const connects = new Map<string, ConnectJob>()
   const port = () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new HostError(503, 'Studio unavailable.')
@@ -235,6 +247,11 @@ export function studioHost({ core, sessions, dist }: Options) {
       throw new HostError(403, 'This Studio is read-only. To make changes, run nativ studio in a terminal.')
     }
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
+    if (CREDENTIAL_ROUTES.includes(route)) {
+      const payload = req.method === 'POST' ? await body(req) : undefined
+      const input = { core, cookie: auth, signed, session: session.id, confirm, connects, limits, payload, query }
+      return json(res, await credentialRoute(route as (typeof CREDENTIAL_ROUTES)[number], input))
+    }
     if (route in ACTIONS) {
       const payload = req.method === 'POST' ? await body(req) : undefined
       return json(res, await ACTIONS[route]({ core, cookie: auth, signed, query, payload }))
