@@ -82,6 +82,7 @@
 
 .decision-card .actions .button,
 .decision-card > .button {
+  justify-self: start;
   width: auto;
   min-height: 44px;
   padding-inline: var(--space-4);

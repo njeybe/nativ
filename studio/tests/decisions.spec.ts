@@ -74,3 +74,19 @@ for (const width of [1440, 390]) {
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   })
 }
+
+test('the explanation request button is only as wide as its text at 1440 px', async ({ page }) => {
+  host.state.explanations['esc-1'] = 'none'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const dialog = await openNeedsYou(page)
+  await dialog.locator('.decision-row').first().click()
+  const button = dialog.getByRole('button', { name: 'Ask for a simpler explanation' })
+  const fit = await button.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const style = getComputedStyle(el)
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+    return { button: el.getBoundingClientRect().width, text: range.getBoundingClientRect().width + padding }
+  })
+  expect(fit.button).toBeLessThanOrEqual(fit.text + 2)
+})
