@@ -1,4 +1,12 @@
-import { STUDIO_CLIENT, sessionSchema, type RequestCard, type Session } from './contract.ts'
+import {
+  jobReplySchema,
+  STUDIO_CLIENT,
+  sessionSchema,
+  type JobKind,
+  type JobView,
+  type RequestCard,
+  type Session,
+} from './contract.ts'
 
 export class ApiError extends Error {
   status: number
@@ -32,6 +40,17 @@ export async function api(path: string, method = 'GET', payload?: unknown): Prom
     throw new ApiError(result.status, data.error || 'Studio declined this request.', code)
   }
   return data
+}
+
+// Reads the state of the job for one kind and subject; the host answers unknown when it holds none.
+export async function readJob(kind: JobKind, subject: string): Promise<JobView> {
+  const query = new URLSearchParams({ kind, subject })
+  return jobReplySchema.parse(await api('jobs?' + query.toString())).job
+}
+
+// Starts a job route. The reply carries the job the host now holds, which may already be running.
+export async function startJobRequest(path: string, body: unknown): Promise<JobView> {
+  return jobReplySchema.parse(await api(path, 'POST', body)).job
 }
 
 const cacheKey = 'nativ-studio.live.snapshot.v1'
