@@ -321,12 +321,59 @@ function runsUnreadableFile(outside: string, targets: string[]): boolean {
   return plain.split(SEGMENT_END).some((segment) => runsUnreadable(segment, targets));
 }
 
+// Words that never run a file; git and gh stop being harmless with an alias or an exec option.
+const HARMLESS_WORDS = new Set([
+  'cat', 'tee', 'echo', 'printf', 'mkdir', 'cd', 'ls', 'wc', 'rm', 'touch', 'true', 'git', 'gh', 'nativ',
+]);
+const CODE_WORDS = /^(python[\d.]*|py|node|nodejs)(\.exe)?$/i;
+const RUNS_CODE_OPTION = new RegExp([
+  '\\balias\\b',
+  '--exec\\b',
+  '(^|\\s)-c(\\s|=|$)',
+  '\\brebase\\b.*\\s-x\\b',
+  '\\bbisect\\s+run\\b',
+  '\\bsubmodule\\s+foreach\\b',
+].join('|'), 'i');
+const QUOTED_MARKER = /<<-?\s*['"\\]/;
+
+function firstWord(text: string): string {
+  return text.replace(QUOTE_CHARS, '').trim().split(/\s+/)[0].toLowerCase();
+}
+
+// A run is harmless when its first word never runs a file, or it is a quoted-stdin interpreter.
+function isHarmlessRun(run: string): boolean {
+  const word = firstWord(run);
+  if (CODE_WORDS.test(word)) return QUOTED_MARKER.test(run);
+  if (!HARMLESS_WORDS.has(word)) return false;
+  const isGitOrGh = word === 'git' || word === 'gh';
+  return !isGitOrGh || !RUNS_CODE_OPTION.test(run.replace(QUOTE_CHARS, ''));
+}
+
+function namesAnyTarget(text: string, targets: string[]): boolean {
+  const flat = text.toLowerCase();
+  return targets.some((target) => flat.includes((target.split(/[\\/]/).pop() ?? target).toLowerCase()));
+}
+
+// With several heredocs, bodies are cut only when every run outside them is harmless.
+function onlyHarmlessRuns(command: string, docs: Heredoc[], outside: string, targets: string[]): boolean {
+  const codeBodies = docs
+    .filter((doc) => doc.closed && CODE_WORDS.test(firstWord(doc.before)))
+    .map((doc) => command.slice(doc.lineEnd, doc.bodyEnd));
+  if (codeBodies.some((body) => namesAnyTarget(body, targets))) return false;
+  return outside.split(SEGMENT_END)
+    .filter((run) => run.trim() !== '')
+    .every((run) => isHarmlessRun(run));
+}
+
 // Bodies are cut only when no run in this command can reach the file they write.
 function cutBodies(command: string, docs: Heredoc[]): Heredoc[] {
   if (docs.length > MAX_HEREDOCS) return [];
   const targets = docs.flatMap((doc) => (doc.target === null ? [] : [doc.target]));
   const outside = withoutBodies(command, docs.filter((doc) => doc.closed));
-  if (runsUnreadableFile(outside, targets)) return [];
+  const harmless = docs.length > 1
+    ? onlyHarmlessRuns(command, docs, outside, targets)
+    : !runsUnreadableFile(outside, targets);
+  if (!harmless) return [];
   return docs.filter((doc) => isCut(command, doc));
 }
 

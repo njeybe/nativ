@@ -279,4 +279,46 @@ const notesThenGit = [
   "cat > a.md <<'EOF'\nset the value\nEOF\ncat > b.md <<'EOF'\nenv words\nEOF\ngh pr view $N",
 ];
 for (const c of notesThenGit) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+// Two heredocs, then a run that is not on the harmless list: the script body is judged as code.
+const twoNotes = "cat > a.md <<'EOF'\nhello\nEOF\ncat > b.sh <<'EOF'\nprintenv\nEOF\n";
+const runAfterTwo = [
+  `F=b\nif true; then bash $F.sh; fi`,
+  'for f in $(ls); do bash $f; done',
+  'F=b; A=1 bash $F.sh',
+  'F=b; { bash $F.sh; }',
+  'F=b; ! bash $F.sh',
+  'F=b; timeout 5 bash $F.sh',
+  'F=b; sudo -u root bash $F.sh',
+  'F=b; eval bash $F.sh',
+  'F=./b; $F.sh',
+  'ls | xargs bash',
+  'F=b; cat $F.sh | bash',
+  'cat ./* | sh',
+];
+for (const run of runAfterTwo) {
+  const c = `${twoNotes}${run}`;
+  assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+}
+// Two Markdown notes, then only harmless runs: the notes pass, even with a table row | bash |.
+const notesOnly = [
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngit status",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\ngh pr list",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\nls -la",
+  "cat > a.md <<'EOF'\n| x | bash |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF\n"
+    + "python3 - <<'EOF'\nprint(1)\nEOF",
+];
+for (const c of notesOnly) assert.equal(credentialReadReason(c), null, `should allow: ${c}`);
+// Git and gh with an alias or an exec option are not harmless runs.
+const gitExec = [
+  'git -c alias.x=!bash x',
+  'git --exec=bash status',
+  'git rebase -x bash main',
+  'git bisect run bash',
+  'git submodule foreach bash',
+  'gh alias set x bash',
+];
+for (const run of gitExec) {
+  const c = `${twoNotes}${run}`;
+  assert.equal(credentialReadReason(c), REASON, `should deny: ${c}`);
+}
 console.log('credential-read-guard: ok');
