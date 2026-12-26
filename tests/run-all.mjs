@@ -182,7 +182,7 @@ const TSX_SUITES = [
   'studio-tiles', 'studio-transcript-api', 'studio-transcript',
   'studio-bento-responsive', 'studio-home-queue', 'plan-check',
   'validate-strict', 'plan-check-refusal', 'module-boundaries', 'state-paths', 'state-home', 'state-external',
-  'state-guard', 'state-credential-guard', 'project-id',
+  'state-guard', 'state-credential-guard', 'project-id', 'run-sync',
   'undo-owners', 'entry-exports', 'app-task', 'app-plan-tools', 'app-task-actions', 'app-task-read',
   'app-usecases', 'page-registry', 'palette-commands',
   'hook-read-guard', 'parts-cli-args', 'root-external', 'worktree-markers-external',

@@ -28,3 +28,4 @@ export * from './canonical-path.js';
 export * from '../../core/hooks/static-guard.js';
 export * from '../../core/hooks/file-claims.js';
 export * from './bootstrap.js';
+export * from './run-sync.js';
