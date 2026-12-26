@@ -2370,6 +2370,45 @@
         "choices": null
       },
       {
+        "flags": "--outcome <title>",
+        "description": "What the customer or business gets, in plain words",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--expected <date>",
+        "description": "Date the team gave, as YYYY-MM-DD; never computed",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
+        "flags": "--milestone-outcome <name>",
+        "description": "Plain-words name of the new milestone (with --new-milestone)",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--skip-plan-check",
         "description": "Person only: start or add the task even though the plan check refuses it",
         "required": false,
@@ -2396,7 +2435,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>             Target milestone ID or name (default: active\n                                   milestone, or the fast-path milestone with\n                                   --fast-path)\n  -a, --agent <name>               Assigned sub-agent (default backend)\n  -v, --verify <command>           Verification command run by the task\n                                   complete gatekeeper\n  -f, --files <paths>              Comma-separated target files\n  -d, --description <text>         Task description\n  --fast-path                      Route to the fast-path milestone (created on\n                                   first use) and flag the task as fast path\n  --deps <ids>                     Comma-separated dependency task IDs\n  --spec-refs <refs>               Comma-separated spec anchors, e.g.\n                                   ui_specs.md#appointment-list\n  --skills <names>                 Comma-separated skill names the worker\n                                   should load\n  --complexity <level>             Task complexity: simple, standard or complex\n  --kind <kind>                    Verification kind: unit, integration,\n                                   static-config, docs, probe or manual\n  --notes <text>                   Task notes (required with --kind manual)\n  --accept <text>                  Acceptance (\"done when\") line; repeatable,\n                                   each value kept whole\n  --fixes <taskId:reason>          Task this one fixes, reason regression,\n                                   finding or gap; repeatable\n  --retires-tests <paths>          Comma-separated tests/ files to retire;\n                                   filed as a plan change, so deleting them\n                                   stays blocked until approved\n  --acceptance-map <json or file>  Which checks prove which --accept lines:\n                                   JSON text, or a path to a JSON file\n  --new-milestone <name>           Create the next milestone with this name and\n                                   add the task to it\n  --force                          With --new-milestone, allow it while a\n                                   planned milestone is still open\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --change <kind>                  Change kind: breaking, feature, fix or\n                                   internal\n  --skip-plan-check                Person only: start or add the task even\n                                   though the plan check refuses it\n  --json                           Output the created task as JSON\n  -h, --help                       display help for command\n"
+    "help": "Usage: nativ task add [options] <title> [targetDir]\n\nAppend a task to .ai/master_plan.json with an auto-incremented ID (planned or\n--fast-path track)\n\nOptions:\n  -m, --milestone <id>             Target milestone ID or name (default: active\n                                   milestone, or the fast-path milestone with\n                                   --fast-path)\n  -a, --agent <name>               Assigned sub-agent (default backend)\n  -v, --verify <command>           Verification command run by the task\n                                   complete gatekeeper\n  -f, --files <paths>              Comma-separated target files\n  -d, --description <text>         Task description\n  --fast-path                      Route to the fast-path milestone (created on\n                                   first use) and flag the task as fast path\n  --deps <ids>                     Comma-separated dependency task IDs\n  --spec-refs <refs>               Comma-separated spec anchors, e.g.\n                                   ui_specs.md#appointment-list\n  --skills <names>                 Comma-separated skill names the worker\n                                   should load\n  --complexity <level>             Task complexity: simple, standard or complex\n  --kind <kind>                    Verification kind: unit, integration,\n                                   static-config, docs, probe or manual\n  --notes <text>                   Task notes (required with --kind manual)\n  --accept <text>                  Acceptance (\"done when\") line; repeatable,\n                                   each value kept whole\n  --fixes <taskId:reason>          Task this one fixes, reason regression,\n                                   finding or gap; repeatable\n  --retires-tests <paths>          Comma-separated tests/ files to retire;\n                                   filed as a plan change, so deleting them\n                                   stays blocked until approved\n  --acceptance-map <json or file>  Which checks prove which --accept lines:\n                                   JSON text, or a path to a JSON file\n  --new-milestone <name>           Create the next milestone with this name and\n                                   add the task to it\n  --force                          With --new-milestone, allow it while a\n                                   planned milestone is still open\n  --verify-timeout <ms>            Gate time limit in ms, 1000 to 3600000\n  --change <kind>                  Change kind: breaking, feature, fix or\n                                   internal\n  --outcome <title>                What the customer or business gets, in plain\n                                   words\n  --expected <date>                Date the team gave, as YYYY-MM-DD; never\n                                   computed\n  --milestone-outcome <name>       Plain-words name of the new milestone (with\n                                   --new-milestone)\n  --skip-plan-check                Person only: start or add the task even\n                                   though the plan check refuses it\n  --json                           Output the created task as JSON\n  -h, --help                       display help for command\n"
   },
   {
     "name": "nativ task quick",
@@ -2661,6 +2700,19 @@
         "choices": null
       },
       {
+        "flags": "--result <sentence>",
+        "description": "One plain sentence on what was achieved, in everyday words",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
+      },
+      {
         "flags": "--no-verify",
         "description": "Skip automated verification command execution",
         "required": false,
@@ -2726,7 +2778,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ task complete [options] <taskId> [targetDir]\n\nMark a task as completed (executes verification command unless --no-verify is\npassed)\n\nOptions:\n  -n, --notes <notes>  Completion notes or summary\n  --no-verify          Skip automated verification command execution\n  --no-wait            Return the check job id at once instead of waiting for\n                       the result\n  --timeout <ms>       Verification execution timeout in milliseconds\n  --isolation <mode>   Run the check in place (none) or in a clean copy (clean)\n  --clean              Short for --isolation clean\n  -h, --help           display help for command\n"
+    "help": "Usage: nativ task complete [options] <taskId> [targetDir]\n\nMark a task as completed (executes verification command unless --no-verify is\npassed)\n\nOptions:\n  -n, --notes <notes>  Completion notes or summary\n  --result <sentence>  One plain sentence on what was achieved, in everyday\n                       words\n  --no-verify          Skip automated verification command execution\n  --no-wait            Return the check job id at once instead of waiting for\n                       the result\n  --timeout <ms>       Verification execution timeout in milliseconds\n  --isolation <mode>   Run the check in place (none) or in a clean copy (clean)\n  --clean              Short for --isolation clean\n  -h, --help           display help for command\n"
   },
   {
     "name": "nativ task verify",
@@ -3038,9 +3090,22 @@
         "defaultValue": null,
         "defaultValueDescription": null,
         "choices": null
+      },
+      {
+        "flags": "--problem <sentence>",
+        "description": "What is not working yet, in everyday words",
+        "required": true,
+        "optional": false,
+        "mandatory": false,
+        "negate": false,
+        "variadic": false,
+        "hidden": false,
+        "defaultValue": null,
+        "defaultValueDescription": null,
+        "choices": null
       }
     ],
-    "help": "Usage: nativ task block [options] <taskId> [targetDir]\n\nMark a task as blocked with a required reason\n\nOptions:\n  -r, --reason <reason>  Reason why the task is blocked\n  -h, --help             display help for command\n"
+    "help": "Usage: nativ task block [options] <taskId> [targetDir]\n\nMark a task as blocked with a required reason\n\nOptions:\n  -r, --reason <reason>  Reason why the task is blocked\n  --problem <sentence>   What is not working yet, in everyday words\n  -h, --help             display help for command\n"
   },
   {
     "name": "nativ task escalate",

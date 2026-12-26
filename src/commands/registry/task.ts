@@ -155,6 +155,12 @@ export const TASK_RECORDS: CommandRecord[] = [
       { flags: '--force', help: 'With --new-milestone, allow it while a planned milestone is still open' },
       { flags: '--verify-timeout <ms>', help: 'Gate time limit in ms, 1000 to 3600000', parser: INT },
       { flags: '--change <kind>', help: 'Change kind: breaking, feature, fix or internal' },
+      { flags: '--outcome <title>', help: 'What the customer or business gets, in plain words' },
+      { flags: '--expected <date>', help: 'Date the team gave, as YYYY-MM-DD; never computed' },
+      {
+        flags: '--milestone-outcome <name>',
+        help: 'Plain-words name of the new milestone (with --new-milestone)',
+      },
       SKIP_PLAN,
       { flags: '--json', help: 'Output the created task as JSON' },
     ],
@@ -208,6 +214,7 @@ export const TASK_RECORDS: CommandRecord[] = [
     description: 'Mark a task as completed (executes verification command unless --no-verify is passed)',
     options: [
       { flags: '-n, --notes <notes>', help: 'Completion notes or summary' },
+      { flags: '--result <sentence>', help: 'One plain sentence on what was achieved, in everyday words' },
       { flags: '--no-verify', help: 'Skip automated verification command execution' },
       { flags: '--no-wait', help: 'Return the check job id at once instead of waiting for the result' },
       { flags: '--timeout <ms>', help: 'Verification execution timeout in milliseconds', parser: INT },
@@ -274,10 +281,13 @@ export const TASK_RECORDS: CommandRecord[] = [
   record({
     id: 'task.block', path: ['task', 'block'], usage: 'block <taskId> [targetDir]',
     description: 'Mark a task as blocked with a required reason',
-    options: [{ flags: '-r, --reason <reason>', help: 'Reason why the task is blocked', required: true }],
+    options: [
+      { flags: '-r, --reason <reason>', help: 'Reason why the task is blocked', required: true },
+      { flags: '--problem <sentence>', help: 'What is not working yet, in everyday words' },
+    ],
     load: async () => {
       const { runTaskBlock } = await taskMod();
-      return (taskId, dir, o) => runTaskBlock(taskId as string, (o as any).reason, dir as string);
+      return (taskId, dir, o) => runTaskBlock(taskId as string, (o as any).reason, dir as string, (o as any).problem);
     },
   }),
   record({

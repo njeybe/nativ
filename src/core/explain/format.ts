@@ -67,7 +67,7 @@ const INTERNAL_WORD_RE = new RegExp(
   'i',
 );
 
-function checkWording(field: string, value: string): ExplanationFieldError[] {
+export function checkWording(field: string, value: string): ExplanationFieldError[] {
   const pattern = CODE_PATTERNS.find((p) => p.re.test(value));
   if (pattern) {
     return [{ field, message: `${pattern.what} is not readable here. Describe it in plain words instead.` }];
@@ -138,4 +138,47 @@ export function checkExplanation(raw: unknown): ExplanationFieldError[] {
     ...checkChoice('advice', e.advice, ADVICE_VALUES),
     ...checkAdviceReason(e.advice, e.adviceReason),
   ];
+}
+
+export const OUTCOME_LIMITS = { title: 120, result: 200, problem: 200, outcomeName: 120 } as const;
+
+export type OutcomeTextField = keyof typeof OUTCOME_LIMITS;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Refuses a missing, too long or code-like text; undefined means the field was not given. */
+export function checkOutcomeText(field: OutcomeTextField, value: string | undefined): ExplanationFieldError[] {
+  if (value === undefined) return [];
+  const text = value.trim();
+  if (!text) return [{ field, message: 'Missing. Write one plain sentence.' }];
+  if (text.length > OUTCOME_LIMITS[field]) {
+    return [{ field, message: `${text.length} characters. Keep it under ${OUTCOME_LIMITS[field]}.` }];
+  }
+  return checkWording(field, text);
+}
+
+function isCalendarDate(text: string): boolean {
+  if (!DATE_RE.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
+/** A date the team gave, as YYYY-MM-DD and a real calendar day; undefined means not given. */
+export function checkExpectedAt(value: string | undefined): ExplanationFieldError[] {
+  if (value === undefined) return [];
+  if (isCalendarDate(value.trim())) return [];
+  return [{ field: 'expectedAt', message: 'Write the date as YYYY-MM-DD, a day the team really gave.' }];
+}
+
+/** One line per problem, naming the field, so the refusal says what to write. */
+export function describeOutcomeErrors(errors: ExplanationFieldError[]): string {
+  return errors.map((e) => `${e.field}: ${e.message}`).join(' ');
+}
+
+/** Keeps only the outcome fields the plan stores; an empty result is undefined. */
+export function outcomeFrom(fields: Record<string, string | undefined>): Record<string, string> | undefined {
+  const kept = Object.fromEntries(
+    Object.entries(fields).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
+  return Object.keys(kept).length ? kept : undefined;
 }

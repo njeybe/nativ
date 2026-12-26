@@ -14,7 +14,7 @@ import { hasPlaywright } from '../modules/gate/index.js';
 import { loadSettings } from '../modules/settings/index.js';
 import {
   AddTaskOptions, AddResult, TaskAddResult, AddFailure, failAdd, pickMilestone, checkLinks,
-  fileRetiresProposal, buildTask,
+  fileRetiresProposal, buildTask, checkAddOutcome,
 } from './task-add-checks.js';
 
 function riskOf(file: string, root: string): SizeRisk {
@@ -66,6 +66,8 @@ export async function addTask(
   deps: { planCheck: PlanCheck },
 ): Promise<AddResult> {
   const options = input.options ?? {};
+  const outcomeProblem = checkAddOutcome(options);
+  if (outcomeProblem) return outcomeProblem;
   const targetDir = path.resolve(input.root);
   const planPath = planStore.planStorePath(targetDir);
   type Outcome = AddFailure | { result: TaskAddResult; retiresTests: string[]; size: SizeSuggestion };
