@@ -272,3 +272,15 @@ export type HomeLayout = { tiles: string[]; density: string }
 export type HomeReply = HomeLayout & { ok: true }
 export type SettingValues = Record<string, number>
 export type SettingsReply = { ok: true; values: SettingValues }
+
+// Background jobs the host starts and the browser polls. The host keeps one job per kind and subject.
+export const jobKinds = ['benchmarks', 'triage', 'refresh', 'merge'] as const
+export type JobKind = (typeof jobKinds)[number]
+const jobView = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('running') }),
+  z.object({ state: z.literal('done'), result: z.unknown() }),
+  z.object({ state: z.literal('failed'), message: z.string() }),
+  z.object({ state: z.literal('unknown') }),
+])
+export const jobReplySchema = z.object({ ok: z.literal(true), job: jobView })
+export type JobView = z.infer<typeof jobView>
