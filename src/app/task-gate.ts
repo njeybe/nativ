@@ -279,7 +279,7 @@ function readJobLog(jobsDir: string, id: string): string {
 }
 
 // Only the three-line blocked-folder message: a crashed worker may leave other output in the log.
-function blockedFolderNote(log: string): string | null {
+export function blockedFolderNote(log: string): string | null {
   const lines = log.split('\n');
   const start = lines.findIndex((line) => line.startsWith('nativ could not write '));
   return start < 0 ? null : lines.slice(start, start + 3).join('\n');

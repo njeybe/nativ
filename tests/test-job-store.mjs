@@ -8,6 +8,7 @@ import {
   createJob, readJob, listJobs, updateJob, jobLogPath, jobKey, effectiveStatus, treeFingerprint, runJob,
 } from '../dist/modules/gate/index.js';
 import { homeBlockedMessage } from '../dist/modules/state/index.js';
+import { blockedFolderNote } from '../dist/app/task-gate.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'job-store-'));
 const dir = path.join(tmp, 'jobs');
@@ -126,6 +127,13 @@ assert.equal(
   `${homeBlockedMessage(refused, lockHome)}\n`,
 );
 assert.equal(fs.existsSync(path.join(tmp, 'ran.txt')), false, 'the command did not run');
+
+// A lost job's log shows only the three-line message, not other output with a stack trace.
+const message = homeBlockedMessage(refused, lockHome);
+const crashLog = `Error: worker crashed\n    at run (worker.js:1:1)\n    at main (worker.js:2:1)\n`
+  + `${message}\n    at trailing (worker.js:9:9)\n`;
+assert.equal(blockedFolderNote(crashLog), message);
+assert.equal(blockedFolderNote('Error: worker crashed\n    at run (worker.js:1:1)\n'), null);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('job store: ok');

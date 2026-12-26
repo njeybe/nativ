@@ -279,7 +279,8 @@ function globToRegExp(glob: string): RegExp {
 // A closed heredoc to a data sink is data, unless the command runs the file it writes.
 function isCut(command: string, doc: Heredoc): boolean {
   if (!doc.closed || !doc.sink) return false;
-  return doc.target === null || !runsLater(command, doc.target);
+  if (doc.target === null) return true;
+  return !runsLater(command, doc.target) && !hiddenPath(doc.target);
 }
 
 // Words that run a file, a folder of files, or code read from stdin.
@@ -321,59 +322,52 @@ function runsUnreadableFile(outside: string, targets: string[]): boolean {
   return plain.split(SEGMENT_END).some((segment) => runsUnreadable(segment, targets));
 }
 
-// Words that never run a file; git and gh stop being harmless with an alias or an exec option.
-const HARMLESS_WORDS = new Set([
-  'cat', 'tee', 'echo', 'printf', 'mkdir', 'cd', 'ls', 'wc', 'rm', 'touch', 'true', 'git', 'gh', 'nativ',
-]);
-const CODE_WORDS = /^(python[\d.]*|py|node|nodejs)(\.exe)?$/i;
-const RUNS_CODE_OPTION = new RegExp([
-  '\\balias\\b',
-  '--exec\\b',
-  '(^|\\s)-c(\\s|=|$)',
-  '\\brebase\\b.*\\s-x\\b',
-  '\\bbisect\\s+run\\b',
-  '\\bsubmodule\\s+foreach\\b',
+// A plain note: letters, digits, dots, dashes and folders, ending .md or .txt; no dot folder.
+const NAME = /[\w-]+(\.[\w-]+)*/.source;
+const NOTE_PATH = `(\\.{1,2}\\/)*(${NAME}\\/)*${NAME}\\.(md|txt)`;
+const NOTE_ONLY = new RegExp(`^${NOTE_PATH}$`, 'i');
+const NOTE_WRITE = new RegExp(`^(?:cat\\s*>>?\\s*|tee(?:\\s+-a)?\\s+)(${NOTE_PATH})$`, 'i');
+// Plain steps that run no file: echo, printf, folders, listings, git add, commit, status, log, push.
+const WORD = /[\w.,:@+=/-]+/.source;
+const PATH_WORD = /[\w.][\w./-]*/.source;
+const FLAG = /--oneline|--short|-s|-u|-n\s+\d+/.source;
+const QUOTED_MSG = /"[\w .,:!'@%+=/-]*"/.source;
+const PLAIN_RUN = new RegExp([
+  `^(echo|printf)(\\s+${WORD})*$`,
+  `^(mkdir|cd|ls|wc|true)(\\s+${WORD})*$`,
+  `^git\\s+add((\\s+(-A|--all|-u))|(\\s+${PATH_WORD}))*$`,
+  `^git\\s+commit(\\s+(-a|-am|-m\\s+${QUOTED_MSG}|-am\\s+${QUOTED_MSG}))+$`,
+  `^git\\s+(status|log)(\\s+(${FLAG}))*$`,
+  `^git\\s+push(\\s+(${FLAG}))*\\s+[\\w][\\w-]*((\\s+(${FLAG}))|(\\s+${PATH_WORD}))*$`,
 ].join('|'), 'i');
-const QUOTED_MARKER = /<<-?\s*['"\\]/;
+const MARKERS = /<<-?\s*(["']?)\\?\w+\1/g;
+const RUN_BREAK = /&&|;|\n/;
 
-function firstWord(text: string): string {
-  return text.replace(QUOTE_CHARS, '').trim().split(/\s+/)[0].toLowerCase();
+// A file under a dot folder, such as .git/hooks, runs later through git, so its body is never data.
+function hiddenPath(target: string): boolean {
+  return target.split(/[\\/]/).some((part) => part.startsWith('.') && part !== '.' && part !== '..');
 }
 
-// A run is harmless when its first word never runs a file, or it is a quoted-stdin interpreter.
-function isHarmlessRun(run: string): boolean {
-  const word = firstWord(run);
-  if (CODE_WORDS.test(word)) return QUOTED_MARKER.test(run);
-  if (!HARMLESS_WORDS.has(word)) return false;
-  const isGitOrGh = word === 'git' || word === 'gh';
-  return !isGitOrGh || !RUNS_CODE_OPTION.test(run.replace(QUOTE_CHARS, ''));
-}
-
-function namesAnyTarget(text: string, targets: string[]): boolean {
-  const flat = text.toLowerCase();
-  return targets.some((target) => flat.includes((target.split(/[\\/]/).pop() ?? target).toLowerCase()));
-}
-
-// With several heredocs, bodies are cut only when every run outside them is harmless.
-function onlyHarmlessRuns(command: string, docs: Heredoc[], outside: string, targets: string[]): boolean {
-  const codeBodies = docs
-    .filter((doc) => doc.closed && CODE_WORDS.test(firstWord(doc.before)))
-    .map((doc) => command.slice(doc.lineEnd, doc.bodyEnd));
-  if (codeBodies.some((body) => namesAnyTarget(body, targets))) return false;
-  return outside.split(SEGMENT_END)
-    .filter((run) => run.trim() !== '')
-    .every((run) => isHarmlessRun(run));
+// Several heredocs pass only when each is a closed, quoted note and every other run is a plain step.
+function isNotesOnly(command: string, docs: Heredoc[]): boolean {
+  if (docs.length > MAX_HEREDOCS) return false;
+  const notes = docs.every((doc) => doc.closed && doc.quoted && doc.target !== null
+    && NOTE_ONLY.test(doc.target));
+  if (!notes) return false;
+  const runs = withoutBodies(command, docs).replace(MARKERS, '').split(RUN_BREAK)
+    .map((run) => run.trim())
+    .filter((run) => run !== '');
+  const writes = runs.filter((run) => NOTE_WRITE.test(run));
+  return writes.length === docs.length && runs.every((run) => NOTE_WRITE.test(run) || PLAIN_RUN.test(run));
 }
 
 // Bodies are cut only when no run in this command can reach the file they write.
 function cutBodies(command: string, docs: Heredoc[]): Heredoc[] {
-  if (docs.length > MAX_HEREDOCS) return [];
+  // Several heredocs reach here only as plain notes, checked by isNotesOnly in credentialReadReason.
+  if (docs.length > 1) return docs;
   const targets = docs.flatMap((doc) => (doc.target === null ? [] : [doc.target]));
   const outside = withoutBodies(command, docs.filter((doc) => doc.closed));
-  const harmless = docs.length > 1
-    ? onlyHarmlessRuns(command, docs, outside, targets)
-    : !runsUnreadableFile(outside, targets);
-  if (!harmless) return [];
+  if (runsUnreadableFile(outside, targets)) return [];
   return docs.filter((doc) => isCut(command, doc));
 }
 
@@ -388,8 +382,7 @@ function withoutBodies(command: string, cut: Heredoc[]): string {
 }
 
 // Stdin is code only for an interpreter with no script; other heredoc bodies are data.
-function readStdin(command: string): Stdin {
-  const docs = findHeredocs(command);
+function readStdin(command: string, docs: Heredoc[]): Stdin {
   const cut = cutBodies(command, docs);
   const text = withoutBodies(command, cut);
   let isCode = PIPE_TO_INTERP.test(text.replace(/['"]/g, ''));
@@ -470,7 +463,11 @@ export function credentialReadReason(command: string): string | null {
   if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {
     return because('credential store command');
   }
-  const stdin = readStdin(command);
+  const heredocs = findHeredocs(command);
+  if (heredocs.length > 1 && !isNotesOnly(command, heredocs)) {
+    return because('several heredocs, not all plain notes');
+  }
+  const stdin = readStdin(command, heredocs);
   if (stdin.expands) return because('key or command substitution in an expanding heredoc');
   const piped = stdin.isCode;
   const view = stripDataQuotes(stdin.text, piped).replace(/\s+/g, ' ').trim();
