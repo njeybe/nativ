@@ -1,14 +1,8 @@
-.demo.reduce-motion *,
-.demo.reduce-motion *::before,
-.demo.reduce-motion *::after {
-  transition: none !important;
-  animation: none !important;
-}
 .top .flex[hidden],
 .top .settings-entry {
   display: none;
 }
-:is(.demo, .live) .sidebar-bottom .settings-entry[aria-current] {
+.live .sidebar-bottom .settings-entry[aria-current] {
   color: var(--accent);
   background: var(--line);
 }
@@ -147,18 +141,18 @@
   background-color: var(--subtle);
 }
 @media (min-width: 1001px) {
-  :is(.demo, .live).folded .sidebar-bottom {
+  .live.folded .sidebar-bottom {
     flex-direction: column-reverse;
   }
-  :is(.demo, .live).folded aside .sidebar-bottom .settings-entry {
+  .live.folded aside .sidebar-bottom .settings-entry {
     display: flex;
   }
 }
 @media (min-width: 681px) and (max-width: 1000px) {
-  :is(.demo, .live) .sidebar-bottom {
+  .live .sidebar-bottom {
     flex-direction: column-reverse;
   }
-  :is(.demo, .live) .sidebar-bottom .settings-entry {
+  .live .sidebar-bottom .settings-entry {
     display: flex;
   }
 }
@@ -190,20 +184,16 @@
   }
 }
 @media (max-width: 680px) {
-  .demo.in-settings {
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
-  }
-  .demo.in-settings aside.glass,
   .settings-page .shortcuts {
     display: none;
   }
   .top .settings-entry {
     display: flex;
   }
-  :is(.demo, .live) .top .flex {
+  .live .top .flex {
     gap: 7px;
   }
-  :is(.demo, .live) .top .source-menu {
+  .live .top .source-menu {
     padding-inline: 11px;
     gap: 6px;
   }
@@ -231,12 +221,12 @@
   }
 }
 @media (max-width: 355px) {
-  :is(.demo, .live) .top .source-menu {
+  .live .top .source-menu {
     font-size: var(--text-caption);
     gap: 4px;
     padding-inline: 8px;
   }
-  :is(.demo, .live) .top .flex {
+  .live .top .flex {
     gap: 5px;
   }
   .settings-page {

@@ -128,7 +128,7 @@
   grid-area: 1 / 4;
   justify-self: end;
 }
-.timeline-row:hover :is(.agent-label b, .row-arrow) {
+.timeline-row:hover .row-arrow {
   color: var(--accent);
 }
 .time-plot {

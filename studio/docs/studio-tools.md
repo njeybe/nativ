@@ -58,7 +58,7 @@ The first 14 screens have desktop and phone images. Overview also has a tablet i
   Keep the ring interactive when the “All tasks” label no longer fits.
 - Empty shows “No milestones yet”, “Ask the architect to plan the first tasks.” and “View tasks”.
   Offline shows “Last known runs” and “Saved activity”. Keep the last reported time.
-- Reuse Overview, Progress, BlockedWork, ActiveRuns, RoleMark and LiveFeed.
+- Reuse Overview, BusinessPanel, LatestActivity and LiveFeed.
 
 ## Models → Providers
 

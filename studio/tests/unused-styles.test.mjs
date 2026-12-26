@@ -17,10 +17,7 @@ const trackedFiles = (pattern) =>
     .split('\0')
     .filter(Boolean)
 
-const styleSheets = () =>
-  trackedFiles('studio/src/styles').concat(trackedFiles('studio/src/live/live.css')).filter((file) =>
-    file.endsWith('.css'),
-  )
+const styleSheets = () => trackedFiles('studio/src').filter((file) => file.endsWith('.css'))
 
 const codeTokens = () => {
   const code = trackedFiles('studio/src')
@@ -67,19 +64,16 @@ const selectorsOf = (css) => {
   return found
 }
 
-// Selectors inside :not(), :is(), :where() and :has() only match when the names are present,
-// so only the names outside those functions decide whether a selector can match.
-const namesOutside = (selector) =>
-  [...selector.replace(/:(not|is|where|has)\([^()]*\)/g, '').matchAll(/[.#]([A-Za-z_][\w-]*)/g)].map(
-    ([, name]) => name,
-  )
+// Names inside :not(), :is(), :where() and :has() count too: a name the code never sets is dead.
+const namesIn = (selector) =>
+  [...selector.matchAll(/[.#]([A-Za-z_][\w-]*)/g)].map(([, name]) => name)
 
 test('every class styled in studio/src is named in the code of studio/src', () => {
   const named = codeTokens()
   const dead = []
   for (const file of styleSheets()) {
     for (const { selector, line } of selectorsOf(readFileSync(join(repo, file), 'utf8'))) {
-      const missing = namesOutside(selector).filter(
+      const missing = namesIn(selector).filter(
         (name) => !named(name) && ![...exceptions.keys()].some((prefix) => name.startsWith(prefix)),
       )
       if (missing.length) dead.push(`${file}:${line} ${selector} (${missing.join(', ')})`)
