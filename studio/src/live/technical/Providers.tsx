@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Eye, RefreshCw } from 'lucide-react'
+import { Eye, Key, RefreshCw, Terminal, type LucideIcon } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -24,18 +24,23 @@ function summary(list: ProviderInfo[]) {
 
 function ProviderGroup({
   title,
+  icon: Icon,
   providers,
   canAct,
   onChecked,
 }: {
   title: string
+  icon: LucideIcon
   providers: ProviderInfo[]
   canAct: boolean
   onChecked: (list: ProviderInfo[]) => void
 }) {
   return (
     <Card className="providers-group">
-      <h3>{title}</h3>
+      <h3>
+        <Icon size={22} aria-hidden="true" />
+        {title}
+      </h3>
       <ul className="providers-list">
         {providers.map((provider) => (
           <ProviderRow key={provider.id} provider={provider} canAct={canAct} onChecked={onChecked} />
@@ -78,7 +83,7 @@ export function Providers({ owner, offline }: Props) {
     <section className="providers">
       <div className="providers-intro">
         <p>Connections on this computer</p>
-        <Button onClick={refreshAll} disabled={!canAct || checking}>
+        <Button variant="glass" onClick={refreshAll} disabled={!canAct || checking}>
           <RefreshCw size={18} aria-hidden="true" />
           {checking ? 'Refreshing…' : 'Refresh all'}
         </Button>
@@ -106,11 +111,18 @@ export function Providers({ owner, offline }: Props) {
         <div className="providers-grid">
           <ProviderGroup
             title="Command line"
+            icon={Terminal}
             providers={commandLine}
             canAct={canAct}
             onChecked={onChecked}
           />
-          <ProviderGroup title="API keys" providers={apiKeys} canAct={canAct} onChecked={onChecked} />
+          <ProviderGroup
+            title="API keys"
+            icon={Key}
+            providers={apiKeys}
+            canAct={canAct}
+            onChecked={onChecked}
+          />
         </div>
       )}
     </section>

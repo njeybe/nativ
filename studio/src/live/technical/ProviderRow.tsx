@@ -80,10 +80,12 @@ export function ProviderRow({ provider, canAct, onChecked }: Props) {
   const refresh = useJob('refresh', id)
   const sign = useSignIn(id)
   const [showCommand, setShowCommand] = useState(false)
+  const [showModels, setShowModels] = useState(false)
   const [copyNote, setCopyNote] = useState('')
   const titleRef = useRef<HTMLHeadingElement>(null)
   const info = describe(provider)
   const checking = refresh.status.state === 'starting' || refresh.status.state === 'running'
+  const signing = sign.status.state === 'starting' || sign.status.state === 'running'
   const command = signInCommand(id)
   const available = provider.models.filter((model) => !model.locked)
   const unavailable = provider.models.filter((model) => model.locked)
@@ -108,40 +110,48 @@ export function ProviderRow({ provider, canAct, onChecked }: Props) {
     }
   }
 
+  function refreshThis() {
+    void refresh.start('providers/refresh', { provider: id })
+  }
+
   const signNote = signText(sign.status, label)
   const cli = !id.endsWith('-api')
   const signedOut = state === 'signed-out' || state === 'expired'
+  const connected = state === 'connected'
   const canConnect = signedOut && !!command
   const hint = signedOut && cli && !command ? `Sign in through ${label}, then refresh here.` : undefined
+  const busy = !canAct || checking
 
   return (
     <li className="provider-row">
-      <div className="provider-head">
-        <h4 tabIndex={-1} ref={titleRef}>
-          {label}
-        </h4>
-        <span className="tech-tone" data-tone={info.tone}>
-          {info.word}
-        </span>
+      <div className="provider-text">
+        <div className="provider-head">
+          <h4 tabIndex={-1} ref={titleRef}>
+            {label}
+          </h4>
+          <span className="tech-tone" data-tone={info.tone}>
+            {info.word}
+          </span>
+        </div>
+        <p className="provider-note">{hint ?? info.reason}</p>
+        <p className="provider-note">
+          {connected && `${count} · `}
+          {lastChecked(provider.fetchedAt)}
+        </p>
+        {signNote && (
+          <p className="provider-note" role="status">
+            {signNote}
+          </p>
+        )}
+        {checking && (
+          <p className="provider-note" role="status">
+            Refreshing…
+          </p>
+        )}
       </div>
-      <p className="provider-note">{hint ?? info.reason}</p>
-      <p className="provider-note">
-        {state === 'connected' && `${count} · `}
-        {lastChecked(provider.fetchedAt)}
-      </p>
-      {signNote && (
-        <p className="provider-note" role="status">
-          {signNote}
-        </p>
-      )}
-      {checking && (
-        <p className="provider-note" role="status">
-          Refreshing…
-        </p>
-      )}
       <div className="provider-actions">
-        {canConnect && sign.status.state !== 'running' && sign.status.state !== 'starting' && (
-          <Button onClick={() => void sign.start()} disabled={!canAct}>
+        {canConnect && !signing && (
+          <Button variant="glass" onClick={() => void sign.start()} disabled={!canAct}>
             Connect
           </Button>
         )}
@@ -150,14 +160,37 @@ export function ProviderRow({ provider, canAct, onChecked }: Props) {
             Sign in with a command
           </Button>
         )}
-        <Button
-          variant="link"
-          onClick={() => void refresh.start('providers/refresh', { provider: id })}
-          disabled={!canAct || checking}
-        >
-          <RefreshCw size={17} aria-hidden="true" />
-          {state === 'unreachable' ? 'Retry' : `Refresh ${label}`}
-        </Button>
+        {connected && !!provider.models.length && (
+          <Button variant="link" aria-expanded={showModels} onClick={() => setShowModels(!showModels)}>
+            Models
+          </Button>
+        )}
+        {!cli && signedOut && (
+          <Button variant="glass" disabled={!canAct}>
+            Add key
+          </Button>
+        )}
+        {!cli && connected && (
+          <Button variant="link" disabled={!canAct}>
+            Manage key
+          </Button>
+        )}
+        {state === 'unreachable' ? (
+          <Button variant="link" onClick={refreshThis} disabled={busy}>
+            Retry
+          </Button>
+        ) : (
+          <Button
+            variant="link"
+            className="icon-button"
+            aria-label={`Refresh ${label}`}
+            title={`Refresh ${label}`}
+            onClick={refreshThis}
+            disabled={busy}
+          >
+            <RefreshCw size={18} aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {showCommand && command && (
         <div className="provider-command">
@@ -169,14 +202,13 @@ export function ProviderRow({ provider, canAct, onChecked }: Props) {
           {copyNote && <p className="provider-note">{copyNote}</p>}
         </div>
       )}
-      {state === 'connected' && !!provider.models.length && (
-        <details className="provider-models">
-          <summary>Models</summary>
+      {showModels && connected && (
+        <div className="provider-models">
           {!!available.length && <p>Available: {available.map((model) => model.label).join(', ')}</p>}
           {unavailable.map((model) => (
             <p key={model.id}>{model.label}: Your current access doesn’t include this model.</p>
           ))}
-        </details>
+        </div>
       )}
     </li>
   )

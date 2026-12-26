@@ -47,6 +47,7 @@ test('Providers lists each state with its reason and the count of models only wh
   await expect(page.getByRole('heading', { name: 'Codex' })).toBeVisible()
   await expect(page.getByText('Signed in with Codex.')).toBeVisible()
   await expect(page.getByText('1 model · Last checked')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Refresh Codex' })).toBeVisible()
   await expect(page.getByText('1 of 1 providers checked.')).toBeVisible()
 })
 
