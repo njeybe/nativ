@@ -1,0 +1,5 @@
+# The fix: the discounts are capped at the whole subtotal, so the total never goes below zero.
+def cart_total(items, discounts):
+    subtotal = sum(price * quantity for price, quantity in items)
+    percent = min(100, sum(discounts))
+    return subtotal - subtotal * percent / 100

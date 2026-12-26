@@ -49,6 +49,7 @@ const NODE_SUITES = [
   'rules-shipped',
   'acceptance-map', 'acceptance-map-plan', 'acceptance-engine',
   'acceptance-gate', 'acceptance-review', 'acceptance-behavior', 'acceptance-policy', 'acceptance-property', 'property-output',
+  'property-fixtures',
   'model-routing', 'notify', 'token-budget', 'transcript', 'v2-e2e',
   'taste-bundle', 'taste-digest', 'init-design', 'design-check',
   'gitignore-block', 'env-reads', 'verify-env', 'clean-tree', 'check-docs', 'portability-lint', 'm16-templates',

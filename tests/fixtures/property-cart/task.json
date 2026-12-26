@@ -1,0 +1,33 @@
+{
+  "id": "task-property-cart",
+  "title": "A cart total is never negative",
+  "description": "AC-7: a cart total is never negative, whatever discounts apply.",
+  "assignedSubagent": "backend",
+  "dependencies": [],
+  "targetFiles": ["cart.mjs", "cart.property.test.mjs", "test_cart.py", "cart.py"],
+  "status": "in_progress",
+  "verificationCommand": "node --version",
+  "notes": "",
+  "acceptanceCriteria": ["AC-7: a cart total is never negative, whatever discounts apply"],
+  "acceptanceMap": {
+    "checks": {
+      "cart": {
+        "run": "node --test --test-reporter=tap cart.property.test.mjs",
+        "kind": "property",
+        "property": { "tool": "fast-check", "runs": 500 },
+        "report": { "format": "tap" },
+        "files": ["cart.property.test.mjs"]
+      },
+      "cart_py": {
+        "run": "{python} test_cart.py",
+        "kind": "property",
+        "property": { "tool": "hypothesis", "runs": 500 },
+        "report": { "format": "junit", "path": "cart-report.xml" },
+        "files": ["test_cart.py"]
+      }
+    },
+    "criteria": {
+      "AC-7": { "evidence": [{ "check": "cart" }] }
+    }
+  }
+}
