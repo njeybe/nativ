@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-// Raised when the browser needs a host that is newer; the host refuses lower numbers.
-export const STUDIO_CLIENT = 1
+// Raised when the host sends a request kind an older browser cannot parse; the host refuses lower numbers.
+export const STUDIO_CLIENT = 2
 
 const text = z.string().min(1).max(512)
 const timestamp = z.number().int().nonnegative()
@@ -83,7 +83,7 @@ export const explanationSchema = z.object({
 
 const request = z.object({
   id: text,
-  source: z.enum(['access', 'escalation', 'plan-change', 'lesson']),
+  source: z.enum(['access', 'escalation', 'plan-change', 'lesson', 'screen', 'style']),
   title: text,
   reason: text,
   tasks: z.array(text),
@@ -109,6 +109,12 @@ const request = z.object({
   approvable: z.boolean().optional(),
   // Sensitive requests are decided on this computer only.
   allowed: z.enum(['decide', 'computer']).optional(),
+  // A screen to judge; criterion is null when Core's proof for the task could not be read.
+  screen: z
+    .strictObject({ criterion: text.nullable(), attempt: text.nullable(), picture: z.boolean() })
+    .optional(),
+  // A style rule that waits for an answer, how often it was found, and the answers to choose from.
+  style: z.strictObject({ rule: text, count: z.number().int().nonnegative(), answers: z.array(text) }).optional(),
 })
 const decided = z.object({
   id: text,
@@ -188,6 +194,7 @@ const criterion = z.object({
   reason: z.string().max(2000).nullable(),
   stale: z.boolean(),
   review: z.boolean(),
+  manualReview: z.boolean(),
   artifacts: z.array(artifact),
 })
 
