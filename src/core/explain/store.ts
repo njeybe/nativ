@@ -102,7 +102,7 @@ export function saveExplanation(
   explanation: Explanation,
   author: ExplanationAuthor,
 ): ExplanationSave {
-  const errors = [...checkExplanation(explanation), ...checkKeyAndAuthor(key, author)];
+  const errors = [...checkExplanation(explanation, author.from), ...checkKeyAndAuthor(key, author)];
   if (errors.length) return { saved: false, errors };
   const file = explanationPath(root);
   return withFileLockSync(file, () => {

@@ -3,9 +3,12 @@
 export const RISK_LEVELS = ['low', 'medium', 'high'] as const;
 export const REVERSIBLE_VALUES = ['yes', 'partly', 'no'] as const;
 export const ADVICE_VALUES = ['yes', 'no', 'none'] as const;
+/** Said only when the record does not state the level, and only by a review or a rewrite. */
+export const UNKNOWN = 'unknown';
+const UNKNOWN_FROMS: readonly string[] = ['review', 'rewrite'];
 
-export type RiskLevel = (typeof RISK_LEVELS)[number];
-export type Reversible = (typeof REVERSIBLE_VALUES)[number];
+export type RiskLevel = (typeof RISK_LEVELS)[number] | 'unknown';
+export type Reversible = (typeof REVERSIBLE_VALUES)[number] | 'unknown';
 export type Advice = (typeof ADVICE_VALUES)[number];
 
 export interface Explanation {
@@ -89,8 +92,23 @@ function checkText(field: string, value: unknown, limit: number): ExplanationFie
   return checkWording(field, value);
 }
 
+// Words that name the work instead of the result; refused in the question and both effects only.
+const WORK_PHRASES = ['the plan', 'the scope', 'clear code', 'error code', 'report is filed', 'the request'];
+const WORK_WORD_RE = new RegExp(`\\b(${WORK_PHRASES.join('|')})\\b`, 'i');
+
+function checkResultWording(field: string, value: string): ExplanationFieldError[] {
+  const phrase = WORK_WORD_RE.exec(value)?.[1];
+  if (!phrase) return [];
+  return [{ field, message: `"${phrase}" describes the work, not the result. Say what changes for people.` }];
+}
+
+function checkResultText(field: string, value: unknown, limit: number): ExplanationFieldError[] {
+  const errors = checkText(field, value, limit);
+  return errors.length ? errors : checkResultWording(field, value as string);
+}
+
 function checkQuestion(value: unknown): ExplanationFieldError[] {
-  const errors = checkText('question', value, EXPLANATION_LIMITS.question);
+  const errors = checkResultText('question', value, EXPLANATION_LIMITS.question);
   if (errors.length || (value as string).trim().endsWith('?')) return errors;
   return [{ field: 'question', message: 'Must end with a question mark.' }];
 }
@@ -115,29 +133,52 @@ function checkChoice(field: string, value: unknown, allowed: readonly string[]):
   return [{ field, message: `Must be one of: ${allowed.join(', ')}.` }];
 }
 
+/** Unknown is a choice only for a review or a rewrite; the author of a request must pick a real level. */
+function choicesFor(allowed: readonly string[], from: string): readonly string[] {
+  return UNKNOWN_FROMS.includes(from) ? [...allowed, UNKNOWN] : allowed;
+}
+
+/** A reason may be empty only when its level is unknown, because then there is no reason to give. */
+function checkReason(field: string, value: unknown, unknownLevel: boolean): ExplanationFieldError[] {
+  if (unknownLevel && value === '') return [];
+  return checkText(field, value, EXPLANATION_LIMITS.reason);
+}
+
 function checkAdviceReason(advice: unknown, reason: unknown): ExplanationFieldError[] {
   if (advice === 'none') return [];
   return checkText('adviceReason', reason, EXPLANATION_LIMITS.reason);
 }
 
 /** Returns what to fix; an empty list means the explanation may be shown to the owner. */
-export function checkExplanation(raw: unknown): ExplanationFieldError[] {
+export function checkExplanation(raw: unknown, from: string = 'request'): ExplanationFieldError[] {
   if (!raw || typeof raw !== 'object') {
     return [{ field: 'explanation', message: 'The explanation is missing.' }];
   }
   const e = raw as Record<string, unknown>;
   return [
     ...checkQuestion(e.question),
-    ...checkText('yesEffect', e.yesEffect, EXPLANATION_LIMITS.effect),
-    ...checkText('noEffect', e.noEffect, EXPLANATION_LIMITS.effect),
+    ...checkResultText('yesEffect', e.yesEffect, EXPLANATION_LIMITS.effect),
+    ...checkResultText('noEffect', e.noEffect, EXPLANATION_LIMITS.effect),
     ...checkLabels(e.yesLabel, e.noLabel),
-    ...checkChoice('riskLevel', e.riskLevel, RISK_LEVELS),
-    ...checkText('riskReason', e.riskReason, EXPLANATION_LIMITS.reason),
-    ...checkChoice('reversible', e.reversible, REVERSIBLE_VALUES),
-    ...checkText('reversibleNote', e.reversibleNote, EXPLANATION_LIMITS.reason),
+    ...checkChoice('riskLevel', e.riskLevel, choicesFor(RISK_LEVELS, from)),
+    ...checkReason('riskReason', e.riskReason, e.riskLevel === UNKNOWN),
+    ...checkChoice('reversible', e.reversible, choicesFor(REVERSIBLE_VALUES, from)),
+    ...checkReason('reversibleNote', e.reversibleNote, e.reversible === UNKNOWN),
     ...checkChoice('advice', e.advice, ADVICE_VALUES),
     ...checkAdviceReason(e.advice, e.adviceReason),
   ];
+}
+
+/** The risk line the owner reads; an unknown level says the request does not state it. */
+export function riskLine(e: Pick<Explanation, 'riskLevel' | 'riskReason'>): string {
+  if (e.riskLevel === UNKNOWN) return 'The request does not say how risky this is.';
+  return `Risk: ${e.riskLevel}. ${e.riskReason}`;
+}
+
+/** The undo line the owner reads; an unknown answer says the request does not state it. */
+export function reversibleLine(e: Pick<Explanation, 'reversible' | 'reversibleNote'>): string {
+  if (e.reversible === UNKNOWN) return 'The request does not say whether this can be undone.';
+  return `Reversible: ${e.reversible}. ${e.reversibleNote}`;
 }
 
 export const OUTCOME_LIMITS = { title: 120, result: 200, problem: 200, outcomeName: 120 } as const;
