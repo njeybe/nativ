@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { escalationStore } from '../modules/governance/index.js';
+import { escalationNeedsOwner, escalationStore } from '../modules/governance/index.js';
 import { planStore } from '../modules/plan/index.js';
 import type { CandidatePatch, SelfHealingEscalationRecord } from '../modules/contracts/index.js';
 import type {
@@ -81,10 +81,8 @@ export function triageBlocker(root: string, escalationId: string): string | null
     .escalations.find((e) => e?.id === escalationId);
   if (!record) return `Escalation "${escalationId}" not found in .ai/escalation.json`;
   if (record.status !== 'pending_review') return `Escalation "${escalationId}" is already ${record.status}`;
-  if ((record.stage ?? 'architect') !== 'architect') {
-    return `Escalation "${escalationId}" is stage ${record.stage}: the PM settles it first (settle step), not triage`;
-  }
-  return null;
+  if ((record.stage ?? 'architect') === 'architect' || escalationNeedsOwner(record)) return null;
+  return `Escalation "${escalationId}" is stage ${record.stage}: the PM settles it first (settle step), not triage`;
 }
 
 /**

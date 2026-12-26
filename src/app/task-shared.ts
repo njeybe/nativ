@@ -14,7 +14,7 @@ export type PlanCheck = (plan: MasterPlan, task: MasterPlanTask, root: string) =
 export type QueueOwnsLoop = (root: string) => boolean;
 
 export const QUEUE_REFUSAL =
-  'The queue runner is working through the plan. Stop it with nativ queue stop, or watch it in the Studio.';
+  'The queue runner is working through the plan. Stop it with nativ run stop, or watch it in the Studio.';
 
 export interface Refused { ok: false; code: string; reason: string }
 export const refused = (code: string, reason: string): Refused => ({ ok: false, code, reason });
@@ -129,6 +129,8 @@ export interface CompleteInput {
   taskId: string;
   root: string;
   notes?: string;
+  /** One plain sentence on what was achieved, stored as the task outcome. */
+  result?: string;
   skipVerify?: boolean;
   timeout?: number;
   isolation?: 'none' | 'clean';
@@ -161,6 +163,8 @@ export type VerificationNote =
 export interface CompleteInfo {
   integrityOverride?: { taskId: string; details: string[] };
   verification?: VerificationNote;
+  /** Suggestion for a criterion that states a rule; shown after the acceptance lines. */
+  propertyHint?: string;
   lateNotFound?: string;
 }
 
@@ -194,6 +198,7 @@ export type CompleteResult =
   | { ok: false; code: 'job_lost'; jobId: string; reason: string }
   | { ok: false; code: 'skip_blocked'; reason: string; status: string }
   | { ok: false; code: 'changed'; reason: string; info: CompleteInfo }
+  | { ok: false; code: 'invalid_outcome'; reason: string }
   | (Refused & { code: 'not_found' | 'dropped' | 'blocked' | 'claim' | 'unreadable' | 'no_change' });
 
 export interface VerifyFailure {

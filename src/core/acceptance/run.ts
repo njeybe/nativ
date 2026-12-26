@@ -11,6 +11,9 @@ import { evaluate, type CheckRun, type CriterionResult, type RegressionRun } fro
 import { policyFor } from './policy.js';
 import { withStartCopy } from './regression.js';
 import { criterionFingerprint } from './fingerprint.js';
+import {
+  evidenceOf, planProperty, propertyRunOf, withPropertyRuns, type PropertyPlan,
+} from './property-run.js';
 import type { CheckSummary } from './proof-store.js';
 import type { ArtifactRecord } from './journey-artifacts.js';
 import { readCheckReport, runJourney } from './journey-run.js';
@@ -65,10 +68,12 @@ function clearReport(file: string): string | null {
   }
 }
 
-function envFor(plan: IsolationPlan, seed: number | undefined): NodeJS.ProcessEnv | undefined {
+function envFor(
+  plan: IsolationPlan, seed: number | undefined, property: PropertyPlan | undefined,
+): NodeJS.ProcessEnv | undefined {
   if (seed === undefined) return plan.env;
   const base = plan.env ?? { ...process.env, NATIV_VERIFY_SANDBOX: '1' };
-  return { ...base, NATIV_TEST_SEED: String(seed) };
+  return withPropertyRuns({ ...base, NATIV_TEST_SEED: String(seed) }, property);
 }
 
 interface Ran {
@@ -83,6 +88,8 @@ interface Place {
   label: string;
   /** Attempt time; journey artifacts are kept only for the current code. */
   at?: string;
+  /** Set for a property check: its seed and run count. */
+  property?: PropertyPlan;
 }
 
 async function runJourneyIn(
@@ -119,6 +126,7 @@ async function runIn(
   const run: CheckRun = { name, exitCode: res.exitCode, cases, durationMs: res.durationMs };
   if (error) run.error = error;
   if (seed !== undefined) run.seed = seed;
+  if (place.property) run.property = propertyRunOf(place.property, check, res, dir, res.success && !error);
   const logTask = `${task.id}-acceptance-${place.label}`.replace(/[^\w.-]/g, '_');
   const logFile = res.success && !error ? null : saveFullLog(o.cwd, logTask, res);
   const summary = summarize(run, res.stderr, cases?.cut, logFile);
@@ -128,9 +136,11 @@ async function runIn(
 
 function runCheck(
   task: RunTask, name: string, check: AcceptanceCheck, plan: IsolationPlan, o: AcceptanceOptions,
+  minRuns: number,
 ): Promise<Ran> {
-  const seed = check.seed ? (o.seed ?? randomInt(1, 2 ** 31)) : undefined;
-  const place = { dir: plan.dir ?? o.cwd, env: envFor(plan, seed), label: name, at: o.at };
+  const seed = (check.seed || check.kind === 'property') ? (o.seed ?? randomInt(1, 2 ** 31)) : undefined;
+  const property = planProperty(check, seed, minRuns);
+  const place = { dir: plan.dir ?? o.cwd, env: envFor(plan, seed, property), label: name, at: o.at, property };
   return runIn(task, name, check, place, o, seed);
 }
 
@@ -146,12 +156,15 @@ function regressionChecks(task: RunTask): string[] {
 
 async function runRegression(
   task: RunTask, name: string, check: AcceptanceCheck, current: Ran | undefined, o: AcceptanceOptions,
+  minRuns: number,
 ): Promise<{ reg: RegressionRun; ran?: Ran }> {
   const seed = current?.run.seed;
   const copy = { cwd: o.cwd, configDir: o.configDir, taskId: task.id, files: check.files ?? [], seed };
   const label = `${name} (start commit)`;
+  const property = planProperty(check, seed, minRuns);
   const done = await withStartCopy(copy, ({ dir, env }) => {
-    return runIn(task, name, check, { dir, env, label }, o, seed);
+    const place = { dir, env: withPropertyRuns(env, property), label, property };
+    return runIn(task, name, check, place, o, seed);
   });
   if (!done.ok) return { reg: { name, run: null, missing: done.missing, reason: done.reason } };
   return { reg: { name, run: done.value.run }, ran: done.value };
@@ -166,6 +179,7 @@ function summarize(run: CheckRun, stderr: string, cut: string | undefined, logFi
   const failed = count(run.cases, 'failed');
   const skipped = count(run.cases, 'skipped');
   const parts = [`${passed} passed`];
+  if (run.property) parts.push(`${run.property.runs} runs, seed ${run.property.seed}`);
   if (failed) parts.push(`${failed} failed`);
   if (skipped) parts.push(`${skipped} skipped`);
   const why = run.error ?? (run.exitCode !== 0 ? `exit code ${run.exitCode}` : undefined);
@@ -176,6 +190,7 @@ function summarize(run: CheckRun, stderr: string, cut: string | undefined, logFi
     summary: redactSecrets([text, tail].filter(Boolean).join('; ')).slice(0, SUMMARY_MAX),
   };
   if (run.seed !== undefined) summary.seed = run.seed;
+  if (run.property) summary.property = evidenceOf(run.property);
   if (logFile) summary.logFile = logFile;
   return summary;
 }
@@ -197,11 +212,12 @@ export async function runAcceptance(
   const mode = policy.mode === 'block' ? 'block' : settings.mode;
   const at = new Date().toISOString();
   const plan = await openIsolation(options.cwd, options.configDir, options.isolation ?? 'none');
+  const minRuns = settings.propertyMinRuns;
   const ran: Ran[] = [];
   try {
     for (const name of usedChecks(task)) {
       const check = map.checks[name];
-      if (check) ran.push(await runCheck(task, name, check, plan, { ...options, at }));
+      if (check) ran.push(await runCheck(task, name, check, plan, { ...options, at }, minRuns));
     }
   } finally {
     await plan.dispose?.();
@@ -211,7 +227,8 @@ export async function runAcceptance(
   for (const name of regressionChecks(task)) {
     const check = map.checks[name];
     if (!check) continue;
-    const done = await runRegression(task, name, check, ran.find((r) => r.run.name === name), options);
+    const current = ran.find((r) => r.run.name === name);
+    const done = await runRegression(task, name, check, current, options, minRuns);
     regressions.push(done.reg);
     if (done.ran) old.push(done.ran);
   }

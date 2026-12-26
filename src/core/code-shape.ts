@@ -38,7 +38,7 @@ export interface CodeShapeReport {
 
 const DEFAULTS: CodeShapeSettings = { mode: 'warn', maxLineLength: 120, maxCommentLines: 2,
   configFallback: 'warn', styleDrift: 'warn' };
-const SOURCE_EXTENSIONS = new Set([
+export const SOURCE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.go', '.rs', '.java', '.kt', '.dart',
   '.c', '.cc', '.cpp', '.h', '.cs', '.rb', '.php', '.swift', '.vue', '.svelte', '.css', '.scss',
 ]);

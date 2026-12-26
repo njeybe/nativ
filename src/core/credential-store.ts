@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { runSync } from '../modules/state/index.js';
 
 // OS credential store for provider API keys. The secret goes on stdin only.
 // Commands follow docs/provider-clis.md#system-credential-store.
@@ -102,7 +102,7 @@ try {
 `;
 
 function defaultSpawn(cmd: string, args: string[], opts: SpawnOptions): SpawnOutput {
-  const r = spawnSync(cmd, args, {
+  const r = runSync(cmd, args, {
     input: opts.input,
     timeout: opts.timeout,
     encoding: 'utf8',

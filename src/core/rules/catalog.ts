@@ -51,6 +51,27 @@ export const SHIPPED_RULES = {
     reason: 'The API contract promises a route that no code serves.',
     fix: 'Add the route to the code, or propose removing it from the contract.',
   },
+  'refactor-behaviour': {
+    id: 'NATIV-REFACTOR-001',
+    setting: 'none: a refactor task always blocks',
+    scope: "a refactor task's test results",
+    reason: 'A refactor must keep every test that passed before, and the acceptance criteria.',
+    fix: 'Restore the behaviour the test checks, or fix the test only if the behaviour change is intended.',
+  },
+  'refactor-exports': {
+    id: 'NATIV-REFACTOR-002',
+    setting: 'none: a refactor task always blocks',
+    scope: "a refactor task's module exports",
+    reason: 'A refactor must not change the names a module exports without a decision.',
+    fix: 'Keep the export, or declare the new name in the module map.',
+  },
+  'refactor-baseline': {
+    id: 'NATIV-REFACTOR-003',
+    setting: 'none: a refactor task always blocks',
+    scope: "a refactor task's files and their rule baseline",
+    reason: 'A refactor must not add a rule violation to the baseline, and must remove one when it has any.',
+    fix: 'Fix the violation in the code instead of accepting it, and remove the baseline entries it fixed.',
+  },
   'ui-missing-file': {
     id: 'NATIV-UI-001',
     setting: 'contractDrift.mode',

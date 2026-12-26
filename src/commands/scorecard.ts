@@ -1,6 +1,8 @@
 import path from 'node:path';
 import pc from 'picocolors';
-import { pmDigestSection, loadRatings, loadJudgements } from '../modules/governance/index.js';
+import {
+  pmDigestSection, loadRatings, loadJudgements, EXPLANATION_KINDS, readExplanation, type ExplanationKind,
+} from '../modules/governance/index.js';
 import { resolveMainRoot } from '../modules/state/index.js';
 import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
 import { scoreTasksOf } from '../modules/gate/index.js';
@@ -9,14 +11,16 @@ import {
   readEvents, scoresWithRollup, scorecardTrend, type ScorecardTrend, type Scorecard,
 } from '../modules/insights/index.js';
 import {
-  buildScorecard, routingText, type ScorecardOptions, type ScorecardResult,
+  buildHotspotReport, buildScorecard, businessReport, localTimeZone, renderBusinessReport, routingText,
+  type ScorecardOptions, type ScorecardResult,
 } from '../modules/app/index.js';
+import { loadSubject, subjectKey } from '../modules/execution/index.js';
 import { readShadow, renderOwnerShadow } from '../modules/insights/index.js';
 import { loadLearnings } from '../modules/learning/index.js';
 import { judgeGroups, judgeGroupsText } from '../modules/insights/index.js';
 import { lessonEffectRows, renderLessonEffect } from '../modules/insights/index.js';
 import {
-  renderScorecard, renderTaskScore, judgeAgreement, agreementLine,
+  renderHotspots, renderScorecard, renderTaskScore, judgeAgreement, agreementLine,
 } from './scorecard-render.js';
 
 function fail(message: string): void {
@@ -60,15 +64,51 @@ export function lessonEffectText(root: string): string {
   return renderLessonEffect(lessonEffectRows(loadLearnings(root).learnings));
 }
 
+/** `nativ scorecard --hotspots`: the files that churn, carry findings, violations or size. */
+function runHotspotsCli(root: string, options: ScorecardOptions): void {
+  const result = buildHotspotReport(root, { since: options.since, now: new Date() });
+  if ('error' in result) return fail(result.error);
+  console.log(options.json ? JSON.stringify(result.report, null, 2) : renderHotspots(result.report));
+}
+
+function isExplanationKind(kind: string): kind is ExplanationKind {
+  return (EXPLANATION_KINDS as readonly string[]).includes(kind);
+}
+
+/** The risk of the request's current version; null when no explanation is saved or the request changed since. */
+function currentRiskOf(root: string, kind: string, ref: string): string | null {
+  if (!isExplanationKind(kind)) return null;
+  const subject = loadSubject(root, kind, ref);
+  if (!subject) return null;
+  const saved = readExplanation(root, subjectKey(subject));
+  return saved === null || saved === 'stale' ? null : saved.riskLevel;
+}
+
+/** `nativ scorecard --report <period>`: the business report as plain text, or JSON. */
+function runReportCli(root: string, period: string, options: ScorecardOptions): void {
+  const report = businessReport(root, {
+    period,
+    milestoneId: options.milestone,
+    now: new Date(),
+    timeZone: localTimeZone(),
+    riskOf: (kind, ref) => currentRiskOf(root, kind, ref),
+  });
+  if ('error' in report) return fail(report.error);
+  console.log(options.json ? JSON.stringify(report, null, 2) : renderBusinessReport(report));
+}
+
 /** `nativ scorecard`: first try, scope, cost and quality per role and model. */
 export function runScorecard(
-  targetDirArg?: string, options: ScorecardOptions & { pm?: boolean } = {},
+  targetDirArg?: string,
+  options: ScorecardOptions & { pm?: boolean; hotspots?: boolean; report?: string } = {},
 ): void {
   const root = resolveMainRoot(path.resolve(targetDirArg || process.cwd()));
   if (options.pm) {
     console.log(pmScorecardText(root));
     return;
   }
+  if (options.report) return runReportCli(root, options.report, options);
+  if (options.hotspots) return runHotspotsCli(root, options);
   const result = buildScorecard(root, options);
   if ('error' in result) return fail(result.error);
   if ('task' in result) {

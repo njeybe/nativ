@@ -12,7 +12,7 @@ const policy = await load('modules/state/command-policy.js');
 
 const HUMAN_WORDS = [
   'task unlock', 'learn approve', 'learn reject', 'plan approve', 'plan reject',
-  'plan agree', 'plan features', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget',
+  'plan agree', 'plan features', 'plan modules', 'style decide', 'digest undo', 'digest seen', 'db sync', 'forget',
   'unsetup', 'delegate grant', 'delegate revoke',
 ];
 const SECRETS = [
@@ -26,13 +26,15 @@ const block = (p) => [
   `Bash(${p} task complete * --no-verify *)`,
   `Bash(${p} migrate * --remove-old)`,
   `Bash(${p} migrate * --remove-old *)`,
+  `Bash(${p} models * --disconnect)`,
+  `Bash(${p} models * --disconnect *)`,
 ];
 
 // The deny list, rule by rule and in order.
 const plain = buildDesiredConfig({ command: 'nativ', prefixArgs: [] }).deny;
 assert.deepEqual(plain, [...block('nativ'), ...SECRETS], 'deny list for the nativ command');
 assert.equal(plain[0], 'Bash(nativ task unlock *)');
-assert.equal(plain.length, 28);
+assert.equal(plain.length, 31);
 const wrapped = buildDesiredConfig({ command: 'node', prefixArgs: ['bin/cli.js'] }).deny;
 assert.deepEqual(wrapped, [...block('node bin/cli.js'), ...block('nativ'), ...SECRETS], 'two prefixes');
 
@@ -55,6 +57,7 @@ assert.deepEqual(policy.HUMAN_ONLY_COMMANDS, HUMAN_WORDS);
 assert.deepEqual(policy.HUMAN_ONLY_OPTIONS, [
   { command: 'task complete', flag: '--no-verify' },
   { command: 'migrate', flag: '--remove-old' },
+  { command: 'models', flag: '--disconnect' },
 ]);
 assert.deepEqual(policy.PALETTE_COMMANDS, [
   ['nativ watch', 'watch live agents activity runs'],

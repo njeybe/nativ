@@ -16,17 +16,9 @@
 .dependency-group + .dependency-group {
   border-top: 1px solid var(--divider);
 }
-.release-checks,
 .dependency-row {
   min-height: clamp(84px, 10cqi, 120px);
   gap: 12px;
-}
-.release-checks {
-  display: flex;
-  align-items: center;
-}
-.release-checks svg {
-  color: var(--soft);
 }
 .task-branch,
 .waiting-tasks {

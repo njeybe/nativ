@@ -1,8 +1,8 @@
 # Studio design system
 
-The Studio demo and Storybook import the same [styles](../src/styles/index.css) and
+Studio and Storybook import the same [styles](../src/styles/index.css) and
 [React components](../src/components/ui/). The UI receives values and callbacks.
-Feature components own inheritance, the recorded run model, future assignments and
+Live feature components own inheritance, the recorded run model, future assignments and
 the rules for read-only and offline access.
 
 ## Find a pattern
@@ -23,12 +23,12 @@ phone, tablet and desktop layouts.
 
 ## Overview prototype
 
-The demo adapts [shadcn/ui Tabs](https://ui.shadcn.com/docs/components/radix/tabs) and
+Studio adapts [shadcn/ui Tabs](https://ui.shadcn.com/docs/components/radix/tabs) and
 [Tooltip](https://ui.shadcn.com/docs/components/radix/tooltip) in [the shared UI kit](../src/components/ui/shadcn/).
 They use the individual Radix packages and [Studio tokens](../src/styles/shadcn.css).
 The [upstream license](../src/components/ui/shadcn/LICENSE.md) accompanies the components.
 
-The demo replays a visit at 09:25 and a snapshot at 09:42. The agent tracks share a ten-minute
+The overview prototype replays a visit at 09:25 and a snapshot at 09:42. The agent tracks share a ten-minute
 window. Focus an agent or open its task for the event times.
 A failed check can block work without creating an owner decision.
 
@@ -55,14 +55,15 @@ on the Overview and Agents screens.
 
 The [Tasks demo](../design/tasks.html) puts blocked work first, followed by running and queued
 tasks. Expand completed work at the bottom or find it directly by ID, title, agent or model.
-Use **Ctrl K** or **⌘ K** to focus search. On a phone, tap the magnifying glass in the header.
+Press **/** to focus the search when no text field has focus. **Ctrl K** or **⌘ K** opens
+**Find a page** from any page. On a phone, tap the magnifying glass in the header.
 
 **Dependencies** links queued tasks to the work or checks they need. Search for a prerequisite
 to see its waiting tasks, or search for a waiting task to see its prerequisite. The list keeps
 its status filter when you switch views. Open any task for details. The model shown for queued
 work is the planned assignment, while earlier runs keep their recorded models.
 
-This design uses the sample release only. The live screens use the same layouts. See
+This design is a static prototype. The live screens use the same layouts. See
 [live states](live-states.md).
 
 ## Activity prototype
@@ -87,7 +88,7 @@ The effort bars correspond to Low, Medium, High and Max. Model choices apply to 
 runs on this device. Running and finished tasks retain their recorded models. Read-only and
 offline sessions can inspect assignments.
 
-These prototypes use demo data. The live screens use the same layouts with live data. See
+These prototypes use static sample text. The live screens use the same layouts with live data. See
 [live states](live-states.md).
 
 ## Settings prototype
@@ -100,10 +101,10 @@ Both themes use flat, neutral grays for surfaces, text, icons, actions, focus an
 Dark uses a `#101010` canvas and `#1a1a1a` panels. Light uses a `#f5f5f5` canvas and white panels.
 Reserve `--teal`, `--coral` and `--gold` for status indicators only.
 
-**Dark** is the default. **System** follows the device theme. The demo saves appearance in
+**Dark** is the default. **System** follows the device theme. Studio saves appearance in
 this browser when storage is available. **Reset** only affects appearance. The device’s
-motion preference takes priority over animation. **Demo state** changes the sample release
-for this visit. The quick controls in the status menu share the same values.
+motion preference takes priority over animation. The quick controls in the status menu
+share the same values.
 
 ## Live inspector and Settings
 
@@ -114,9 +115,51 @@ Evidence and Decisions. The route keeps the open panels and tab in the URL hash,
 returns to the parent.
 
 The live [Settings page](../src/live/LiveSettings.tsx) is the sixth destination, not a dock
-item. It uses Cards in three groups: **This browser**, **Project** and **Host tools**. It
-reuses the shared Switch, Select and Dialog, and the same appearance card as the demo.
+item. It shows the project name, the **Appearance** card and one row, **Technical**. It
+reuses the shared Switch, Select and Dialog, and the same appearance card as the prototype.
 Writes ask for confirmation. Read-only and offline states disable the fields.
+
+## Business pages
+
+The live pages speak to a business owner first. [The business guide](studio-business.md) sets
+the wording and layout, and the approved prototype is [studio-business.html](../design/studio-business.html).
+
+- **Overview** is a weekly report: **Needs you**, **Finished**, **In progress**, **At risk**
+  and **Cost** rows, then **Latest activity**. **Weekly report** opens the report.
+- **Needs you** lists questions, one decision card each. See the next section.
+- **Agents**, **Tasks** and **Models** use plain names for jobs and work. Technical identifiers
+  stay in a closed disclosure.
+- **Activity** has three tabs: **Updates**, **Past decisions** and **Reports**. Past decisions
+  offers undo where Core allows it. Reports has **Copy report**.
+- **Settings** is the gear. It shows the project name, **Appearance** and one **Technical** row.
+
+Use the neutral gray tokens. Reserve the three status colors, teal, coral and gold, for
+outcomes, problems and attention, and always pair them with words. Studio never invents a cause,
+an effect or a date: a missing value is shown as missing.
+
+## Decision card
+
+[DecisionCard](../src/live/decisions/DecisionCard.tsx) follows one short question. It shows
+**If you say yes** and **If you say no**, the risk word with its reason and reversibility, and
+the advice. It has one closed **Technical details** disclosure
+([TechnicalDetails](../src/live/decisions/TechnicalDetails.tsx)).
+
+Both buttons name their action. The recommended choice gets the primary style, and neither
+button is focused automatically. Choosing one opens a confirmation that starts on **Cancel**.
+A request with no explanation says so and offers **Ask for a simpler explanation**, which
+approves and rejects nothing. A request that changed shows its current explanation again.
+
+## Technical area
+
+**Settings → Technical** is one closed area with a list of tools. It opens on the list, and
+**Close tools** returns to Overview. Each tool keeps its own row: worktrees, code changes and
+file risk, usage, benchmarks, transcripts and raw logs, the agent run timeline, providers and
+keys, triage, project limits, database and previous Studio, and add task. The area adds no
+sixth page and keeps the other pages unchanged.
+
+Its markup uses the shared Card, ListRow and Notice components. Keys are entered in a password
+field that is cleared at once. The 6-digit code for a key change is typed in a dialog that is
+dropped after two minutes. See [live monitoring](live-monitoring.md#provider-keys).
 
 ## Reuse a control
 
@@ -172,7 +215,7 @@ offline cache for Storybook assets.
 `npm run test:storybook` builds the catalog separately, renders every story and checks
 field associations, hover, keyboard focus, overlays, materials and notifications.
 Storybook uses explicit controls for TypeScript 7 and a separate Vite configuration. Loading placeholders are available
-in the catalog without adding a delay to the local demo.
+in the catalog without adding a delay to the local Studio.
 
 For a second browser engine, install Playwright WebKit and run
 `npx playwright test --browser=webkit` after building the app. Browser emulation covers

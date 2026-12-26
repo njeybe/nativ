@@ -6,14 +6,23 @@ import {
   worktreeRemove,
   type WorktreeOutcome,
 } from '../modules/execution/index.js';
+import { resolveProjectRoot } from '../modules/state/index.js';
+import { shrinkMergedTask } from '../modules/app/index.js';
 import { captureOutput } from './capture.js';
 import type { ToolContext } from './tools-parts.js';
 
 // Prints the action's lines; the capture turns them into the tool text.
-async function show(pending: Promise<WorktreeOutcome<unknown>>): Promise<void> {
+async function show<T>(pending: Promise<WorktreeOutcome<T>>): Promise<T> {
   const outcome = await pending;
   outcome.lines.forEach((l) => (l.err ? console.error(l.text) : console.log(l.text)));
   if (outcome.failed) process.exitCode = 1;
+  return outcome.result;
+}
+
+// A merge into the main checkout can fix violations, so the baseline shrinks after it.
+async function mergeWorktree(taskId: string, targetDir: string, force?: boolean): Promise<void> {
+  const result = await show(worktreeMerge(taskId, targetDir, { force, json: true }));
+  if (result?.merged) await shrinkMergedTask(resolveProjectRoot(targetDir), taskId);
 }
 
 export function registerWorktreeTools({ targetDir, registerNativTool }: ToolContext): void {
@@ -47,7 +56,7 @@ export function registerWorktreeTools({ targetDir, registerNativTool }: ToolCont
         force: z.boolean().optional().describe('Bypass Safe Merge Gatekeeper checks'),
       },
     },
-    ({ taskId, force }) => captureOutput(() => show(worktreeMerge(taskId, targetDir, { force, json: true }))),
+    ({ taskId, force }) => captureOutput(() => mergeWorktree(taskId, targetDir, force)),
   );
 
   registerNativTool(

@@ -15,7 +15,7 @@ import { runSuite } from './archive-job.js';
 import type { JobRecord } from './jobs/job-store.js';
 import { pruneEvents } from './activity/event-log.js';
 import { readCoveredThrough, refreshRollup } from './scorecard/rollup.js';
-import type { ScoreTask } from './scorecard/types.js';
+import { scoreTasksOf } from '../modules/insights/index.js';
 import { loadEscalationFile } from '../governor/store.js';
 import { resolveGitHead } from './git-head.js';
 import {
@@ -69,23 +69,7 @@ export interface RestoreResult {
   warnings: string[];
 }
 
-/** Plan tasks in the shape the scorecard fold reads. */
-export function scoreTasksOf(plan: MasterPlan): ScoreTask[] {
-  const dropped = new Set(plan.milestones.flatMap((m) => m.archived?.droppedTaskIds ?? []));
-  return plan.milestones.flatMap((m) => {
-    const live = m.tasks.map((t) => ({
-      id: t.id,
-      milestoneId: m.id,
-      targetFiles: t.targetFiles ?? [],
-      completed: t.status === 'completed',
-      ...(t.fixes?.[0] ? { fixes: t.fixes[0] } : {}),
-    }));
-    const moved = (m.archived?.taskIds ?? [])
-      .filter((id) => !dropped.has(id))
-      .map((id) => ({ id, milestoneId: m.id, targetFiles: [], completed: true }));
-    return [...live, ...moved];
-  });
-}
+export { scoreTasksOf };
 
 /** Prunes the event log; a segment is deleted only after the rollup has folded it in. */
 export function pruneWithRollup(root: string, plan: MasterPlan): string[] {

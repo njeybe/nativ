@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execText } from '../../modules/state/index.js';
 import { clearStopFlag, readFreshStopFlag, setStopFlag } from '../../core/stop-flag.js';
 import {
   acquireOrchestrator,
@@ -57,8 +57,8 @@ export function assertQueueIdle(root: string): void {
 
 function currentBranch(root: string): string {
   try {
-    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    return execText('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: root, stdio: ['ignore', 'pipe', 'ignore'],
     }).trim() || 'main';
   } catch {
     return 'main';

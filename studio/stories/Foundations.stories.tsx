@@ -7,8 +7,8 @@ import { ListRow } from '../src/components/ui/ListRow'
 import { IconButton } from '../src/components/ui/IconButton'
 import { Mark } from '../src/components/Mark'
 import { Status } from '../src/components/Status'
-import { roles } from '../src/data/models'
-import { states } from '../src/data/tasks'
+import { roles } from '../src/roles'
+import { states } from '../src/statuses'
 
 const meta = { title: 'Foundations/Surfaces' } satisfies Meta
 export default meta

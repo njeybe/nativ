@@ -2,14 +2,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
-import { resolveActiveProfileSettings } from '../modules/settings/index.js';
+import { loadSettings, resolveActiveProfileSettings } from '../modules/settings/index.js';
 import { evaluateSkip } from '../modules/gate/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import {
   claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
 } from '../modules/plan/index.js';
 import { CircuitBreaker } from '../modules/gate/index.js';
-import { closeEscalationsForTask, loadLedger, recordGateLeftovers } from '../modules/governance/index.js';
+import {
+  closeEscalationsForTask, loadLedger, recordGateLeftovers, checkOutcomeText, describeOutcomeErrors,
+} from '../modules/governance/index.js';
 import { MAX_TASK_CHANGE_BYTES, recordTaskComplete, taskChanges } from '../modules/insights/index.js';
 import type { TaskChangesFact } from '../modules/insights/index.js';
 import {
@@ -19,6 +21,8 @@ import {
 import { checkIntegrity, runGate } from './task-gate.js';
 import { runProjectChecks } from './project-checks.js';
 import { checkTaskChange, checkTaskScope, snapshotDirtyFiles, gateOutput } from './task-change-check.js';
+import { propertyHint } from './property-hint.js';
+import { shrinkTaskBaseline } from './baseline-shrink.js';
 
 /** Why completion must not write: the task changed under us while verification ran. */
 function changedDuringVerification(
@@ -79,6 +83,7 @@ async function writeCompletion(
     delete hit.task.claimedAt;
     delete hit.task.pendingQuestion;
     if (input.notes) hit.task.notes = input.notes;
+    if (input.result !== undefined) hit.task.outcome = { ...hit.task.outcome, result: input.result.trim() };
     written = true;
     // Completed and dropped tasks both settle a milestone
     if (hit.milestone.tasks.every(isSettled)) {
@@ -91,6 +96,8 @@ async function writeCompletion(
 
 export async function completeTask(input: CompleteInput): Promise<CompleteResult> {
   const { taskId } = input;
+  const resultErrors = checkOutcomeText('result', input.result);
+  if (resultErrors.length) return { ok: false, code: 'invalid_outcome', reason: describeOutcomeErrors(resultErrors) };
   const targetDir = path.resolve(input.root);
   const planPath = planStore.planStorePath(targetDir);
   const read = readPlanFile(planPath);
@@ -130,6 +137,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   recordGateLeftovers(targetDir, taskId, gateOutput(beforeGate, afterGate), pendingBase);
   if ('stop' in gate) return gate.stop;
   info.verification = gate.note;
+  const hint = propertyHintFor(task, targetDir);
+  if (hint) info.propertyHint = hint;
   if (gate.note?.kind === 'passed') {
     const project = await runProjectChecks(input, task, targetDir, workDir, priorFailures);
     if ('stop' in project) return project.stop;
@@ -141,6 +150,8 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;
   if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent, undefined, changes);
+  // A worktree's fix is not in the main checkout yet; its merge shrinks the baseline instead.
+  if (done.written && workDir === targetDir) await shrinkTaskBaseline(targetDir, task);
   CircuitBreaker.recordSuccess(targetDir, taskId);
   CircuitBreaker.clearBaseline(targetDir, taskId);
   const closed = closeEscalationsForTask(targetDir, taskId, 'Closed automatically: the task was completed.');
@@ -150,6 +161,12 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
     // Non-fatal telemetry recording
   }
   return { ok: true, task, info, milestone: done.milestone, closed };
+}
+
+/** The property suggestion for the task; null when acceptance mode is off. */
+function propertyHintFor(task: MasterPlanTask, targetDir: string): string | null {
+  if (loadSettings(targetDir).acceptance.mode === 'off') return null;
+  return propertyHint(task.acceptanceCriteria ?? [], task.acceptanceMap);
 }
 
 /** The task's changed paths for the complete event; null without git or a start commit. */

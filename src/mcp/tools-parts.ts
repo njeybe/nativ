@@ -65,7 +65,7 @@ export function registerPartTools({ targetDir, registerNativTool }: ToolContext)
   registerNativTool(
     'queue_stop',
     {
-      description: 'Ask the running queue to stop. There is no start tool: run nativ queue start --detach.',
+      description: 'Ask the running queue to stop. There is no start tool: run nativ run --detach.',
       inputSchema: {
         now: z.boolean().optional().describe('Abort the active runs instead of waiting for them'),
       },

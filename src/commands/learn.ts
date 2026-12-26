@@ -4,12 +4,14 @@ import { settingsWrite } from '../modules/settings/index.js';
 import { isSecretPath } from '../modules/state/index.js';
 import path from 'node:path';
 import pc from 'picocolors';
-import { proposeLesson, proposeRule } from '../modules/app/index.js';
+import {
+  lessonRequest, proposeLesson, proposeRule, readExplainArg, recordExplanation,
+} from '../modules/app/index.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { confirm, isInteractive, refuseHeadless, PROPOSE_NOTE, REVIEW_HINT } from '../core/human-gate.js';
-import { activeDelegation } from '../modules/governance/index.js';
+import { activeDelegation, approvalBaseline, baselineReader } from '../modules/governance/index.js';
 import { resolvePerson } from '../core/identity.js';
-import { patternExists, retireCandidates } from '../modules/learning/index.js';
+import { patternExists, retireCandidates, UNKNOWN_BASELINE } from '../modules/learning/index.js';
 import {
   LEARNING_STATUSES,
   decideLearning,
@@ -29,6 +31,7 @@ export interface LearnProposeOptions {
   details?: string;
   by?: string;
   rule?: string;
+  explain?: string;
   json?: boolean;
 }
 
@@ -79,6 +82,8 @@ function readDraft(value: string): unknown {
 }
 
 export async function runLearnPropose(insight: string, targetDirArg?: string, options: LearnProposeOptions = {}) {
+  const explain = readExplainArg(options.explain);
+  if (explain.error) return fail(explain.error);
   let raw: unknown;
   if (options.rule !== undefined) {
     try {
@@ -103,6 +108,8 @@ export async function runLearnPropose(insight: string, targetDirArg?: string, op
     return;
   }
   const item = res.learning;
+  const explainNote = recordExplanation(rootOf(targetDirArg), lessonRequest(item), explain.explanation);
+  if (explainNote) console.error(pc.yellow(explainNote));
   if (options.json) {
     console.log(JSON.stringify(item, null, 2));
     return;
@@ -162,10 +169,13 @@ export async function runLearnDecide(
   try {
     if (delegated && current.review?.held) stampLearningReview(root, id, { ...current.review, held: undefined });
     const name = delegated ? undefined : resolvePerson(root);
+    const baseline = decision === 'approved'
+      ? approvalBaseline(current, baselineReader(root))
+      : UNKNOWN_BASELINE;
     result = delegated
-      ? decideLearning(root, id, decision, options.note, lessonContent(current), undefined, delegated)
+      ? decideLearning(root, id, decision, options.note, lessonContent(current), undefined, delegated, baseline)
       : decideLearning(root, id, decision, options.note, lessonContent(current), name,
-        current.rule ? { kind: 'person', via: 'cli', name } : undefined);
+        current.rule ? { kind: 'person', via: 'cli', name } : undefined, baseline);
   } catch (err: any) {
     fail(err.message);
     return;

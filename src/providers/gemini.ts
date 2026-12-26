@@ -67,7 +67,7 @@ export function createGeminiApiProvider(deps: KeyedProviderDeps = {}, id: 'gemin
         const name = (err as { name?: string } | null)?.name ?? '';
         if (name === 'TimeoutError' || name === 'AbortError') throw new ProviderError('TIMEOUT', `Gemini did not answer within ${timeout}ms.`);
         // fetch only throws here when the request never got an answer: DNS, refused or reset connection.
-        throw new ProviderError('TRANSIENT', err instanceof Error ? err.message : String(err));
+        throw new ProviderError('TRANSIENT', 'Could not reach Gemini.');
       }
 
       if (res.status === 429) {
@@ -119,7 +119,7 @@ export async function listGeminiApiModels(root: string, deps: KeyedProviderDeps 
   } catch (err) {
     const name = (err as { name?: string } | null)?.name ?? '';
     if (name === 'TimeoutError' || name === 'AbortError') throw new ProviderError('TIMEOUT', 'Gemini did not list models in time.');
-    throw new ProviderError('TRANSIENT', err instanceof Error ? err.message : String(err));
+    throw new ProviderError('TRANSIENT', 'Could not reach Gemini.');
   }
   if (res.status === 429) throw new ProviderError('RATE_LIMITED', 'Gemini rate limit reached.');
   if (res.status === 401 || res.status === 403) throw new ProviderError('NO_CREDENTIALS', 'The Gemini API key was rejected.');

@@ -5,6 +5,7 @@ import {
 } from '../../modules/state/index.js';
 import type { Outcome } from './evaluate.js';
 import { artifactKey, pruneArtifacts, type ArtifactRecord } from './journey-artifacts.js';
+import type { PropertyEvidence } from './property-run.js';
 
 /** The only writer of the `proofs` folder: one JSON file per task. */
 export const MAX_ATTEMPTS = 20;
@@ -17,6 +18,8 @@ export interface CheckSummary {
   failed: number;
   skipped: number;
   seed?: number;
+  /** Seed, run count and any failure of a property check; absent for other kinds. */
+  property?: PropertyEvidence;
   /** At most 300 characters, already redacted. */
   summary: string;
   /** Project-relative path of the full output of a failed check. */

@@ -64,6 +64,25 @@ function Artifact({ file, query }: { file: ProofArtifact; query: string }) {
   )
 }
 
+/** The saved files of one criterion's attempt; none is shown without an attempt. */
+export function ArtifactList({ proof, files }: { proof: Proof; files: ProofArtifact[] }) {
+  if (!proof.attempt || !files.length) return null
+  const attempt = proof.attempt
+  return (
+    <div className="proof-files">
+      {files.map((file) => {
+        const query = new URLSearchParams({
+          task: proof.task,
+          attempt,
+          check: file.check,
+          file: file.name,
+        }).toString()
+        return <Artifact key={query} file={file} query={query} />
+      })}
+    </div>
+  )
+}
+
 type Decide = (id: string, result: 'pass' | 'fail', note: string) => Promise<void>
 
 function Criterion({
@@ -108,19 +127,7 @@ function Criterion({
             : 'Run the check again for current evidence.'}
         </p>
       )}
-      {proof.attempt && item.artifacts.length > 0 && (
-        <div className="proof-files">
-          {item.artifacts.map((file) => {
-            const query = new URLSearchParams({
-              task: proof.task,
-              attempt: proof.attempt!,
-              check: file.check,
-              file: file.name,
-            }).toString()
-            return <Artifact key={query} file={file} query={query} />
-          })}
-        </div>
-      )}
+      <ArtifactList proof={proof} files={item.artifacts} />
       {item.review && (
         <div className="proof-actions">
           <Input

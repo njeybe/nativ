@@ -1,12 +1,11 @@
 // The drift gate for merging a task worktree: drift in the files the task's branch changed.
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { resolveState, worktreeDirFor } from '../../modules/state/index.js';
+import { execText, resolveState, worktreeDirFor } from '../../modules/state/index.js';
 import { contractDriftGate, type DriftGate } from './drift.js';
 
 function gitLines(cwd: string, args: string[]): string[] {
   try {
-    const out = execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execText('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
     return out.split('\n').map((l) => l.trimEnd()).filter(Boolean);
   } catch {
     return [];

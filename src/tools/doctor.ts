@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import pc from 'picocolors';
-import { resolveState, statePath, describeStatePath, resolveProjectRoot } from '../modules/state/index.js';
+import {
+  resolveState, statePath, describeStatePath, resolveProjectRoot, isPlaceholderCheck,
+  NO_REAL_CHECK, SET_CHECK_HINT,
+} from '../modules/state/index.js';
+import { planStore } from '../modules/plan/index.js';
 import {
   loadEnforcementMode, readStoredEnforcement, parseJsonLoose, findGenericKeys, genericKeyMessage,
 } from '../modules/guards/index.js';
@@ -17,6 +21,7 @@ import type { ProviderDeps } from '../modules/execution/index.js';
 import {
   safetyChecks, accessChecks, checkAntigravityHooks, claudePluginChecks, hasClaudeProjectFiles,
   defaultMcpList, defaultRunVersion, analyzeMcpList, legacyKeyChecks, heartbeatChecks, hookedClis,
+  apiDriftChecks,
 } from './doctor-checks.js';
 import type { DoctorCheck, SafetyOptions } from './doctor-checks.js';
 
@@ -43,6 +48,20 @@ export interface DoctorOptions extends SetupOptions {
   providerDeps?: ProviderDeps;
   /** Safety group inputs: home folder, plugin folder, ignored-file lister. */
   safety?: SafetyOptions;
+}
+
+const OPEN_STATUSES = ['pending', 'in_progress', 'blocked'];
+
+/** The first open code task still on the starter check; docs and manual tasks need none. */
+// A plan that is valid JSON but incomplete counts as having no tasks at that point.
+function firstOpenStarterTask(root: string) {
+  const plan = planStore.readPlan(root);
+  const milestones = Array.isArray(plan?.milestones) ? plan.milestones : [];
+  const tasks = milestones.flatMap((milestone) => Array.isArray(milestone?.tasks) ? milestone.tasks : [])
+    .filter((task) => task !== null && typeof task === 'object');
+  return tasks.find((task) => OPEN_STATUSES.includes(task.status) &&
+    isPlaceholderCheck(task.verificationCommand) &&
+    task.verificationKind !== 'docs' && task.verificationKind !== 'manual');
 }
 
 /** Collects every check without changing anything. */
@@ -152,6 +171,11 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   if (isPartEnabled(parts, 'style')) {
     for (const f of checkCodeStyle(root)) add(f.id, f.status, f.message);
   }
+  const starterTask = firstOpenStarterTask(root);
+  if (starterTask) {
+    add('checks:placeholder', 'warn', `${NO_REAL_CHECK}: ${starterTask.id} (${starterTask.title}) still has ` +
+      `the starter check. ${SET_CHECK_HINT}`);
+  }
 
   // nativ hooks on every installed CLI
   for (const f of checkCliHooks(root, hasBinary)) {
@@ -172,11 +196,14 @@ export async function collectChecks(root: string, options: DoctorOptions = {}): 
   const drift = checkInstructionDrift(root);
   const warned = new Set(drift.findings.filter((f) => f.severity === 'warn').map((f) => f.file));
   if (warned.size) {
-    add('instructions:drift', 'warn', `${warned.size} rule file${warned.size === 1 ? '' : 's'} contradict or drift from `
+    const noun = warned.size === 1 ? 'file' : 'files';
+    add('instructions:drift', 'warn', `${warned.size} rule ${noun} contradict or drift from `
       + `AGENTS.md (${[...warned].join(', ')}). Run \`nativ check instructions\` for the lines.`);
   } else if (drift.files.length) {
     add('instructions:drift', 'ok', `Other tools' rule files agree with AGENTS.md (${drift.files.length} checked)`);
   }
+
+  for (const c of apiDriftChecks(root)) checks.push(c);
 
   // Providers
   const providers = createProviders(options.providerDeps);

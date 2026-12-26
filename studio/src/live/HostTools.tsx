@@ -13,8 +13,7 @@ export function HostTools() {
           <ul style={list}>
             <li>Browse database tables, check for schema drift and preview migrations.</li>
             <li>Edit database records.</li>
-            <li>Manage provider credentials.</li>
-            <li>Review sensitive decisions.</li>
+            <li>Decide sensitive requests at the computer’s terminal or in Core’s own pages.</li>
           </ul>
         </Card>
         <Card>

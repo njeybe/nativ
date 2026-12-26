@@ -3,9 +3,10 @@ import {
 } from '../modules/state/index.js';
 import {
   REFUSAL, agentModelAlias, delegationReasonAt, lookupGrantKey, mintGrant, pmVerbInCompound,
-  pmVerbOf, spawnModelAt, type GrantKeyDeps, type KeyProvider,
+  pmVerbOf, readClaudeVersion, roleEffort, roleEffortOutcome, spawnEffortRoleAt, spawnModelAt,
+  type ClaudeVersionReader, type EffortOutcome, type GrantKeyDeps, type KeyProvider,
 } from '../modules/guards/index.js';
-import { resolveRole, resolveWorkerModel, type SettingsRole } from '../modules/settings/index.js';
+import { resolveRole, resolveWorkerModel, type Effort, type SettingsRole } from '../modules/settings/index.js';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,6 +59,8 @@ export interface HookCheckOptions {
   staticStage?: (payload: Record<string, unknown>, dialect: HookDialect) => StaticVerdict | null;
   /** Process environment for caller identity; tests inject it. */
   env?: Record<string, string | undefined>;
+  /** Reads the Claude Code version before an effort is added; tests inject one. */
+  claudeVersion?: ClaudeVersionReader;
   /** Key for signing grants; tests inject a fixed one. */
   grantKey?: KeyProvider;
   /** Store and home for the default key lookup; tests inject them. */
@@ -323,8 +326,9 @@ async function decideRest(
 }
 
 /**
- * Claude Code takes a hook's changed input, so a nativ role spawned without a model runs on the model its
- * role is set to, instead of inheriting the main session's. Other CLIs and an explicit model are left alone.
+ * Claude Code takes a hook's changed input, so a nativ role spawned without a model or effort runs on the
+ * ones its role is set to, instead of inheriting the main session's. Other CLIs, a named model or effort
+ * and enforcement off are left alone.
  */
 function modelRewrite(
   payload: Raw,
@@ -334,17 +338,40 @@ function modelRewrite(
 ): HookAnswer | null {
   if (dialect !== 'claude' || (payload.tool_name !== 'Agent' && payload.tool_name !== 'Task')) return null;
   const input = asRaw(payload.tool_input);
-  if (typeof input.model === 'string' && input.model.trim()) return null;
   const root = rootOf(payload, fallbackCwd);
   if ((options.mode ?? loadEnforcementMode(root)) === 'off') return null;
-  const alias = agentModelAlias(spawnModelAt(root, {
+  const alias = named(input.model) ? null : agentModelAlias(spawnModelAt(root, {
     toolInput: input,
     modelOf: (task) => resolveWorkerModel(root, task),
     roleModelOf: (role) => resolveRole(root, role as SettingsRole).model,
   }));
-  if (!alias) return null;
-  const reason = `nativ runs this agent on ${alias}, the model set for its role.`;
-  return { kind: 'rewrite', input: { ...input, model: alias }, reason };
+  const effort = named(input.effort) ? NO_EFFORT : effortOutcome(root, input, options);
+  if (!alias && !effort.effort) {
+    return effort.skipped ? { kind: 'context', text: effort.skipped, event: 'pre-tool' } : null;
+  }
+  const changes: Raw = {};
+  if (alias) changes.model = alias;
+  if (effort.effort) changes.effort = effort.effort;
+  return { kind: 'rewrite', input: { ...input, ...changes }, reason: rewriteReason(alias, effort) };
+}
+
+const NO_EFFORT: EffortOutcome = { effort: null, skipped: null };
+
+const named = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+
+/** The role's effort for a spawn, or none when the version does not take the field. */
+function effortOutcome(root: string, input: Raw, options: HookCheckOptions): EffortOutcome {
+  const role = spawnEffortRoleAt(root, input);
+  if (!role) return NO_EFFORT;
+  const effort: Effort | null = roleEffort(resolveRole(root, role));
+  return roleEffortOutcome(effort, options.claudeVersion ?? readClaudeVersion);
+}
+
+function rewriteReason(alias: string | null, effort: EffortOutcome): string {
+  const runs = [alias ? `on ${alias}` : null, effort.effort ? `with ${effort.effort} effort` : null];
+  const what = [alias ? 'model' : null, effort.effort ? 'effort' : null].filter(Boolean).join(' and ');
+  const head = `nativ runs this agent ${runs.filter(Boolean).join(' ')}, the ${what} set for its role.`;
+  return effort.skipped ? `${head} ${effort.skipped}` : head;
 }
 
 // A spawn must name its task by id; free-form briefs are refused.

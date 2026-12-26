@@ -12,7 +12,10 @@ import { loadProof } from '../dist/modules/gate/index.js';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repo, 'bin', 'cli.js');
 const fixture = path.join(repo, 'tests', 'fixtures', 'acceptance-regression');
-const tmpBase = fs.realpathSync(os.tmpdir());
+// A private temp folder, so other checks running in parallel cannot add folders to the leftover check.
+const tmpBase = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-acceptance-tmp-')));
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = tmpBase;
+process.on('exit', () => fs.rmSync(tmpBase, { recursive: true, force: true, maxRetries: 5 }));
 process.env.GIT_CEILING_DIRECTORIES = tmpBase;
 process.env.NATIV_AGENT_ID = 'a1';
 

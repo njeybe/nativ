@@ -1,5 +1,72 @@
 # Changelog
 
+## 3.10.0 - 2027-01-02
+
+### Added
+
+- Property checks (#91): an acceptance check of kind `property` runs a property test, such as fast-check or Hypothesis, with a recorded seed and run count. nativ passes the seed as `NATIV_TEST_SEED` and the run count as `NATIV_PROPERTY_RUNS`; the test must read them, and nativ installs no tool. A failing property shows `NATIV-PROP-001` with the seed and the smallest failing input, and `nativ verify <task> --seed <n>` reruns it. A pass with fewer runs than `acceptance.propertyMinRuns` (default 100) is `missing`. A criterion that states a rule gets a suggestion, which never blocks. A project with no property checks sees no change. See [Property checks](docs/evidence.md#property-checks)
+- Module map (#90): a project can describe its modules and what each may import, and two project rules check it. `modules` reports an import the map does not allow, an import past a module's entry file, a package imported outside the modules that may use it, a cycle between modules, and a covered file that no module or two modules own. `exports` reports an entry file that exports a name the map does not declare. Only the owner writes the map, with `nativ plan modules`; `nativ plan suggest-modules` prints a first one from the code and writes nothing. Both rules start in `warn` mode and can be accepted into the baseline. A project with no map sees no change. See [Module map](docs/rules.md#module-map)
+- Hotspots (#90): `nativ scorecard --hotspots`, with `--since` and `--json`, ranks source files by completed task changes, findings, baselined violations and lines over the 300-line limit, over the last 30 days by default. `nativ review` prints the three worst after its list when it lists proposals. See [Hotspots](docs/rules.md#hotspots)
+- Refactor proposals (#90): `nativ plan propose --refactor <file>` drafts a refactor task for a hotspot. Nothing changes until you approve it with `nativ plan approve`, which adds one pending task to the active milestone. An open proposal for the same file is refused as a duplicate. See [Refactor a hotspot](docs/rules.md#refactor-a-hotspot)
+- Refactor gate (#90): a task with a refactor runs three more checks after its own check. NATIV-REFACTOR-001 keeps the tests that passed at the start commit and the acceptance evidence. NATIV-REFACTOR-002 keeps module exports unless the module map declares a new one. NATIV-REFACTOR-003 blocks new baseline entries and needs at least one fewer where the file had some. A finding is a failed attempt. Tasks without a refactor run as before
+- Baseline shrink (#90): a task that completes in the main checkout, or a worktree merged with `nativ worktree merge`, removes the baseline entries of its files that no longer match a violation, and prints one line. It only removes entries. Every change to the baseline, including `nativ check rules --accept`, appends a line to the baseline history, which counts entries per rule and per module
+- Agent shells are refused commands that write to or delete from the system credential store, as well as commands that read it. This is a pattern guard for common commands, not a sandbox (#116)
+- `nativ models --disconnect` is marked as a person-only option in its command record. Agents and headless runs are refused (#116)
+- Studio API 1.6.0 describes the provider key routes, worktree actions, messages, triage, usage, risk, digest and benchmarks (#104)
+- Plain explanations: a plan change, lesson or escalation can carry `--explain`, with its question, what a yes and a no change, the risk, whether it can be undone and advice. nativ checks the wording before the request is filed. A held request gets its explanation from the reviewer, and `nativ explain <kind> <id>` shows or writes one (`--again` for a simpler version). See [Plain explanations](docs/reference.md#plain-explanations)
+- Outcome text for the business report: `nativ task add --outcome`, `--expected` and `--milestone-outcome`, `nativ task complete --result` and `nativ task block --problem`. Each text gets the same wording check, and a date is only stored when the team gave one
+- Business report: `nativ scorecard --report this-week|last-week|milestone` prints results, quality, cost, open risks and what is missing, from stored records only, with no model call. `--json` is available. See [`nativ scorecard`](docs/reference.md#nativ-scorecard)
+- Studio API 1.7.0 carries explanations, outcome fields and the business report. The change is additive
+- Agent instructions ask for plain words in every request, every finished task and every blocked task, written for a business owner
+- Studio for a business owner (#104): Overview is a weekly report with Needs you, Finished, In progress, At risk and Cost. Needs you is a page of questions, each with a decision card: what a yes and a no change, the risk, the advice, and a closed Technical details. Activity has Updates, Past decisions (with undo where Core allows it) and Reports (with Copy report). An agent can be messaged from Agents → Directory. See [Studio for a business owner](docs/reference.md#the-new-studio)
+- Settings → Technical (#104) is one closed area with worktrees (merge and remove), code changes and file risk, usage, benchmarks (run with a confirmation), transcripts and raw logs, the agent run timeline, providers and keys (refresh all), triage, project limits, database and previous Studio, and add task
+- Ctrl K or Cmd K opens Find a page on every page: pages, reports, waiting decisions, tasks and Technical tools by name, and Refresh project. / focuses the task search on Tasks (#104)
+- Provider keys can be added, replaced and removed in Studio. Each change needs the 6-digit code that `nativ studio` prints in its terminal, valid for 2 minutes. Three wrong codes wait 30 seconds, then 2 minutes, then 10 minutes (#116). See [Providers](docs/reference.md#providers)
+- `tests/test-studio-deprecation.mjs` checks that the previous Studio shows its deprecation line once and still serves its dashboard
+
+### Changed
+
+- Owner escalations: only a plain order to delete whole code files by path (`delete src/a.ts` or `delete the files src/a.ts and tests/b.mjs.`, ending the text or a full stop) stays with the project manager. Every other deletion, and any drop, remove, destroy, prune, empty, discard, purge, erase, wipe or clear of a database object in one sentence, goes to the owner (#122)
+- Studio pages use plain business names and the approved business design (#104, #111). Ctrl K no longer focuses the page search; it opens Find a page
+- Settings shows your project name, Appearance and one Technical row; the project limits, Home layout and database tools moved under Technical (#104)
+
+### Removed
+
+- The built-in example version of Studio, with its sample data and demo state controls, is removed. `nativ studio` shows the live Studio as before
+
+### Deprecated
+
+- The previous Studio (`nativ studio --legacy` and `nativ db ui`) is deprecated. It shows one line on every page saying so, and it still works. Removal needs your explicit approval in issue #104; `nativ studio --legacy` keeps working until then. See [migration](studio/docs/migration.md)
+- Eight old command names still work and print one line on stderr: `tasks` (use `task list`), `task verify` (`verify`), `runs replay` (`runs show`), `worktree cleanup` (`worktree remove`), `queue start` (`run`), `queue status` (`run status`), `queue pause` (`run pause`) and `queue stop` (`run stop`). They keep the same output and exit codes, and will be removed in the next major release, not before (#79). See [Deprecated command names](docs/reference.md#deprecated-command-names)
+
+### Fixes
+
+- An escalation that is for the owner (#122) always names a command that works: `nativ triage <id>` accepts it at the project manager stage, `settle` refuses it and names that command, and `--all` gives it as the reason it is skipped.
+- Lessons are judged against a real baseline (#114). A baseline with fewer than 5 earlier tasks in the same role and area is unknown, shown as "vs unknown before", and is never stored as 0%. A real 0% on 5 or more tasks stays 0%
+- Every way to approve a lesson stores its calculated baseline: Studio, `nativ learn approve`, agent review, bulk review and the project manager's decision. The approval function needs the baseline at compile time. A lesson with no role or no files is compared with every earlier task, and archived tasks count by the role and files they had in the plan
+- A lesson approved before this fix gets its baseline once, from the tasks finished before its approval, on the next lesson pass or `nativ lessons mine`. These lessons are never expired for no gain; with 8 or more deliveries and no gain they appear as retire candidates for you to decide. The 60-day stale rule still applies. A second pass changes nothing
+- Lessons approved after this fix still expire for no gain as before, once they have 10 deliveries and no gain over a known baseline
+- An unreadable activity log no longer stops a lesson approval: the baseline is stored as unknown and one line on stderr names the lesson. Recalculating older lessons still stops on a read error and saves nothing
+- Rejecting a lesson reads no history
+- After an approved release of a blocked task, the next start takes a new start point for the scope check and the no-change check, so commits of other tasks made meanwhile no longer count as the task's change (#76). The check for deleted or weakened tests keeps the original start. A plain restart and `nativ task reclaim` change nothing
+- A check change that only puts `npm ci` or `npm --prefix <folder> ci` in front of the unchanged check no longer needs your approval. Any other step in front still does (#75)
+- The missing-field message of a lesson decision lists only the fields a lesson needs: `--source`, `--risk` and `--reason` (#67)
+- The refusal for setting the state-folder variable in an agent shell names what matched and the ways out. What is refused did not change (#48)
+- `nativ init` says what the user-level deny rules do, and that nothing is left to do after a yes (#112)
+- The code style rules tell workers to reuse existing helpers and to build only what the task asks for (#105)
+- A provider API key is tried with the provider before it is saved. A key the provider refuses, rate-limits or cannot check is never saved, and the saved key stays as it was. A key that is saved but fails the access check is removed again and the previous key is put back (#116). See [Saving a key](docs/reference.md#providers)
+- Network errors from provider model lists and key checks no longer carry the raw error text, the provider's text or the key. They give a fixed code and a plain reason (#116)
+- A key set in a `NATIV_` variable is never changed by Studio. Saving or removing a key there is refused, and the message says to unset the variable (#116)
+- Every Studio route that changes something needs a person. Without the owner launch cookie it answers `403 HUMAN_KEY_REQUIRED` and changes nothing (#104)
+- A worktree whose task is running cannot be removed from Studio (#104)
+- A provider key that Studio reported as working had not been tried with the provider. Studio now checks a key with the provider before it saves it, and a key the provider refuses is never saved (#116). See [Saving a key](docs/reference.md#providers)
+
+- Codex sandbox (#124): git and other commands no longer fail when they really worked. The sandbox reports an error after a run that finished, and nativ now reads the exit status. When the sandbox blocks nativ's data folder, nativ prints a short message that says to use the nativ MCP tools instead, not an error dump. A check that never ran, because the data folder was blocked or the job was still running, is not counted as an attempt
+- API drift for other backends (#131): for Python, Java, Kotlin, Go, Ruby, PHP, C# and Rust backends, the drift report says API drift is not checked and lists no missing routes. Evidence and `nativ doctor` say the same. Routes served but not in the contract are still listed for JavaScript and TypeScript code
+- Effort for chat agents (#123): an agent started from a Claude Code chat gets its role's effort on Claude Code 2.1.292 and later. On an older or unknown version nativ leaves the effort out and says why. The milestone check passes the role's effort to Claude Code too. The activity log records the effort an agent really ran with
+- Target files outside the project (#133): `task add`, `task quick`, `plan propose` and `plan edit` refuse a target file outside the project and name the path. `nativ validate` reports such a target in an open task
+- Starter checks (#130): nativ suggests a starter check for Android, Kotlin Multiplatform, Swift packages, iOS with a shared scheme, .NET and Rails projects. Each service folder in a multi-service project gets its own check in that folder. When no real check was found, `nativ doctor` and `task next` warn and say how to set one with `nativ plan edit <taskId> --verify`
+
 ## 3.9.0 - 2026-12-26
 
 ### Added

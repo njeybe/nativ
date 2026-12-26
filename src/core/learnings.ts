@@ -4,9 +4,11 @@ import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { matchesTarget } from './path-match.js';
 import { parseJsonLoose } from './json-loose.js';
-import { newEffect, type LessonEffect } from './lessons/effect.js';
+import {
+  newEffect, UNKNOWN_BASELINE, type LessonBaseline, type LessonEffect,
+} from './lessons/effect.js';
 import { HIDDEN, HIDDEN_AND_NEWLINE } from './hidden-chars.js';
-export { HIDDEN_AND_NEWLINE };
+export { HIDDEN_AND_NEWLINE, UNKNOWN_BASELINE };
 import { SUBAGENT_TYPES } from '../scanner/types.js';
 import { resolveState, statePath } from '../modules/state/index.js';
 import {
@@ -119,7 +121,11 @@ export function loadLearnings(root: string): LearningsFile & { unreadable: boole
   };
 }
 
-function mutateLearnings<T>(root: string, mutate: (records: unknown[]) => T): T {
+function mutateLearnings<T>(
+  root: string,
+  mutate: (records: unknown[]) => T,
+  shouldWrite: (result: T) => boolean = () => true,
+): T {
   const file = learningsPath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   return withFileLockSync(file, () => {
@@ -129,7 +135,9 @@ function mutateLearnings<T>(root: string, mutate: (records: unknown[]) => T): T 
       throw new Error(`${rel} cannot be read, so nothing was changed. Fix or move it, then retry.`);
     }
     const result = mutate(records);
-    writeJsonAtomicSync(file, { ...doc, version: '1.0.0', updatedAt: new Date().toISOString(), learnings: records });
+    if (shouldWrite(result)) {
+      writeJsonAtomicSync(file, { ...doc, version: '1.0.0', updatedAt: new Date().toISOString(), learnings: records });
+    }
     return result;
   });
 }
@@ -284,8 +292,28 @@ export function lessonContent(l: Pick<Learning, 'insight' | 'details' | 'role' |
 /**
  * Approves or rejects a lesson. Pass `seen` (from lessonContent) to refuse when the lesson changed
  * after the human looked at it. `by` names the decider; without it any old name is dropped.
- * Returns an error message, or the updated lesson.
+ * Returns an error message, or the updated lesson. Approvals must pass a baseline.
  */
+export function decideLearning(
+  root: string,
+  id: string,
+  decision: LearningDecision,
+  note: string | undefined,
+  seen: string | undefined,
+  by: string | undefined,
+  decider: Decider | undefined,
+  baseline: LessonBaseline,
+): Learning | string;
+/** Rejecting, expiring and retiring store no baseline. */
+export function decideLearning(
+  root: string,
+  id: string,
+  decision: Exclude<LearningDecision, 'approved'>,
+  note?: string,
+  seen?: string,
+  by?: string,
+  decider?: Decider,
+): Learning | string;
 export function decideLearning(
   root: string,
   id: string,
@@ -294,7 +322,7 @@ export function decideLearning(
   seen?: string,
   by?: string,
   decider?: Decider,
-  baseline = 0, // nativ-allow-fallback
+  baseline: LessonBaseline = UNKNOWN_BASELINE,
 ): Learning | string {
   return mutateLearnings(root, (records) => {
     const item = records.find((r): r is Learning => isLearning(r) && r.id === id);
@@ -336,6 +364,34 @@ export function listLearnings(root: string, filter: { status?: LearningStatus; r
   const role = filter.role ? canonicalRole(filter.role) ?? filter.role.toLowerCase() : undefined;
   return loadLearnings(root).learnings.filter(
     (l) => (!filter.status || l.status === filter.status) && (!role || roleOf(l) === role),
+  );
+}
+
+/** An approved lesson stored before its baseline size was recorded, so its baseline is unjudged. */
+export function lacksBaselineTasks(l: Learning): boolean {
+  return l.status === 'approved' && l.effect !== undefined && l.effect.baselineTasks === undefined;
+}
+
+/**
+ * Fills in the baseline of approved lessons that lack one, once. Returns how many changed; a run
+ * that changes none leaves the file untouched.
+ */
+export function recalculateBaselines(root: string, measure: (lesson: Learning) => LessonBaseline): number {
+  return mutateLearnings(
+    root,
+    (records) => {
+      let count = 0;
+      for (const item of records.filter(isLearning)) {
+        if (!item.effect || !lacksBaselineTasks(item)) continue;
+        const baseline = measure(item);
+        item.effect.firstTryBaseline = baseline.rate;
+        item.effect.baselineTasks = baseline.tasks;
+        item.effect.recalculated = true;
+        count += 1;
+      }
+      return count;
+    },
+    (count) => count > 0,
   );
 }
 

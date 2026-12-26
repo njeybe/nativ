@@ -1,0 +1,37 @@
+TAP version 13
+# Subtest: AC-7 a cart total is never negative
+not ok 1 - AC-7 a cart total is never negative
+  ---
+  duration_ms: 5.44918
+  type: 'test'
+  location: '/project/js/cart5.test.mjs:7:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Property failed after 10 tests
+    { seed: 1834221, path: "9:0:0:1:0:2:1:1:2:2", endOnFailure: true }
+    Counterexample: [[{"price":1}],[{"fixed":2}]]
+    Shrunk 9 time(s)
+    
+    Hint: Increase the verbosity level to see more details about the run
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    throwError (file:///project/js/node_modules/fast-check/lib/fast-check.js:1055:9)
+    reportRunDetails (file:///project/js/node_modules/fast-check/lib/fast-check.js:1057:44)
+    Object.onAllRunsComplete (file:///project/js/node_modules/fast-check/lib/fast-check.js:1060:53)
+    file:///project/js/node_modules/fast-check/lib/fast-check.js:1143:115
+    runAllCallbacksAndReturn (file:///project/js/node_modules/fast-check/lib/fast-check.js:1093:15)
+    runPluginCompletionCallbacks (file:///project/js/node_modules/fast-check/lib/fast-check.js:1143:9)
+    runPropertyAndComplete (file:///project/js/node_modules/fast-check/lib/fast-check.js:1169:56)
+    Module.assert (file:///project/js/node_modules/fast-check/lib/fast-check.js:1178:43)
+    TestContext.<anonymous> (file:///project/js/cart5.test.mjs:8:12)
+    Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 64.737328

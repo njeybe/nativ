@@ -1,6 +1,8 @@
 import pc from 'picocolors';
 import { proposePatch } from '../../modules/contracts/index.js';
-import { escalateTask, renderEscalate } from '../../modules/app/index.js';
+import {
+  escalateTask, escalationRequest, readExplainArg, recordExplanation, renderEscalate,
+} from '../../modules/app/index.js';
 import { getPlanPath, ProposePatchOptions } from './task-common.js';
 import { printRendered } from './task-lifecycle.js';
 
@@ -11,11 +13,22 @@ export async function runTaskEscalate(
     type?: string;
     details?: string;
     affected?: string;
+    explain?: string;
   } = {}
 ) {
+  const explain = readExplainArg(options.explain);
+  if (explain.error) {
+    console.error(pc.red(`✖ ${explain.error}`));
+    process.exitCode = 1;
+    return;
+  }
   const { targetDir } = getPlanPath(targetDirArg);
-  const input = { taskId, root: targetDir, ...options };
-  printRendered(renderEscalate(await escalateTask(input, { contractsBase: process.cwd() })));
+  const input = { taskId, root: targetDir, type: options.type, details: options.details, affected: options.affected };
+  const result = await escalateTask(input, { contractsBase: process.cwd() });
+  printRendered(renderEscalate(result));
+  if (!result.ok) return;
+  const note = recordExplanation(targetDir, escalationRequest(result), explain.explanation);
+  if (note) console.error(pc.yellow(note));
 }
 
 export async function runTaskProposePatch(targetDirArg: string | undefined, options: ProposePatchOptions) {

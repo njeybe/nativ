@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { executeVerification, openIsolation, suggestChecks } from '../../modules/gate/index.js';
 import type { CheckPack } from './pack-schema.js';
 import {
-  resolveGitHead, resolveState, statePath, writeJsonAtomicSync,
+  execText, resolveGitHead, resolveState, statePath, writeJsonAtomicSync,
 } from '../../modules/state/index.js';
 
 export interface CheckProof {
@@ -42,7 +41,7 @@ export function recordProof(root: string, proof: CheckProof): void {
 
 // Tracked files only: untracked ones never reach the isolated copy.
 function hasUncommittedChanges(root: string): boolean {
-  const out = execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], {
+  const out = execText('git', ['status', '--porcelain', '--untracked-files=no'], {
     cwd: root, encoding: 'utf8', windowsHide: true,
   });
   return out.trim().length > 0;

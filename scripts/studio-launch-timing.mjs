@@ -19,6 +19,7 @@ const MEMORY_DELAY_MS = 5_000;
 const POLL_MS = 50;
 const LINK = /Sign in: (http:\/\/127\.0\.0\.1:\d+\/api\/open\?token=\S+)/;
 const STUDIO_ARGS = ['studio', '--no-open', '--port', '0'];
+const CONTRACT_FILE = path.join(repoRoot, 'studio', 'src', 'live', 'contract.ts');
 const STOP_HOW = WINDOWS ? 'hard kill' : 'SIGTERM';
 // In the order the Studio snapshot calls them (studio/host/core.ts).
 const ROUTES = [
@@ -54,6 +55,14 @@ function assertThat(condition, message) {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Read as text: this script runs without a loader, so the TypeScript file cannot be imported.
+function readStudioClient() {
+  const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
+  const found = /export const STUDIO_CLIENT = (\d+)\b/.exec(source);
+  assertThat(found, `STUDIO_CLIENT not found in ${CONTRACT_FILE}`);
+  return found[1];
 }
 
 // Hides the Core key and the sign-in token in anything printed.
@@ -274,8 +283,8 @@ async function signIn(link) {
 }
 
 async function timedSnapshot(origin, cookie) {
-  // The host refuses snapshots from clients older than STUDIO_CLIENT (1).
-  const headers = { 'x-studio': '1', 'x-studio-client': '1', cookie };
+  // The host refuses snapshots from clients older than STUDIO_CLIENT in contract.ts.
+  const headers = { 'x-studio': '1', 'x-studio-client': readStudioClient(), cookie };
   const t0 = performance.now();
   const response = await fetch(`${origin}/api/snapshot`, { headers });
   await response.arrayBuffer();

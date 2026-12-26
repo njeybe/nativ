@@ -35,9 +35,9 @@ test.afterAll(async () => {
   await server?.close()
 })
 
-test('an old caching worker is removed and the new page opens', async ({ page }) => {
-  await page.goto(origin)
-  await expect(page.locator('h1')).toHaveText('Overview')
+test('an old caching worker is removed and the live Studio opens', async ({ page }) => {
+  await page.goto(origin + '/live')
+  await expect(page.locator('body')).toContainText('Can’t reach Studio.')
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/sw.js')
     await navigator.serviceWorker.ready
@@ -53,7 +53,7 @@ test('an old caching worker is removed and the new page opens', async ({ page })
   })
   await reloaded
 
-  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.locator('body')).toContainText('Can’t reach Studio.')
   const registrations = await page.evaluate(
     async () => (await navigator.serviceWorker.getRegistrations()).length,
   )

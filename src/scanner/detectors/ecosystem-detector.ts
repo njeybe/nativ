@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { detectNativeEcosystem, hybridFramework } from './native-ecosystems.js';
 
 export const NO_ECOSYSTEM_CHECK = 'git diff --check';
 
@@ -13,16 +15,32 @@ export interface EcosystemProfile {
   testing: string;
   packageManager: string;
   verificationCommand: string;
+  verificationNote?: string;
   ecosystemManifests: string[];
   monorepoWorkspaces: string[];
   monorepoIndicators: string[];
+}
+
+export interface EcosystemOptions {
+  platform?: NodeJS.Platform;
+  listNames?: (relDir: string) => string[];
+}
+
+function listFolderNames(root: string, relDir: string): string[] {
+  const folder = path.join(root, relDir);
+  if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return [];
+  return fs.readdirSync(folder).sort();
 }
 
 export function detectEcosystems(
   resolvedTarget: string,
   baseName: string,
   fileExists: (relPath: string) => boolean,
-  readFileSafe: (filePath: string) => string
+  readFileSafe: (filePath: string) => string,
+  {
+    platform = process.platform,
+    listNames = (relDir: string) => listFolderNames(resolvedTarget, relDir),
+  }: EcosystemOptions = {},
 ): EcosystemProfile {
   let projectName: string | undefined;
   let projectGoal: string | undefined;
@@ -82,6 +100,9 @@ export function detectEcosystems(
       else if (deps['@angular/core']) framework = 'Angular';
       else if (deps.react) framework = 'React SPA';
       else if (deps.vue) framework = 'Vue.js SPA';
+
+      const hybrid = hybridFramework(deps);
+      if (hybrid) framework = hybrid;
 
       if (deps.prisma || deps['@prisma/client']) databaseOrm = 'Prisma ORM';
       else if (deps['drizzle-orm']) databaseOrm = 'Drizzle ORM';
@@ -308,6 +329,23 @@ export function detectEcosystems(
     }
   }
 
+  // Native toolchains override the generic guesses above; a root Gradle project is one project.
+  const native = detectNativeEcosystem({
+    platform,
+    fileExists,
+    listNames,
+    readFile: (relPath) => readFileSafe(path.join(resolvedTarget, relPath)),
+  });
+  let verificationNote: string | undefined;
+  if (native) {
+    runtime = native.runtime;
+    framework = native.framework;
+    projectType = native.projectType;
+    verificationCommand = native.check === null ? NO_ECOSYSTEM_CHECK : native.check;
+    verificationNote = native.note;
+    ecosystemManifests.push(...native.manifests.filter((m) => !ecosystemManifests.includes(m)));
+  }
+
   // No ecosystem means no npm test to run; this check passes in any git repository.
   if (ecosystemManifests.length === 0) verificationCommand = NO_ECOSYSTEM_CHECK;
 
@@ -322,6 +360,7 @@ export function detectEcosystems(
     testing,
     packageManager,
     verificationCommand,
+    verificationNote,
     ecosystemManifests,
     monorepoWorkspaces,
     monorepoIndicators,

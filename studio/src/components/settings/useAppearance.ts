@@ -40,8 +40,9 @@ function useMedia(query: string) {
   return matches
 }
 
-export function useAppearance(demo: boolean) {
-  const storageKey = demo ? 'nativ-studio.demo.appearance.v1' : 'nativ-studio.live.appearance.v1'
+const storageKey = 'nativ-studio.live.appearance.v1'
+
+export function useAppearance() {
   const [{ value, warning }, setAppearance] = useState(() => load(storageKey))
   const systemLight = useMedia('(prefers-color-scheme: light)')
   const systemSolid = useMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)')

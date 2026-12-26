@@ -1,6 +1,7 @@
 // Public surface of the gate module: re-exports only, no logic.
 export * from '../../core/verifier.js';
 export * from '../../core/verifier/clean-tree.js';
+export * from '../../core/verifier/refactor-check.js';
 export * from '../../core/verifier/encoding-check.js';
 export * from '../../core/verifier/executor.js';
 export * from '../../core/verifier/isolation.js';

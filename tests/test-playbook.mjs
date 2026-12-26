@@ -11,8 +11,8 @@ for (const text of ['nativ plan edit', 'nativ review', 'nativ plan propose', 'na
 assert.ok(!PM_PLAYBOOK.includes('plan approve'), 'no plan approve');
 assert.ok(PM_PLAYBOOK.includes('## Talking to the human'), 'keeps the human section');
 assert.ok(PM_PLAYBOOK.includes('suggest `/clear`'), 'suggests /clear after an archive');
-assert.ok(PM_PLAYBOOK.includes('nativ queue status'), 'names queue status');
-assert.ok(PM_PLAYBOOK.includes('nativ queue start --detach'), 'names queue start');
+assert.ok(PM_PLAYBOOK.includes('nativ run status'), 'names run status');
+assert.ok(PM_PLAYBOOK.includes('nativ run --detach'), 'names run --detach');
 assert.ok(Math.ceil(PM_PLAYBOOK.length / 4) <= 1500, 'playbook within budget');
 
 // Delegation to specialists, and workers ask instead of delegating.

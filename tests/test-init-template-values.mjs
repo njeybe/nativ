@@ -34,7 +34,7 @@ function freshRepo(name) {
   return dir;
 }
 
-// A polyrepo builds its command from folder names, so the folder name reaches the plan raw.
+// A polyrepo folder with shell characters is left out of its command, so the plan keeps the placeholder.
 // Windows forbids the quote and backslash in file names, so drop them there.
 const SERVICE = process.platform === 'win32' ? "svc b $& $' $$" : 'svc "q" \\b $& $\' $$';
 
@@ -77,12 +77,12 @@ try {
   assert.equal(readState(lite, 'plan').projectName, NAME, 'lite plan: project name changed');
 
   const poly = polyRepo('poly');
-  const expected = `cd ${SERVICE} && test`;
-  assert.equal(detectProject(poly).verificationCommand, expected, 'detector gave another command');
+  const placeholder = 'git diff --check';
+  assert.equal(detectProject(poly).verificationCommand, placeholder, 'unsafe folder reached the command');
   const run = initProject(poly, { detectBinary: () => false });
   assert.equal(run.failed, false, `poly: init failed: ${run.errors.join('\n')}`);
   const polyTask = readState(poly, 'plan').milestones[0].tasks.find((t) => t.id === 'task-01');
-  assert.equal(polyTask.verificationCommand, expected, 'poly plan: command changed');
+  assert.equal(polyTask.verificationCommand, placeholder, 'poly plan: command changed');
 
   const template = '{ "verificationCommand": "{{VERIFICATION_COMMAND}}" }';
   const filled = JSON.parse(fillJsonTemplate(template, { VERIFICATION_COMMAND: COMMAND }));

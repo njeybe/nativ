@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolveState, statePath, withFileLockSync, writeJsonAtomicSync } from '../../modules/state/index.js';
+import { appendBaselineHistory, type BaselineChange } from './baseline-history.js';
 import type { RuleHit } from './rule-types.js';
 
 export interface BaselineEntry {
@@ -66,13 +67,22 @@ export function matchBaseline(rule: string, hits: RuleHit[], entries: BaselineEn
   return result;
 }
 
-export function saveBaseline(root: string, update: (entries: BaselineEntry[]) => BaselineEntry[]): BaselineEntry[] {
+const snapshot = (list: BaselineEntry[]) => JSON.stringify(list.map((entry) => JSON.stringify(entry)).sort());
+
+// Every write of the baseline goes through here; a change is recorded in the history.
+export function saveBaseline(
+  root: string,
+  update: (entries: BaselineEntry[]) => BaselineEntry[],
+  change: BaselineChange = { reason: 'accept' },
+): BaselineEntry[] {
   const file = baselinePath(root);
   return withFileLockSync(file, () => {
-    const entries = validate(update(loadBaseline(root)));
+    const before = loadBaseline(root);
+    const entries = validate(update(before));
     entries.sort((a, b) => a.rule.localeCompare(b.rule) || a.file.localeCompare(b.file)
       || a.what.localeCompare(b.what));
     writeJsonAtomicSync(file, { version: 1, entries });
+    if (snapshot(entries) !== snapshot(before)) appendBaselineHistory(root, change, entries);
     return entries;
   });
 }

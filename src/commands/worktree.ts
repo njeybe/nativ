@@ -1,6 +1,8 @@
 import {
   worktreeCreate, worktreeList, worktreeMerge, worktreeRemove, type WorktreeOutcome,
 } from '../modules/execution/index.js';
+import { resolveProjectRoot } from '../modules/state/index.js';
+import { shrinkMergedTask } from '../modules/app/index.js';
 
 export type {
   WorktreeCreateOptions, WorktreeCreateResult, WorktreeInfo, WorktreeMergeOptions, WorktreeMergeResult,
@@ -23,7 +25,9 @@ export async function runWorktreeList(...a: Parameters<typeof worktreeList>) {
 }
 
 export async function runWorktreeMerge(...a: Parameters<typeof worktreeMerge>) {
-  return show(await worktreeMerge(...a));
+  const result = show(await worktreeMerge(...a));
+  if (result?.merged) await shrinkMergedTask(resolveProjectRoot(a[1]), a[0]);
+  return result;
 }
 
 export async function runWorktreeRemove(...a: Parameters<typeof worktreeRemove>) {

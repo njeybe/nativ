@@ -10,7 +10,7 @@ Each line in `acceptanceCriteria` gets an id. If the line starts with an id such
 
 A task can have an `acceptanceMap`. It has two parts:
 
-- `checks`: named commands that write a test report. nativ reads JUnit XML or TAP. Each check needs a `kind` (`unit`, `integration`, `static-config`, `docs` or `probe`), and `unit` and `integration` checks need a `report`.
+- `checks`: named commands that write a test report. nativ reads JUnit XML or TAP. Each check needs a `kind` (`unit`, `integration`, `static-config`, `docs`, `probe`, `journey` or `property`). `unit`, `integration`, `journey` and `property` checks need a `report`.
 - `criteria`: for each criterion id, the `evidence` that proves it. Each entry names a check and, optionally, the test cases by name. A case matches when its full name contains the text in `tests`.
 
 The login example has one check that writes JUnit, and one evidence entry per criterion:
@@ -37,7 +37,7 @@ The login example has one check that writes JUnit, and one evidence entry per cr
 
 A criterion can also be a `review`, for a judgement a test cannot make. It has `review` text and no `evidence`. A criterion the map does not name is unmapped and shows as missing.
 
-Other fields: `kind` on a criterion sets the least kind of check that may prove it. `files` on a check is part of its fingerprint. `seed: true` is covered below. `hint` is the next step a worker sees.
+Other fields: `kind` on a criterion sets the least kind of check that may prove it. `files` on a check is part of its fingerprint. `seed: true` is covered below. `property` on a check sets the tool and run count of a property check, covered in [Property checks](#property-checks). `hint` is the next step a worker sees.
 
 A plan with an invalid map is refused where it is written. Set the map with:
 
@@ -47,7 +47,7 @@ A plan with an invalid map is refused where it is written. Set the map with:
 
 The value is JSON text, or a path to a JSON file. The option replaces the whole map. A map can change while a task is in progress.
 
-A proposal that loosens the map is held for the owner. Loosening means removing a criterion or evidence entry, removing a `tests` text, `regression`, `review` or `kind`, changing a check's `run`, `report` or `files`, or turning `evidence` into `review`. Adding is not loosening.
+A proposal that loosens the map is held for the owner. Loosening means removing a criterion or evidence entry, removing a `tests` text, `regression`, `review` or `kind`, changing a check's `run`, `report` or `files`, or turning `evidence` into `review`. For a property check, lowering or removing its `runs`, or changing its kind away from `property`, is loosening too. Adding is not loosening.
 
 ## What verify and task complete print
 
@@ -68,7 +68,7 @@ A task with criteria and no map gets one line: `Acceptance: 4 criteria, none map
 | :--- | :--- |
 | `passed` | The matched tests passed |
 | `failed` | A matched test failed, or the check exited non-zero or could not run |
-| `missing` | No test matched, the check ran no tests, or its kind is too weak for the criterion |
+| `missing` | No test matched, the check ran no tests, its kind is too weak for the criterion, or a property check passed with fewer generated inputs than `acceptance.propertyMinRuns` (weak evidence) |
 | `skipped` | Every matched test was skipped |
 | `stale` | It passed, but the code or the check changed since it ran. Verify again |
 | `review` | A reviewer has not decided it yet |
@@ -97,8 +97,141 @@ Only the verifier, the project manager or a person can record it. A worker is re
 
 ## Seeds and regression
 
-- **Seeds.** Set `"seed": true` on a check to give each run a random `NATIV_TEST_SEED`. The attempt records the seed, and a failed run prints the command to rerun it. To reproduce a run, use `nativ verify task-1 --seed <n>`.
+- **Seeds.** Set `"seed": true` on a check to give each run a random `NATIV_TEST_SEED`. The attempt records the seed, and a failed run prints the command to rerun it. To reproduce a run, use `nativ verify task-1 --seed <n>`. A property check always gets a seed, as covered in [Property checks](#property-checks).
 - **Regression.** Set `"regression": true` on an evidence entry when the task is a bug fix. nativ also runs the check on a clean copy of the commit the task started from, with the check's `files` copied in from the current code. The matched tests must fail there and pass now. If they pass on the old code, the entry fails, because they do not prove the fix. This needs a recorded start commit. Without one, the entry is `missing`.
+
+## Property checks
+
+Use a property check for a criterion that states a rule for every input, such as "a cart total is never negative, whatever discounts apply", or words like "never", "always", "for any", "at most" or "same result". An example test checks only the inputs you wrote down. A property check generates many inputs and runs the rule on each. nativ prints a suggestion when a criterion reads like a rule and has no property check. The suggestion never blocks. Example tests are fine next to it.
+
+**nativ installs no tool.** Install fast-check or Hypothesis in your project yourself. nativ only sets two environment variables for the check:
+
+- `NATIV_TEST_SEED`: the seed. Every run of the check gets one, and `--seed` reuses it.
+- `NATIV_PROPERTY_RUNS`: how many inputs to generate. It is `property.runs` of the check, or `acceptance.propertyMinRuns` when that is absent.
+
+Your test must read both variables and pass them to the tool. nativ cannot see whether it did.
+
+### A first property check, step by step
+
+The example is the cart of issue #91. Its fixture is in the repository at `tests/fixtures/property-cart`.
+
+1. **Write the test with the tool.** In JavaScript, with fast-check, the test reads the two variables. With fast-check 5, `fc.assert` returns a promise, so the test must `await` it. Import the library with `import * as fc from 'fast-check'`:
+
+   ```js
+   import assert from 'node:assert/strict';
+   import { test } from 'node:test';
+   import * as fc from 'fast-check';
+   import { cartTotal } from './cart.mjs';
+
+   const seed = Number(process.env.NATIV_TEST_SEED);
+   const numRuns = Number(process.env.NATIV_PROPERTY_RUNS);
+
+   const item = fc.record({
+     price: fc.integer({ min: 0, max: 10000 }),
+     quantity: fc.integer({ min: 0, max: 10 }),
+   });
+   const discount = fc.integer({ min: 0, max: 60 });
+
+   test('AC-7 a cart total is never negative', async () => {
+     const cart = fc.array(item, { maxLength: 5 });
+     const discounts = fc.array(discount, { maxLength: 5 });
+     await fc.assert(
+       fc.property(cart, discounts, (items, percents) => {
+         assert.ok(cartTotal(items, percents) >= 0);
+       }),
+       { seed, numRuns },
+     );
+   });
+   ```
+
+   In Python, with Hypothesis, the test reads the run count from the variable into `max_examples`. The seed goes to pytest:
+
+   ```python
+   import os
+
+   from hypothesis import given, settings, strategies as st
+
+   from cart import cart_total
+
+   ITEM = st.tuples(st.integers(min_value=0, max_value=10000), st.integers(min_value=0, max_value=10))
+   DISCOUNT = st.integers(min_value=0, max_value=60)
+
+
+   @settings(max_examples=int(os.environ["NATIV_PROPERTY_RUNS"]), database=None)
+   @given(st.lists(ITEM, max_size=5), st.lists(DISCOUNT, max_size=5))
+   def test_ac7_total_is_never_negative(items, discounts):
+       assert cart_total(items, discounts) >= 0
+   ```
+
+   Hypothesis takes the seed from pytest's `--hypothesis-seed` option. Pass it from a small Python entry script, not from shell syntax, so the command works in `sh` and in `cmd.exe`. The Python test file in the fixture has such an entry script, and it also writes the JUnit report.
+
+2. **Map the criterion.** Give the check `kind` `property`, the `tool` name and the `runs`. The `report` is required, as JUnit or TAP. The tool name is only a label in the record. nativ does not run it.
+
+   ```json
+   {
+     "checks": {
+       "cart": {
+         "run": "node --test --test-reporter=tap cart.property.test.mjs",
+         "kind": "property",
+         "property": { "tool": "fast-check", "runs": 500 },
+         "report": { "format": "tap" },
+         "files": ["cart.property.test.mjs"]
+       },
+       "cart_py": {
+         "run": "python3 test_cart.py",
+         "kind": "property",
+         "property": { "tool": "hypothesis", "runs": 500 },
+         "report": { "format": "junit", "path": "cart-report.xml" },
+         "files": ["test_cart.py"]
+       }
+     },
+     "criteria": {
+       "AC-7": { "evidence": [{ "check": "cart" }] }
+     }
+   }
+   ```
+
+   The `cart` check is the fast-check test, and `cart_py` is the Hypothesis test. Point the criterion's `evidence` at the one you run.
+
+3. **Run it.** `nativ verify task-cart` runs the check and records the result. `task complete` does the same before it finishes the task.
+
+`property.runs` must be a whole number from 1 to 1000000. A property check that has no `report` is refused where the map is written. The check passes only when its matched test passes and the command exits 0.
+
+### What a failure looks like
+
+When the rule breaks, the test's output shows the smallest input the tool could find. nativ reads that output from fast-check, Hypothesis and proptest. The criterion then shows `failed` with the rule id, the seed and the input:
+
+The reason has this shape, with the values from the run (the input is shown as a placeholder here):
+
+```text
+NATIV-PROP-001 Property failed after 112 of 500 runs (seed 1834221). Smallest failing input: <input>. Rerun: NATIV_TEST_SEED=1834221 NATIV_PROPERTY_RUNS=500 node --test --test-reporter=tap cart.property.test.mjs
+```
+
+The "after N of M runs" part appears only when the tool reports the count. fast-check reports it. Hypothesis does not, so its reason reads "Property failed (seed 1834221)." The seed and run count always come from nativ, not from the tool. In block mode, a failed property check stops completion, like any other failed check.
+
+### Rerun a failure
+
+Rerun the same inputs with the seed from the reason:
+
+```bash
+nativ verify task-cart --seed 1834221
+```
+
+`--seed` applies to every check that has a seed, which includes property checks. The run count does not change, so the same seed and count produce the same inputs. The rerun command in the reason sets the two variables directly and runs the check's own command, which also works.
+
+### Where the seed and run count show
+
+- **A failure:** the criterion's reason shows the seed, the run count and the smallest input, as above.
+- **A pass:** the seed and run count are saved with the check's result in the task's proof file, in the `proofs` folder of the state folder that `nativ where` prints. The check's summary reads, for example, `3 passed, 500 runs, seed 1834221`. `nativ evidence` lists the checks that decided each criterion, but it does not print the seed or the run count.
+- **Start-commit run:** with `"regression": true`, the run on the start commit gets the same seed and run count, so the two runs compare fairly.
+
+### Too few runs
+
+A property check that passes with fewer runs than `acceptance.propertyMinRuns` is `missing`, not passed. The reason names the minimum, and the next step is to raise `property.runs`. The default minimum is 100. See [reference](reference.md#configuration).
+
+### fast-check 5 and a missing await
+
+In fast-check 5, a property can fail after the test has reported success, when `fc.assert` is not awaited. nativ keeps the check failed when the matched test passes but the command exits non-zero. Still, always `await fc.assert`.
 
 ## Strict mode, step by step
 

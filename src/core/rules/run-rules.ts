@@ -6,7 +6,10 @@ import { checkDbTables, checkRawSql } from './check-sql.js';
 import { readContractFacts, type ContractFacts } from './contract-facts.js';
 import { checkCycles } from './check-cycles.js';
 import { checkImports } from './check-imports.js';
+import { checkModules } from './check-modules.js';
+import { checkExports } from './check-exports.js';
 import { createGraph } from './import-graph.js';
+import { loadModuleMap, type ModuleMap } from './module-map.js';
 import { loadBaseline, matchBaseline, saveBaseline, type BaselineEntry } from './rule-baseline.js';
 import { loadRules } from './rule-config.js';
 import { diskFiles, isScript, type RuleFiles } from './rule-files.js';
@@ -19,13 +22,17 @@ export interface RunRulesOptions {
   entries?: BaselineEntry[];
   only?: string;
   facts?: () => ContractFacts;
+  modules?: () => ModuleMap | null;
   rules?: ProjectRule[];
 }
 
 const checks: Record<RuleCheckName, RuleCheck> = {
   imports: checkImports, cycles: checkCycles, code: checkCode,
   'raw-sql': checkRawSql, 'db-tables': checkDbTables, 'design-tokens': checkDesignTokens,
+  modules: checkModules, exports: checkExports,
 };
+
+const MAP_CHECKS: RuleCheckName[] = ['modules', 'exports'];
 
 function compare(a: OpenHit, b: OpenHit): number {
   return a.rule.mode.localeCompare(b.rule.mode) || a.file.localeCompare(b.file)
@@ -40,6 +47,7 @@ export function evaluateRules(rules: ProjectRule[], source: RuleFiles, o: RunRul
   const active = rules.filter((rule) => rule.mode !== 'off' && (!o.only || rule.id === o.only));
   if (!active.length) return report;
   let facts: ContractFacts | undefined;
+  let map: ModuleMap | null | undefined;
   const graph = createGraph(source);
   for (const rule of active) {
     const { id, check, mode } = rule;
@@ -55,13 +63,19 @@ export function evaluateRules(rules: ProjectRule[], source: RuleFiles, o: RunRul
         report.notes.push(id + ' checks nothing: the UI spec has no approved color tokens.');
       }
     }
+    if (MAP_CHECKS.includes(check)) {
+      if (map === undefined) map = o.modules?.() ?? null;
+      if (map === null) report.notes.push(id + ' checks nothing: the project has no module map.');
+    }
     if (!o.targets && !covered.length) {
       report.notes.push(id + ' covers no file; check its files patterns.');
     } else if (!o.targets && !scope.length && check !== 'design-tokens') {
       report.notes.push(id + ' covers ' + covered.length + ' files, none of them JavaScript or TypeScript.');
     }
     const files = scope.filter((file) => !o.targets || o.targets.some((p) => matchesTarget(file, p)));
-    const hits = checks[check]({ rule, files, scope, graph, source, facts });
+    const hits = checks[check]({
+      rule, files, scope, graph, source, facts, map: map ?? null, notes: report.notes,
+    });
     const match = matchBaseline(id, hits, entries);
     report.rules.push({
       id, check, mode, files: files.length, open: match.open.length, accepted: match.matched.length,
@@ -82,7 +96,10 @@ export function runProjectRules(root: string, o: RunRulesOptions = {}): RuleRepo
   const entries = o.entries ?? loadBaseline(root);
   const active = rules.some((r) => r.mode !== 'off' && (!o.only || r.id === o.only));
   if (!active && (o.only || o.targets || !entries.some((e) => !rules.some((r) => r.id === e.rule)))) return null;
-  return evaluateRules(rules, diskFiles(root), { facts: () => readContractFacts(root), ...o, entries });
+  const modules = () => loadModuleMap(root);
+  return evaluateRules(rules, diskFiles(root), {
+    facts: () => readContractFacts(root), modules, ...o, entries,
+  });
 }
 
 export function toFinding({ rule, file, line, message, path }: OpenHit): RuleFinding {

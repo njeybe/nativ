@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const map = JSON.parse(fs.readFileSync(path.join(root, 'docs/architecture/module-map.json'), 'utf8'));
+const facts = JSON.parse(fs.readFileSync(path.join(root, 'docs/architecture/module-facts.json'), 'utf8'));
 
 function git(args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -20,10 +21,12 @@ function toRegex(glob) {
 
 const matches = (globs, file) => (globs ?? []).some((g) => toRegex(g).test(file));
 
-const owners = [
-  ...Object.entries(map.modules).map(([name, m]) => ({ name, kind: 'module', owns: m.owns })),
-  ...Object.entries(map.groups).map(([name, g]) => ({ name, kind: g.kind, owns: g.owns, except: g.except })),
-];
+const owners = Object.entries(map.modules).map(([name, m]) => ({
+  name,
+  kind: facts.groups[name]?.kind ?? 'module',
+  owns: m.owns,
+  except: m.except,
+}));
 
 const ownerOf = (file) => owners.find((o) => matches(o.owns, file) && !matches(o.except, file));
 const isEntry = (name, file) => file === `src/modules/${name}/index.ts`;
@@ -53,12 +56,12 @@ function checkNewFiles(newFiles, known, read) {
       if (to.kind === 'module' && !isEntry(to.name, target)) {
         problems.push(`deep import in ${file}: ${m[1]} reaches into ${to.name} (${target})`);
       }
-      if (from.kind === 'module' && !map.allowedEdges[from.name].includes(to.name)) {
+      if (from.kind === 'module' && !map.modules[from.name].mayImport.includes(to.name)) {
         problems.push(`forbidden import in ${file}: ${from.name} -> ${to.name} (${target})`);
       }
     }
     if (!WRITE_RE.test(text)) continue;
-    for (const [state, owner] of Object.entries(map.stateOwners)) {
+    for (const [state, owner] of Object.entries(facts.stateOwners)) {
       if (!text.includes(path.posix.basename(state))) continue;
       if (from.name !== owner) problems.push(`single writer: ${file} writes ${state}, owner is ${owner}`);
     }

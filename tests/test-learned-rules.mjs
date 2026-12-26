@@ -7,6 +7,7 @@ import { draftAfterMining } from '../dist/app/lesson-draft.js';
 import { checkRuleDraft, runProjectRules, baselinePath, loadRules } from '../dist/core/rules/run-rules.js';
 import { bulkApprove } from '../dist/core/review/bulk.js';
 import { runReviews } from '../dist/core/review/review-run.js';
+import { EXPLAIN_SYSTEM, SYSTEM_PROMPTS } from '../dist/core/review/rubric.js';
 import {
   decideLearning, learningsPath, learningsForTask, listLearnings, lessonContent,
   candidatesFile, loadCandidates, saveCandidates, retireCandidates,
@@ -61,9 +62,26 @@ async function lifecycle() {
   assert.equal(first.id, merged.id);
   assert.deepEqual(merged.evidence.map((e) => e.taskId), ['a', 'b']);
   unchanged();
-  let calls = 0;
-  await runReviews(root, { kind: 'lesson', deps: { complete: async () => { calls++; return ''; } } });
-  assert.equal(calls, 0);
+  // A held record may get an explanation from a model; only a reviewer prompt counts as a review.
+  const reviewerPrompts = new Set(Object.values(SYSTEM_PROMPTS));
+  const sent = [];
+  const reviewerCalls = () => sent.filter((system) => reviewerPrompts.has(system)).length;
+  const emptyAnswer = async (_role, _root, req) => {
+    sent.push(req.system);
+    return { provider: 'fake', model: 'm', text: '' };
+  };
+  const failingAnswer = async (_role, _root, req) => {
+    sent.push(req.system);
+    throw new Error('explainer unavailable');
+  };
+  await runReviews(root, { kind: 'lesson', deps: { complete: emptyAnswer } });
+  assert.equal(reviewerCalls(), 0);
+  assert.ok(sent.every((system) => system === EXPLAIN_SYSTEM), 'only the explanation prompt was sent');
+  assert.equal(listLearnings(root)[0].review.reason, 'needs-owner');
+  unchanged();
+  await runReviews(root, { kind: 'lesson', deps: { complete: failingAnswer } });
+  assert.equal(reviewerCalls(), 0);
+  assert.ok(sent.every((system) => system === EXPLAIN_SYSTEM), 'only the explanation prompt was sent');
   assert.equal(listLearnings(root)[0].review.reason, 'needs-owner');
   unchanged();
   for (const actor of [pm, { ...pm, delegationId: 'delegated' }, { kind: 'person', via: 'studio' }, undefined]) {

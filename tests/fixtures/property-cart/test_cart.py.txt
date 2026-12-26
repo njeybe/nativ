@@ -1,0 +1,22 @@
+import os
+import sys
+
+import pytest
+from hypothesis import given, settings, strategies as st
+
+from cart import cart_total
+
+ITEM = st.tuples(st.integers(min_value=0, max_value=10000), st.integers(min_value=0, max_value=10))
+DISCOUNT = st.integers(min_value=0, max_value=60)
+
+
+@settings(max_examples=int(os.environ["NATIV_PROPERTY_RUNS"]), database=None)
+@given(st.lists(ITEM, max_size=5), st.lists(DISCOUNT, max_size=5))
+def test_ac7_total_is_never_negative(items, discounts):
+    assert cart_total(items, discounts) >= 0
+
+
+if __name__ == "__main__":
+    seed = os.environ["NATIV_TEST_SEED"]
+    report = "--junitxml=cart-report.xml"
+    sys.exit(pytest.main([f"--hypothesis-seed={seed}", report, os.path.abspath(__file__)]))

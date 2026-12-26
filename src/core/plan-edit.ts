@@ -1,9 +1,10 @@
 import { withPlanLockSync } from './lock-manager.js';
 import { resolveRole } from '../modules/settings/index.js';
 import { humanOnlyRelease } from './attempts.js';
-import { ownerHoldsTask } from './review/hard-rules.js';
+import { ownerEscalation } from './review/hard-rules.js';
 import type { Decider, Proposer } from './decider.js';
-import { indexPlan } from './plan-change-checks.js';
+import { freeTaskId, indexPlan, openMilestone } from './plan-change-checks.js';
+import { resolveTargetPath } from '../modules/state/index.js';
 import { appendDigest } from './review-digest.js';
 import { recordLedgerSuccess } from './task-ledger.js';
 import { closeEscalationsForTask } from '../governor/store.js';
@@ -16,7 +17,7 @@ import {
   planPath, readPlan, refuse, supersedeOlder,
   unreadablePlan,
   type PlanChange, type PlanChangeBody, type PlanChangeRefusal, type ProposePlanChangeInput,
-  type Rewire,
+  type Rewire, type TaskDraft,
 } from './plan-changes.js';
 
 /** nativ · Plan edits: building and applying a change body, and the architect direct path. */
@@ -38,6 +39,32 @@ function cleanPathList(paths: string[] | undefined): string[] {
 
 const isVerifyTimeout = (ms: number) => Number.isInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
 
+/** Paths as the plan keeps them, or the refusal naming the first one outside the project. */
+function storedFiles(root: string, files: string[]): string[] | PlanChangeRefusal {
+  const out: string[] = [];
+  for (const file of files) {
+    const target = resolveTargetPath(root, file);
+    if (!target.ok) return refuse('CHANGE_REFUSED', target.message);
+    out.push(target.path);
+  }
+  return out;
+}
+
+/** The body built from the input, with every file it adds checked against the project. */
+export function buildStoredBody(root: string, input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
+  const body = buildBody(input);
+  if (isRefusal(body)) return body;
+  const added = body.addTargetFiles && storedFiles(root, body.addTargetFiles);
+  if (isRefusal(added)) return added;
+  const draftFiles = body.addTask && storedFiles(root, body.addTask.targetFiles);
+  if (isRefusal(draftFiles)) return draftFiles;
+  return {
+    ...body,
+    ...(added ? { addTargetFiles: added } : {}),
+    ...(body.addTask && draftFiles ? { addTask: { ...body.addTask, targetFiles: draftFiles } } : {}),
+  };
+}
+
 export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanChangeRefusal {
   const no = (m: string) => refuse('CHANGE_REFUSED', m);
   const add = cleanIds(input.addDependencies);
@@ -57,9 +84,13 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
   const command = clean(input.verificationCommand, MAX_COMMAND + 1);
   if (input.verificationCommand !== undefined && !command) return no('The verify command cannot be empty.');
   if (command && command.length > MAX_COMMAND) return no(`The verify command is over ${MAX_COMMAND} characters.`);
+  const others = Boolean(add || remove || files || retires || skills || notes !== undefined || limit !== undefined
+    || command || kind || input.acceptanceMap || input.release);
+  if (input.addTask) {
+    if (others || input.drop) return no('--refactor excludes every other change option.');
+    return { addTask: input.addTask };
+  }
   if (input.drop) {
-    const others = add || remove || files || retires || skills || notes !== undefined || limit !== undefined
-      || command || kind || input.acceptanceMap || input.release;
     if (others) return no('--drop excludes every other change option.');
     const reason = clean(input.drop.reason, MAX_REASON);
     if (!reason) return no('A drop needs a reason.');
@@ -85,7 +116,7 @@ export function buildBody(input: ProposePlanChangeInput): PlanChangeBody | PlanC
 /** True when a crash left the plan changed but the record proposed. */
 export function inEffect(task: MasterPlanTask | undefined, r: PlanChange): boolean {
   const c = r.change;
-  if (!task) return false;
+  if (!task || c.addTask) return false;
   if (c.drop) return task.status === 'dropped' && task.drop?.changeId === r.id;
   if (c.release && task.status !== 'pending') return false;
   if (c.notes !== undefined && task.notes !== c.notes) return false;
@@ -116,8 +147,21 @@ function unclaim(task: MasterPlanTask): void {
   delete task.claimedAt;
 }
 
+/** Adds the draft to the open milestone; the id is the proposed one unless it is taken now. */
+function addDraftTask(plan: MasterPlan, r: PlanChange, draft: TaskDraft): void {
+  const id = freeTaskId(plan, r.taskId);
+  const task = { ...structuredClone(draft), id, status: 'pending' as const };
+  if (task.refactor) task.refactor.changeId = r.id;
+  openMilestone(plan)!.tasks.push(task);
+  r.effects = { rewired: [], addedTaskId: id };
+}
+
 export function applyChange(plan: MasterPlan, r: PlanChange, rewired: Rewire[]): void {
   const c = r.change;
+  if (c.addTask) {
+    addDraftTask(plan, r, c.addTask);
+    return;
+  }
   const milestone = plan.milestones.find((m) => m.tasks.some((t) => t.id === r.taskId))!;
   const task = milestone.tasks.find((t) => t.id === r.taskId)!;
   const remove = new Set(c.removeDependencies ?? []);
@@ -174,8 +218,9 @@ function architectDecider(root: string): Decider {
 }
 const ARCHITECT_PARTY: Proposer = { role: 'architect', direct: true };
 
-export const ownerHeld = (id: string): string =>
-  `${id} has an escalation only the owner can decide, so ask the owner.`;
+export const ownerHeld = (id: string, escalationId = '<escalation id>'): string =>
+  `${id} has an escalation only the owner can decide: the owner runs "nativ triage ${escalationId}", `
+  + 'or approves a plan change with --release.';
 
 function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): string | null {
   if (process.env.NATIV_RUN_ID) return 'A queue runner child is never the architect, so it cannot edit the plan.';
@@ -184,7 +229,8 @@ function editGuard(root: string, input: EditPlanInput, task?: MasterPlanTask): s
   const me = process.env.NATIV_AGENT_ID;
   if (me && task.claimedBy === me) return `${task.id} is claimed by you, so you cannot edit it.`;
   const widens = input.release || (input.addTargetFiles?.length ?? 0) > 0;
-  if (widens && ownerHoldsTask(root, task.id)) return ownerHeld(task.id);
+  const held = widens ? ownerEscalation(root, task.id) : undefined;
+  if (held) return ownerHeld(task.id, held.id);
   if (!input.release) return null;
   if (task.status !== 'blocked') return `${task.id} is ${task.status}, not blocked, so it cannot be released.`;
   if (humanOnlyRelease(root, task.id)) return `${task.id} used its attempts; only a person may release it.`;
@@ -209,7 +255,7 @@ export function editPlanDirect(root: string, raw: EditPlanInput): PlanChange | P
   const first = indexPlan(plan).live.get(taskId);
   const guard = editGuard(root, raw, first);
   if (guard) return refuse('CHANGE_REFUSED', guard);
-  const change = buildBody({ ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
+  const change = buildStoredBody(root, { ...setDepsBody(raw, first!), taskId, reason: raw.reason ?? '' });
   if (isRefusal(change)) return change;
   const reason = clean(raw.reason, MAX_REASON)!;
   const decider = architectDecider(root);

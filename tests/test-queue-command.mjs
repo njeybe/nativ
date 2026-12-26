@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  defaultQueueDeps, loadQueueConfig, queueStatus, runQueueStart, runQueueStatus, runQueueStop,
+  defaultQueueDeps, detachArgs, loadQueueConfig, queueStatus, runQueueStart, runQueueStatus, runQueueStop,
 } from '../dist/commands/queue.js';
 import { acquireOrchestrator, readQueueState, releaseOrchestrator } from '../dist/runner/orchestrator.js';
 
@@ -143,6 +143,16 @@ try {
     const actions = fs.readFileSync(path.join(here, '..', 'src', 'runner', 'queue-actions.ts'), 'utf8');
     assert.ok(actions.includes('new AgentSupervisor({ cwd: root }).listRuns'));
     console.log('✔ queue supervisor sets queueOwnsResume, status does not');
+  }
+
+  // Detached start runs `nativ run` with the same options
+  {
+    assert.deepEqual(detachArgs('/bin/nativ.js', {}), ['/bin/nativ.js', 'run']);
+    assert.deepEqual(
+      detachArgs('/bin/nativ.js', { concurrency: 3, engine: 'cli' }),
+      ['/bin/nativ.js', 'run', '--concurrency', '3', '--engine', 'cli'],
+    );
+    console.log('✔ detached start runs nativ run with its options');
   }
 
   // MCP: status and stop, no start

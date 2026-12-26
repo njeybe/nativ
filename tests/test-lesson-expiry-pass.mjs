@@ -16,6 +16,8 @@ const approve = (text) => {
 const stale = approve('stale one');
 const noGain = approve('no gain one');
 const fine = approve('fine one');
+const legacy = approve('legacy one');
+const unknown = approve('unknown one');
 const file = learningsPath(root);
 const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
 const by = (id) => doc.learnings.find((x) => x.id === id);
@@ -23,7 +25,16 @@ by(stale).effect.decidedAt = new Date(Date.now() - 61 * DAY).toISOString();
 by(noGain).effect.deliveries = 10;
 by(noGain).effect.firstTryWith = 0.3;
 by(noGain).effect.firstTryBaseline = 0.5;
+by(noGain).effect.baselineTasks = 10;
 by(noGain).effect.lastDeliveredAt = new Date().toISOString();
+for (const id of [legacy, unknown]) {
+  by(id).effect.deliveries = 10;
+  by(id).effect.firstTryWith = 0.3;
+  by(id).effect.lastDeliveredAt = new Date().toISOString();
+}
+by(legacy).effect.firstTryBaseline = 0.5;
+delete by(legacy).effect.baselineTasks;
+by(unknown).effect.firstTryBaseline = null;
 fs.writeFileSync(file, JSON.stringify(doc));
 
 assert.equal(expireLessons(root, Date.now()), 2);
@@ -33,5 +44,7 @@ assert.match(status(stale).decisionNote, /stale/);
 assert.equal(status(noGain).status, 'expired');
 assert.match(status(noGain).decisionNote, /no-gain/);
 assert.equal(status(fine).status, 'approved');
+assert.equal(status(legacy).status, 'approved', 'a lesson stored before the baseline was recorded stays');
+assert.equal(status(unknown).status, 'approved', 'an unknown baseline never expires for no gain');
 assert.equal(expireLessons(root, Date.now()), 0);
 console.log('ok');

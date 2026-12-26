@@ -1,5 +1,5 @@
 import {
-  CHANGE_KINDS, rolesOfKind, type ChangeKind,
+  CHANGE_KINDS, PROPERTY_RUNS_MAX, rolesOfKind, type ChangeKind,
 } from '../../modules/state/index.js';
 import { PART_IDS, isPartId } from '../../modules/settings/parts.js';
 
@@ -31,7 +31,7 @@ export interface Settings {
   activity: { retainDays: number; retainMegabytes: number };
   parts: string[];
   studio: { home: { tiles: string[] | null; density: 'comfortable' | 'compact' } };
-  acceptance: { mode: AcceptanceMode; policy: PolicyRule[] };
+  acceptance: { mode: AcceptanceMode; policy: PolicyRule[]; propertyMinRuns: number };
   journeys: JourneySettings;
 }
 
@@ -61,6 +61,7 @@ const JOURNEY_MAX_BYTES = 1073741824;
 
 export const ACCEPTANCE_MODES = ['warn', 'block', 'off'] as const;
 export type AcceptanceMode = (typeof ACCEPTANCE_MODES)[number];
+const PROPERTY_MIN_RUNS_DEFAULT = 100;
 
 /** Weakest to strongest: a check at or above a kind can prove it. */
 export const POLICY_KINDS = ['docs', 'static-config', 'unit', 'integration', 'probe'] as const;
@@ -106,7 +107,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   activity: { retainDays: 14, retainMegabytes: 100 },
   parts: [...PART_IDS],
   studio: { home: { tiles: null, density: 'comfortable' } },
-  acceptance: { mode: 'warn', policy: [] },
+  acceptance: { mode: 'warn', policy: [], propertyMinRuns: PROPERTY_MIN_RUNS_DEFAULT },
   journeys: {
     drivers: {},
     limits: {
@@ -308,7 +309,11 @@ function readAcceptance(root: Raw): Settings['acceptance'] {
   if (!ACCEPTANCE_MODES.includes(mode as AcceptanceMode)) {
     throw new Error(`Setting acceptance.mode must be one of ${ACCEPTANCE_MODES.join(', ')}.`);
   }
-  return { mode: mode as AcceptanceMode, policy: readPolicy(section) };
+  const runs = section.propertyMinRuns ?? PROPERTY_MIN_RUNS_DEFAULT;
+  if (typeof runs !== 'number' || !Number.isInteger(runs) || runs < 1 || runs > PROPERTY_RUNS_MAX) {
+    throw new Error(`Setting acceptance.propertyMinRuns must be a whole number from 1 to ${PROPERTY_RUNS_MAX}.`);
+  }
+  return { mode: mode as AcceptanceMode, policy: readPolicy(section), propertyMinRuns: runs };
 }
 
 function readDriverText(driver: Raw, field: 'start' | 'health', key: string): string | undefined {

@@ -111,22 +111,6 @@
   .top h1 {
     grid-area: 2/1/3/3;
   }
-  .segments {
-    margin: 13px 0 1px;
-    gap: var(--space-1);
-  }
-  .segments i {
-    height: 13px;
-    border-radius: 4px;
-  }
-  .totals button {
-    font-size: 0.78rem;
-    gap: 3px;
-  }
-  .totals i {
-    width: 6px;
-    height: 6px;
-  }
   .card header {
     margin: 0;
     min-height: var(--target);
@@ -147,15 +131,8 @@
     padding-inline: 10px;
     font-size: var(--text-small);
   }
-  .task-search {
-    gap: 6px;
-  }
   .field select {
     font-size: var(--text-body);
-  }
-  .task-search .input-control {
-    gap: 7px;
-    padding-inline: 9px;
   }
   .sheet {
     inset: 0;
@@ -198,9 +175,6 @@
   aside nav button {
     font-size: 0.64rem;
   }
-  .totals button {
-    font-size: 0.73rem;
-  }
   .line,
   .status,
   .switcher button,
@@ -209,10 +183,7 @@
   }
 }
 @media (max-width: 348px) {
-  .task-search .input-control svg,
-  .totals i,
-  .models header > small,
-  .tasks .line > svg {
+  .models header > small, .tasks .line > svg {
     display: none;
   }
 }
@@ -224,13 +195,6 @@
   .top {
     gap: 9px;
     margin-bottom: 10px;
-  }
-
-  .segments {
-    margin-top: 7px;
-  }
-  .segments i {
-    height: 10px;
   }
   aside.glass {
     bottom: calc(8px + env(safe-area-inset-bottom));

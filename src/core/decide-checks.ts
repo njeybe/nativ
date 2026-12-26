@@ -29,9 +29,11 @@ export type DecideGate = (input: DecideCheckInput) => string | null;
 const LESSON_OPTIONAL: string[] = ['goal', 'serves'];
 
 function missingField(input: DecideCheckInput): string | null {
-  const optional = input.kind === 'lesson' ? LESSON_OPTIONAL : [];
-  const absent = DECIDE_FIELDS.find((f) => !optional.includes(f) && !input[f]?.trim());
-  return absent ? `decide needs --${absent} (all of: ${DECIDE_FIELDS.map((f) => `--${f}`).join(' ')}).` : null;
+  const fields = input.kind === 'lesson'
+    ? DECIDE_FIELDS.filter((f) => !LESSON_OPTIONAL.includes(f))
+    : DECIDE_FIELDS;
+  const absent = fields.find((f) => !input[f]?.trim());
+  return absent ? `decide needs --${absent} (all of: ${fields.map((f) => `--${f}`).join(' ')}).` : null;
 }
 
 function riskRefusal(risk: string): string | null {

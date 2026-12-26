@@ -7,13 +7,14 @@ import { CHECK_OVERRIDE_NAMES, isSubagentType } from '../scanner/types.js';
 import { completeWithChain } from '../providers/registry.js';
 import { runTaskAdd } from '../commands/task/task-add.js';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { loadPlan, resolveState, statePath } from '../modules/state/index.js';
+import { execText, loadPlan, resolveState, statePath } from '../modules/state/index.js';
 import { loadSettings, resolveRole } from '../modules/settings/index.js';
 import { judgeEachTask, type JudgeTask } from '../modules/governance/index.js';
 import { appendEvent } from '../core/activity/event-log.js';
 import { EVENT_LOG_VERSION, type FindingData } from '../core/activity/event-types.js';
-import { runRole, unsupportedProvider, type RoleRunInput, type RoleRunResult } from './role-run.js';
+import {
+  runRole, roleRunEffort, unsupportedProvider, type RoleRunInput, type RoleRunResult,
+} from './role-run.js';
 
 export const NO_VERDICT_SUMMARY = 'The milestone check gave no readable verdict';
 const KINDS = ['defect', 'missed-criteria', 'contract', 'test-gap', 'security', 'style'];
@@ -249,7 +250,7 @@ async function judgeQuietly(o: CheckOptions, deps: CheckDeps): Promise<void> {
 function taskDiff(o: CheckOptions, files: string[]): string {
   const args = ['diff', `${o.baseRef}..${o.branch}`, '--', ...files];
   try {
-    return execFileSync('git', args, { cwd: o.cwd, encoding: 'utf8', maxBuffer: 8_000_000 });
+    return execText('git', args, { cwd: o.cwd, maxBuffer: 8_000_000 });
   } catch {
     return '';
   }
@@ -293,7 +294,7 @@ export async function checkMilestone(o: CheckOptions, deps: CheckDeps): Promise<
   await judgeQuietly(o, deps);
   const run = await deps.role({
     role: 'verifier', cwd: o.cwd, prompt: verifierPrompt(o, drift, rules), model: o.checkModel,
-    provider: o.checkProvider,
+    provider: o.checkProvider, effort: roleRunEffort(o.root, 'verifier'),
   });
   if (run.status === 'failed' && run.config) {
     return { status: 'hold', reason: run.error, fixRounds: o.fixRounds };

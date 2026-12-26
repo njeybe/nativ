@@ -1,0 +1,185 @@
+.requests-page {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.requests-page .kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--soft);
+}
+
+.requests-page .kicker .button {
+  min-height: 44px;
+  padding-inline: 0;
+}
+
+.requests-page .requests-panel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.requests-page .requests-panel h2 {
+  font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+  line-height: 1.25;
+  margin: 0;
+}
+
+.requests-page .requests-panel h3 {
+  margin-top: var(--space-3);
+}
+
+.requests-page .decision-card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.requests-page .decision-card h2 {
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  margin: 0 0 var(--space-2);
+}
+
+.requests-page .decision-card .facts {
+  display: grid;
+  margin: 0;
+  text-align: start;
+}
+
+.requests-page .decision-card .facts > .fact {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.requests-page .decision-card .facts > .fact dt {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.requests-page .decision-card .facts > .fact dd {
+  margin: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.requests-page .decision-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.requests-page .decision-card .actions .button,
+.requests-page .decision-card > .button {
+  justify-self: start;
+  width: auto;
+  min-height: 44px;
+  padding-inline: var(--space-4);
+}
+
+.requests-page .decision-card .actions .button.warn {
+  border: 1px solid var(--coral);
+  color: var(--coral);
+  background: transparent;
+}
+
+.requests-page .decision-card .confirm {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.requests-page .decision-list {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.requests-page .decision-list > .button {
+  justify-self: start;
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+}
+
+.requests-page .decision-list .decision-row {
+  width: 100%;
+  min-height: 76px;
+  padding-block: 15px;
+  border-top: 1px solid var(--line);
+  text-align: start;
+}
+
+.requests-page .decision-list .decision-row .grow {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.requests-page .decision-list .decision-row .grow small {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.requests-page .decision-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  font-size: var(--text-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.requests-page .decision-risk::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.requests-page .technical {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-1);
+}
+
+.requests-page .technical summary {
+  min-height: 44px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.requests-page .technical[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.requests-page .technical p {
+  overflow-wrap: anywhere;
+}
+
+.requests-page .technical > small,
+.requests-page .technical p {
+  color: var(--soft);
+  font-size: var(--text-small);
+}
+
+@media (max-width: 680px) {
+  .requests-page .decision-card .facts > .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

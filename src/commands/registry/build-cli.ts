@@ -1,5 +1,19 @@
 import type { Command } from 'commander';
-import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
+import type { CliSpec, CommandRecord, GroupSpec, OptionSpec } from './types.js';
+
+// Commander keeps the typed subcommand name in the parent's args, so an alias can be told apart.
+function typedName(cmd: Command): string {
+  const [first] = cmd.parent?.args ?? [];
+  return cmd.aliases().includes(first) ? first : cmd.name();
+}
+
+function deprecationLine(cli: CliSpec, typed: string): string | undefined {
+  const replacement = cli.replacedBy ?? cli.aliasReplacedBy?.[typed];
+  if (!replacement) return undefined;
+  const parent = cli.path.slice(0, -1);
+  const old = cli.replacedBy ? cli.path.join(' ') : [...parent, typed].join(' ');
+  return `nativ ${old} is deprecated and will be removed in the next major release. Use nativ ${replacement}.`;
+}
 
 function addOption(cmd: Command, spec: OptionSpec): void {
   const add = (spec.required ? cmd.requiredOption : cmd.option).bind(cmd) as (...a: unknown[]) => Command;
@@ -40,9 +54,12 @@ function addRecord(parent: Command, record: CommandRecord): void {
       if (startFlag) run.error(`error: ${startFlag.long} is for starting a run, invalid for run ${control.name()}`);
     });
   }
-  cmd.description(cli.description);
+  cmd.description(cli.replacedBy ? `${cli.description} (deprecated: use ${cli.replacedBy})` : cli.description);
   for (const option of cli.options) addOption(cmd, option);
   cmd.action(async (...args: unknown[]) => {
+    // Stderr only, so stdout and exit codes stay the same.
+    const notice = deprecationLine(cli, typedName(cmd));
+    if (notice) console.error(notice);
     const handler = await record.load();
     // The last argument is the Commander command object.
     await (handler as (...a: unknown[]) => unknown)(...args.slice(0, -1));

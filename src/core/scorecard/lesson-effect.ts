@@ -3,7 +3,7 @@ export interface EffectLesson {
   id: string;
   insight: string;
   status: string;
-  effect?: { deliveries: number; firstTryWith: number; firstTryBaseline: number };
+  effect?: { deliveries: number; firstTryWith: number; firstTryBaseline: number | null };
 }
 
 export interface LessonEffectRow {
@@ -11,7 +11,8 @@ export interface LessonEffectRow {
   insight: string;
   deliveries: number;
   firstTryRate: number;
-  baseline: number;
+  /** Null when the baseline was unknown. */
+  baseline: number | null;
 }
 
 export function lessonEffectRows(lessons: EffectLesson[]): LessonEffectRow[] {
@@ -30,9 +31,13 @@ function percent(rate: number): string {
   return `${Math.round(rate * 100)}%`;
 }
 
+function versusBefore(baseline: number | null): string {
+  return baseline === null ? 'vs unknown before' : `vs ${percent(baseline)} before`;
+}
+
 export function renderLessonEffect(rows: LessonEffectRow[]): string {
   if (rows.length === 0) return 'Lesson effect\n  No lesson has been delivered to a task yet.';
   const lines = rows.map((r) => `  ${r.id}: first try ${percent(r.firstTryRate)} `
-    + `vs ${percent(r.baseline)} before (${r.deliveries} tasks) - ${r.insight}`);
+    + `${versusBefore(r.baseline)} (${r.deliveries} tasks) - ${r.insight}`);
   return ['Lesson effect', ...lines].join('\n');
 }

@@ -97,7 +97,8 @@ export interface EvidenceTask {
    * completed again after it, so the verdict is about an earlier version of the work.
    */
   verdict: { result: 'pass' | 'fail'; at: string; findings: VerdictData['findings']; stale: boolean } | null;
-  drift: { checked: boolean; reason?: string; issues: DriftIssue[] };
+  /** Backend languages whose API routes nativ cannot read, so they are not checked. */
+  drift: { checked: boolean; reason?: string; issues: DriftIssue[]; notChecked?: string[] };
   cost: EvidenceCost | null;
 }
 
@@ -294,7 +295,8 @@ function driftOf(root: string, files: string[]): EvidenceTask['drift'] {
   }
   if (!files.length) return { checked: false, reason: 'No changed files to check.', issues: [] };
   const report = checkContractDrift(root, { settings, scope: files });
-  return { checked: report.api.checked || report.ui.checked, issues: report.issues };
+  const notChecked = report.api.notChecked ?? [];
+  return { checked: report.api.checked || report.ui.checked, issues: report.issues, notChecked };
 }
 
 async function branchOf(root: string, base: string, targets: string[]): Promise<EvidencePack['branch'] | Refused> {
@@ -428,7 +430,8 @@ function scopeCell(t: EvidenceTask): string {
 
 function driftCell(t: EvidenceTask): string {
   if (!t.drift.checked) return 'not checked';
-  return t.drift.issues.length ? `⚠️ ${t.drift.issues.length}` : 'none';
+  if (t.drift.issues.length) return `⚠️ ${t.drift.issues.length}`;
+  return t.drift.notChecked?.length ? 'not checked' : 'none';
 }
 
 function costCell(c: EvidenceCost | null): string {
@@ -513,14 +516,20 @@ function taskSection(t: EvidenceTask): string[] {
   }
   out.push('');
 
-  if (!t.drift.checked) out.push(`**Contract drift**: not checked. ${t.drift.reason ?? ''}`.trim());
-  else if (!t.drift.issues.length) out.push('**Contract drift**: none in the changed files.');
-  else {
+  const unread = t.drift.notChecked ?? [];
+  if (!t.drift.checked && !unread.length) {
+    out.push(`**Contract drift**: not checked. ${t.drift.reason ?? ''}`.trim());
+  } else if (!t.drift.issues.length) {
+    out.push(unread.length
+      ? `**Contract drift**: API not checked for ${unread.join(', ')}.`
+      : '**Contract drift**: none in the changed files.');
+  } else {
     out.push(`**Contract drift**: ${t.drift.issues.length} issue${t.drift.issues.length === 1 ? '' : 's'}.`);
     for (const i of t.drift.issues.slice(0, MAX_LISTED_FILES)) {
       const where = i.file ? ` (${code(i.file + (i.line ? `:${i.line}` : ''))})` : '';
       out.push(`- ${i.message}${where}`);
     }
+    if (unread.length) out.push(`API not checked for ${unread.join(', ')}.`);
   }
   out.push('');
 

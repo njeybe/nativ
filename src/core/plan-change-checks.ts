@@ -1,7 +1,7 @@
-import type { MasterPlan, MasterPlanTask } from '../scanner/types.js';
+import type { MasterPlan, MasterPlanMilestone, MasterPlanTask } from '../scanner/types.js';
 import { isSettled } from './plan-status.js';
 import { checkAcceptanceMap } from '../modules/plan/index.js';
-import type { PlanChangeBody, Rewire } from './plan-changes.js';
+import type { PlanChangeBody, Rewire, TaskDraft } from './plan-changes.js';
 
 /** The checks a plan change must pass against the live plan, with no I/O. */
 
@@ -106,10 +106,43 @@ function project(idx: PlanIndex, task: MasterPlanTask, c: PlanChangeBody) {
   return { deps, rewired };
 }
 
+/** The milestone a new task joins: the active one, else the first open one; null when the plan is done. */
+export function openMilestone(plan: MasterPlan): MasterPlanMilestone | null {
+  const open = plan.milestones.filter((m) => m.status !== 'completed');
+  return open.find((m) => m.id === plan.activeMilestoneId) ?? open[0] ?? null;
+}
+
+/** The id after the highest task id the plan has used, archived and dropped ones included. */
+export function nextTaskId(plan: MasterPlan): string {
+  const ids = plan.milestones.flatMap((m) => [
+    ...m.tasks.map((t) => t.id), ...(m.archived?.taskIds ?? []), ...(m.archived?.droppedTaskIds ?? []),
+  ]);
+  const max = ids.reduce((m, id) => Math.max(m, Number(/^task-(\d+)$/.exec(id)?.[1] ?? 0)), 0);
+  return `task-${max + 1}`;
+}
+
+/** The preferred id when nothing uses it, else the next free one. */
+export function freeTaskId(plan: MasterPlan, preferred: string): string {
+  const idx = indexPlan(plan);
+  return exists(idx, preferred) ? nextTaskId(plan) : preferred;
+}
+
+/** A new task needs an open milestone and target files that are safe paths. */
+export function checkNewTask(plan: MasterPlan, draft: TaskDraft): string | { rewired: Rewire[] } {
+  if (!openMilestone(plan)) return 'The plan is completed, so no task can be added.';
+  const idx = indexPlan(plan);
+  const missing = draft.dependencies.find((d) => !exists(idx, d));
+  if (missing) return `The new task cannot depend on ${missing}: no such task.`;
+  const bad = draft.targetFiles.find((f) => BAD_FILE.test(f));
+  if (bad) return `${bad} cannot be a target file: use a relative path outside .ai/ and .env files.`;
+  return { rewired: [] };
+}
+
 /** Runs every check on a plan; returns the refusal, or the effects the change would have. */
 export function checkPlanChange(
   plan: MasterPlan, taskId: string, c: PlanChangeBody,
 ): string | { rewired: Rewire[] } {
+  if (c.addTask) return checkNewTask(plan, c.addTask);
   const idx = indexPlan(plan);
   const task = idx.live.get(taskId);
   if (!task) {

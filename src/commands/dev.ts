@@ -2,10 +2,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import pc from 'picocolors';
-import { cliEntryIn } from '../modules/state/index.js';
+import { cliEntryIn, execText } from '../modules/state/index.js';
 
 const PACKAGE_NAME = '@njeybe/nativ';
 const SHIM_MARK = '// nativ dev link: imports the clone, undo with nativ dev unlink';
@@ -21,7 +20,7 @@ export interface DevDeps {
 export class DevError extends Error {}
 
 function realRun(command: string, args: string[], cwd: string): string {
-  return execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  return execText(command, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
 function realDeps(): DevDeps {
