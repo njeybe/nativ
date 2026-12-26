@@ -36,20 +36,21 @@ test('live progress refreshes, reports changes since the last visit and separate
   host.state.escalations[0].classification = 'REQUIRE_HUMAN_DECISION'
   await page.reload()
   await expect(page.locator('.since')).toContainText('1 completed · 1 new request')
+  const requests = page.getByRole('region', { name: 'Needs you' })
   await page.getByRole('button', { name: 'Review request' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Review on this computer')
+  await expect(requests).toContainText('Review on this computer')
   await expect(page.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0)
-  await page.getByRole('dialog').locator('.decision-row').first().click()
-  await page.getByRole('dialog').locator('details.technical summary').click()
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: /Stabilize worker tests/ })
-    .click()
+  await requests.locator('.decision-row').first().click()
+  await requests.locator('details.technical summary').click()
+  await requests.getByRole('button', { name: /Stabilize worker tests/ }).click()
   await expect(page.getByRole('dialog')).toContainText('Why it’s blocked')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Needs you')
-  await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(requests.locator('.decision-card')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(requests.locator('.decision-row')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(requests).toHaveCount(0)
   host.state.escalations[0].status = 'resolved'
   await expect(page.locator('.check-in')).toContainText('No decisions waiting', { timeout: 10000 })
   await nav(page, 'Activity').click()
@@ -449,16 +450,14 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   })
   await connect(page)
   const badge = page.locator('.check-in strong')
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('region', { name: 'Needs you' })
   await expect(badge).toHaveText('0')
   await page.locator('.request-link').click()
   await expect(dialog).toContainText('No decisions waiting')
-  const history = dialog.getByRole('tab', { name: /Decision history/ })
-  await expect(history).toHaveAttribute('aria-selected', 'false')
-  await history.press('Enter')
+  await dialog.getByRole('button', { name: 'Past decisions' }).press('Enter')
   await expect(dialog).toContainText('lesson/les-2 · Rejected')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
   Object.assign(host.state.escalations[0], {
     taskId: 'task-999',
     classification: 'REQUIRE_HUMAN_DECISION',
@@ -469,7 +468,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
   await expect(page.locator('.since')).toContainText('1 new request')
   const review = page.locator('.request-link')
   await review.press('Enter')
-  await expect(dialog).toContainText('Your decisions · 1 open')
+  await expect(dialog.locator('.decision-row')).toHaveCount(1)
   await expect(dialog).toContainText('No matching task')
   await dialog.locator('.decision-row').first().click()
   await expect(dialog).toContainText('The proposed change needs owner review.')
@@ -481,7 +480,7 @@ test('an unmatched decision stays in the badge and inbox while history stays sep
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
   await page.keyboard.press('Escape')
-  await expect(review).toBeFocused()
+  await expect(dialog.locator('.decision-row').first()).toBeFocused()
 })
 
 function ownerRequest() {
@@ -513,11 +512,12 @@ for (const [choice, recorded, state] of outcomes) {
     ownerRequest()
     await connect(page, true)
     await page.locator('.request-link').click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('region', { name: 'Needs you' })
     const row = dialog.locator('.decision-row').first()
     await row.press('Enter')
     await expect(dialog).toContainText('Use the older package.')
-    await dialog.getByRole('button', { name: 'Leave pending' }).click()
+    await page.keyboard.press('Escape')
+    await expect(row).toBeFocused()
     await row.click()
     await dialog.getByRole('button', { name: choice, exact: true }).click()
     await expect(dialog).toContainText(recorded)
@@ -532,7 +532,7 @@ test('a high-risk decision asks for confirmation that starts on Cancel', async (
   host.state.risk = 'high'
   await connect(page, true)
   await page.locator('.request-link').click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('region', { name: 'Needs you' })
   await dialog.locator('.decision-row').first().click()
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
@@ -550,7 +550,7 @@ test('only the detailed low-risk list allows selection and a batch can be undone
   await page.setViewportSize({ width: 320, height: 640 })
   await connect(page, true)
   await page.locator('.request-link').click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('region', { name: 'Needs you' })
   await expect(dialog).toContainText('Review on this computer')
   await expect(dialog.locator('.decision-row')).toHaveCount(5)
   await expect(dialog.getByRole('checkbox')).toHaveCount(0)
@@ -566,7 +566,7 @@ test('only the detailed low-risk list allows selection and a batch can be undone
   await dialog.getByRole('button', { name: /Confirm approval/ }).click()
   await dialog.getByRole('button', { name: 'Undo' }).click()
   await expect(dialog).toContainText('3 reverted')
-  await expect(dialog).toContainText('5 open')
+  await expect(dialog.locator('.decision-row')).toHaveCount(5)
   expect(host.state.forwarded).toEqual(['review/bulk', 'review/bulk/undo'])
 })
 
@@ -578,9 +578,9 @@ for (const owner of [false, true]) {
     if (owner) {
       host.state.offline = true
       await signal(page, 'offline')
-      await expect(page.getByRole('dialog')).toContainText('Last update')
+      await expect(page.getByRole('region', { name: 'Needs you' })).toContainText('Last update')
     }
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('region', { name: 'Needs you' })
     await dialog.locator('.decision-row').first().click()
     await expect(dialog).toContainText('Check the link.')
     await expect(dialog.locator('.decision-row:enabled')).toHaveCount(0)
@@ -595,7 +595,7 @@ test('a lost approval reply triggers a fresh read without replaying the write', 
   ownerRequest()
   await connect(page, true)
   await page.locator('.request-link').click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('region', { name: 'Needs you' })
   await dialog.locator('.decision-row').first().click()
   host.state.lostResponse = true
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -941,7 +941,8 @@ test('Decisions scopes proposals and recorded outcomes to the inspected task', a
   await expect(dialog.locator('time')).toHaveCount(5)
   await expect(dialog).not.toContainText(/pc-6|Check the link|Run the focused test/)
   await dialog.getByRole('button', { name: 'View requests' }).click()
-  await expect(dialog).toContainText('Needs you')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible()
 })
 
 test('Checks, Evidence and Decisions explain empty task histories', async ({ page }) => {
@@ -964,14 +965,15 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
   })
   await connect(page)
   const dialog = page.getByRole('dialog')
+  const requests = page.getByRole('region', { name: 'Needs you' })
   for (const screen of ['Agents', 'Tasks', 'Activity', 'Overview']) {
     await nav(page, screen).click()
     if (screen === 'Overview') {
       await page.getByRole('button', { name: 'Review request' }).click()
-      await dialog.locator('.decision-row').first().click()
-      await dialog.locator('details.technical summary').click()
+      await requests.locator('.decision-row').first().click()
+      await requests.locator('details.technical summary').click()
     }
-    const source = screen === 'Overview' ? dialog : page
+    const source = screen === 'Overview' ? requests : page
     await source.getByRole('button', { name: /Validate worktree IDs/ }).click()
     await expect(dialog).toHaveAccessibleName('Validate worktree IDs')
     await expect(dialog).toContainText('m2 · task-87')
@@ -987,10 +989,12 @@ test('Agents, Tasks, Activity and Needs you open the same task inspector', async
     await expect(dialog).toContainText('The proposed change needs owner review.')
     await page.goBack()
     if (screen === 'Overview') {
-      await expect(dialog).toHaveAccessibleName('Needs you')
+      await expect(requests.locator('.decision-card')).toBeVisible()
+      await page.goBack()
       await page.goBack()
     }
     await expect(dialog).toHaveCount(0)
+    await expect(requests).toHaveCount(0)
   }
 })
 

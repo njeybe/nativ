@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { StudioShell } from '../components/StudioShell'
 import { Inspector } from '../components/Inspector'
 import { Notice } from '../components/ui/Notice'
@@ -14,16 +14,25 @@ import { LiveModels } from './LiveModels'
 import { ModelEditor } from './ModelEditor'
 import { PlanControls, PlanStatus } from './PlanControls'
 import { Details } from './Details'
+import { InboxPanel } from './Inbox'
 import { LiveSettings } from './LiveSettings'
 import { useMonitor, type Cause } from './useMonitor'
 import { api, ApiError } from './client'
 import { stamp, label } from './summary'
 import type { Change, Session } from './contract'
-import { readRoute, routeHash, type Filter, type Route, type View } from './view'
+import {
+  readRoute,
+  routeHash,
+  type Destination,
+  type Filter,
+  type Requests,
+  type Route,
+  type View,
+} from './view'
 import type { Page } from '../pages'
 import './live.css'
 
-const titles = { requests: 'Needs you', task: 'Task', lane: 'Agent', model: 'Models' }
+const titles = { task: 'Task', lane: 'Agent', model: 'Models' }
 
 function failure(cause?: Cause) {
   return cause === 'core' || cause === 'unknown' ? cause : 'host'
@@ -39,8 +48,12 @@ export default function LiveStudio() {
 function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType<typeof useMonitor> }) {
   const { status, cause, baseline, refresh, cacheFailed } = monitor
   const [route, setRoute] = useState(readRoute)
-  const { page, tasksTab, filter, milestone, stack } = route
+  const { page, tasksTab, filter, milestone, requests, stack } = route
   const [notice, setNotice] = useState('')
+  // The decision closed last is focused again when its row returns to the list.
+  const [returnTo, setReturnTo] = useState<string>()
+  const decision = requests?.decision
+  const previousDecision = useRef(decision)
   // Lives here so the search survives a visit to Settings.
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,12 +75,33 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
   function visit(next: Route, replace = false) {
     const hash = routeHash(next)
     if (hash === location.hash) return
-    if (replace) history.replaceState(history.state, '', hash)
+    const state = { requests: !!next.requests }
+    if (replace) history.replaceState({ ...history.state, ...state }, '', hash)
     else {
       const depth = Math.min(next.stack.length, (history.state?.depth ?? 0) + 1)
-      history.pushState({ depth }, '', hash)
+      history.pushState({ depth, ...state }, '', hash)
     }
     setRoute(next)
+  }
+
+  // One step back inside Needs you: a decision to the list, the list to Overview.
+  function leaveRequests() {
+    if (history.state?.requests) return history.back()
+    const parent: Requests | undefined = requests?.decision || requests?.lowRisk ? {} : undefined
+    visit({ ...route, requests: parent, stack: [] }, true)
+  }
+
+  function openRequests(next: Requests) {
+    visit({ ...route, requests: next, stack: [] })
+  }
+
+  function overviewFromRequests() {
+    navigate('Overview')
+  }
+
+  function open(destination: Destination) {
+    if (destination.kind === 'requests') return openRequests({})
+    visit({ ...route, stack: [...stack, destination] })
   }
 
   function navigate(next: Page, filter: Filter = 'All', scope?: string) {
@@ -96,6 +130,24 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     if (history.state?.depth >= count) history.go(-count)
     else visit({ ...route, stack: stack.slice(0, -count) }, true)
   }
+
+  const onRequests = !!requests
+  useEffect(() => {
+    const before = previousDecision.current
+    previousDecision.current = decision
+    // Only leaving a decision names the row to focus; opening or leaving the page clears it.
+    setReturnTo(before && !decision ? before : undefined)
+  }, [decision, onRequests])
+
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !requests || stack.length) return
+      if (document.querySelector('dialog[open]')) return
+      leaveRequests()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [route])
 
   useEffect(() => {
     // Give a fresh inspector link a page to return to, without adding entries on reload.
@@ -132,12 +184,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
     }
   }
 
-  const view: View = {
-    data,
-    offline,
-    navigate,
-    open: (panel) => visit({ ...route, stack: [...stack, panel] }),
-  }
+  const view: View = { data, offline, navigate, open }
   const state = offline
     ? status === 'checking'
       ? 'Syncing'
@@ -198,10 +245,22 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       {cacheFailed && <Notice error>Cannot save the offline copy in this browser.</Notice>}
       {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
       <div key={page} className="page">
-        {page === 'Settings' && <LiveSettings session={session} offline={offline} />}
-        {page === 'Overview' && <Overview view={view} baseline={baseline} />}
-        {page === 'Agents' && <Runs view={view} canEdit={!locked} />}
-        {page === 'Tasks' && (
+        {requests && (
+          <InboxPanel
+            view={view}
+            owner={session.owner}
+            requests={requests}
+            returnTo={returnTo}
+            onReturned={() => setReturnTo(undefined)}
+            open={openRequests}
+            leave={leaveRequests}
+            overview={overviewFromRequests}
+          />
+        )}
+        {!requests && page === 'Settings' && <LiveSettings session={session} offline={offline} />}
+        {!requests && page === 'Overview' && <Overview view={view} baseline={baseline} />}
+        {!requests && page === 'Agents' && <Runs view={view} canEdit={!locked} />}
+        {!requests && page === 'Tasks' && (
           <LiveTasks
             owner={session.owner}
             view={view}
@@ -215,8 +274,10 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
             }
           />
         )}
-        {page === 'Activity' && <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />}
-        {page === 'Models' && (
+        {!requests && page === 'Activity' && (
+          <LiveActivity view={view} query={query} setQuery={setQuery} baseline={baseline} />
+        )}
+        {!requests && page === 'Models' && (
           <LiveModels
             view={view}
             session={session}
@@ -228,7 +289,7 @@ function Dashboard({ session, monitor }: { session: Session; monitor: ReturnType
       </div>
       {panel && (
         <Inspector
-          label={parent ? titles[parent.kind] : page}
+          label={parent ? titles[parent.kind] : requests ? 'Needs you' : page}
           editing={!!role}
           close={() => {
             if (!busy) dismiss(stack.length)

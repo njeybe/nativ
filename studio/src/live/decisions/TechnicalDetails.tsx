@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Monitor } from 'lucide-react'
+import { ChevronRight, Monitor } from 'lucide-react'
 import { ListRow } from '../../components/ui/ListRow'
 import type { RequestCard } from '../contract'
 import { unmatchedLabel } from '../request-list'
@@ -18,7 +18,10 @@ export function TechnicalDetails({
 }) {
   return (
     <details className="technical">
-      <summary>Technical details</summary>
+      <summary>
+        <ChevronRight size={16} />
+        Technical details
+      </summary>
       <small>
         {view.data.project} · {stamp(item.raised)}
       </small>

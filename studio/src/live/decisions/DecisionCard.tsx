@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Notice } from '../../components/ui/Notice'
@@ -125,8 +126,12 @@ export function DecisionCard({
   const [seen, setSeen] = useState(item.version)
   const [choice, choose] = useState<Choice>()
   const [note, setNote] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
   const explanation = item.explanation
   const changed = item.version !== seen
+  useEffect(() => {
+    heading.current?.focus()
+  }, [])
   // A changed request discards the old confirmation and note before any new choice.
   useEffect(() => {
     choose(undefined)
@@ -181,78 +186,93 @@ export function DecisionCard({
   )
 
   return (
-    <section className="decision-card">
-      <h3>{explanation?.question ?? 'Decision needed'}</h3>
-      {changed ? (
-        <>
-          <Notice>
-            This request changed after you opened it. Review the new explanation before deciding.
-          </Notice>
-          <Button variant="secondary" onClick={() => setSeen(item.version)}>
-            Read the latest request
-          </Button>
-        </>
-      ) : (
-        <>
-          {route?.kind === 'screen' && <ScreenEvidence evidence={evidence} />}
-          {explanation ? (
-            <>
-              {!item.matched && <Notice>{unmatchedLabel}</Notice>}
-              <dl className="facts">
-                <Fact term={riskTerm(explanation)}>{riskDetail(explanation)}</Fact>
-                <Fact term="If you say yes">{explanation.yesEffect}</Fact>
-                <Fact term="If you say no">{explanation.noEffect}</Fact>
-                <Fact term="Advice">{adviceText(explanation)}</Fact>
-              </dl>
-              {hostOnly(item) && <Notice>Review on this computer. Nothing is decided here.</Notice>}
-              {open && noteField}
-              {open && !choice && (
+    <>
+      <div className="kicker">
+        <Button variant="link" onClick={back}>
+          <ArrowLeft size={17} />
+          All requests
+        </Button>
+        <small>{item.affected}</small>
+      </div>
+      <section className="card decision-card">
+        <h2 ref={heading} tabIndex={-1}>
+          {explanation?.question ?? 'Decision needed'}
+        </h2>
+        {changed ? (
+          <>
+            <Notice>
+              This request changed after you opened it. Review the new explanation before deciding.
+            </Notice>
+            <Button variant="secondary" onClick={() => setSeen(item.version)}>
+              Read the latest request
+            </Button>
+          </>
+        ) : (
+          <>
+            {route?.kind === 'screen' && <ScreenEvidence evidence={evidence} />}
+            {explanation ? (
+              <>
+                {!item.matched && <Notice>{unmatchedLabel}</Notice>}
+                <dl className="facts">
+                  <Fact term="If you say yes">{explanation.yesEffect}</Fact>
+                  <Fact term="If you say no">{explanation.noEffect}</Fact>
+                  <Fact term={riskTerm(explanation)}>{riskDetail(explanation)}</Fact>
+                  <Fact term="Advice">{adviceText(explanation)}</Fact>
+                </dl>
+                {hostOnly(item) && <Notice>Review on this computer. Nothing is decided here.</Notice>}
+                {open && noteField}
+                {open && !choice && (
+                  <div className="actions">
+                    <Button
+                      variant={advised === 'yes' ? 'primary' : 'secondary'}
+                      className={explanation.riskLevel === 'high' ? 'warn' : ''}
+                      onClick={() => answer('yes')}
+                    >
+                      {explanation.yesLabel}
+                    </Button>
+                    <Button
+                      variant={advised === 'no' ? 'primary' : 'secondary'}
+                      onClick={() => answer('no')}
+                    >
+                      {explanation.noLabel}
+                    </Button>
+                  </div>
+                )}
+                {open && confirmation}
+              </>
+            ) : (
+              <NoExplanation item={item} ready={ready} />
+            )}
+          </>
+        )}
+        <TechnicalDetails item={item} view={view}>
+          {!changed && !explanation && open && (
+            <div>
+              {noteField}
+              {choice ? (
+                confirmation
+              ) : (
                 <div className="actions">
-                  <Button
-                    variant={advised === 'yes' ? 'primary' : 'secondary'}
-                    onClick={() => answer('yes')}
-                  >
-                    {explanation.yesLabel}
+                  <Button variant="secondary" onClick={() => answer('yes')}>
+                    {names.yes}
                   </Button>
-                  <Button
-                    variant={advised === 'no' ? 'primary' : 'secondary'}
-                    onClick={() => answer('no')}
-                  >
-                    {explanation.noLabel}
+                  <Button variant="secondary" onClick={() => answer('no')}>
+                    {names.no}
                   </Button>
-                  <Button onClick={back}>Leave pending</Button>
                 </div>
               )}
-              {open && confirmation}
-            </>
-          ) : (
-            <NoExplanation item={item} ready={ready} />
+            </div>
           )}
-        </>
-      )}
-      <TechnicalDetails item={item} view={view}>
-        {!changed && !explanation && open && (
-          <div>
-            {noteField}
-            {choice ? (
-              confirmation
-            ) : (
-              <div className="actions">
-                <Button variant="secondary" onClick={() => answer('yes')}>
-                  {names.yes}
-                </Button>
-                <Button variant="secondary" onClick={() => answer('no')}>
-                  {names.no}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-      </TechnicalDetails>
-    </section>
+        </TechnicalDetails>
+      </section>
+    </>
   )
 }
 
 function riskTerm(explanation: Explanation): ReactNode {
-  return <span style={{ color: riskColor(explanation.riskLevel) }}>{riskWord(explanation.riskLevel)}</span>
+  return (
+    <span className="decision-risk" style={{ color: riskColor(explanation.riskLevel) }}>
+      {riskWord(explanation.riskLevel)}
+    </span>
+  )
 }

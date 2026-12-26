@@ -3,8 +3,12 @@ import { ListRow } from '../../components/ui/ListRow'
 import type { RequestCard } from '../contract'
 import { unmatchedLabel } from '../request-list'
 import { hostOnly, lowRisk } from '../ReviewList'
-import { riskWord } from './advice'
+import { riskColor, riskWord } from './advice'
 import './decisions.css'
+
+export function requestRowId(id: string) {
+  return 'request-' + id
+}
 
 export function DecisionList({
   items,
@@ -28,9 +32,11 @@ export function DecisionList({
       {items.map((item) => (
         <ListRow
           key={item.id}
+          id={requestRowId(item.id)}
           className="decision-row"
           onClick={() => onOpen(item.id)}
           description={rowDescription(item)}
+          trailing={risk(item)}
         >
           {item.explanation?.question ?? 'No plain explanation yet'}
         </ListRow>
@@ -39,12 +45,17 @@ export function DecisionList({
   )
 }
 
+function risk(item: RequestCard) {
+  if (!item.explanation) return null
+  const { riskLevel } = item.explanation
+  return <span className="decision-risk" style={{ color: riskColor(riskLevel) }}>{riskWord(riskLevel)}</span>
+}
+
 function rowDescription(item: RequestCard) {
   const parts = [
     hostOnly(item) ? 'Review on this computer' : null,
     item.matched ? null : unmatchedLabel,
     item.affected,
-    item.explanation ? riskWord(item.explanation.riskLevel) : null,
   ]
   return parts.filter(Boolean).join(' · ')
 }
