@@ -47,6 +47,10 @@ function weekSource(overrides = {}) {
       hold('escalation', 'e1', '2026-12-22T14:00:00Z'),
       hold('lesson', 'l1', '2026-12-22T15:00:00Z'),
     ],
+    requests: [
+      { kind: 'escalation', ref: 'e1', open: true, settledAt: null },
+      { kind: 'lesson', ref: 'l1', open: true, settledAt: null },
+    ],
     prunedThrough: null,
     dayOf: (at) => at.slice(0, 10),
     riskOf: (kind, ref) => RISKS[`${kind}:${ref}`] ?? null,
@@ -134,6 +138,7 @@ function weekSource(overrides = {}) {
       { id: 'task-9', milestoneId: 'm2', status: 'completed', completedAt: '2026-12-09T09:00:00Z' },
     ],
     events: [],
+    requests: [],
     prunedThrough: null,
     dayOf: (at) => at.slice(0, 10),
     riskOf: () => null,
@@ -186,6 +191,32 @@ function weekSource(overrides = {}) {
   }));
   assert.ok(report.missing.includes('Risk not known: 1 request on hold'));
   assert.ok(report.openRisks.every((r) => r.kind !== 'held'));
+}
+
+// A held request counts only while its stored record still waits; a settled or deleted one does not.
+{
+  const settled = buildBusinessReport(weekSource({
+    requests: [{ kind: 'escalation', ref: 'e1', open: false, settledAt: '2026-12-22T15:00:00Z' }],
+  }));
+  assert.deepEqual(settled.openRisks, [{ kind: 'blocked', taskId: 'task-4', text: 'Double discount on reload.' }]);
+  assert.ok(!settled.missing.some((m) => m.startsWith('Risk not known')));
+  const deleted = buildBusinessReport(weekSource({ requests: [] }));
+  assert.deepEqual(deleted.openRisks, [{ kind: 'blocked', taskId: 'task-4', text: 'Double discount on reload.' }]);
+}
+
+// Last week: a hold settled after the week's end counts only when the record keeps that date.
+{
+  const lastWeek = (requests) => buildBusinessReport(weekSource({
+    title: 'Last week',
+    window: weekWindow(NOW, 'UTC', 'last-week'),
+    tasks: [],
+    events: [hold('escalation', 'e1', '2026-12-18T10:00:00Z')],
+    requests,
+  }));
+  const dated = lastWeek([{ kind: 'escalation', ref: 'e1', open: false, settledAt: '2026-12-23T09:00:00Z' }]);
+  assert.deepEqual(dated.openRisks, [{ kind: 'held', taskId: null, text: 'An escalation is on hold at high risk' }]);
+  const undated = lastWeek([{ kind: 'escalation', ref: 'e1', open: false, settledAt: null }]);
+  assert.deepEqual(undated.openRisks, []);
 }
 
 // The plain text copy holds the title, dates and sections, with no technical ids.

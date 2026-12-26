@@ -2,6 +2,7 @@
 // Pure: it builds the report from a prepared source. Stored files are read in business-report-source.ts.
 import { costSlices, type ActivityEvent } from '../modules/insights/index.js';
 import { type TaskOutcome } from '../modules/state/index.js';
+import { heldRequests, type RequestRecord } from './business-report-requests.js';
 
 /** The risk level of a request's current explanation; null when none is saved or the request changed since. */
 export type RiskReader = (kind: string, ref: string) => string | null;
@@ -51,6 +52,8 @@ export interface ReportSource {
   /** The work in scope: the milestone's tasks, or every task for a week. */
   tasks: ReportTask[];
   events: ActivityEvent[];
+  /** The stored records of requests, read from their stores; a held request counts only through these. */
+  requests: RequestRecord[];
   prunedThrough: string | null;
   dayOf: (at: string) => string;
   riskOf: RiskReader;
@@ -58,7 +61,6 @@ export interface ReportSource {
 }
 
 type Verdict = Extract<ActivityEvent, { kind: 'verdict' }>;
-type Decision = Extract<ActivityEvent, { kind: 'decision' }>;
 type Finished = ReportTask & { completedAt: string };
 interface LastState { at: string; action: string }
 interface HeldRisks { risks: ReportRisk[]; unknown: number }
@@ -196,23 +198,13 @@ function heldLabel(kind: string): string {
   return HELD_LABELS[kind] ?? 'A request'; // nativ-allow-fallback: an unlisted kind still reads as a request
 }
 
-/** Requests on hold: a high risk is an open risk; a missing or stale explanation is a gap. */
+/** Requests on hold that still wait: a high risk is an open risk; a missing or stale explanation is a gap. */
 function heldRisks(src: ReportSource, endMs: number): HeldRisks {
-  const latest = new Map<string, Decision>();
-  for (const e of src.events) {
-    if (e.kind !== 'decision' || Date.parse(e.at) > endMs) continue;
-    const key = `${e.data.kind}:${e.data.ref}`;
-    const prior = latest.get(key);
-    if (!prior || e.at >= prior.at) latest.set(key, e);
-  }
-  const held = [...latest.values()].filter((d) => d.data.action === 'hold');
-  const levels = held.map((d) => ({ d, level: src.riskOf(d.data.kind, d.data.ref) }));
-  const risks = levels
-    .filter(({ level }) => level === 'high')
-    .map(({ d }): ReportRisk => ({
-      kind: 'held', taskId: null, text: `${heldLabel(d.data.kind)} is on hold at high risk`,
-    }));
-  const unknown = levels.filter(({ level }) => level === null).length;
+  const held = heldRequests(src.events, src.requests, endMs, !isRunning(src), src.riskOf);
+  const risks = held
+    .filter((h) => h.level === 'high')
+    .map((h): ReportRisk => ({ kind: 'held', taskId: null, text: `${heldLabel(h.kind)} is on hold at high risk` }));
+  const unknown = held.filter((h) => h.level === null).length;
   return { risks, unknown };
 }
 

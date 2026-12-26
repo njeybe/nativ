@@ -6,9 +6,13 @@ import {
   type MilestoneArchiveInfo,
 } from '../modules/state/index.js';
 import { readCoveredThrough, readEvents } from '../modules/insights/index.js';
+import { escalationStore, loadPlanChanges } from '../modules/governance/index.js';
+import { listLearnings } from '../modules/learning/index.js';
+import { loadCodeStyle } from '../modules/guards/index.js';
 import {
   buildBusinessReport, type BusinessReport, type ReportTask, type ReportWindow, type RiskReader,
 } from './business-report.js';
+import type { RequestRecord } from './business-report-requests.js';
 
 export const REPORT_PERIODS = ['this-week', 'last-week', 'milestone'] as const;
 export type ReportPeriod = (typeof REPORT_PERIODS)[number];
@@ -103,6 +107,26 @@ function tasksOfMilestone(root: string, m: MasterPlanMilestone): ReportTask[] {
   return [...live, ...archivedTasks(root, m, m.archived).map((t) => toReportTask(m.id, t))];
 }
 
+/** Every stored request with its open state; a record that was deleted is simply absent. */
+function readRequests(root: string): RequestRecord[] {
+  const loaded = loadPlanChanges(root);
+  if (loaded.unreadable) throw new Error('The plan changes file cannot be read');
+  const changes = loaded.changes.map((c): RequestRecord => ({
+    kind: 'plan_change', ref: c.id, open: c.status === 'proposed', settledAt: c.decidedAt ?? null,
+  }));
+  const lessons = listLearnings(root).map((l): RequestRecord => ({
+    kind: 'lesson', ref: l.id, open: l.status === 'proposed', settledAt: l.decidedAt ?? null,
+  }));
+  const escalations = escalationStore.loadEscalationFile(root, path.basename(root)).escalations
+    .map((e): RequestRecord => ({
+      kind: 'escalation', ref: e.id, open: e.status === 'pending_review', settledAt: e.resolvedAt ?? null,
+    }));
+  const styles = (loadCodeStyle(root).file?.decisions ?? []).map((d): RequestRecord => ({
+    kind: 'style', ref: d.rule, open: d.status === 'pending', settledAt: d.decidedAt,
+  }));
+  return [...changes, ...lessons, ...escalations, ...styles];
+}
+
 function checkInput(input: BusinessReportInput): string | null {
   if (!REPORT_PERIODS.includes(input.period as ReportPeriod)) {
     return `period must be one of: ${REPORT_PERIODS.join(', ')}`;
@@ -136,8 +160,10 @@ export function businessReport(
   const milestone = period === 'milestone' ? plan.milestones.find((m) => m.id === input.milestoneId) : undefined;
   if (period === 'milestone' && !milestone) return { error: `Milestone [${input.milestoneId ?? ''}] not found` };
   let all: ReportTask[];
+  let requests: RequestRecord[];
   try {
     all = plan.milestones.flatMap((m) => tasksOfMilestone(root, m));
+    requests = readRequests(root);
   } catch (err) {
     return { error: (err as Error).message };
   }
@@ -148,6 +174,7 @@ export function businessReport(
     window,
     tasks: scopeTasks(all, milestone),
     events: readEvents(root).events,
+    requests,
     prunedThrough: readCoveredThrough(root),
     dayOf: (at) => ymd(civilOf(Date.parse(at), timeZone)),
     riskOf: input.riskOf,
