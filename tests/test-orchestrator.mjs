@@ -57,7 +57,7 @@ try {
   // Chat claim is refused while the queue runs; a runner child is allowed.
   const refused = start(dir);
   assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /Stop it with nativ queue stop/);
+  assert.match(refused.stderr, /Stop it with nativ run stop/);
   const child = start(dir, { NATIV_RUN_ID: 'run-1' });
   assert.equal(child.status, 0, child.stderr);
 

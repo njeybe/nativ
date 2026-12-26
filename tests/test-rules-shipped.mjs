@@ -1,11 +1,17 @@
+// Import first: gives this process its own throwaway nativ home, removed when it exits.
+import { testHome } from './helpers/test-home.mjs';
 // Shipped checks report a stable rule id, mode, reason and fix; all static checks report in one go.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkCodeShape } from '../dist/core/code-shape.js';
+import { CircuitBreaker } from '../dist/governor/circuit-breaker.js';
+import { saveBaseline } from '../dist/core/rules/rule-baseline.js';
+import { runProjectRules } from '../dist/core/rules/run-rules.js';
+import { checkRefactor } from '../dist/modules/gate/index.js';
 import { contractDriftGate } from '../dist/modules/guards/index.js';
 import {
   SHIPPED_RULES, shippedFinding, shippedTag, shippedHelp, formatFinding, formatRuleFindings,
@@ -95,6 +101,71 @@ function driftKinds({ served, contracted, cart, sidebar }) {
   return [...gate.blocking, ...gate.warnings].map((i) => i.kind);
 }
 
+// ─── Refactor checks: a git start commit, the task's start recorded, then the real gate check ───
+const REFACTOR_TASK = {
+  id: 't1', title: 'Refactor math', status: 'in_progress', claimedAt: '2026-01-01T00:00:00.000Z',
+  verificationCommand: 'node check.mjs', targetFiles: ['src/math.mjs'], refactor: { file: 'src/math.mjs' },
+};
+const PASSING_GATE = { success: true, exitCode: 0, stdout: '', stderr: '', durationMs: 0 };
+const BEFORE_REFACTOR = '2025-12-31T00:00:00.000Z';
+const ARCH_RULE = {
+  id: 'NATIV-ARCH-001', check: 'imports', mode: 'block', files: ['src/'], except: ['src/models/'],
+  forbid: ['left-pad'], reason: 'Only the app may import left-pad.', fix: 'Remove the import.',
+};
+const LEFT_PAD = "import pad from 'left-pad';\n";
+const START_MATH = [
+  'export function add(a, b) {', '  return a + b;', '}', 'export function sub(a, b) {', '  return a - b;', '}', '',
+].join('\n');
+const CLEAN_MATH = START_MATH.replace('return a + b;', 'return b + a;');
+const WITHOUT_SUB = 'export function add(a, b) {\n  return a + b;\n}\n';
+const WITH_MUL = `${START_MATH}export function mul(a, b) {\n  return a * b;\n}\n`;
+const TAP_CHECK = [
+  "import * as math from './src/math.mjs';",
+  'const names = ["add", "sub"];',
+  'console.log(`1..${names.length}`);',
+  'names.forEach((name, i) => {',
+  "  console.log(`${typeof math[name] === 'function' ? 'ok' : 'not ok'} ${i + 1} - ${name}`);",
+  '});',
+].join('\n');
+const REFACTOR_START = { 'check.mjs': TAP_CHECK, 'src/math.mjs': START_MATH };
+const REFACTOR_START_WITH_LEFT_PAD = { 'check.mjs': TAP_CHECK, 'src/math.mjs': `${LEFT_PAD}${START_MATH}` };
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+function gitProject(files) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-rules-shipped-')));
+  temps.push(dir);
+  git(dir, 'init', '-q');
+  git(dir, 'config', 'user.email', 't@example.com');
+  git(dir, 'config', 'user.name', 'T');
+  git(dir, 'config', 'commit.gpgsign', 'false');
+  for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'start');
+  CircuitBreaker.recordBaseline(dir, REFACTOR_TASK.id, git(dir, 'rev-parse', 'HEAD'));
+  return dir;
+}
+
+/** The baseline entry for the one open hit the rule finds in the file now. */
+function baselineEntry(dir) {
+  const hit = runProjectRules(dir, { targets: ['src/math.mjs'] }).open[0];
+  return { rule: ARCH_RULE.id, file: 'src/math.mjs', what: hit.what, text: hit.text, at: BEFORE_REFACTOR };
+}
+
+const kindOfRule = (id) => Object.keys(SHIPPED_RULES).find((kind) => SHIPPED_RULES[kind].id === id);
+
+async function refactorKinds({ start, edit, rules = false, baselined = false }) {
+  const dir = gitProject(start);
+  if (rules) {
+    fs.mkdirSync(path.join(dir, '.ai'), { recursive: true });
+    write(dir, '.nativ/config.json', JSON.stringify({ rules: [ARCH_RULE] }));
+  }
+  if (baselined) saveBaseline(dir, () => [baselineEntry(dir)]);
+  for (const [rel, text] of Object.entries(edit)) write(dir, rel, text);
+  const outcome = await checkRefactor(dir, dir, REFACTOR_TASK, 60_000, PASSING_GATE);
+  return outcome.findings.map((finding) => kindOfRule(finding.rule));
+}
+
 const LONG = `const x = "${'a'.repeat(130)}";\n`;
 const clean = { served: ['GET'], contracted: ['GET'], cart: true, sidebar: 'NavMenu' };
 const fixtures = {
@@ -130,13 +201,30 @@ const fixtures = {
     pass: () => driftKinds(clean),
     fail: () => driftKinds({ ...clean, sidebar: 'Other' }),
   },
+  'refactor-behaviour': {
+    pass: () => refactorKinds({ start: REFACTOR_START, edit: { 'src/math.mjs': CLEAN_MATH } }),
+    fail: () => refactorKinds({ start: REFACTOR_START, edit: { 'src/math.mjs': WITHOUT_SUB } }),
+  },
+  'refactor-exports': {
+    pass: () => refactorKinds({ start: REFACTOR_START, edit: { 'src/math.mjs': CLEAN_MATH } }),
+    fail: () => refactorKinds({ start: REFACTOR_START, edit: { 'src/math.mjs': WITH_MUL } }),
+  },
+  'refactor-baseline': {
+    pass: () => refactorKinds({
+      start: REFACTOR_START_WITH_LEFT_PAD, edit: { 'src/math.mjs': START_MATH }, rules: true, baselined: true,
+    }),
+    fail: () => refactorKinds({
+      start: REFACTOR_START_WITH_LEFT_PAD, edit: { 'src/math.mjs': `${LEFT_PAD}${CLEAN_MATH}` },
+      rules: true, baselined: true,
+    }),
+  },
 };
 
 assert.deepEqual(Object.keys(fixtures).sort(), Object.keys(SHIPPED_RULES).sort(),
   'every shipped kind has a fixture');
 for (const [kind, fx] of Object.entries(fixtures)) {
-  assert.ok(!fx.pass().includes(kind), `${kind} passes on its passing fixture`);
-  assert.ok(fx.fail().includes(kind), `${kind} is found on its failing fixture`);
+  assert.ok(!(await fx.pass()).includes(kind), `${kind} passes on its passing fixture`);
+  assert.ok((await fx.fail()).includes(kind), `${kind} is found on its failing fixture`);
 }
 console.log('✔ every shipped kind has a passing and a failing fixture');
 

@@ -88,6 +88,39 @@ expect((t) => { t.acceptanceMap.criteria['AC-01'].evidence[0].regression = 1; },
   'acceptanceMap.criteria.AC-01.evidence[0].regression');
 expect((t) => { t.acceptanceMap.criteria['AC-01'].kind = 'huge'; }, 'acceptanceMap.criteria.AC-01.kind');
 expect((t) => { t.acceptanceMap = { checks: {} }; }, 'acceptanceMap');
+const withProp = (property, extra = {}) => {
+  const check = { run: 'node --test', kind: 'property', report: { format: 'tap' }, ...extra };
+  if (property !== undefined) check.property = property;
+  return check;
+};
+expect((t) => { t.acceptanceMap.checks.prop = withProp({ tool: 'fast-check', runs: 200 }, { report: undefined }); },
+  'acceptanceMap.checks.prop.report: a property check needs a report');
+expect((t) => { t.acceptanceMap.checks.login.property = { runs: 200 }; },
+  'acceptanceMap.checks.login.property: only a property check');
+expect((t) => { t.acceptanceMap.checks.prop = withProp('fast'); },
+  'acceptanceMap.checks.prop.property: must be an object');
+expect((t) => { t.acceptanceMap.checks.prop = withProp({ tool: 'x'.repeat(41) }); },
+  'acceptanceMap.checks.prop.property.tool: must be a non-empty text of at most 40');
+expect((t) => { t.acceptanceMap.checks.prop = withProp({ tool: ' ' }); },
+  'acceptanceMap.checks.prop.property.tool');
+for (const runs of [0, 1000001, 1.5, '100']) {
+  expect((t) => { t.acceptanceMap.checks.prop = withProp({ runs }); },
+    'acceptanceMap.checks.prop.property.runs: must be a whole number from 1 to 1000000');
+}
+assert.deepEqual(checkAcceptanceMap({
+  ...valid(),
+  acceptanceMap: {
+    ...valid().acceptanceMap,
+    checks: { ...valid().acceptanceMap.checks, prop: withProp({ tool: 'fast-check', runs: 1000000 }) },
+  },
+}), []);
+assert.deepEqual(checkAcceptanceMap({
+  ...valid(),
+  acceptanceMap: {
+    ...valid().acceptanceMap,
+    checks: { ...valid().acceptanceMap.checks, prop: withProp(undefined) },
+  },
+}), [], 'a property check needs no settings');
 assert.equal(MAP_LIMITS.maxChecks, 20);
 assert.equal(MAP_LIMITS.maxCriteria, 50);
 
@@ -96,6 +129,11 @@ assert.equal(kindSatisfies('unit', 'unit'), true);
 assert.equal(kindSatisfies('integration', 'unit'), true);
 assert.equal(kindSatisfies('unit', 'integration'), false);
 assert.equal(kindSatisfies('static-config', 'integration'), false);
+assert.equal(kindSatisfies('property', 'unit'), true);
+assert.equal(kindSatisfies('property', 'property'), true);
+assert.equal(kindSatisfies('property', 'integration'), false);
+assert.equal(kindSatisfies('unit', 'property'), false);
+assert.equal(kindSatisfies('integration', 'property'), false);
 
 // Loosening
 const base = () => {
@@ -128,6 +166,24 @@ assert.ok(loosened((m) => {
   delete m.criteria['AC-03'].evidence;
   m.criteria['AC-03'].review = 'Looks fine.';
 }).some((r) => r.includes('review')), 'evidence to review');
+
+// Property runs and kind
+const propertyMap = (property, kind = 'property') => {
+  const map = base();
+  map.checks.prop = withProp(property, { kind });
+  return map;
+};
+assert.deepEqual(loosensMap(propertyMap({ runs: 200 }), propertyMap({ runs: 300 })), [],
+  'more runs is not loosening');
+assert.deepEqual(loosensMap(propertyMap({ runs: 200 }), propertyMap({ runs: 200 })), []);
+assert.ok(loosensMap(propertyMap({ runs: 200 }), propertyMap({ runs: 100 }))
+  .includes('check prop: the property runs were lowered'), 'runs lowered');
+assert.ok(loosensMap(propertyMap({ runs: 200 }), propertyMap({}))
+  .includes('check prop: the property runs were removed'), 'runs removed');
+assert.ok(loosensMap(propertyMap({ runs: 200 }), propertyMap({ runs: 200 }, 'unit'))
+  .includes('check prop: the kind was changed away from property'), 'kind changed away');
+assert.deepEqual(loosensMap(propertyMap(undefined), propertyMap({ runs: 50 })), [],
+  'runs set later is an addition');
 
 // Pure additions
 assert.deepEqual(loosened((m) => {

@@ -171,7 +171,6 @@
     "deep: src/core/milestone-archive.ts -> src/core/plan-status.ts",
     "deep: src/core/milestone-archive.ts -> src/core/root-resolver.ts",
     "deep: src/core/milestone-archive.ts -> src/core/scorecard/rollup.ts",
-    "deep: src/core/milestone-archive.ts -> src/core/scorecard/types.ts",
     "deep: src/core/milestone-archive.ts -> src/core/settings/load.ts",
     "deep: src/core/milestone-archive.ts -> src/core/settings/schema.ts",
     "deep: src/core/milestone-archive.ts -> src/governor/store.ts",

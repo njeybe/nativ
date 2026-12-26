@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline'
 import { createServer } from 'node:net'
 import { Core, checkCoreVersion, readProjectName } from './core.ts'
 import { Sessions } from './sessions.ts'
+import { Confirm } from './confirm.ts'
 import { studioHost } from './server.ts'
 
 export type HostOptions = {
@@ -11,6 +12,8 @@ export type HostOptions = {
   // Absolute path of the folder with the built web files.
   web: string
   interactive: boolean
+  // Prints one line in the terminal that runs Studio; key codes go only here.
+  printLine?: (line: string) => void
   // Runs once the host listens.
   banner?: (info: HostInfo) => void
   // Receives a fresh sign-in link each time Enter is pressed in the terminal.
@@ -72,7 +75,8 @@ export async function runHost(options: HostOptions): Promise<Host> {
   const core = new Core(options.corePort, project)
   const grant = options.launchLink ? await core.authorize(options.launchLink) : undefined
   const sessions = new Sessions()
-  const server = studioHost({ core, sessions, dist: options.web })
+  const confirm = options.interactive && options.printLine ? new Confirm(options.printLine) : undefined
+  const server = studioHost({ core, sessions, dist: options.web, confirm })
   await listen(server, await pickPort(options.port))
 
   const bound = boundPort(server)

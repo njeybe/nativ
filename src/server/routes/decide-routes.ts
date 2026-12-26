@@ -1,6 +1,8 @@
 import { resolvePerson } from '../../core/identity.js';
 import type { Decider } from '../../core/decider.js';
 import { decideLearning, lessonContent, listLearnings } from '../../core/learnings.js';
+import { approvalBaseline, baselineReader } from '../../modules/governance/index.js';
+import { UNKNOWN_BASELINE } from '../../modules/learning/index.js';
 import { decideStyleRule } from '../../core/style/style-store.js';
 import { decidePlanChange, isRefusal, proposePlanChange } from '../../core/plan-changes.js';
 import { humanOnlyRelease, resetAttempts } from '../../core/attempts.js';
@@ -39,7 +41,11 @@ export function handleLearningDecide(root: string, body: Record<string, unknown>
   const seen = required(body.seen, 'seen');
   const note = typeof body.note === 'string' ? body.note.slice(0, MAX_NOTE) : undefined;
   const status = word === 'approve' ? 'approved' : 'rejected';
-  const result = decideLearning(root, id, status, note, seen, undefined, studioPerson(root));
+  const lesson = listLearnings(root).find((l) => l.id === id);
+  const baseline = status === 'approved' && lesson
+    ? approvalBaseline(lesson, baselineReader(root))
+    : UNKNOWN_BASELINE;
+  const result = decideLearning(root, id, status, note, seen, undefined, studioPerson(root), baseline);
   if (typeof result === 'string') throw new HttpError(400, 'DECISION_REFUSED', result);
   return { ok: true, learning: result, message: `${id} ${status}.` };
 }

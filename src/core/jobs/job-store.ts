@@ -2,8 +2,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { mutateJsonFileSync, withFileLockSync, writeJsonAtomicSync } from '../../modules/state/index.js';
+import {
+  execText, mutateJsonFileSync, withFileLockSync, writeJsonAtomicSync,
+} from '../../modules/state/index.js';
 
 export type JobStatus = 'queued' | 'running' | 'passed' | 'failed' | 'lost';
 
@@ -39,7 +40,7 @@ const FINISHED: JobStatus[] = ['passed', 'failed', 'lost'];
 const sha256 = (text: string): string => crypto.createHash('sha256').update(text).digest('hex');
 
 function git(root: string, args: string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  return execText('git', args, { cwd: root, maxBuffer: 256 * 1024 * 1024 });
 }
 
 // Hash of the uncommitted change (limited to `paths` when given); 'clean' when there is none.

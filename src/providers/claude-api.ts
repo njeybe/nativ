@@ -42,7 +42,7 @@ async function send(
     if (name === 'TimeoutError' || name === 'AbortError') {
       throw new ProviderError('TIMEOUT', `Claude API did not answer within ${timeout}ms.`);
     }
-    throw new ProviderError('TRANSIENT', err instanceof Error ? err.message : String(err));
+    throw new ProviderError('TRANSIENT', 'Could not reach Claude API.');
   }
   if (res.status === 429) {
     const seconds = Number(res.headers.get('retry-after'));

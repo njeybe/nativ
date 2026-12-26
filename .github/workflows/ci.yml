@@ -34,6 +34,8 @@ jobs:
       npm_config_yes: 'true'
       # Run suites one at a time on CI until no suite rebuilds dist/ while others read it.
       NATIV_TEST_JOBS: '1'
+      # The Hypothesis property fixture must run for real on the ubuntu Node 22 jobs.
+      NATIV_REQUIRE_HYPOTHESIS: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +50,9 @@ jobs:
       - run: npm run build
       - name: Plugin is in sync with the templates
         run: node scripts/sync-plugin.mjs --check
+      - name: Install Hypothesis for the property fixture
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: python3 -m pip install --user --break-system-packages hypothesis pytest
       - run: npm test -- --shard ${{ matrix.shard }}
       - run: npm run bundle-plugin
       - run: node scripts/check-plugin-paths.mjs --bundled

@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import {
   LEGACY_DIRS,
   checkProject,
+  execText,
   readProjectId,
   resolveStateHome,
 } from '../modules/state/index.js';
@@ -96,9 +96,8 @@ function registeredGitRoot(startDirArg?: string): string | null {
 }
 
 const gitOut = (cwd: string, args: string[]): string[] =>
-  execFileSync('git', ['rev-parse', '--path-format=absolute', ...args], {
+  execText('git', ['rev-parse', '--path-format=absolute', ...args], {
     cwd,
-    encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   })
     .trim()

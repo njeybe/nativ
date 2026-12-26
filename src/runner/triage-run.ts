@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import { resolveProjectRoot } from '../modules/state/index.js';
-import { loadEscalationFile } from '../modules/governance/index.js';
+import { escalationNeedsOwner, loadEscalationFile } from '../modules/governance/index.js';
 import {
   Tier1Liaison,
   type RiskThreshold,
@@ -78,7 +78,9 @@ export function skippedEscalations(root: string): SkippedEscalation[] {
     .map((e) => ({
       escalationId: e.id,
       stage: String(e.stage),
-      reason: `stage ${e.stage}: the PM settles it first (settle step), not triage`,
+      reason: escalationNeedsOwner(e)
+        ? `for the owner: run "nativ triage ${e.id}"`
+        : `stage ${e.stage}: the PM settles it first (settle step), not triage`,
     }));
 }
 

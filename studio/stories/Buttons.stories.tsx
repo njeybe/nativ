@@ -5,7 +5,9 @@ import { Button } from '../src/components/ui/Button'
 import { Card } from '../src/components/ui/Card'
 import { IconButton } from '../src/components/ui/IconButton'
 import { ChoiceGroup } from '../src/components/ui/ChoiceGroup'
-import { efforts, type Effort } from '../src/data/models'
+
+const efforts = ['Low', 'Medium', 'High', 'Max'] as const
+type Effort = (typeof efforts)[number]
 
 const meta = {
   title: 'Controls/Buttons',

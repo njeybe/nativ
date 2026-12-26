@@ -22,7 +22,8 @@ function covers(task: PolicyTask, rule: PolicyRule): boolean {
 
 /** True when a check of this kind is as strong as the policy kind. */
 export function kindMeets(checkKind: string, wanted: PolicyKind): boolean {
-  const rank = POLICY_KINDS.indexOf(checkKind as PolicyKind);
+  const rankKind = checkKind === 'property' ? 'unit' : checkKind;
+  const rank = POLICY_KINDS.indexOf(rankKind as PolicyKind);
   return rank >= POLICY_KINDS.indexOf(wanted);
 }
 

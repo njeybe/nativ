@@ -65,6 +65,7 @@ try {
   const record = JSON.parse(ok.content[0].text);
   assert.equal(record.status, 'proposed');
   assert.equal(record.taskId, 'task-1');
+  assert.match(record.explanationNote, /No plain explanation yet/, 'a missing explanation is a field');
   assert.equal(readTask('task-1').notes, '', 'proposing does not touch the plan');
 
   const drop = await client.callTool({

@@ -21,6 +21,10 @@ export interface LedgerEntry {
   /** Commit recorded at `nativ task start`; the test-integrity guard diffs against it. */
   baselineRef?: string;
   baselineRecordedAt?: string;
+  /** Commit of the first start after an approved release; the scope and no-change checks use it. */
+  scopeBaseRef?: string;
+  /** Set by an approved release; the next start takes a new start point and clears it. */
+  freshStart?: boolean;
   /** Content hash of each file already differing from HEAD at task start (main checkout only). */
   startSnapshot?: Record<string, string>;
   /** Hash of each file the last gate run left dirty; that output is not the agent's write. */
@@ -71,6 +75,17 @@ export function recordLedgerSuccess(targetDir: string, taskId: string): void {
   }
 }
 
+/** An approved release gives the next start a new start point; a task with no entry needs none. */
+export function requestFreshStart(targetDir: string, taskId: string): void {
+  try {
+    mutateLedger(targetDir, (ledger) => {
+      if (ledger[taskId]) ledger[taskId].freshStart = true;
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
 /** Adds the files a gate run left behind to the task's record; a ledger write error must not fail the task. */
 export function recordGateLeftovers(
   targetDir: string, taskId: string, files: Record<string, string>,
@@ -88,7 +103,8 @@ export function recordGateLeftovers(
   }
 }
 
-/** The commit recorded when the task started, or null. */
+/** Start point for the scope checks: the first start after the last approved release, else the first start. */
 export function ledgerBaseline(targetDir: string, taskId: string): string | null {
-  return loadLedger(targetDir)[taskId]?.baselineRef ?? null;
+  const entry = loadLedger(targetDir)[taskId];
+  return entry?.scopeBaseRef ?? entry?.baselineRef ?? null;
 }

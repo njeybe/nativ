@@ -933,7 +933,7 @@ export class AgentSupervisor extends EventEmitter {
       record.status = 'merging';
       this.emitStatus(record);
       try {
-        this.mergeWorktree(run);
+        await this.mergeWorktree(run, task);
       } catch (err: any) {
         this.finalize(run, 'failed', { error: `Merge failed: ${err.message}` });
         return;
@@ -1142,8 +1142,8 @@ export class AgentSupervisor extends EventEmitter {
   }
 
   /** Quiet counterpart to `nativ worktree merge`: same safe merge, no stdout noise inside a server. */
-  private mergeWorktree(run: ActiveRun): void {
-    mergeWorktreeStep(this.rootDir, run, (r, stream, chunk) => this.appendLog(r, stream, chunk));
+  private mergeWorktree(run: ActiveRun, task: MasterPlanTask): Promise<void> {
+    return mergeWorktreeStep(this.rootDir, run, task, (r, stream, chunk) => this.appendLog(r, stream, chunk));
   }
 
   // ─── Log buffer ─────────────────────────────────────────────────────────────

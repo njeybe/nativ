@@ -6,13 +6,34 @@ const PM_ACTIONS = new Set<ApprovalAction['kind']>([
   'contract-change', 'lesson', 'style-decision', 'escalation', 'worker-answer',
 ]);
 
-// A new command that is the old one followed by more `&&` steps keeps the old one unchanged.
+const STEP_SEPARATOR = ' && ';
+const SETUP_STEP = /^npm ci$|^npm --prefix ([A-Za-z0-9._\/-]+) ci$/;
+
+// Setup steps that may sit in front of an unchanged check: `npm ci` or `npm --prefix <folder> ci`.
+function isSetupStep(step: string): boolean {
+  const match = SETUP_STEP.exec(step);
+  if (match === null) return false;
+  const folder = match[1];
+  if (folder === undefined) return true;
+  return !folder.startsWith('/') && !folder.startsWith('-') && !folder.includes('..');
+}
+
+// The old command unchanged, or followed by more `&&` steps.
+function extendsOld(before: string, rest: string): boolean {
+  if (rest === before) return true;
+  return rest.startsWith(`${before}${STEP_SEPARATOR}`) && !/\|\||;|\|(?!\|)/.test(rest);
+}
+
+// A new command keeps the old one unchanged: setup steps may come first, more steps after.
 function strengthens(oldCmd: string, newCmd: string): boolean {
   const before = oldCmd.trim();
-  const after = newCmd.trim();
-  if (after === before) return true;
-  const prefix = `${before} && `;
-  return after.startsWith(prefix) && !/\|\||;|\|(?!\|)/.test(before + after.slice(before.length));
+  let rest = newCmd.trim();
+  while (!extendsOld(before, rest)) {
+    const cut = rest.indexOf(STEP_SEPARATOR);
+    if (cut === -1 || !isSetupStep(rest.slice(0, cut))) return false;
+    rest = rest.slice(cut + STEP_SEPARATOR.length);
+  }
+  return true;
 }
 
 function verifyApprover(ctx: ApprovalContext): Approver {

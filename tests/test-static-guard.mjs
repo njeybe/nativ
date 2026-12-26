@@ -38,6 +38,7 @@ const denied = [
   'nativ plan reject', 'nativ style decide x', 'nativ digest undo', 'nativ digest seen', 'nativ db sync --yes',
   'nativ task complete t1 --no-verify', 'nativ forget', 'nativ migrate --remove-old', 'nativ plan agree',
   'nativ release publish', 'nativ eval rate 1', 'echo hi && nativ task unlock t',
+  'nativ models --disconnect claude-api', 'nativ models --json --disconnect=openai-api',
   'node /p/bin/nativ.mjs db sync', 'git config nativ.projectId x', 'sh -c "nativ forget"',
 ];
 for (const command of denied) {

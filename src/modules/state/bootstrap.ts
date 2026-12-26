@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { ensureProjectId, replaceProjectId } from './project-id.js';
 import { checkProject, copyRefusal, registerProject } from './project-registry.js';
+import { execText } from './run-sync.js';
 import { resolveStateHome } from './state-home.js';
 import { LEGACY_DIRS } from './state-names.js';
 import { unmanagedNotesDir } from './state-paths.js';
@@ -35,7 +35,7 @@ export interface NotesMove {
 
 function requireGitRepo(root: string): void {
   try {
-    execFileSync('git', ['rev-parse', '--git-dir'], { cwd: root, stdio: 'ignore' });
+    execText('git', ['rev-parse', '--git-dir'], { cwd: root, stdio: 'ignore' });
   } catch {
     throw new Error(`${root} is not a git repository; run \`git init\` first.`);
   }

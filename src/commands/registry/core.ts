@@ -4,7 +4,7 @@ import { assignableRoles, MCP_TOOLS, ROLE_TABLE } from '../../modules/state/inde
 import { registerUndoer } from '../../modules/governance/index.js';
 import { updateArchivedTasks } from '../../modules/gate/index.js';
 import { gatedLoad, record, type Fn } from './plan.js';
-import { TASK_LIST, TASK_VERIFY } from './task.js';
+import { TASK_LIST, TASK_VERIFY, withPolicy } from './task.js';
 import type { CommandRecord, GroupSpec, OptionSpec } from './types.js';
 
 type Opts = Record<string, any>;
@@ -53,6 +53,11 @@ export const CORE_GROUPS: GroupSpec[] = [
 ];
 
 const SKILLS_FILES: OptionSpec = { flags: '--files <globs>', help: 'Comma-separated file globs', required: true };
+// The old name keeps its handler; only its cli spec says which command replaces it.
+function deprecatedAs(rec: CommandRecord, replacement: string): CommandRecord {
+  return { ...rec, cli: { ...rec.cli!, replacedBy: replacement } };
+}
+
 const SKILLS_ROLE: OptionSpec = { flags: '--role <role>', help: 'Only tasks of this role' };
 const planEditRoles = () => ROLE_TABLE.filter((r) => r.verbs.includes('plan edit')).map((r) => r.id);
 
@@ -170,7 +175,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       { flags: '--refresh', help: 'Ask the providers again instead of using the cache' },
       JSON_RESULT,
       { flags: '--disconnect <provider>', help: 'Remove the saved API key for a provider' },
-    ],
+    ].map((o) => withPolicy('models', o)),
     load: async () => {
       const { runModels, runModelsDisconnect } = await import('../models.js');
       return async (dir, o) => {
@@ -376,7 +381,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
       },
       { flags: '--auto', help: 'Dry-run, copy and verify in one step; removal stays with you' },
       { flags: '--json', help: 'Output as JSON' },
-    ],
+    ].map((o) => withPolicy('migrate', o)),
     load: async () => (await import('../migrate.js')).runMigrate as Fn,
   }),
   record({
@@ -408,7 +413,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
     ],
     load: async () => (await import('../validate.js')).runValidate as Fn,
   }),
-  record({ id: 'tasks', path: ['tasks'], usage: 'tasks [targetDir]', ...TASK_LIST }),
+  deprecatedAs(record({ id: 'tasks', path: ['tasks'], usage: 'tasks [targetDir]', ...TASK_LIST }), 'task list'),
   record({ id: 'verify', path: ['verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY }),
   record({
     id: 'bench', path: ['bench'], usage: 'bench [targetDir]',
@@ -440,6 +445,11 @@ export const CORE_MID_RECORDS: CommandRecord[] = [
       { flags: '--since <date>', help: 'Only events from this day (YYYY-MM-DD)' },
       { flags: '--task <id>', help: 'One task with every attempt' },
       { flags: '--pm', help: 'PM approval rate, flags and score' },
+      { flags: '--hotspots', help: 'Files that change, carry findings, violations or grow too large' },
+      {
+        flags: '--report <period>',
+        help: 'Business report: this-week, last-week or milestone (with --milestone)',
+      },
       { flags: '--json', help: 'Output as JSON' },
     ],
     load: async () => (await import('../scorecard.js')).runScorecard as Fn,

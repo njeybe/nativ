@@ -16,6 +16,7 @@ const CLOSE_TIMEOUT_MS = 5_000;
 const POLL_MS = 100;
 // Split so the state folder variable is not written out whole.
 const STATE_HOME = 'NATIV_' + 'HOME';
+const CONTRACT_FILE = path.join(repoRoot, 'studio', 'src', 'live', 'contract.ts');
 
 class CheckFailure extends Error {}
 
@@ -25,6 +26,14 @@ function ok(step) {
 
 function assertThat(condition, message) {
   if (!condition) throw new CheckFailure(message);
+}
+
+// Read as text: this script runs without a loader, so the TypeScript file cannot be imported.
+function readStudioClient() {
+  const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
+  const found = /export const STUDIO_CLIENT = (\d+)\b/.exec(source);
+  assertThat(found, `STUDIO_CLIENT not found in ${CONTRACT_FILE}`);
+  return found[1];
 }
 
 function loadState() {
@@ -125,8 +134,8 @@ async function signIn(link) {
 }
 
 async function checkServed(base, cookie) {
-  // The host refuses snapshots from clients older than STUDIO_CLIENT (1).
-  const api = { 'x-studio': '1', 'x-studio-client': '1', cookie };
+  // The host refuses snapshots from clients older than STUDIO_CLIENT in contract.ts.
+  const api = { 'x-studio': '1', 'x-studio-client': readStudioClient(), cookie };
   const index = await fetch(`${base}/`);
   const html = await index.text();
   assertThat(index.status === 200 && /<html|<!doctype/i.test(html), 'index.html is not served');

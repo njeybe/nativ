@@ -1,0 +1,27 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_ac7_total_is_never_negative _______________________
+
+    @settings(max_examples=int(os.environ["NATIV_PROPERTY_RUNS"]), database=None)
+>   @given(price=st.integers(1, 500), fixed=st.integers(1, 20))
+                   ^^^
+
+test_cart.py:5: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+price = 1, fixed = 2
+
+    @settings(max_examples=int(os.environ["NATIV_PROPERTY_RUNS"]), database=None)
+    @given(price=st.integers(1, 500), fixed=st.integers(1, 20))
+    def test_ac7_total_is_never_negative(price, fixed):
+>       assert price - fixed >= 0
+E       assert (1 - 2) >= 0
+E       Failing test case: test_ac7_total_is_never_negative(
+E           price=1,
+E           fixed=2,
+E       )
+
+test_cart.py:7: AssertionError
+=========================== short test summary info ============================
+FAILED test_cart.py::test_ac7_total_is_never_negative - assert (1 - 2) >= 0
+1 failed in 0.09s

@@ -30,11 +30,23 @@ import {
   list,
   ownerRequests,
   bulkEligible,
+  plainExplanation,
   projectData,
   projectName,
   record,
+  reviewTaskIds,
+  screenItems,
+  styleItems,
   text,
+  type ProofRead,
 } from './project.ts'
+import {
+  decisionCards,
+  explainable,
+  explanationKind,
+  requestRaw,
+  type ExplanationRead,
+} from './decisions.ts'
 
 export class HostError extends Error {
   status: number
@@ -77,6 +89,23 @@ function reportRoute(failed: Map<string, string>, route: string, err?: unknown) 
   if (failed.get(route) === message) return
   failed.set(route, message)
   process.stderr.write('Studio host: ' + route + ' failed: ' + message + '\n')
+}
+
+// Proof reads a snapshot runs at once; each task's read happens once per snapshot.
+const SCREEN_READS = 4
+
+/** Maps items with at most `limit` reads in flight; results keep the order of the items. */
+async function inTurns<T, R>(items: T[], limit: number, read: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await read(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
 }
 
 /** Refuses a Core whose Studio API is missing or incompatible, so the UI is never served. */
@@ -265,6 +294,7 @@ function proofView(parsed: Parsed<'GET /api/pipeline/proofs'>): Proof {
     outcome: checkedId(c.outcome, 'outcome'),
     reason: c.reason ?? null,
     stale: c.stale,
+    manualReview: c.manualReview === true,
     // A stale manual criterion needs a new decision; an older Core omits manualReview.
     review: c.outcome === 'review' || (c.manualReview === true && c.stale),
     artifacts: c.artifacts.map((a) => {
@@ -331,6 +361,23 @@ async function coreCode(response: Response) {
   const raw: unknown = await response.json().catch(() => null)
   return isRecord(raw) && typeof raw.code === 'string' ? raw.code : ''
 }
+
+type ExplanationItem = Parsed<'GET /api/pipeline/explanations'>['explanations'][number]
+
+// A withheld explanation (a field the display rules refuse) counts as none, so it cannot be approved.
+function explanationRead(item: ExplanationItem | undefined): ExplanationRead {
+  if (!item) throw new HostError(502, 'Core sent an unexpected response for GET /api/pipeline/explanations.')
+  const explanation = item.explanation ? plainExplanation(item.explanation) : null
+  if (item.state === 'current' && explanation) return { state: 'current', explanation }
+  return { state: item.state === 'stale' ? 'stale' : 'none', explanation: null }
+}
+
+const REPORT_PERIODS = ['this-week', 'last-week', 'milestone'] as const
+const TIME_ZONE = /^[A-Za-z0-9_+/-]{1,64}$/
+const explanationInput = z.strictObject({
+  id: z.string().min(1).max(220),
+  version: z.string().max(64).nullable(),
+})
 
 const UNDO_ERRORS: Record<number, string> = {
   404: 'Core has no such batch.',
@@ -563,26 +610,32 @@ export class Core {
   }
 
   private async read(): Promise<Snapshot> {
-    const [plan, activity, attention, escalations, changes, learnings, roles, queue] = await Promise.all([
-      this.plan(),
-      this.api('activity?windowMinutes=60&limit=300').then((raw) =>
-        validated('GET /api/pipeline/activity', raw),
-      ),
-      this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
-      this.api('escalations?status=pending_review').then((raw) =>
-        validated('GET /api/pipeline/escalations', raw),
-      ),
-      this.api('plan-changes?status=all').then((raw) =>
-        validated('GET /api/pipeline/plan-changes', raw),
-      ),
-      this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
-      this.readRoles(),
-      this.api('queue').then((raw) => validated('GET /api/pipeline/queue', raw)),
-    ])
+    const [plan, activity, attention, escalations, changes, learnings, roles, queue, status] =
+      await Promise.all([
+        this.plan(),
+        this.api('activity?windowMinutes=60&limit=300').then((raw) =>
+          validated('GET /api/pipeline/activity', raw),
+        ),
+        this.api('attention').then((raw) => validated('GET /api/pipeline/attention', raw)),
+        this.api('escalations?status=pending_review').then((raw) =>
+          validated('GET /api/pipeline/escalations', raw),
+        ),
+        this.api('plan-changes?status=all').then((raw) =>
+          validated('GET /api/pipeline/plan-changes', raw),
+        ),
+        this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
+        this.readRoles(),
+        this.api('queue').then((raw) => validated('GET /api/pipeline/queue', raw)),
+        this.api('status').then((raw) => validated('GET /api/pipeline/status', raw)),
+      ])
+    const extra = [
+      ...styleItems(status.pipeline.styleDecisions),
+      ...screenItems(await this.proofReads(plan)),
+    ]
     return snapshotSchema.parse({
       ...projectData(plan),
       ...activityData(activity),
-      requests: ownerRequests(attention, escalations, { plan, changes, learnings }),
+      requests: await this.decisions(attention, escalations, { plan, changes, learnings }, extra),
       history: decidedHistory(changes, learnings),
       roles,
       models: [],
@@ -781,6 +834,36 @@ export class Core {
     return validated('GET /api/pipeline/scorecard/task', raw)
   }
 
+  /** The business report for one period, read-only; an unknown period or zone is refused here. */
+  async report(cookie: string, query: URLSearchParams, signedIn: () => boolean) {
+    const period = REPORT_PERIODS.find((p) => p === query.get('period'))
+    if (!period) throw new HostError(400, 'Invalid period.')
+    const params = new URLSearchParams({ period })
+    const milestone = query.get('milestone')
+    if (milestone) params.set('milestone', segment(milestone, 'milestone'))
+    const zone = query.get('timeZone')
+    if (zone && !TIME_ZONE.test(zone)) throw new HostError(400, 'Invalid time zone.')
+    if (zone) params.set('timeZone', zone)
+    const raw = await this.detail(cookie, signedIn, 'report', params)
+    return validated('GET /api/pipeline/report', raw)
+  }
+
+  /** Asks Core to write a simpler explanation; the request stays open until that one is saved. */
+  async requestExplanation(cookie: string, payload: unknown, signedIn: () => boolean) {
+    const parsed = explanationInput.safeParse(payload)
+    if (!parsed.success) throw new HostError(400, 'Invalid explanation request.')
+    const { id, version } = parsed.data
+    const { requests } = await this.inbox()
+    const item = requests.find((r) => r.id === id)
+    if (!item) throw new HostError(409, 'This request was already decided or changed.')
+    if (version !== item.version) throw new HostError(409, STALE)
+    await this.owner(cookie, signedIn)
+    const body = { kind: explanationKind(item.source), id: requestRaw(id), again: true }
+    const raw = await this.api('explanations/request', cookie, body, 'POST')
+    const outcome = validated('POST /api/pipeline/explanations/request', raw)
+    return { ok: true, status: outcome.status, id }
+  }
+
   async home(cookie: string, signedIn: () => boolean) {
     const raw = await this.detail(cookie, signedIn, 'studio/home', new URLSearchParams())
     return validated('GET /api/pipeline/studio/home', raw)
@@ -848,7 +931,7 @@ export class Core {
       ),
       this.api('learnings').then((raw) => validated('GET /api/pipeline/learnings', raw)),
     ])
-    const requests = ownerRequests(cards, escalations, { plan, changes, learnings })
+    const requests = await this.decisions(cards, escalations, { plan, changes, learnings })
     // Core's own stamp per request id; the browser only ever sees its fingerprint.
     const stamps = new Map<string, string>()
     for (const e of escalations.escalations) if (e.seen) stamps.set('review/' + e.id, e.seen)
@@ -860,6 +943,51 @@ export class Core {
   private async owner(cookie: string, signedIn: () => boolean) {
     if (!(await this.human(cookie)) || !signedIn())
       throw new HostError(403, SIGN_IN_AGAIN)
+  }
+
+  /** Every request that needs the owner, once, each with its saved explanation. */
+  private async decisions(...inputs: Parameters<typeof ownerRequests>): Promise<RequestCard[]> {
+    const [, , inbox] = inputs
+    const requests = ownerRequests(...inputs)
+    const reads = await this.explanationReads(requests)
+    const names = new Map(projectData(inbox.plan).tasks.map((t) => [t.id, t.outcomeTitle ?? null]))
+    return decisionCards(requests, reads, names)
+  }
+
+  /** Each task that can have a screen, read once per snapshot; a failed read is kept as null, not thrown. */
+  private async proofReads(plan: Parsed<'GET /api/pipeline/tasks'>): Promise<ProofRead[]> {
+    return inTurns(reviewTaskIds(plan), SCREEN_READS, async (taskId) => {
+      try {
+        const proof = await this.proofs(taskId)
+        reportRoute(this.failed, 'GET /api/pipeline/proofs')
+        return { taskId, proof }
+      } catch (err) {
+        reportRoute(this.failed, 'GET /api/pipeline/proofs', err)
+        return { taskId, proof: null }
+      }
+    })
+  }
+
+  /** One read per kind of request; a request Core answers without an explanation cannot be approved. */
+  private async explanationReads(requests: RequestCard[]) {
+    const groups = new Map<string, RequestCard[]>()
+    for (const card of requests.filter(explainable)) {
+      const kind = explanationKind(card.source)
+      groups.set(kind, [...(groups.get(kind) ?? []), card])
+    }
+    const reads = new Map<string, ExplanationRead>()
+    await Promise.all(
+      [...groups].map(async ([kind, cards]) => {
+        const query = new URLSearchParams({ kind, ids: cards.map((c) => requestRaw(c.id)).join(',') })
+        const raw = await this.api('explanations?' + query)
+        const reply = validated('GET /api/pipeline/explanations', raw)
+        const byId = new Map(reply.explanations.map((item) => [item.id, item]))
+        for (const card of cards) {
+          reads.set(card.id, explanationRead(byId.get(requestRaw(card.id))))
+        }
+      }),
+    )
+    return reads
   }
 
   /** The current state of each task, read after a decision so the owner sees its effect. */

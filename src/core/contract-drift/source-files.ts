@@ -1,8 +1,7 @@
 // Lists the project's JS/TS source files for route extraction: git's view when possible, else a folder walk.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { normalizeSlashes } from '../../modules/state/index.js';
+import { execText, normalizeSlashes } from '../../modules/state/index.js';
 
 const EXTENSIONS = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i;
 const SKIP_DIRS = new Set([
@@ -23,8 +22,8 @@ export function isRouteSource(rel: string): boolean {
 
 function gitFiles(root: string): string[] | null {
   try {
-    const out = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
+    const out = execText('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
+      cwd: root, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
     });
     return out.split('\0').filter(Boolean);
   } catch {

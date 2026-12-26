@@ -160,6 +160,12 @@ export function resolveProvider(role: ProviderRole, root: string, options: Regis
   return resolveProviderChain(role, root, options)[0] ?? null;
 }
 
+/** A raw error can quote a request header, so only a fixed text leaves the registry. */
+function toProviderError(provider: Provider, err: unknown): ProviderError {
+  if (err instanceof ProviderError) return err;
+  return new ProviderError('BAD_RESPONSE', `${provider.id} failed unexpectedly.`);
+}
+
 /**
  * Runs the request against each provider in turn. A TRANSIENT failure (network, 5xx) is retried on the same
  * provider up to MAX_TRANSIENT_RETRIES times with jittered backoff. A rate limit puts that provider on cooldown, and
@@ -223,7 +229,7 @@ export async function completeWithChain(
         const text = await provider.complete({ ...request, model, effort } as CompleteRequest, root);
         return { provider: provider.id, model, text };
       } catch (err) {
-        const failure = err instanceof ProviderError ? err : new ProviderError('BAD_RESPONSE', err instanceof Error ? err.message : String(err));
+        const failure = toProviderError(provider, err);
         lastError = failure;
         if (failure.code === 'TRANSIENT' && attempt < MAX_TRANSIENT_RETRIES) {
           await sleep(transientBackoffMs(attempt));

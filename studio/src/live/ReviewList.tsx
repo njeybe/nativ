@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { Button } from '../components/ui/Button'
 import { Notice } from '../components/ui/Notice'
-import { bulk, decide, undo } from './client'
+import { bulk, undo } from './client'
 import type { RequestCard } from './contract'
 import { stamp } from './summary'
 
@@ -20,38 +20,6 @@ export function hostOnly(item: RequestCard) {
 
 export function lowRisk(item: RequestCard) {
   return item.bulk && !hostOnly(item)
-}
-
-export function DecisionActions({ item, back }: { item: RequestCard; back: () => void }) {
-  const [choice, choose] = useState<'approve' | 'reject'>()
-  if (choice)
-    return (
-      <>
-        <p>{choice === 'approve' ? 'Approve' : 'Reject'} this change?</p>
-        <Button
-          autoFocus
-          variant="primary"
-          onClick={() => {
-            void decide(item.id, choice, item.version)
-            back()
-          }}
-        >
-          {choice === 'approve' ? 'Confirm approval' : 'Confirm rejection'}
-        </Button>
-        <Button onClick={() => choose(undefined)}>Cancel</Button>
-      </>
-    )
-  return (
-    <>
-      <Button variant="primary" onClick={() => choose('approve')}>
-        Approve
-      </Button>
-      <Button variant="secondary" onClick={() => choose('reject')}>
-        Reject
-      </Button>
-      <Button onClick={back}>Leave pending</Button>
-    </>
-  )
 }
 
 export function UndoBanner({

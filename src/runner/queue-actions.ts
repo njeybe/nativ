@@ -5,7 +5,7 @@ import { queueOwnsLoop, readQueueState, requestStop, type QueueState } from './o
 export interface QueueStopOptions { now?: boolean; json?: boolean }
 export interface QueueStatusOptions { json?: boolean }
 
-/** What `nativ queue stop` will do, for the CLI line and the MCP tool. */
+/** What `nativ run stop` will do, for the CLI line and the MCP tool. */
 export function stopMessage(state: QueueState, now: boolean): string {
   if (now) return 'Stop requested: the active runs are aborted and the queue exits.';
   return 'Stop requested: the queue exits once the active runs finish.';
@@ -42,7 +42,7 @@ export function queueStatus(root: string): (QueueState & { running: true; runs: 
   return { ...state, running: true, runs };
 }
 
-/** The status lines of `nativ queue status`, plain text or JSON. */
+/** The status lines of `nativ run status`, plain text or JSON. */
 export function queueStatusLines(root: string, options: QueueStatusOptions = {}): string[] {
   const status = queueStatus(root);
   if (!status) return notRunningLines(options.json);

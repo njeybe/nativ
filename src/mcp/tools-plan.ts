@@ -8,6 +8,7 @@ import { runReviews, runTriage } from '../modules/execution/index.js';
 import {
   proposeLesson, proposeRule, addFinding, reviewProposals, readDigest, renderRefused, FINDING_KINDS, FINDING_SEVERITIES,
   buildEvidence, renderEvidenceMarkdown, renderRiskText, addVerdict, VERDICT_RESULTS,
+  checkExplainValue, lessonRequest, planChangeRequest, recordExplanation, withExplanationNote,
 } from '../modules/app/index.js';
 import type { Rendered } from '../modules/app/index.js';
 import { captureOutput } from './capture.js';
@@ -70,17 +71,30 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         role: z.enum(SUBAGENT_TYPES as [string, ...string[]]).optional().describe('Only workers with this role see it'),
         files: z.array(z.string()).optional().describe('Files, dirs or globs; only tasks touching them see it'),
         taskId: z.string().optional().describe('The task where it came up'),
+        explain: z.record(z.string(), z.unknown()).optional()
+          .describe('Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...'),
       },
     },
-    ({ insight, details, role, files, taskId, rule }) =>
+    ({ insight, details, role, files, taskId, rule, explain }) =>
       captureOutput(async () => {
+        const checked = checkExplainValue(explain);
+        if (checked.error) {
+          console.error(checked.error);
+          process.exitCode = 1;
+          return;
+        }
         const res = rule ? await proposeRule({
           dir: targetDir, insight, raw: rule, taskId, proposedBy: process.env.NATIV_ROLE,
         }) : proposeLesson({
           dir: targetDir, insight, details, role, files, taskId, proposedBy: process.env.NATIV_ROLE,
         });
-        if (res.ok) printJson(res.learning);
-        else printRendered(renderRefused(res));
+        if (!res.ok) {
+          printRendered(renderRefused(res));
+          return;
+        }
+        const root = resolveMainRoot(path.resolve(targetDir));
+        const note = recordExplanation(root, lessonRequest(res.learning), checked.explanation);
+        printJson(withExplanationNote(res.learning, note));
       }),
   );
 
@@ -201,19 +215,27 @@ export function registerPlanTools({ targetDir, registerNativTool }: ToolContext)
         replacedBy: z.string().optional().describe('With drop: the task that replaces it'),
         reason: z.string().min(1).max(500).describe('Why the change is needed'),
         fromTask: z.string().optional().describe('The task where it came up'),
+        explain: z.record(z.string(), z.unknown()).optional()
+          .describe('Plain explanation for the owner: an explain object with question, yesEffect, noEffect, ...'),
       },
     },
     async (args) => {
-      const { drop, replacedBy, reason, acceptanceMap, ...rest } = args;
+      const { drop, replacedBy, reason, acceptanceMap, explain, ...rest } = args;
+      const checked = checkExplainValue(explain);
+      if (checked.error) return { content: [{ type: 'text' as const, text: checked.error }], isError: true };
       const result = proposePlanChange(targetDir, {
         ...rest,
         acceptanceMap: acceptanceMap as AcceptanceMap | undefined,
         reason,
         ...(drop ? { drop: { reason, replacedBy } } : {}),
       });
-      const failed = isRefusal(result);
-      const text = isRefusal(result) ? result.message : JSON.stringify(result, null, 2);
-      return { content: [{ type: 'text' as const, text }], isError: failed || undefined };
+      if (isRefusal(result)) {
+        return { content: [{ type: 'text' as const, text: result.message }], isError: true };
+      }
+      const root = resolveMainRoot(path.resolve(targetDir));
+      const note = recordExplanation(root, planChangeRequest(result), checked.explanation);
+      const text = JSON.stringify(withExplanationNote(result, note), null, 2);
+      return { content: [{ type: 'text' as const, text }] };
     },
   );
 

@@ -2,6 +2,17 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { validateContracts } from '../tools/validate.js';
 import { checkFeatureMap, planStore } from '../modules/plan/index.js';
+import { loadModuleMap } from '../modules/guards/index.js';
+
+// Lines naming each problem of an invalid module map; none when the map is absent or valid.
+function moduleMapLines(root: string): string[] {
+  try {
+    loadModuleMap(root);
+    return [];
+  } catch (error) {
+    return (error as Error).message.split('\n').map((line) => pc.red(`  ✖ ${line.trim()}`));
+  }
+}
 
 // Lines for an invalid feature map and journey checks naming a feature the map lacks.
 function featureMapLines(root: string): string[] {
@@ -25,6 +36,8 @@ export async function runValidate(targetDirArg?: string, options: { strict?: boo
   const root = path.resolve(targetDirArg || process.cwd());
   const mapLines = featureMapLines(root);
   if (mapLines.length) lines.push(pc.bold('\nFeature map:'), ...mapLines);
+  const moduleLines = moduleMapLines(root);
+  if (moduleLines.length) lines.push(pc.bold('\nModule map:'), ...moduleLines);
   console.log(lines.join('\n'));
-  if (failed || mapLines.length) process.exitCode = 1;
+  if (failed || mapLines.length || moduleLines.length) process.exitCode = 1;
 }

@@ -5,7 +5,16 @@ import { Card } from '../src/components/ui/Card'
 import { Input } from '../src/components/ui/Input'
 import { Select } from '../src/components/ui/Select'
 import { Switch } from '../src/components/ui/Switch'
-import { models } from '../src/data/models'
+
+// Sample options for the form fields; they are not the app's model list.
+const models = [
+  { name: 'GPT-5.2', provider: 'OpenAI' },
+  { name: 'GPT-5 mini', provider: 'OpenAI' },
+  { name: 'Sonnet 4.5', provider: 'Anthropic' },
+  { name: 'Opus 4.5', provider: 'Anthropic' },
+  { name: 'Haiku 4.5', provider: 'Anthropic' },
+  { name: 'Gemini Pro', provider: 'Google' },
+]
 
 const meta = { title: 'Controls/Form fields' } satisfies Meta
 export default meta

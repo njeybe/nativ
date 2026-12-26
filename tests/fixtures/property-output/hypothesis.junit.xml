@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.090" timestamp="2026-12-26T10:16:24.558870+08:00" hostname="host"><properties><property name="hypothesis-statistics-test_cart.py::test_ac7_total_is_never_negative" value="dGVzdF9jYXJ0LnB5Ojp0ZXN0X2FjN190b3RhbF9pc19uZXZlcl9uZWdhdGl2ZToKCiAgLSBkdXJpbmcgZ2VuZXJhdGUgcGhhc2UgKDAuMDEgc2Vjb25kcyk6CiAgICAtIFR5cGljYWwgcnVudGltZXM6IH4gMC01IG1zLCBvZiB3aGljaCB+IDAtMSBtcyBpbiBkYXRhIGdlbmVyYXRpb24KICAgIC0gOSBwYXNzaW5nLCAxIGZhaWxpbmcsIGFuZCAwIGludmFsaWQgdGVzdCBjYXNlcwogICAgLSBGb3VuZCAxIGRpc3RpbmN0IGVycm9yIGluIHRoaXMgcGhhc2UKCiAgLSBkdXJpbmcgc2hyaW5rIHBoYXNlICgwLjAxIHNlY29uZHMpOgogICAgLSBUeXBpY2FsIHJ1bnRpbWVzOiB+IDAtMiBtcywgb2Ygd2hpY2ggPCAxbXMgaW4gZGF0YSBnZW5lcmF0aW9uCiAgICAtIDAgcGFzc2luZywgMyBmYWlsaW5nLCBhbmQgMCBpbnZhbGlkIHRlc3QgY2FzZXMKICAgIC0gVHJpZWQgMyBzaHJpbmtzIG9mIHdoaWNoIDIgd2VyZSBzdWNjZXNzZnVsCgogIC0gU3RvcHBlZCBiZWNhdXNlIG5vdGhpbmcgbGVmdCB0byBkbw==" /></properties><testcase classname="test_cart" name="test_ac7_total_is_never_negative" time="0.054"><failure message="assert (1 - 2) &gt;= 0&#10;Failing test case: test_ac7_total_is_never_negative(&#10;    price=1,&#10;    fixed=2,&#10;)">@settings(max_examples=int(os.environ["NATIV_PROPERTY_RUNS"]), database=None)
+&gt;   @given(price=st.integers(1, 500), fixed=st.integers(1, 20))
+                   ^^^
+
+test_cart.py:5: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+price = 1, fixed = 2
+
+    @settings(max_examples=int(os.environ["NATIV_PROPERTY_RUNS"]), database=None)
+    @given(price=st.integers(1, 500), fixed=st.integers(1, 20))
+    def test_ac7_total_is_never_negative(price, fixed):
+&gt;       assert price - fixed &gt;= 0
+E       assert (1 - 2) &gt;= 0
+E       Failing test case: test_ac7_total_is_never_negative(
+E           price=1,
+E           fixed=2,
+E       )
+
+test_cart.py:7: AssertionError</failure></testcase></testsuite></testsuites>

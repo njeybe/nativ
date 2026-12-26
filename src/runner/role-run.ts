@@ -131,6 +131,7 @@ export async function runRole(
   if (unsupported) return { status: 'failed', text: '', error: unsupported, config: true };
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
   if (input.model) args.push('--model', input.model);
+  if (input.effort) args.push('--effort', input.effort);
   args.push('--append-system-prompt', roleSystemPrompt(input.cwd, input.role));
   if (READ_ONLY.includes(input.role)) args.push('--settings', writeSettings());
   args.push(input.prompt);
@@ -191,6 +192,7 @@ export async function runQuestionPm(
   const prompt = buildQuestionPacket({
     ...input, question: input.pending.question, answers: readAnswers(input.root, input.task.id),
   });
-  const result = await run({ role: 'pm', cwd: input.root, prompt, model: input.model });
+  const effort = roleRunEffort(input.root, 'pm');
+  const result = await run({ role: 'pm', cwd: input.root, prompt, model: input.model, effort });
   return result.status === 'done' ? 'done' : 'escalated';
 }

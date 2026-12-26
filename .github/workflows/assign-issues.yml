@@ -1,0 +1,24 @@
+name: Assign new issues to the person who filed them
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    # Leave issues alone when a bot files them or someone is already assigned.
+    if: github.event.issue.user.type != 'Bot' && !github.event.issue.assignees[0]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # GitHub does not let every outside author be assigned; that is a warning, not a failed run.
+      - run: |
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-assignee "$AUTHOR" \
+            || echo "::warning::Could not assign issue $ISSUE to $AUTHOR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          AUTHOR: ${{ github.event.issue.user.login }}

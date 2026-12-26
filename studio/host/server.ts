@@ -3,6 +3,15 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { STUDIO_CLIENT } from '../src/live/contract.ts'
+import { ACTIONS } from './actions.ts'
+import { type Confirm } from './confirm.ts'
+import {
+  CREDENTIAL_ROUTES,
+  DEFAULT_LIMITS,
+  WaitError,
+  credentialRoute,
+  type ConnectJob,
+} from './credentials.ts'
 import { Core, HostError, SIGN_IN_AGAIN, signInAgain } from './core.ts'
 import { Sessions, linkMessage, type Session } from './sessions.ts'
 
@@ -15,6 +24,7 @@ const READS = {
   'GET /api/changes': (core: Core) => core.changes.bind(core),
   'GET /api/worktree-diff': (core: Core) => core.worktreeDiff.bind(core),
   'GET /api/scorecard': (core: Core) => core.scorecard.bind(core),
+  'GET /api/report': (core: Core) => core.report.bind(core),
 } as const
 
 const ownerRoutes = [
@@ -23,6 +33,7 @@ const ownerRoutes = [
   'GET /api/proof-file',
   'POST /api/proofs/decide',
   'POST /api/decide',
+  'POST /api/explanations/request',
   'POST /api/review/bulk',
   'POST /api/review/bulk/undo',
   'POST /api/plan',
@@ -31,6 +42,8 @@ const ownerRoutes = [
   'GET /api/worktrees',
   'GET /api/home',
   ...Object.keys(READS),
+  ...Object.keys(ACTIONS),
+  ...CREDENTIAL_ROUTES,
   'PUT /api/home',
   'PUT /api/settings',
 ]
@@ -55,6 +68,9 @@ type Options = {
   core: Core
   sessions: Sessions
   dist: string
+  // Absent when no terminal can show a code, so key changes are refused.
+  confirm?: Confirm
+  limits?: typeof DEFAULT_LIMITS
 }
 
 const types: Record<string, string> = {
@@ -157,7 +173,8 @@ function redirect(res: ServerResponse, location: string) {
   res.end()
 }
 
-export function studioHost({ core, sessions, dist }: Options) {
+export function studioHost({ core, sessions, dist, confirm, limits = DEFAULT_LIMITS }: Options) {
+  const connects = new Map<string, ConnectJob>()
   const port = () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new HostError(503, 'Studio unavailable.')
@@ -233,6 +250,15 @@ export function studioHost({ core, sessions, dist }: Options) {
       throw new HostError(403, 'This Studio is read-only. To make changes, run nativ studio in a terminal.')
     }
     const query = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
+    if (CREDENTIAL_ROUTES.includes(route)) {
+      const payload = req.method === 'POST' ? await body(req) : undefined
+      const input = { core, cookie: auth, signed, session: session.id, confirm, connects, limits, payload, query }
+      return json(res, await credentialRoute(route as (typeof CREDENTIAL_ROUTES)[number], input))
+    }
+    if (route in ACTIONS) {
+      const payload = req.method === 'POST' ? await body(req) : undefined
+      return json(res, await ACTIONS[route]({ core, cookie: auth, signed, query, payload }))
+    }
     if (route in READS) {
       const read = READS[route as keyof typeof READS](core)
       return json(res, await read(auth, query, signed))
@@ -270,6 +296,11 @@ export function studioHost({ core, sessions, dist }: Options) {
     }
     if (route === 'POST /api/decide') {
       const outcome = await core.decideRequest(auth, await body(req), signed)
+      if (!signed()) throw new HostError(401, signInAgain)
+      return json(res, outcome)
+    }
+    if (route === 'POST /api/explanations/request') {
+      const outcome = await core.requestExplanation(auth, await body(req), signed)
       if (!signed()) throw new HostError(401, signInAgain)
       return json(res, outcome)
     }
@@ -318,6 +349,9 @@ export function studioHost({ core, sessions, dist }: Options) {
     handle(req, res)
       .then(() => failures.delete(route))
       .catch((err) => {
+        if (err instanceof WaitError) {
+          return json(res, { error: err.message, retryAfter: err.retryAfter }, err.status)
+        }
         if (err instanceof HostError) return json(res, { error: err.message, code: err.code }, err.status)
         logFailure(route, err)
         json(res, { error: 'Cannot read the current project from Core.' }, 503)

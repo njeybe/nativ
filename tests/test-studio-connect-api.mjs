@@ -84,18 +84,21 @@ await test('key route validates provider and value without echoing it', async ()
   });
 });
 
-// Injected store and access check: no real store or provider is touched.
-function deps(connected, log) {
+// Injected store, env and provider replies: no real store or provider is touched.
+const ACCEPT_BODY = JSON.stringify({ data: [{ id: 'x' }], models: [{ name: 'models/x' }] });
+const acceptFetch = async () => new Response(ACCEPT_BODY, { status: 200 });
+const replyWith = (status) => async () => new Response('{}', { status });
+
+function deps(connected, log, fetch = acceptFetch, env = {}) {
   return {
     refuse: () => false,
+    env,
     saveKey: (p, v) => {
       log.push(['save', p, v]);
       return { undo: () => log.push(['undo', p]) };
     },
     keySource: () => (connected ? 'system credential store' : null),
-    fetch: async () => {
-      throw new Error('no network in tests');
-    },
+    fetch,
   };
 }
 
@@ -109,15 +112,54 @@ await test('a key that passes the check is kept and answered masked', async () =
   assert.ok(!JSON.stringify(ok).includes(FAKE));
 });
 
-await test('a key that fails the check is removed and reported without the key', async () => {
+await test('a key the provider rejects is never saved and reported without the key', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-bad-'));
   const log = [];
-  const r = await handleProviderKey(root, { provider: 'gemini-api', key: FAKE }, deps(false, log));
+  const r = await handleProviderKey(root, { provider: 'gemini-api', key: FAKE }, deps(false, log, replyWith(401)));
   fs.rmSync(root, { recursive: true, force: true });
-  assert.deepEqual(log.map((l) => l[0]), ['save', 'undo']);
-  assert.equal(r.body.ok, false);
-  assert.equal(r.body.state, 'failed');
+  assert.deepEqual(log, []);
+  assert.deepEqual(r.body, { ok: false, code: 'KEY_REJECTED', state: 'failed', present: false, reason: r.body.reason });
   assert.ok(!JSON.stringify(r).includes(FAKE));
+});
+
+await test('rate-limited and unreachable keys are different 200 replies, neither saved', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-codes-'));
+  const log = [];
+  const limited = await handleProviderKey(root, { provider: 'openai-api', key: FAKE }, deps(false, log, replyWith(429)));
+  const down = await handleProviderKey(root, { provider: 'openai-api', key: FAKE }, deps(false, log, async () => {
+    throw new TypeError(`network ${FAKE}`);
+  }));
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(limited.body.code, 'KEY_RATE_LIMITED');
+  assert.equal(down.body.code, 'KEY_UNREACHABLE');
+  assert.equal(limited.body.ok, false);
+  assert.equal(down.body.ok, false);
+  assert.deepEqual(log, []);
+  assert.ok(!JSON.stringify([limited, down]).includes(FAKE));
+});
+
+await test('a key from a NATIV_ variable is a 409 that names the variable', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-env-'));
+  const log = [];
+  const env = { NATIV_GEMINI_API_KEY: 'placeholder-env-value' };
+  await assert.rejects(
+    handleProviderKey(root, { provider: 'gemini-api', key: FAKE }, deps(true, log, acceptFetch, env)),
+    (e) => e.status === 409 && e.code === 'KEY_FROM_ENVIRONMENT' && e.message.includes('NATIV_GEMINI_API_KEY')
+      && !e.message.includes(FAKE),
+  );
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.deepEqual(log, []);
+});
+
+await test('a value with spaces is a 400 that does not echo it', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-space-'));
+  const log = [];
+  await assert.rejects(
+    handleProviderKey(root, { provider: 'gemini-api', key: `${FAKE} extra` }, deps(true, log)),
+    (e) => e.status === 400 && e.code === 'VALIDATION_ERROR' && !e.message.includes(FAKE),
+  );
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.deepEqual(log, []);
 });
 
 await test('a store failure is a 503 without the key', async () => {
@@ -133,6 +175,28 @@ await test('a store failure is a 503 without the key', async () => {
     (e) => e.status === 503 && e.code === 'CREDENTIAL_STORE_UNAVAILABLE' && !e.message.includes(FAKE),
   );
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+await test('a key whose undo fails reports KEY_RESTORE_FAILED without the key', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-restore-'));
+  const d = deps(false, []);
+  d.saveKey = () => ({
+    undo: () => {
+      throw new Error(`undo ${FAKE}`);
+    },
+  });
+  const r = await handleProviderKey(root, { provider: 'openai-api', key: FAKE }, d);
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.code, 'KEY_RESTORE_FAILED');
+  assert.ok(!JSON.stringify(r).includes(FAKE));
+});
+
+await test('a key that is not saved after a clean undo keeps KEY_NOT_SAVED', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-key-clean-'));
+  const r = await handleProviderKey(root, { provider: 'openai-api', key: FAKE }, deps(false, []));
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(r.body.code, 'KEY_NOT_SAVED');
 });
 
 if (failures) {

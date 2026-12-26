@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { listModels } from '../dist/providers/discovery.js';
+import { listClaudeApiModels } from '../dist/providers/claude-api.js';
+import { listGeminiApiModels } from '../dist/providers/gemini.js';
+import { listOpenAiModels } from '../dist/providers/openai-api.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-disc-'));
 const t = 1_000_000;
@@ -107,4 +110,30 @@ assert.deepEqual(gem2.models.map((m) => m.id), ['g-chat']);
 const gcli = await listModels(root, 'gemini-cli', { ...base, refresh: true });
 assert.equal(gcli.source, 'prices');
 assert.equal(gcli.listError, undefined);
+
+// A failed connection must not echo the HTTP client's text, which may hold the key.
+const MARKER = 'marker-key-7f3a';
+const leakyFetch = async () => {
+  const cause = new TypeError(`invalid header value Bearer ${MARKER}`);
+  throw new TypeError(`fetch failed: Bearer ${MARKER}`, { cause });
+};
+const assertNoMarker = (error) => {
+  assert.equal(error.code, 'TRANSIENT');
+  assert.equal(error.message.includes(MARKER), false);
+  assert.equal(String(error.stack).includes(MARKER), false);
+  assert.equal(error.cause, undefined);
+};
+const listers = [
+  ['openai', listOpenAiModels, 'NATIV_OPENAI_API_KEY'],
+  ['claude', listClaudeApiModels, 'NATIV_ANTHROPIC_API_KEY'],
+  ['gemini', listGeminiApiModels, 'NATIV_GEMINI_API_KEY'],
+];
+for (const [name, list, variable] of listers) {
+  await test(`${name} network error carries no client text`, async () => {
+    const failure = await list(root, { env: { [variable]: MARKER }, fetch: leakyFetch })
+      .then(() => null, (error) => error);
+    assert.ok(failure, `${name} should reject`);
+    assertNoMarker(failure);
+  });
+}
 console.log('model discovery ok');

@@ -15,6 +15,7 @@ export interface PipelineWorktree extends WorktreeInfo {
   taskStatus: MasterPlanTask['status'] | null;
   mergeEligible: boolean;
   mergeBlockedReason: string | null;
+  removeBlockedReason: string | null;
   agent: string | null;
   provider: string | null;
   model: string | null;
@@ -151,11 +152,12 @@ export async function describeWorktrees(root: string, feed?: ActivityFeed): Prom
     else if (!taskStatus) mergeBlockedReason = `Task "${wt.taskId}" is not declared in .ai/master_plan.json`;
     else if (taskStatus !== 'completed') mergeBlockedReason = `Task status is '${taskStatus}'; only completed tasks may be merged`;
     else if (CircuitBreaker.getStatus(root, wt.taskId).tripped) mergeBlockedReason = 'Circuit breaker is tripped; resolve the escalation before merging';
+    const removeBlockedReason = taskStatus === 'in_progress' ? 'An agent is still working in this worktree.' : null;
     const agent = (wt.taskId && agentById.get(wt.taskId)) || null;
     const setting = agent ? roles[agent] : undefined;
     const counts = await gitCounts(wt.path, base);
     return {
-      ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason,
+      ...wt, taskStatus, mergeEligible: mergeBlockedReason === null, mergeBlockedReason, removeBlockedReason,
       agent, provider: setting?.provider ?? null, model: setting?.model ?? null,
       filesChanged: counts.filesChanged, aheadOfDev: counts.aheadOfDev, baseBranch: base ?? DETACHED_BASE,
       gitError: [baseError, counts.error].filter(Boolean).join('; ') || null,
@@ -174,6 +176,9 @@ export async function handleWorktreeAction(root: string, body: Record<string, un
   if (!worktree) throw new HttpError(400, 'WORKTREE_NOT_FOUND', `No agent worktree found for task "${taskId}"`);
   if (action === 'merge' && !worktree.mergeEligible) {
     throw new HttpError(400, 'MERGE_REJECTED', worktree.mergeBlockedReason ?? 'Merge rejected by the gatekeeper');
+  }
+  if (action === 'remove' && worktree.removeBlockedReason) {
+    throw new HttpError(400, 'REMOVE_REJECTED', worktree.removeBlockedReason);
   }
 
   const { result, failed, output } = await runCaptured<{ message: string } | null>(() =>

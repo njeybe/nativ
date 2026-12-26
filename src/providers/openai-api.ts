@@ -28,7 +28,7 @@ async function send(doFetch: typeof fetch, url: string, init: RequestInit, timeo
     if (name === 'TimeoutError' || name === 'AbortError') {
       throw new ProviderError('TIMEOUT', `OpenAI did not answer within ${timeout}ms.`);
     }
-    throw new ProviderError('TRANSIENT', err instanceof Error ? err.message : String(err));
+    throw new ProviderError('TRANSIENT', 'Could not reach OpenAI.');
   }
   if (res.status === 429) {
     const seconds = Number(res.headers.get('retry-after'));

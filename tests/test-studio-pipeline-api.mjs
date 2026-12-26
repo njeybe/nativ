@@ -302,8 +302,14 @@ async function withTimeout(promise, ms, label) {
   }
 }
 
-// Task claim, run and stop need the owner key; `anonymous` sends the request without it.
-const OWNER_ROUTES = new Set(['/api/pipeline/tasks/action', '/api/pipeline/tasks/dispatch']);
+// Routes that change something need the owner key; `anonymous` sends the request without it.
+const OWNER_ROUTES = new Set([
+  '/api/pipeline/tasks/action',
+  '/api/pipeline/tasks/dispatch',
+  '/api/pipeline/triage/evaluate',
+  '/api/pipeline/benchmarks/run',
+  '/api/pipeline/review/run',
+]);
 let ownerCookie;
 const anonymous = { 'x-test-anonymous': '1' };
 
@@ -1205,12 +1211,28 @@ try {
       'and rejects unknown worktrees',
     );
 
+    const keyCookieHeaders = { Cookie: `nativ_studio_key=${humanKey}` };
+    const refused = await requestJson(
+      studio.url,
+      'POST',
+      '/api/pipeline/worktrees/action',
+      { action: 'remove', taskId: 'task-d' },
+      keyCookieHeaders,
+    );
+    assert.equal(refused.body.code, 'REMOVE_REJECTED', 'a worktree whose task is in progress is not removed');
+    await requestJson(
+      studio.url,
+      'POST',
+      '/api/pipeline/tasks/action',
+      { action: 'block', taskId: 'task-d', reason: 'Stopped after the isolated run' },
+      keyCookieHeaders,
+    );
     const removed = await requestJson(
       studio.url,
       'POST',
       '/api/pipeline/worktrees/action',
       { action: 'remove', taskId: 'task-d' },
-      { Cookie: `nativ_studio_key=${humanKey}` },
+      keyCookieHeaders,
     );
     assert.equal(removed.status, 200, `worktree remove → HTTP ${removed.status}: ${JSON.stringify(removed.body)}`);
     assert.ok(!fs.existsSync(worktreeDir), 'the worktree is discarded without touching the mounted contracts');
@@ -1757,8 +1779,9 @@ try {
     const initial = await getOk(triageStudio.url, '/api/pipeline/triage/status');
     assert.deepEqual(
       Object.keys(initial).sort(),
-      ['autoTriageEnabled', 'hasApiKey', 'model', 'ok', 'provider', 'stats'],
+      ['autoTriageEnabled', 'hasApiKey', 'model', 'ok', 'provider', 'riskThreshold', 'stats'],
     );
+    assert.equal(initial.riskThreshold, 'safe_contracts_only', 'the default threshold is named');
     assert.equal(initial.provider, 'deterministic');
     assert.equal(initial.model, '', 'no triage model in settings, so none is named');
     assert.equal(typeof initial.autoTriageEnabled, 'boolean');

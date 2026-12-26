@@ -1,7 +1,7 @@
 // Release prepare and publish: the branch, version files and changelog; then the tag and push.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { runSync } from '../../modules/state/index.js';
 import { planRelease } from './release-plan.js';
 
 export type PrepareResult =
@@ -18,7 +18,7 @@ const VERSION_FILES = [
 ];
 
 function git(root: string, args: string[]) {
-  const res = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
+  const res = runSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
   if (res.error) throw new Error(`git failed: ${res.error.message}`);
   return { status: res.status, out: (res.stdout ?? '').trim(), err: (res.stderr ?? '').trim() };
 }
@@ -83,7 +83,7 @@ function writeFollowers(root: string, version: string): string[] {
 function pluginSyncError(root: string): string | null {
   const script = path.join(root, 'scripts', 'sync-plugin.mjs');
   if (!fs.existsSync(script)) return null;
-  const res = spawnSync(process.execPath, [script, '--check'], {
+  const res = runSync(process.execPath, [script, '--check'], {
     cwd: root, encoding: 'utf8', windowsHide: true,
   });
   if (res.status === 0) return null;

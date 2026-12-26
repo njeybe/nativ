@@ -75,7 +75,7 @@ export async function runTaskUnlock(taskId: string, targetDirArg?: string, optio
 export async function runTaskComplete(
   taskId: string,
   targetDirArg?: string,
-  options: TaskCompleteOptions & { isolation?: string } = {}
+  options: TaskCompleteOptions & { isolation?: string; result?: string } = {}
 ) {
   if (options.skipVerify && refuseHeadless('nativ task complete --no-verify')) return;
   let isolation: 'none' | 'clean' | undefined;
@@ -90,17 +90,17 @@ export async function runTaskComplete(
     profile.verifyIsolationFailure === 'block' &&
     refuseHeadless('nativ task complete --isolation none')) return;
   const { targetDir } = getPlanPath(targetDirArg);
-  const { notes, skipVerify, timeout } = options;
+  const { notes, skipVerify, timeout, result } = options;
   const humanTerminal = Boolean(process.stdin.isTTY);
   const waitMs = options.noWait ? 0 : undefined;
   const out = await completeTask({
-    taskId, root: targetDir, notes, skipVerify, timeout, isolation, humanTerminal, waitMs,
+    taskId, root: targetDir, notes, result, skipVerify, timeout, isolation, humanTerminal, waitMs,
   });
   printRendered(renderComplete(out, taskId));
   if (out.ok) printInbox(targetDir);
 }
 
-export async function runTaskBlock(taskId: string, reason: string, targetDirArg?: string) {
+export async function runTaskBlock(taskId: string, reason: string, targetDirArg?: string, problem?: string) {
   const { targetDir } = getPlanPath(targetDirArg);
-  printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir })));
+  printRendered(renderBlock(await blockTask({ taskId, reason, root: targetDir, problem })));
 }

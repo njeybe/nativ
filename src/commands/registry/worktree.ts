@@ -28,6 +28,7 @@ export const WORKTREE_RECORDS: CommandRecord[] = [
   record({
     id: 'worktree.remove', path: ['worktree', 'remove'], usage: 'remove <taskId> [targetDir]',
     aliases: ['cleanup'],
+    aliasReplacedBy: { cleanup: 'worktree remove' },
     description: 'Safely remove an agent worktree and discard its branch without merging',
     options: [{ flags: '-f, --force', help: 'Force removal of worktree and branch' }, WORKTREE_JSON],
     load: async () => (await worktreeMod()).runWorktreeRemove as Fn,

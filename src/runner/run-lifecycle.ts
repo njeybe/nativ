@@ -4,6 +4,7 @@ import {
 } from '../core/verifier.js';
 import { displayError, resultAcceptanceText } from '../modules/gate/index.js';
 import { mergeAgentWorktree } from '../core/worktree-merge.js';
+import { shrinkBaseline, type BaselineEntry } from '../modules/guards/index.js';
 import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
 import { appendEvent } from '../core/activity/event-log.js';
 import { attemptFacts } from '../core/activity/attempt-facts.js';
@@ -146,13 +147,39 @@ async function emitRunnerVerifyEvent(
 }
 
 /** Quiet counterpart to `nativ worktree merge`: same safe merge, no stdout noise inside a server. */
-export function mergeWorktreeStep(
+export async function mergeWorktreeStep(
   rootDir: string,
   run: ActiveRun,
+  task: MasterPlanTask,
   appendLog: (run: ActiveRun, stream: 'stdout' | 'stderr', chunk: string) => void
-): void {
+): Promise<void> {
   const outcome = mergeAgentWorktree(rootDir, run.record.taskId);
   appendLog(run, 'stdout', `\n[supervisor] ${outcome.message}\n`);
+  if (outcome.merged) await shrinkMergedBaseline(rootDir, run, task, appendLog);
+}
+
+/** A fix that the automatic merge brought in leaves the baseline. A failure is logged, never thrown. */
+async function shrinkMergedBaseline(
+  rootDir: string,
+  run: ActiveRun,
+  task: MasterPlanTask,
+  appendLog: (run: ActiveRun, stream: 'stdout' | 'stderr', chunk: string) => void
+): Promise<void> {
+  // Without files the check would cover the whole project, which is not this task's change.
+  if (!task.targetFiles?.length) return;
+  try {
+    const removed = await shrinkBaseline(rootDir, task.targetFiles, task.id);
+    if (removed.length) appendLog(run, 'stdout', `\n[supervisor] ${baselineSummary(removed)}\n`);
+  } catch (error) {
+    const message = (error as Error).message.split('\n')[0];
+    appendLog(run, 'stderr', `\n[supervisor] rule baseline not updated: ${message}\n`);
+  }
+}
+
+function baselineSummary(removed: BaselineEntry[]): string {
+  const rules = [...new Set(removed.map((entry) => entry.rule))].sort();
+  const count = removed.length;
+  return `Rule baseline: ${count} ${count === 1 ? 'entry' : 'entries'} fixed and removed (${rules.join(', ')})`;
 }
 
 export function resetLogFile(runsDir: string, record: RunnerRecord): void {

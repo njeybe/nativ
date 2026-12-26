@@ -15,10 +15,51 @@ export interface SubServiceInfo {
 export interface WorkspaceDetectionResult {
   monorepoIndicators: string[];
   monorepoWorkspaces: string[];
+  declaredWorkspaces: string[];
   keyDirectories: string[];
   detectedSubpackagesCount: number;
   independentServices: SubServiceInfo[];
   ecosystemManifests: string[];
+}
+
+const SKIPPED_ROOT_ITEMS = ['node_modules', 'vendor', 'dist', 'build', 'templates', 'bin', 'public'];
+const NESTED_SERVICE_PARENTS = ['apps', 'packages', 'services'];
+
+// A broken symbolic link or an unreadable entry is not a folder; the scan skips it.
+function isDirectory(entry: string): boolean {
+  try {
+    return fs.statSync(entry).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function listChildDirs(dir: string): string[] {
+  if (!isDirectory(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((name) => !name.startsWith('.'))
+    .filter((name) => isDirectory(path.join(dir, name)))
+    .sort();
+}
+
+// Folder paths relative to the root: direct children, then apps/*, packages/* and services/*.
+export function listServiceFolders(resolvedTarget: string): string[] {
+  const direct = listChildDirs(resolvedTarget).filter((name) => !SKIPPED_ROOT_ITEMS.includes(name));
+  const nested = NESTED_SERVICE_PARENTS.flatMap((parent) =>
+    listChildDirs(path.join(resolvedTarget, parent)).map((child) => `${parent}/${child}`),
+  );
+  return [...direct, ...nested];
+}
+
+// Supports the workspace forms "dir/*", "dir/**" and an exact folder path.
+export function matchesWorkspace(folder: string, patterns: string[]): boolean {
+  return patterns.some((raw) => {
+    const pattern = raw.replace(/^\.\//, '').replace(/\/$/, '');
+    if (pattern.endsWith('/**')) return folder.startsWith(`${pattern.slice(0, -3)}/`);
+    if (pattern.endsWith('/*')) return path.posix.dirname(folder) === pattern.slice(0, -2);
+    return folder === pattern;
+  });
 }
 
 export function detectWorkspacesAndServices(
@@ -28,6 +69,7 @@ export function detectWorkspacesAndServices(
 ): WorkspaceDetectionResult {
   const monorepoIndicators: string[] = [];
   const monorepoWorkspaces: string[] = [];
+  const declaredWorkspaces: string[] = [];
   const keyDirectories: string[] = [];
   const ecosystemManifests: string[] = [];
   let detectedSubpackagesCount = 0;
@@ -43,6 +85,7 @@ export function detectWorkspacesAndServices(
       .map((l) => l.replace(/^-\s*['"]?/, '').replace(/['"]?$/, '').trim());
     if (packageLines.length > 0) {
       monorepoWorkspaces.push(...packageLines);
+      declaredWorkspaces.push(...packageLines);
     }
   }
 
@@ -64,7 +107,7 @@ export function detectWorkspacesAndServices(
   const candidateWorkspaceDirs = ['apps', 'packages', 'services', 'libs', 'modules'];
   for (const wDir of candidateWorkspaceDirs) {
     const fullWDir = path.join(resolvedTarget, wDir);
-    if (fs.existsSync(fullWDir) && fs.statSync(fullWDir).isDirectory()) {
+    if (isDirectory(fullWDir)) {
       keyDirectories.push(wDir);
       if (!monorepoWorkspaces.includes(`${wDir}/*`)) {
         monorepoWorkspaces.push(`${wDir}/*`);
@@ -73,7 +116,7 @@ export function detectWorkspacesAndServices(
         const children = fs.readdirSync(fullWDir);
         for (const child of children) {
           const childPath = path.join(fullWDir, child);
-          if (fs.statSync(childPath).isDirectory()) {
+          if (isDirectory(childPath)) {
             if (
               fs.existsSync(path.join(childPath, 'package.json')) ||
               fs.existsSync(path.join(childPath, 'go.mod')) ||
@@ -109,7 +152,7 @@ export function detectWorkspacesAndServices(
       }
 
       const itemPath = path.join(resolvedTarget, item);
-      if (fs.existsSync(itemPath) && fs.statSync(itemPath).isDirectory()) {
+      if (isDirectory(itemPath)) {
         const subPathItem = (filename: string) => fs.existsSync(path.join(itemPath, filename));
 
         const subManifests: string[] = [];
@@ -270,6 +313,7 @@ export function detectWorkspacesAndServices(
   return {
     monorepoIndicators,
     monorepoWorkspaces,
+    declaredWorkspaces,
     keyDirectories,
     detectedSubpackagesCount,
     independentServices,

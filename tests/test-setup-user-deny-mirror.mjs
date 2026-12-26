@@ -34,8 +34,11 @@ const shown = await quietly(() =>
   offerUserDenyMirror({ ...base, interactive: true, askYesNo: yes.fn, home: yesHome }));
 assert.equal(yes.calls.length, 1);
 assert.match(shown.out, /deny rules/);
+assert.match(shown.out, /every project on this computer/);
+assert.match(shown.out, /nativ makes the change/);
 const written = JSON.parse(fs.readFileSync(settingsOf(yesHome), 'utf8'));
 assert.ok(written.permissions.deny.length > 0, 'deny rules added');
+assert.match(shown.out, /Added \d+ deny rules to .+\. Nothing else to do\./);
 
 // No, and anything other than an exact yes, change nothing.
 for (const answer of ['no', '', 'y', 'yes please']) {

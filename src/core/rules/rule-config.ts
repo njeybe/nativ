@@ -12,6 +12,8 @@ const fields: Record<RuleCheckName, string[]> = {
   'raw-sql': [],
   'db-tables': [],
   'design-tokens': [],
+  modules: [],
+  exports: [],
 };
 export const RULE_CHECKS = Object.keys(fields) as RuleCheckName[];
 

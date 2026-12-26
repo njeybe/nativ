@@ -3,6 +3,7 @@ import {
   assignableRoles, HUMAN_ONLY_COMMANDS, HUMAN_ONLY_OPTIONS, MCP_TOOLS, ROLE_TABLE,
 } from '../../modules/state/index.js';
 import type { CommandHandler, CommandRecord, GroupSpec, OptionSpec } from './types.js';
+import { EXPLAIN } from './plan.js';
 
 type Args = unknown[];
 export type Fn = (...a: Args) => unknown;
@@ -29,12 +30,14 @@ interface Def {
   description: string;
   options?: OptionSpec[];
   aliases?: string[];
+  replacedBy?: string;
+  aliasReplacedBy?: Record<string, string>;
   load: () => Promise<Fn>;
   roles?: string[];
 }
 
 // An option is human-only when the policy lists its command and long flag.
-function withPolicy(id: string, opt: OptionSpec): OptionSpec {
+export function withPolicy(id: string, opt: OptionSpec): OptionSpec {
   const flag = opt.flags.split(/[ ,]+/).find((f) => f.startsWith('--'));
   const command = id.replace('.', ' ');
   const listed = HUMAN_ONLY_OPTIONS.some((h) => h.command === command && h.flag === flag);
@@ -50,6 +53,8 @@ export function record(def: Def): CommandRecord {
       usage: def.usage,
       description: def.description,
       aliases: def.aliases,
+      replacedBy: def.replacedBy,
+      aliasReplacedBy: def.aliasReplacedBy,
       options: (def.options ?? []).map((o) => withPolicy(def.id, o)),
     },
     mcpTool: MCP_TOOLS[def.id] ?? null,
@@ -150,6 +155,12 @@ export const TASK_RECORDS: CommandRecord[] = [
       { flags: '--force', help: 'With --new-milestone, allow it while a planned milestone is still open' },
       { flags: '--verify-timeout <ms>', help: 'Gate time limit in ms, 1000 to 3600000', parser: INT },
       { flags: '--change <kind>', help: 'Change kind: breaking, feature, fix or internal' },
+      { flags: '--outcome <title>', help: 'What the customer or business gets, in plain words' },
+      { flags: '--expected <date>', help: 'Date the team gave, as YYYY-MM-DD; never computed' },
+      {
+        flags: '--milestone-outcome <name>',
+        help: 'Plain-words name of the new milestone (with --new-milestone)',
+      },
       SKIP_PLAN,
       { flags: '--json', help: 'Output the created task as JSON' },
     ],
@@ -203,6 +214,7 @@ export const TASK_RECORDS: CommandRecord[] = [
     description: 'Mark a task as completed (executes verification command unless --no-verify is passed)',
     options: [
       { flags: '-n, --notes <notes>', help: 'Completion notes or summary' },
+      { flags: '--result <sentence>', help: 'One plain sentence on what was achieved, in everyday words' },
       { flags: '--no-verify', help: 'Skip automated verification command execution' },
       { flags: '--no-wait', help: 'Return the check job id at once instead of waiting for the result' },
       { flags: '--timeout <ms>', help: 'Verification execution timeout in milliseconds', parser: INT },
@@ -220,7 +232,10 @@ export const TASK_RECORDS: CommandRecord[] = [
       });
     },
   }),
-  record({ id: 'task.verify', path: ['task', 'verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY }),
+  record({
+    id: 'task.verify', path: ['task', 'verify'], usage: 'verify [taskId] [targetDir]', ...TASK_VERIFY,
+    replacedBy: 'verify',
+  }),
   record({
     id: 'task.ask', path: ['task', 'ask'], usage: 'ask <taskId> <question> [targetDir]',
     description: 'Record a question on a task you are working on and wait for the answer',
@@ -266,10 +281,13 @@ export const TASK_RECORDS: CommandRecord[] = [
   record({
     id: 'task.block', path: ['task', 'block'], usage: 'block <taskId> [targetDir]',
     description: 'Mark a task as blocked with a required reason',
-    options: [{ flags: '-r, --reason <reason>', help: 'Reason why the task is blocked', required: true }],
+    options: [
+      { flags: '-r, --reason <reason>', help: 'Reason why the task is blocked', required: true },
+      { flags: '--problem <sentence>', help: 'What is not working yet, in everyday words' },
+    ],
     load: async () => {
       const { runTaskBlock } = await taskMod();
-      return (taskId, dir, o) => runTaskBlock(taskId as string, (o as any).reason, dir as string);
+      return (taskId, dir, o) => runTaskBlock(taskId as string, (o as any).reason, dir as string, (o as any).problem);
     },
   }),
   record({
@@ -283,6 +301,7 @@ export const TASK_RECORDS: CommandRecord[] = [
       },
       { flags: '-d, --details <details>', help: 'Detailed explanation of the blocker' },
       { flags: '-a, --affected <contracts>', help: 'Comma-separated affected contracts' },
+      EXPLAIN,
     ],
     load: async () => (await taskMod()).runTaskEscalate as Fn,
   }),

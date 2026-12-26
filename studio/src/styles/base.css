@@ -89,10 +89,7 @@ b,
 strong {
   font-weight: var(--weight-strong);
 }
-p,
-small,
-time,
-.muted {
+p, small, time {
   color: var(--soft);
 }
 p {
@@ -201,9 +198,7 @@ nav button[aria-current] {
   padding: 0 var(--space-3);
   font-weight: 560;
 }
-.source-menu i,
-.totals i,
-.history i {
+.source-menu i, .history i {
   width: 8px;
   height: 8px;
   display: inline-block;

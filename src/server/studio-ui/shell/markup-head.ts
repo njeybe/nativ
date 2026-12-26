@@ -25,6 +25,7 @@ export function markupHead(version: string, projectName: string, _projectHidden:
 <main class="page bento-main" id="main" tabindex="-1">
 <p class="banner" id="banner" role="alert" hidden>Studio lost contact with nativ. Retrying. <button class="btn small" id="banner-retry" type="button">Retry</button></p>
 <p class="banner" id="queue-banner" role="status" hidden><span id="queue-banner-text"></span></p>
+<p class="muted" id="legacy-note">This is the previous Studio. It still works and will be removed in a later release. Run nativ studio for the new one.</p>
 `;
 }
 

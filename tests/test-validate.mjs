@@ -121,6 +121,35 @@ try {
     }
   }
 
+  // Test 7: an open task may not target a path outside the project; a settled task is not judged
+  {
+    const escDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-validate-escape-'));
+    try {
+      fs.writeFileSync(path.join(escDir, 'package.json'), '{"name":"demo","version":"1.0.0"}', 'utf8');
+      await quietInit(escDir);
+      const task = (extra) => ({
+        id: 'task-1', title: 'T', description: 'T', status: 'pending', dependencies: [],
+        targetFiles: ['src/ok.ts'], ...extra,
+      });
+      const writePlan = (tasks) => {
+        const plan = { milestones: [{ id: 'm1', tasks }] };
+        fs.writeFileSync(path.join(escDir, '.ai', 'master_plan.json'), JSON.stringify(plan), 'utf8');
+      };
+      writePlan([task({ targetFiles: ['../outside.ts'] })]);
+      const open = validate(escDir);
+      assert.equal(open.code, 1, `an open task outside the project fails:\n${open.out}`);
+      assert.match(open.out, /Task task-1: Target file "\.\.\/outside\.ts" is outside the project/);
+
+      writePlan([task({ status: 'completed', targetFiles: ['../outside.ts'] })]);
+      const settled = validate(escDir);
+      assert.equal(settled.code, 0, `a settled task is not judged:\n${settled.out}`);
+      assert.doesNotMatch(settled.out, /outside the project/);
+      console.log('✔ Test 7: open tasks with paths outside the project fail, settled tasks pass');
+    } finally {
+      fs.rmSync(escDir, { recursive: true, force: true });
+    }
+  }
+
   console.log('\n🎉 ALL nativ validate TESTS PASSED!');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
