@@ -414,6 +414,30 @@ test.describe('Models states', () => {
   })
 })
 
+for (const size of sizes) {
+  test.describe(`no decoration behind the pages at ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } })
+
+    test('the ribbons stay hidden on every main page and on Needs you', async ({ page }) => {
+      await connectOwner(page)
+      for (const name of ['Overview', 'Agents', 'Tasks', 'Activity', 'Models', 'Settings']) {
+        await page.evaluate((hash) => (location.hash = 'page=' + hash), name)
+        await expect(page.locator('h1')).toHaveText(name)
+        await expect(page.locator('.ribbons')).toBeHidden()
+      }
+      await page.evaluate(() => (location.hash = 'page=Overview&requests=1'))
+      await expect(page.locator('.requests-page')).toBeVisible()
+      await expect(page.locator('.ribbons')).toBeHidden()
+    })
+
+    test('the ribbons stay hidden on a technical tool', async ({ page }) => {
+      await connectOwner(page)
+      await page.goto(host.address + '/#page=Settings&technical=runs')
+      await expect(page.locator('.ribbons')).toBeHidden()
+    })
+  })
+}
+
 const pages = ['Overview', 'Agents', 'Tasks', 'Activity', 'Models', 'Settings']
 const modes = ['owner', 'viewer', 'offline'] as const
 const widths = [1440, 820, 390, 320]

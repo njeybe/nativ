@@ -790,7 +790,7 @@
     margin-top: 8px;
   }
 }
-.live:has(.live-settings) .ribbons {
+.live .ribbons {
   display: none;
 }
 .live-settings kbd {
