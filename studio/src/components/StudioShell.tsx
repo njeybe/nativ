@@ -3,9 +3,7 @@ import { PanelLeft, Search, Check, ChevronDown } from 'lucide-react'
 import logo from '../wordmark.svg'
 import { pages, type Page } from '../pages'
 import { Settings } from './Settings'
-import type { DemoControls } from './settings/DemoStateSelect'
 import { AppearanceContext, useAppearance } from './settings/useAppearance'
-import { SettingsPage } from './settings/SettingsPage'
 import { SettingsButton } from './settings/SettingsButton'
 import { Navigation } from './Navigation'
 import { Ribbons } from './Ribbons'
@@ -20,14 +18,13 @@ interface Props {
   title?: string
   navigate: (page: Page) => void
   children: ReactNode
-  demo?: DemoControls & { initialSettings?: boolean }
   preferences?: (close: () => void) => ReactNode
   searchField?: ReactNode
   inspecting?: boolean
   stamp?: ReactNode
   plan?: ReactNode
   onSettings?: () => void
-  onFind?: () => void
+  onFind: () => void
 }
 
 // Typing in a field keeps its letters: the single-key shortcuts stand down.
@@ -49,7 +46,6 @@ export function StudioShell({
   title,
   navigate,
   children,
-  demo,
   preferences,
   searchField,
   inspecting,
@@ -58,10 +54,9 @@ export function StudioShell({
   onSettings,
   onFind,
 }: Props) {
-  const appearance = useAppearance(!!demo)
+  const appearance = useAppearance(false)
   const { dark, solid } = appearance
   const liveSettings = page === 'Settings'
-  const [showSettings, setShowSettings] = useState(demo?.initialSettings ?? false)
   const heading = useRef<HTMLHeadingElement>(null)
   const previous = useRef<{ scroll: number; focus: Element | null }>({ scroll: 0, focus: null })
   const [folded, setFolded] = useState(false)
@@ -96,60 +91,32 @@ export function StudioShell({
     requestAnimationFrame(restore)
   }, [liveSettings])
 
-  function toggleLive() {
+  function toggle() {
     if (liveSettings) returning.current = true
     else previous.current = { scroll: window.scrollY, focus: document.activeElement }
     onSettings?.()
   }
 
-  function toggleSettings() {
-    if (showSettings) {
-      setShowSettings(false)
-      requestAnimationFrame(restore)
-      return
-    }
-    previous.current = { scroll: window.scrollY, focus: document.activeElement }
-    setShowSettings(true)
-    window.scrollTo(0, 0)
-    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
-  }
-
-  function goTo(destination: Page) {
-    setShowSettings(false)
-    navigate(destination)
-  }
-
-  // The live app opens the finder; the demo keeps its page search.
-  function find() {
-    if (onFind) return onFind()
-    if (showSettings || !searchField) goTo('Tasks')
-    requestAnimationFrame(() => {
-      const input = document.getElementById('find')
-      input?.focus()
-      if (searchField && input instanceof HTMLInputElement) input.select()
-    })
-  }
   function focusTaskSearch() {
     const input = document.getElementById('find')
     if (!(input instanceof HTMLInputElement)) return
     input.focus()
     input.select()
   }
-  const inSettings = showSettings || liveSettings
-  const toggle = demo ? toggleSettings : toggleLive
+
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || document.querySelector('dialog[open]')) return
       const modifier = event.metaKey || event.ctrlKey
       if (modifier && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        find()
+        onFind()
       } else if (event.key === '/' && !modifier && page === 'Tasks' && !isTyping()) {
         event.preventDefault()
         focusTaskSearch()
       } else if (
-        (demo || onSettings) &&
-        ((modifier && event.key === ',') || (inSettings && event.key === 'Escape'))
+        onSettings &&
+        ((modifier && event.key === ',') || (liveSettings && event.key === 'Escape'))
       ) {
         event.preventDefault()
         toggle()
@@ -157,7 +124,7 @@ export function StudioShell({
     }
     addEventListener('keydown', shortcut)
     return () => removeEventListener('keydown', shortcut)
-  }, [navigate, searchField, demo, showSettings, liveSettings, onSettings, onFind, page])
+  }, [onFind, onSettings, liveSettings, page])
   const status = (
     <Button
       className="source-menu"
@@ -174,23 +141,21 @@ export function StudioShell({
     <div
       className={[
         'studio theme',
-        demo ? 'demo' : 'live',
+        'live',
         dark ? 'dark' : 'light',
         solid ? 'solid' : '',
         appearance.reduceMotion ? 'reduce-motion' : '',
-        showSettings || liveSettings ? 'in-settings' : '',
+        liveSettings ? 'in-settings' : '',
         folded ? 'folded' : '',
       ].join(' ')}
     >
-      {!demo && (
-        <style>{`
-          .live.in-settings .lens { display: none }
-          .live.reduce-motion *, .live.reduce-motion *::before, .live.reduce-motion *::after {
-            transition: none !important;
-            animation: none !important;
-          }
-        `}</style>
-      )}
+      <style>{`
+        .live.in-settings .lens { display: none }
+        .live.reduce-motion *, .live.reduce-motion *::before, .live.reduce-motion *::after {
+          transition: none !important;
+          animation: none !important;
+        }
+      `}</style>
       <Ribbons />
       <GlassContainer as="aside">
         <header>
@@ -206,12 +171,12 @@ export function StudioShell({
         <div className="stamp-side">{stamp}</div>
         <Navigation
           page={liveSettings ? 'Overview' : page}
-          navigate={goTo}
-          inactive={showSettings || liveSettings}
+          navigate={navigate}
+          inactive={liveSettings}
         />
         <div className="sidebar-bottom">
           {status}
-          <SettingsButton open={inSettings} toggle={toggle} />
+          <SettingsButton open={liveSettings} toggle={toggle} />
         </div>
       </GlassContainer>
       <main
@@ -226,12 +191,8 @@ export function StudioShell({
             dy = e.changedTouches[0].clientY - swipe.current.y
           swipe.current = null
           if (Math.abs(dx) <= 65 || Math.abs(dx) <= 1.7 * Math.abs(dy)) return
-          if (showSettings) {
-            if (dx > 0) toggleSettings()
-            return
-          }
           if (liveSettings) {
-            if (dx > 0) toggleLive()
+            if (dx > 0) toggle()
             return
           }
           const target = pages[pages.indexOf(page) + (dx > 0 ? -1 : 1)]
@@ -240,20 +201,20 @@ export function StudioShell({
       >
         <div className="top">
           <img src={logo} alt="nativ" />
-          <h1 ref={heading} tabIndex={showSettings || liveSettings ? -1 : undefined}>
-            {showSettings ? 'Settings' : (title ?? page)}
+          <h1 ref={heading} tabIndex={liveSettings ? -1 : undefined}>
+            {title ?? page}
           </h1>
-          {plan && !inSettings && <div className="plan-slot">{plan}</div>}
-          {inSettings && (
+          {plan && !liveSettings && <div className="plan-slot">{plan}</div>}
+          {liveSettings && (
             <Button className="settings-done" variant="glass" onClick={toggle}>
               <Check size={17} /> Done
             </Button>
           )}
-          <div className="flex" hidden={showSettings}>
+          <div className="flex">
             {status}
             <Button
               aria-keyshortcuts="Control+k Meta+k"
-              onClick={find}
+              onClick={onFind}
               className="search"
               variant="glass"
             >
@@ -261,21 +222,12 @@ export function StudioShell({
               <span>Find a page</span>
               <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
             </Button>
-            <SettingsButton mobile open={inSettings} toggle={toggle} />
+            <SettingsButton mobile open={liveSettings} toggle={toggle} />
           </div>
         </div>
         {stamp && <div className="stamp-main">{stamp}</div>}
-        {searchField && (
-          <div className="page-search" hidden={showSettings}>
-            {searchField}
-          </div>
-        )}
-        {showSettings && demo && <SettingsPage appearance={appearance} demo={demo} navigate={goTo} />}
-        {demo ? (
-          <div hidden={showSettings}>{children}</div>
-        ) : (
-          <AppearanceContext.Provider value={appearance}>{children}</AppearanceContext.Provider>
-        )}
+        {searchField && <div className="page-search">{searchField}</div>}
+        <AppearanceContext.Provider value={appearance}>{children}</AppearanceContext.Provider>
       </main>
       {settings && !inspecting && (
         <Settings
@@ -283,7 +235,6 @@ export function StudioShell({
           solid={solid}
           toggleGlass={appearance.setSolid}
           toggleTheme={(value) => appearance.setScheme(value ? 'Dark' : 'Light')}
-          demo={demo}
           close={() => setSettings(false)}
         >
           {appearance.warning && <small role="alert">{appearance.warning}</small>}
