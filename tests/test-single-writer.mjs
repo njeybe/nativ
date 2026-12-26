@@ -13,7 +13,8 @@ const STATE_MODULE = 'src/modules/state/';
 // Owners by state name; the state module itself may write anything.
 const OWNERS = {
   plan: ['src/modules/plan/plan-store.ts'],
-  escalations: ['src/modules/governance/escalation-store.ts'],
+  moduleMap: ['src/commands/plan-modules.ts'],
+  escalations:['src/modules/governance/escalation-store.ts'],
   config: ['src/modules/settings/settings-write.ts'],
   rulesBaseline: ['src/core/rules/rule-baseline.ts'],
   baselineHistory: ['src/core/rules/baseline-history.ts'],

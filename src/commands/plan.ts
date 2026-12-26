@@ -31,6 +31,8 @@ import { readAcceptanceMapArg } from '../modules/app/index.js';
 import type { FeatureMap } from '../modules/state/index.js';
 import type { AcceptanceMap, MasterPlan } from '../scanner/types.js';
 
+export { runPlanModules, runPlanSuggestModules } from './plan-modules.js';
+
 export interface PlanProposeOptions {
   reason?: string;
   task?: string;
