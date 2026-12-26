@@ -422,6 +422,9 @@ export async function fixture(options: Options = {}) {
     proofReads: 0,
     // Tasks whose acceptance map holds a review criterion, and the style rules still waiting.
     reviewTasks: [] as string[],
+    // Plain outcome the team wrote per task id, and for the active milestone; absent by default.
+    outcomes: {} as Record<string, { expectedAt?: string; problem?: string }>,
+    milestoneOutcome: null as { expectedAt?: string } | null,
     styleDecisions: [] as Record<string, unknown>[],
     // Explanation state per request record id; a record not listed has a current explanation.
     explanations: {} as Record<string, 'none' | 'stale'>,
@@ -733,6 +736,7 @@ export async function fixture(options: Options = {}) {
             name: 'Private project access',
             status: 'in_progress',
             progressPercentage: 40,
+            ...(state.milestoneOutcome ? { outcome: state.milestoneOutcome } : {}),
             tasks: tasks.map((t) => ({
               isAvailable: true,
               ...t,
@@ -743,6 +747,7 @@ export async function fixture(options: Options = {}) {
               ...(state.reviewTasks.includes(t.id)
                 ? { acceptanceMap: { criteria: { 'AC-01': { review: { by: 'owner' } } } } }
                 : {}),
+              ...(state.outcomes[t.id] ? { outcome: state.outcomes[t.id] } : {}),
             })),
           },
           {

@@ -28,6 +28,10 @@ const task = z.object({
   // The plain outcome the team wrote; null when none exists, never the technical title.
   outcomeTitle: text.nullable().optional(),
   outcomeResult: text.nullable().optional(),
+  // What is wrong when the task is blocked, in the team's words; null when none was written.
+  outcomeProblem: text.nullable().optional(),
+  // The finish date the team gave as YYYY-MM-DD; null when none was given or it is not a real date.
+  outcomeExpectedAt: text.nullable().optional(),
 })
 const lane = z.object({
   id: text,
@@ -144,6 +148,8 @@ export const snapshotSchema = z.object({
       completed: z.boolean(),
       archived: z.boolean(),
       outcomeName: text.nullable().optional(),
+      // The finish date the team gave for the milestone, or null.
+      outcomeExpectedAt: text.nullable().optional(),
     }),
   ),
   tasks: z.array(task),

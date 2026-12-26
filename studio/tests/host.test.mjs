@@ -1690,3 +1690,24 @@ test('the business report is read for the owner, with a checked period and zone'
   await f.signIn(false)
   assert.equal((await f.request('report?period=this-week')).status, 403)
 })
+
+test('a task and the active milestone show the date and problem the team gave, or null', async (t) => {
+  const f = await host(t)
+  await f.signIn(true)
+  const before = (await (await f.request('snapshot')).json()).snapshot
+  const blockedBefore = before.tasks.find((x) => x.id === 'task-89')
+  assert.equal(blockedBefore.outcomeExpectedAt, null)
+  assert.equal(blockedBefore.outcomeProblem, null)
+  assert.equal(before.milestones.find((m) => m.id === 'm2').outcomeExpectedAt, null)
+  f.state.outcomes['task-89'] = { expectedAt: '2027-01-15', problem: 'The storage owner has not replied.' }
+  f.state.outcomes['task-90'] = { expectedAt: '2027-02-30', problem: 'token=abc123 is in the log' }
+  f.state.milestoneOutcome = { expectedAt: '2027-03-31' }
+  const { snapshot } = await (await f.request('snapshot')).json()
+  const byId = Object.fromEntries(snapshot.tasks.map((x) => [x.id, x]))
+  assert.equal(byId['task-89'].outcomeExpectedAt, '2027-01-15')
+  assert.equal(byId['task-89'].outcomeProblem, 'The storage owner has not replied.')
+  assert.equal(byId['task-90'].outcomeExpectedAt, null)
+  assert.equal(byId['task-90'].outcomeProblem, null)
+  assert.equal(byId['task-87'].outcomeExpectedAt, null)
+  assert.equal(snapshot.milestones.find((m) => m.id === 'm2').outcomeExpectedAt, '2027-03-31')
+})
