@@ -15,6 +15,7 @@
         "src/core/caller.ts",
         "src/core/critical-list.ts",
         "src/core/doc-paths.ts",
+        "src/core/target-path.ts",
         "src/core/redact.ts",
         "src/core/env-files.ts",
         "src/core/roles.ts",
