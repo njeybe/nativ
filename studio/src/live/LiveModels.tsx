@@ -8,7 +8,6 @@ import {
   RotateCw,
   Search,
   Unplug,
-  UsersRound,
 } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -17,7 +16,8 @@ import { ListRow } from '../components/ui/ListRow'
 import { Skeleton } from '../components/ui/Skeleton'
 import { ApiError } from './client'
 import { openWeekReport, readWeek, type WeekState } from './overview/BusinessPanel'
-import { RoleGroup, jobOf, type RoleRow } from './models/RoleGroup'
+import { RoleGroup, type RoleRow } from './models/RoleGroup'
+import { jobOf } from './role-names'
 import { inheritedRoles, settingFor } from './summary'
 import type { Session } from './contract'
 import { goTo, type View } from './view'
@@ -195,7 +195,6 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
         </EmptyState>
       </Card>
     )
-  const canEdit = !offline && session.owner && session.canEdit
   const reason = accessReason(session, offline)
   const notice = reason && <ModelNotice reason={reason} refresh={refresh} />
   const open = (role: string) => view.open({ kind: 'model', role })
@@ -212,21 +211,6 @@ export function LiveModels({ view, session, query, clear, refresh }: Props) {
   return (
     <div className="dashboard model-board models">
       <div className="dashboard-meta">
-        <span>
-          <Clock3 size={16} />
-          Future runs only
-        </span>
-        {canEdit ? (
-          <span className="desktop-meta">
-            <UsersRound size={16} />
-            Project settings
-          </span>
-        ) : (
-          <span className="desktop-meta">
-            <Eye size={16} />
-            View only
-          </span>
-        )}
         {session.owner && (
           <Button variant="link" onClick={openProviders}>
             Manage providers

@@ -40,24 +40,22 @@
   font-size: var(--text-control);
   white-space: nowrap;
 }
+.model-board .dashboard-meta {
+  justify-content: flex-end;
+}
 .model-cost {
   grid-area: cost;
+  padding: 2rem var(--pad) 0;
 }
 .model-cost h2 {
   font-size: clamp(1.2rem, 1.9cqi, 1.5rem);
   letter-spacing: -0.02em;
-  padding-inline: var(--space-3);
 }
 .cost-line {
   min-height: 76px;
   border-top: 1px solid var(--divider);
-  padding-inline: var(--space-3);
   text-align: left;
 }
 .cost-error {
-  padding: var(--space-3);
-}
-.cost-error p,
-.model-cost > p {
-  padding-inline: var(--space-3);
+  padding-block: var(--space-3);
 }

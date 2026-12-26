@@ -48,7 +48,7 @@ test('roles show plain job words and keep unknown roles as recorded', () => {
   assert.equal(roleName('nativ:worker'), 'Builder')
   assert.equal(roleName('verifier'), 'Checker')
   assert.equal(roleName('main'), 'Project manager')
-  assert.equal(roleName('explorer'), 'explorer')
+  assert.equal(roleName('explorer'), 'Explorer')
   assert.equal(roleName(null), 'Not recorded')
 })
 

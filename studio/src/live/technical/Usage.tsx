@@ -52,7 +52,7 @@ export function Usage({ data, owner, offline }: Props) {
   return (
     <>
       <div className="technical-intro">
-        <span>Usage and cost estimates</span>
+        <span>Usage and cost estimates for this week</span>
         <span>Updated {stamp(data.at)}</span>
       </div>
       <div className="usage-grid">
@@ -92,7 +92,7 @@ export function Usage({ data, owner, offline }: Props) {
             This shows what the same usage would cost at API rates. A subscription isn’t billed per
             token. The estimate also covers cached text, which the token counts leave out.
           </p>
-          <p className="usage-note">Grouped by the day each task started.</p>
+          <p className="usage-note">Grouped by the day the cost arose.</p>
         </Card>
       </div>
     </>

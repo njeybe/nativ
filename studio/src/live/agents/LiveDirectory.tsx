@@ -6,7 +6,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { ListRow } from '../../components/ui/ListRow'
 import { MessageAgent, type Member } from './MessageAgent'
 import { tone } from '../tasks/TaskBoard'
-import { inheritedRoles, label } from '../summary'
+import { inheritedRoles } from '../summary'
+import { jobOf } from '../role-names'
 import type { Snapshot, Work } from '../contract'
 import type { View } from '../view'
 
@@ -14,22 +15,6 @@ interface Props {
   view: View
   query: string
   clear: () => void
-}
-
-// Plain job names and descriptions for the known roles; any other role keeps its label.
-const jobs: Record<string, { name: string; purpose: string }> = {
-  architect: { name: 'Architect', purpose: 'Designs the contracts the work must follow.' },
-  pm: { name: 'Project manager', purpose: 'Plans the order of work and checks progress.' },
-  main: { name: 'Project manager', purpose: 'Plans the order of work and checks progress.' },
-  worker: { name: 'Builder', purpose: 'Makes the changes for one task.' },
-  frontend: { name: 'Designer', purpose: 'Builds the screens and what people see.' },
-  backend: { name: 'Developer', purpose: 'Builds the data and server work.' },
-  verifier: { name: 'Checker', purpose: 'Checks finished work against its criteria.' },
-  qa: { name: 'Tester', purpose: 'Tries the work as a customer would.' },
-  'qa-tester': { name: 'Tester', purpose: 'Tries the work as a customer would.' },
-  explorer: { name: 'Explorer', purpose: 'Reports what already exists in the project.' },
-  researcher: { name: 'Researcher', purpose: 'Looks up information and reports what it finds.' },
-  documenter: { name: 'Writer', purpose: 'Updates the written guides after a milestone passes.' },
 }
 
 const order: Record<string, number> = { Working: 0, Checking: 0, Paused: 0, Waiting: 0, Finished: 1 }
@@ -69,7 +54,7 @@ function workLine(task: Work | undefined) {
 function memberFor(data: Snapshot, role: string, search: string): Member | undefined {
   const work = currentWork(data, role)
   const { text, lane } = statusWord(data, role)
-  const job = jobs[role] ?? { name: label(role), purpose: 'Job not reported' }
+  const job = jobOf(role)
   const line = workLine(work)
   const haystack = [job.name, line, text].join(' ').toLowerCase()
   if (search && !haystack.includes(search)) return undefined

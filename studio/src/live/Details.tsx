@@ -12,9 +12,14 @@ import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { RoleMark } from './RoleMark'
 import { label, stamp } from './summary'
-import type { InspectorTab, Panel, View } from './view'
+import { goTo, type InspectorTab, type Panel, type TechnicalTool, type View } from './view'
 
 type Refresh = () => Promise<unknown>
+
+// Each link opens the matching Settings → Technical tool.
+function openTool(technical: TechnicalTool) {
+  goTo({ page: 'Settings', tasksTab: 'board', filter: 'All', technical, stack: [] })
+}
 
 function TaskControls({ task, refresh }: { task: Work; refresh: Refresh }) {
   const { busy, send, notice } = useControl(refresh)
@@ -99,6 +104,17 @@ export function Details({ panel, view, owner, refresh, onTabChange }: DetailsPro
           {task.milestone} · {task.id}
         </small>
       )}
+      <nav className="technical-links" aria-label="Technical details">
+        <Button variant="link" onClick={() => openTool('runs')}>
+          Runs
+        </Button>
+        <Button variant="link" onClick={() => openTool('worktrees')}>
+          Changes
+        </Button>
+        <Button variant="link" onClick={() => openTool('worktrees')}>
+          Worktree
+        </Button>
+      </nav>
       <Tabs
         key={[panel.kind, panel.id, taskId].join('/')}
         value={panel.tab ?? 'overview'}

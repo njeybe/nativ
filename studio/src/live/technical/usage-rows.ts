@@ -1,3 +1,5 @@
+import { jobOf } from '../role-names.ts'
+
 export type UsageView = 'Day' | 'Model' | 'Role'
 
 export interface UsageCounts {
@@ -38,23 +40,12 @@ interface Labelled {
   counts: UsageCounts
 }
 
-// The same plain words the agents list uses for each job.
-const jobs: Record<string, string> = {
-  architect: 'Architect',
-  main: 'Project manager',
-  pm: 'Project manager',
-  worker: 'Builder',
-  verifier: 'Checker',
-  documenter: 'Writer',
-}
-
 const wholeNumber = new Intl.NumberFormat('en-US')
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
 export function roleName(role: string | null) {
   if (!role) return 'Not recorded'
-  const key = role.replace(/^nativ:/, '')
-  return jobs[key] ?? key
+  return jobOf(role.replace(/^nativ:/, '')).name
 }
 
 export function dayName(day: string) {

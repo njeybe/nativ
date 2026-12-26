@@ -73,7 +73,7 @@ function PendingChanges({ branch }: { branch: string }) {
       {result && !result.hasChanges && <EmptyState title="No changes yet" />}
       {result?.hasChanges && (
         <>
-          <p>{result.filesChanged.length} files changed on this branch.</p>
+          <p>{fileCountLabel(result.filesChanged.length)} changed on this branch.</p>
           <details>
             <summary>View pending changes</summary>
             {result.diff ? (
@@ -287,6 +287,10 @@ function TranscriptButton({
       )}
     </>
   )
+}
+
+function fileCountLabel(count: number) {
+  return `${count} ${count === 1 ? 'file' : 'files'}`
 }
 
 function countLabel(count: number) {

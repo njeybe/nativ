@@ -139,7 +139,7 @@ test('every worktree row opens something and a branch-only row opens its changes
     }
     if (title === 'feature/notes') {
       await expect(dialog).toHaveAccessibleName('feature/notes')
-      await expect(dialog).toContainText('1 files changed on this branch.')
+      await expect(dialog).toContainText('1 file changed on this branch.')
       await expect(dialog).toContainText('+branch notes')
     }
     await page.keyboard.press('Escape')

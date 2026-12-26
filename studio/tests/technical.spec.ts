@@ -412,7 +412,7 @@ test('a branch-only worktree loads its own changes and can retry in place', asyn
   await expect(dialog.getByRole('alert')).toContainText('Could not load changes')
   host.state.failing.clear()
   await dialog.getByRole('button', { name: 'Retry' }).click()
-  await expect(dialog).toContainText('1 files changed on this branch.')
+  await expect(dialog).toContainText('1 file changed on this branch.')
   await expect(dialog).toContainText('+branch notes')
   expect(host.state.detailReads.at(-1)).toBe('worktrees/diff?branch=feature%2Fnotes')
   await page.keyboard.press('Escape')

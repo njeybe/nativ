@@ -114,6 +114,7 @@ button.update-row:hover {
   display: grid;
   justify-items: end;
   gap: 4px;
+  padding-bottom: var(--space-2);
   text-align: right;
 }
 
