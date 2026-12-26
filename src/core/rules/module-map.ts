@@ -40,8 +40,9 @@ function unknownFields(value: Record<string, unknown>, allowed: string[], path: 
 }
 
 function isSafePath(entry: string): boolean {
-  if (entry.trim() === '' || entry.startsWith('/') || /^[A-Za-z]:/.test(entry)) return false;
-  return !normalizeSlashes(entry).split('/').includes('..');
+  const normal = normalizeSlashes(entry);
+  if (normal.trim() === '' || normal.startsWith('/') || /^[A-Za-z]:/.test(normal)) return false;
+  return !normal.split('/').includes('..');
 }
 
 function isExportName(entry: string): boolean {

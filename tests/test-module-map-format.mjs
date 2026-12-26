@@ -41,6 +41,24 @@ assert.deepEqual(broken((m) => { m.modules.models.owns = ['/etc/**']; }), [
 assert.deepEqual(broken((m) => { m.modules.models.owns = ['../x/**']; }), [
   'moduleMap.modules.models.owns[0]',
 ]);
+// Absolute paths are refused however their slashes are written
+const absolute = ['\\\\server\\share', '\\etc', 'C:\\x', 'C:x', '//server/share'];
+for (const bad of absolute) {
+  assert.deepEqual(broken((m) => { m.modules.models.owns = [bad]; }), [
+    'moduleMap.modules.models.owns[0]',
+  ], bad);
+  assert.deepEqual(broken((m) => { m.modules.app.except = [bad]; }), [
+    'moduleMap.modules.app.except[0]',
+  ], bad);
+  assert.deepEqual(broken((m) => { m.modules.app.entry = [bad]; }), [
+    'moduleMap.modules.app.entry[0]',
+  ], bad);
+}
+// A relative path written with backslashes is allowed and owns the same files
+const backslash = valid();
+backslash.modules.models.owns = ['src\\models\\**'];
+assert.deepEqual(checkModuleMap(backslash), []);
+assert.equal(moduleOf(backslash, 'src/models/user.ts'), 'models');
 assert.deepEqual(broken((m) => { m.modules.app.mayImport = ['nope']; }), [
   'moduleMap.modules.app.mayImport[0]',
 ]);
