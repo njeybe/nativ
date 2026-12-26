@@ -66,7 +66,7 @@ for (const size of sizes) {
       await refresh(page)
       const notice = page.locator('.connection-notice')
       await expect(notice).toContainText('Can’t reach Studio.')
-      await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
+      await expect(notice).toContainText('Updated less than a minute ago. Changes are paused.')
       await expect(page.locator('.business-panel')).toContainText('The cost is not available here.')
       await expectNoDemo(page)
       await page.unroute(snapshot)
@@ -96,8 +96,8 @@ for (const size of sizes) {
       host.state.offline = true
       await refresh(page)
       const notice = page.locator('.connection-notice')
-      await expect(notice).toContainText('Studio can’t reach nativ Core.')
-      await expect(notice).toContainText('Snapshot from less than a minute ago. Changes are paused.')
+      await expect(notice).toContainText('Studio can’t reach nativ on this computer.')
+      await expect(notice).toContainText('Updated less than a minute ago. Changes are paused.')
       await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
       await expectNoDemo(page)
       host.state.offline = false
@@ -110,7 +110,7 @@ for (const size of sizes) {
       await forgetSnapshot(page)
       host.state.offline = true
       await page.reload()
-      await expect(page.locator('.connect h1')).toHaveText('Studio can’t reach nativ Core.')
+      await expect(page.locator('.connect h1')).toHaveText('Studio can’t reach nativ on this computer.')
       await expect(page.locator('.connect')).toContainText(
         'No saved project in this browser. Changes are paused.',
       )
@@ -154,12 +154,12 @@ for (const size of sizes) {
       await connect(page)
       await reply(page, 503, 'core-incompatible')
       await refresh(page)
-      await expect(page.locator('.connect h1')).toHaveText('Core changed while Studio was open.')
+      await expect(page.locator('.connect h1')).toHaveText('nativ changed while Studio was open.')
       await expect(page.locator('.connect')).toContainText(
-        'This version of Studio can’t work with the new Core. Changes are paused.',
+        'This version of Studio can’t work with the new nativ. Changes are paused.',
       )
       await expect(page.locator('.connect')).toContainText(
-        'On this computer, restart nativ studio with the version of nativ that runs Core.',
+        'On this computer, restart nativ studio with the version of nativ that is running.',
       )
       await expect(page.getByRole('navigation')).toHaveCount(0)
       await expect(page.locator('.connect button')).toHaveCount(0)
@@ -234,9 +234,9 @@ test('the age line follows the saved time and uses the date for a skewed clock',
   await page.route(snapshot, (route) => route.abort())
   const minute = 60000
   const cases: [number, string][] = [
-    [-12 * minute, 'Snapshot from 12 min ago. Changes are paused.'],
-    [-3 * 60 * minute, 'Snapshot from 3 hours ago. Changes are paused.'],
-    [-2 * 24 * 60 * minute, 'Snapshot from 2 days ago. Changes are paused.'],
+    [-12 * minute, 'Updated 12 min ago. Changes are paused.'],
+    [-3 * 60 * minute, 'Updated 3 hours ago. Changes are paused.'],
+    [-2 * 24 * 60 * minute, 'Updated 2 days ago. Changes are paused.'],
   ]
   for (const [offset, text] of cases) {
     await saveAt(page, now + offset)
@@ -258,7 +258,7 @@ test('the age line updates each minute', async ({ page }) => {
   const notice = page.locator('.connection-notice')
   await expect(notice).toContainText('less than a minute ago')
   await page.clock.fastForward('02:30')
-  await expect(notice).toContainText('Snapshot from 2 min ago')
+  await expect(notice).toContainText('Updated 2 min ago')
 })
 
 test('Reload Studio clears an old shell cache before it reloads', async ({ page }) => {
@@ -283,8 +283,8 @@ test.describe('Tasks board states', () => {
   test('an archived milestone with no tasks offers every task again', async ({ page }) => {
     await connect(page)
     await page.goto(host.address + '/#page=Tasks&milestone=m1')
-    await expect(page.getByText('Milestone archived')).toBeVisible()
-    await expect(page.getByText('No tasks from this milestone are in the snapshot.')).toBeVisible()
+    await expect(page.getByText('This goal is closed')).toBeVisible()
+    await expect(page.getByText('There are no tasks from this goal to show.')).toBeVisible()
     await page.getByRole('button', { name: 'Show all tasks' }).click()
     await expect(page.locator('.task-entry .line').first()).toBeVisible()
   })

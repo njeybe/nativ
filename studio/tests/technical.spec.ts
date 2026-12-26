@@ -230,7 +230,7 @@ test('offline shows the last update and changes are paused', async ({ page }) =>
   host.state.offline = true
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
   const notice = page.getByRole('alert').filter({ hasText: 'Showing the last update' })
-  await expect(notice).toContainText('Studio can’t reach nativ Core.')
+  await expect(notice).toContainText('Studio can’t reach nativ on this computer.')
   await expect(notice).toContainText('Changes are paused.')
 })
 

@@ -60,8 +60,8 @@ export function LiveTasks({ view, filter, milestone, tab, query, setQuery, onCha
   function empty() {
     if (selected?.archived && !tasks.length) {
       return (
-        <EmptyState icon={<Archive />} title="Milestone archived">
-          <p>No tasks from this milestone are in the snapshot.</p>
+        <EmptyState icon={<Archive />} title="This goal is closed">
+          <p>There are no tasks from this goal to show.</p>
           <Button variant="secondary" onClick={showAll}>
             Show all tasks
           </Button>

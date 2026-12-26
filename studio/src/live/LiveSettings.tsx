@@ -31,7 +31,7 @@ export function LiveSettings({ session, offline }: Props) {
         <h2>{session.snapshot.project}</h2>
         <div className="settings-rows">
           <ListRow
-            description="Worktrees, code changes, logs, benchmarks and provider access."
+            description="Code copies, code changes, logs, benchmarks and provider access."
             trailing={<Terminal size={18} aria-hidden="true" />}
             onClick={() =>
               goTo({ page: 'Settings', tasksTab: 'board', filter: 'All', technical: 'list', stack: [] })

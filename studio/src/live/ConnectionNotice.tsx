@@ -6,7 +6,7 @@ import { stamp } from './summary'
 
 export const headlines = {
   host: 'Can’t reach Studio.',
-  core: 'Studio can’t reach nativ Core.',
+  core: 'Studio can’t reach nativ on this computer.',
   unknown: 'Couldn’t load the project.',
 }
 
@@ -25,8 +25,8 @@ export function age(at: number, now: number) {
 
 export function snapshotAge(at: number, now: number) {
   const text = age(at, now)
-  if (!text) return 'Snapshot from ' + stamp(at) + '. Changes are paused.'
-  return 'Snapshot from ' + text + ' ago. Changes are paused.'
+  if (!text) return 'Updated on ' + stamp(at) + '. Changes are paused.'
+  return 'Updated ' + text + ' ago. Changes are paused.'
 }
 
 function useMinute() {
