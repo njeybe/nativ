@@ -24,6 +24,7 @@ process.env.NATIV_PROVIDER_CHILD = '1';
 (await import('../dist/modules/contracts/index.js')).registerContractUndo();
 
 const PLAN_TEMP = /^master_plan\.json\..+\.tmp$/;
+const PLAN_AND_ESCALATION_TEMP = /^(master_plan|escalation)\.json\..+\.tmp$/;
 const STALE = '2026-01-01T00:00:00.000Z';
 const dirs = [];
 process.on('exit', () => {
@@ -52,11 +53,11 @@ function gitProject() {
   return dir;
 }
 
-// Makes plan temp files fail as on a full disk while fn runs; the real write comes back in finally.
-async function withFullDisk(fn) {
+// Makes temp files matching pattern fail like a full disk while fn runs; writes come back in finally.
+async function withFullDisk(fn, pattern = PLAN_TEMP) {
   const real = fs.writeFileSync;
   fs.writeFileSync = function writeFileSync(file, ...rest) {
-    if (!PLAN_TEMP.test(path.basename(String(file)))) return real.call(this, file, ...rest);
+    if (!pattern.test(path.basename(String(file)))) return real.call(this, file, ...rest);
     throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
   };
   try {
@@ -67,8 +68,8 @@ async function withFullDisk(fn) {
 }
 
 // Runs a plan save on a full disk and returns the message of the PlanSaveError it throws.
-async function saveMessageOnFullDisk(fn) {
-  const err = await withFullDisk(fn).then(() => null, (e) => e);
+async function saveMessageOnFullDisk(fn, pattern = PLAN_TEMP) {
+  const err = await withFullDisk(fn, pattern).then(() => null, (e) => e);
   assert.ok(err instanceof PlanSaveError, `expected PlanSaveError, got ${err}`);
   assert.match(err.message, /ENOSPC/);
   return err.message;
@@ -83,6 +84,10 @@ const planPath = (dir) => path.join(dir, '.ai', 'master_plan.json');
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const taskOf = (dir, taskId) => readJson(planPath(dir)).milestones[0].tasks.find((t) => t.id === taskId);
 const escalationsOf = (dir) => readJson(path.join(dir, '.ai', 'escalation.json')).escalations;
+const escalationCountOf = (dir) => {
+  const file = path.join(dir, '.ai', 'escalation.json');
+  return fs.existsSync(file) ? escalationsOf(dir).length : 0;
+};
 
 function writePlan(dir, tasks) {
   fs.mkdirSync(path.join(dir, '.ai'), { recursive: true });
@@ -115,6 +120,23 @@ async function breakerNamesTheBlockToRun() {
   assert.equal(taskOf(dir, 'task-1').status, 'in_progress');
   await runBlock(dir, 'task-1', 'Circuit breaker tripped');
   assert.equal(taskOf(dir, 'task-1').status, 'blocked');
+}
+
+// Both temp files cannot be written: the trip must not claim an escalation, and a working disk files one.
+async function breakerSaysNoEscalationWasRecorded() {
+  const dir = gitProject();
+  writePlan(dir, [{ ...TASK }]);
+  const trip = () => CircuitBreaker.recordGuardViolation(dir, 'task-1', RULE, CONTEXT);
+  trip();
+  trip();
+  const message = await saveMessageOnFullDisk(trip, PLAN_AND_ESCALATION_TEMP);
+  assert.ok(!message.includes('was escalated'), message);
+  assert.ok(message.includes('nativ task escalate task-1 --details "<why>"'), message);
+  assert.equal(escalationCountOf(dir), 0, 'no escalation is stored');
+  const input = { taskId: 'task-1', root: dir, details: 'Needs an owner decision', affected: 'a.txt' };
+  await escalateTask(input, { contractsBase: dir });
+  assert.equal(taskOf(dir, 'task-1').status, 'blocked');
+  assert.equal(escalationsOf(dir).length, 1, 'exactly one escalation');
 }
 
 // The escalation is filed, then the plan save fails; the task is still in progress.
@@ -263,6 +285,7 @@ async function test(name, fn) {
 }
 
 await test('the breaker names the block to run', breakerNamesTheBlockToRun);
+await test('the breaker says when no escalation was recorded', breakerSaysNoEscalationWasRecorded);
 await test('the escalation names the block to run', escalateNamesTheBlockToRun);
 await test('triage names the start and the rejection to run', triageNamesTheStartAndTheRejection);
 await test('the Studio approval names the start and the rejection to run', studioApprovalNamesTheStartAndTheRejection);
