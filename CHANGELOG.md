@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- A plan change that could not be saved, for example on a full disk, is no longer reported as done. The command exits with an error and the reason, writes no event and can be run again (#166)
+
 ## 3.10.0 - 2026-12-27
 
 ### Added

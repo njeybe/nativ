@@ -8,7 +8,7 @@ import {
   RuleEvaluationResult,
 } from '../modules/governance/index.js';
 import { EscalationRecord, EscalationType, isSubagentType, SubagentType } from '../scanner/types.js';
-import { withPlanLockSync } from '../core/lock-manager.js';
+import { PlanSaveError, withPlanLockSync } from '../core/lock-manager.js';
 import { recordCircuitBreakerTrip } from '../core/telemetry.js';
 import { isSettled } from '../core/plan-status.js';
 import { notifyHuman } from '../core/notify.js';
@@ -421,8 +421,9 @@ export class CircuitBreaker {
           }
         }
       });
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      // A block the plan could not hold must be reported; any other failure leaves the verdict standing.
+      if (err instanceof PlanSaveError) throw err;
     }
   }
 }

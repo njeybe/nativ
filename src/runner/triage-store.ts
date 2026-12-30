@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escalationNeedsOwner, escalationStore } from '../modules/governance/index.js';
 import { planStore } from '../modules/plan/index.js';
+import { PlanSaveError } from '../modules/state/index.js';
 import type { CandidatePatch, SelfHealingEscalationRecord } from '../modules/contracts/index.js';
 import type {
   HumanDecisionCard,
@@ -87,8 +88,9 @@ export function triageBlocker(root: string, escalationId: string): string | null
 
 /**
  * After an evaluation: unblocks the task and closes the escalation when a patch was auto-applied,
- * then stores the verdict on the escalation. Never throws; a bookkeeping failure must not hide an
- * applied patch.
+ * then stores the verdict on the escalation. Throws PlanSaveError when the applied patch leaves the
+ * task blocked because the plan could not be saved; any other bookkeeping failure is reported through
+ * `persisted: false`, so it never hides an applied patch.
  */
 export async function finalizeTriage(root: string, evaluation: TriageEvaluation): Promise<TriageFinalization> {
   let taskId: string | null = null;
@@ -142,7 +144,12 @@ export async function finalizeTriage(root: string, evaluation: TriageEvaluation)
         };
       }
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof PlanSaveError) {
+      const cause = err.cause instanceof Error ? err.cause.message : String(err.cause);
+      throw new PlanSaveError(err.cause, 'The contract patch was applied, but the task is still blocked because '
+        + `the plan could not be saved: ${cause}. Fix the cause and try again.`);
+    }
     // Reported through `persisted: false`.
   }
   return { taskId, unblockedTaskId, persisted };
