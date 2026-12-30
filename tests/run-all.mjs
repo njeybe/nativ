@@ -157,7 +157,7 @@ const TSX_SUITES = [
   'migrate-append-only', 'migrate-remove-atomic', 'migrate-trash-posix','migrate-exclude', 'doctor-external',
   'external-no-intree', 'db-diff-fk',
   'explain-writer',
-  'plan-store', 'plan-save-failure', 'plan-save-callers', 'plan-save-recovery',
+  'plan-store', 'plan-save-failure', 'plan-save-callers', 'plan-save-recovery', 'plan-save-retry',
   'plan-store-complete', 'escalation-store', 'explanations', 'settings-write', 'parts', 'part-gate',
   'explain-requests', 'explain-templates', 'task-outcome',
   'part-gate-all', 'parts-command', 'pm-scaffold', 'pm-score', 'canaries',

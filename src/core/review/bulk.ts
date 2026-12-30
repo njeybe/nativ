@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import { resolveState, statePath } from '../../modules/state/index.js';
 import path from 'node:path';
-import { withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
+import { PlanSaveError, withFileLockSync, writeJsonAtomicSync } from '../lock-manager.js';
 import { parseJsonLoose } from '../json-loose.js';
 import { resolvePerson } from '../identity.js';
 import { decideLearning, listLearnings, type Learning } from '../learnings.js';
 import { approvalBaseline, baselineReader, type BaselineReader } from '../lesson-history.js';
 import { decidePlanChange, isRefusal, listPlanChanges, type PlanChange } from '../plan-changes.js';
-import { appendDigest, listDigest, markSeen, type DigestResult } from '../review-digest.js';
+import {
+  appendDigest, listDigest, markSeen, type DigestEntry, type DigestResult,
+} from '../review-digest.js';
 import { undoDigestEntry } from './undo.js';
 import { planStore } from '../../modules/plan/index.js';
 import type { Decider } from '../decider.js';
@@ -120,7 +122,13 @@ function planBefore(root: string, c: PlanChange): Json {
 
 function approveChange(root: string, c: PlanChange, d: Decider): BulkItem | string {
   const before = planBefore(root, c);
-  const res = decidePlanChange(root, c.id, 'approved', { decider: d });
+  let res: ReturnType<typeof decidePlanChange>;
+  try {
+    res = decidePlanChange(root, c.id, 'approved', { decider: d });
+  } catch (err) {
+    if (!(err instanceof PlanSaveError)) throw err;
+    return err.message;
+  }
   if (isRefusal(res)) return res.message;
   const item = { kind: 'plan_change' as const, ref: c.id };
   const summary = `Approved: ${c.taskId} (${Object.keys(c.change).join(', ')})`;
@@ -159,6 +167,16 @@ export function bulkApprove(root: string, ids?: string[], opts: BulkOptions = {}
   return { batch, seenDigest, skipped };
 }
 
+/** A plan that cannot be saved fails only this item's undo, reported like a refusal. */
+function undoItem(root: string, digestId: string, by?: string): DigestResult<DigestEntry> {
+  try {
+    return undoDigestEntry(root, digestId, by);
+  } catch (err) {
+    if (!(err instanceof PlanSaveError)) throw err;
+    return { ok: false, code: 'PLAN_NOT_SAVED', error: err.message };
+  }
+}
+
 /** Reverts every item of a batch through the digest undo; refused after 10 minutes. */
 export function bulkUndo(root: string, batchId: string, opts: BulkOptions = {}): DigestResult<BulkUndo> {
   const now = opts.now ?? Date.now;
@@ -171,7 +189,7 @@ export function bulkUndo(root: string, batchId: string, opts: BulkOptions = {}):
   const undone: string[] = [];
   const failed: BulkSkip[] = [];
   for (const item of [...batch.items].reverse()) {
-    const res = undoDigestEntry(root, item.digestId, opts.by);
+    const res = undoItem(root, item.digestId, opts.by);
     if (res.ok) undone.push(item.ref);
     else failed.push({ kind: item.kind, ref: item.ref, reason: res.error });
   }

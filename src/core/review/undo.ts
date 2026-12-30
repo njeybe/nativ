@@ -127,11 +127,15 @@ function escalation(root: string, entry: DigestEntry, before: Json): string | nu
   return undoEscalation(root, entry.ref, (rec) => {
     const busy = taskBusy(root, rec.taskId);
     if (busy) return busy;
+    // Block first: a plan that cannot be saved throws before the contract is reverted,
+    // so the same undo can run again.
+    const blocked = blockTask(root, rec.taskId);
+    if (blocked) return blocked;
     const refusal = plain ? null : registry.contract!(root, before);
     if (refusal) return refusal;
     rec.status = 'pending_review';
     for (const k of ['resolutionNotes', 'resolvedAt']) delete rec[k];
-    return blockTask(root, rec.taskId);
+    return null;
   });
 }
 
