@@ -6,7 +6,11 @@ import { execFileSync } from 'node:child_process';
 import { testHome } from './test-home.mjs';
 import { addMerge } from '../../dist/modules/gate/index.js';
 import { resolveState } from '../../dist/modules/state/index.js';
+import { planStore } from '../../dist/modules/plan/index.js';
 import { checkCombined } from '../../dist/runner/combined-check.js';
+import { worktreeMerge } from '../../dist/runner/worktree-merge-action.js';
+import { startTask } from '../../dist/app/task-start.js';
+import { completeTask } from '../../dist/app/task-complete.js';
 import { runWorktreeCreate } from '../../dist/commands/worktree.js';
 import { mergeAgentWorktree, worktreeStart } from '../../dist/core/worktree-merge.js';
 
@@ -90,10 +94,10 @@ export function landTask(root, taskId, command, extra = {}) {
   addMerge(root, mergeRecord(taskId, { base, target, commit, command, ...extra }));
 }
 
-// The combined check of a task; the receiving branch defaults to HEAD.
-export function check(root, task, target = git(root, 'rev-parse', 'HEAD')) {
+// The combined check of a task; the receiving branch defaults to HEAD, and intoDir is its checkout.
+export function check(root, task, target = git(root, 'rev-parse', 'HEAD'), intoDir, progress) {
   const base = worktreeStart(root, branchOf(task.id));
-  return checkCombined(root, { task, base, target });
+  return checkCombined(root, { task, base, target, intoDir }, progress);
 }
 
 // Nothing moved: HEAD is the same, the folder is clean and no merge checkout is left behind.
@@ -104,4 +108,70 @@ export function assertClean(root, head) {
   const leftovers = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.startsWith('merge-')) : [];
   assert.deepEqual(leftovers, []);
   assert.doesNotMatch(git(root, 'worktree', 'list', '--porcelain'), /[\\/]merge-/);
+}
+
+export const EXIT_OK = 'process.exit(0);\n';
+export const headOf = (root) => git(root, 'rev-parse', 'HEAD');
+export const taskOf = (root, taskId) => planStore.findTask(planStore.readPlan(root), taskId).task;
+
+// A check that fails while the file exists.
+export const failsWhen = (file) => [
+  "import fs from 'node:fs';",
+  `if (fs.existsSync(${JSON.stringify(file)})) process.exit(1);`,
+  '',
+].join('\n');
+// A check that passes only while the file holds exactly this text.
+export const expectFile = (file, text) => [
+  "import fs from 'node:fs';",
+  `if (fs.readFileSync(${JSON.stringify(file)}, 'utf8') !== ${JSON.stringify(text)}) process.exit(1);`,
+  '',
+].join('\n');
+// A check that appends a line to a file outside the repository, so a test can count its runs.
+export const logScript = (file, text) => [
+  "import fs from 'node:fs';",
+  `fs.appendFileSync(${JSON.stringify(file)}, ${JSON.stringify(`${text}\n`)});`,
+  '',
+].join('\n');
+
+// The real start: claims the task as in progress, as `nativ task start` does.
+export async function start(root, taskId) {
+  const deps = { planCheck: () => null, queueOwnsLoop: () => false };
+  const res = await startTask({ taskId, root, skipPlanCheck: true }, deps);
+  assert.equal(res.ok, true, JSON.stringify(res));
+}
+
+// The real complete, run in the task's worktree with no isolation.
+export function complete(root, taskId) {
+  return completeTask({ taskId, root, isolation: 'none' });
+}
+
+// Creates the worktree, starts the task, writes its files and completes it, as an agent does.
+export async function finishTask(root, taskId, files) {
+  const dir = await createWorktree(root, taskId);
+  await start(root, taskId);
+  for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
+  const res = await complete(root, taskId);
+  assert.equal(res.ok, true, JSON.stringify(res));
+  return dir;
+}
+
+// The real merge in JSON mode: whether it failed, and the JSON it printed (a result or an error).
+export async function merge(root, taskId, options = {}) {
+  const outcome = await worktreeMerge(taskId, root, { json: true, ...options });
+  return { failed: outcome.failed, body: JSON.parse(outcome.lines.at(-1).text) };
+}
+
+// Makes plan saves fail as on a full disk while fn runs; the real writes come back afterwards.
+export async function withFullDisk(fn) {
+  const real = fs.writeFileSync;
+  fs.writeFileSync = function writeFileSync(file, ...rest) {
+    const name = path.basename(String(file));
+    if (!/^master_plan\.json\..+\.tmp$/.test(name)) return real.call(this, file, ...rest);
+    throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+  };
+  try {
+    return await fn();
+  } finally {
+    fs.writeFileSync = real;
+  }
 }

@@ -58,7 +58,7 @@ const refused = (err) => err instanceof WorktreeMergeError && err.workPreserved 
   const outcome = await check(root, task2);
   assert.equal(outcome.ok, true, JSON.stringify(outcome));
   assert.deepEqual(outcome.checks, [
-    { command: 'none', ok: true },
+    { command: 'verify phases', ok: true },
     { command: 'node check-2.mjs', taskId: 'task-2', ok: true },
     { command: 'node project.mjs', ok: true },
     { command: 'node check-1.mjs', taskId: 'task-1', ok: true },
@@ -296,6 +296,63 @@ async function checkedPass(name) {
   assert.equal(fs.existsSync(leftover), false);
   assertClean(root, head);
   console.log('  ok a merge folder left by a crash is removed before the check runs');
+}
+
+{
+  // The receiving checkout is a milestone branch in its own folder, not the project's main checkout.
+  const root = makeProject('into');
+  commitAll(root, 'base');
+  const task1 = makeTask('task-1', 'node check-1.mjs');
+  setPlan(root, [task1]);
+  await work(root, 'task-1', { 'check-1.mjs': failsWhen('blocker.txt') });
+  const mainHead = git(root, 'rev-parse', 'HEAD');
+  const into = path.join(testHome, 'into-milestone');
+  git(root, 'worktree', 'add', '-q', '-b', 'milestone', into, 'HEAD');
+  write(into, 'blocker.txt', 'added on the milestone\n');
+  const target = commitAll(into, 'change on the milestone');
+  const outcome = await check(root, task1, target, into);
+  assert.equal(outcome.kind, 'clash');
+  assert.equal(outcome.clash, 'other changes on milestone');
+  assertClean(root, mainHead);
+  console.log('  ok with a milestone checkout as the receiving branch, the clash names that branch');
+}
+
+{
+  const root = makeProject('phase-fails');
+  writeConfig(root, { verifyPhases: [{ name: 'lint', run: 'node lint.mjs' }] });
+  write(root, 'lint.mjs', 'process.exit(1);\n');
+  commitAll(root, 'base');
+  const task2 = makeTask('task-2', 'node check-2.mjs');
+  setPlan(root, [task2]);
+  await work(root, 'task-2', { 'check-2.mjs': EXIT_OK });
+  const head = git(root, 'rev-parse', 'HEAD');
+  const outcome = await check(root, task2, head);
+  assert.equal(outcome.kind, 'not_a_clash');
+  assert.equal(outcome.command, 'node lint.mjs');
+  assert.deepEqual(outcome.checks, [{ command: 'verify phases', ok: false }]);
+  assertClean(root, head);
+  console.log('  ok a failing phase is reported by its own command, under verify phases');
+}
+
+{
+  const root = makeProject('progress');
+  writeConfig(root, { checks: { project: ['node project.mjs'] } });
+  write(root, 'project.mjs', EXIT_OK);
+  commitAll(root, 'base');
+  const task2 = makeTask('task-2', 'node check-2.mjs');
+  setPlan(root, [makeTask('task-1', 'node check-1.mjs', { status: 'completed' }), task2]);
+  await work(root, 'task-1', { 'one.txt': '1\n', 'check-1.mjs': EXIT_OK });
+  await work(root, 'task-2', { 'two.txt': '2\n', 'check-2.mjs': EXIT_OK });
+  landTask(root, 'task-1', 'node check-1.mjs');
+  const calls = [];
+  const outcome = await check(root, task2, undefined, undefined, (command, merged) => calls.push([command, merged]));
+  assert.equal(outcome.ok, true, JSON.stringify(outcome));
+  assert.deepEqual(calls, [
+    ['node check-2.mjs', 1],
+    ['node project.mjs', 1],
+    ['node check-1.mjs', 1],
+  ]);
+  console.log('  ok each check is announced before it runs, with the number of merged tasks');
 }
 
 console.log('Combined check before a merge passed');

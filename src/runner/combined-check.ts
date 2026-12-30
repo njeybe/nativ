@@ -20,18 +20,30 @@ export interface CombinedRequest {
   base: string;
   /** The receiving branch's commit before the merge. */
   target: string;
+  /** The receiving checkout, such as a milestone worktree; the project root when not given. */
+  intoDir?: string;
 }
 
-export interface CombinedFailure {
+/** Told before each check: its command, and how many merged tasks the combined result holds. */
+export type CheckProgress = (command: string, merged: number) => void;
+
+export type FreshSide = 'agent branch' | 'receiving branch';
+
+interface FailureFields {
   ok: false;
-  kind: 'timeout' | 'not_a_clash' | 'clash';
   command: string;
   checks: MergeCheck[];
-  /** The merged task, or `other changes on <branch>`, that the merge clashed with. */
-  clash?: string;
   commit: string;
   result: VerificationResult;
 }
+
+export type CombinedFailure = (FailureFields & { kind: 'timeout' })
+  | (FailureFields & { kind: 'not_a_clash'; freshOn: FreshSide })
+  | (FailureFields & {
+    kind: 'clash';
+    /** The merged task, or `other changes on <branch>`, that the merge clashed with. */
+    clash: string;
+  });
 
 export type CombinedOutcome = { ok: true; commit: string; checks: MergeCheck[] } | CombinedFailure;
 
@@ -59,7 +71,14 @@ interface CombinedRun {
 }
 
 const LIST_BUFFER = 64 * 1024 * 1024;
+const PHASES_LABEL = 'verify phases';
 const branchOf = (taskId: string): string => `agent/task-${taskId}`;
+const labelOf = (spec: CheckSpec): string => (spec.kind === 'phases' ? PHASES_LABEL : spec.command);
+const freshSide = (spec: CheckSpec): FreshSide => (spec.kind === 'own' ? 'agent branch' : 'receiving branch');
+const receivingOf = (rootDir: string, req: CombinedRequest): string => req.intoDir ?? rootDir;
+
+// A failing phase names its own command; every other check names its command.
+const shownCommand = (f: Failed): string => (f.spec.kind === 'phases' ? f.result.command : f.spec.command);
 
 function gitRun(cwd: string, args: string[]) {
   return runSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: LIST_BUFFER });
@@ -73,9 +92,9 @@ function receivingBranch(rootDir: string): string | null {
   return res.stdout.trim();
 }
 
-function mergeMessage(rootDir: string, branch: string): string {
-  const into = receivingBranch(rootDir);
-  return into ? `Merge branch '${branch}' into ${into}` : `Merge branch '${branch}'`;
+function mergeMessage(into: string, branch: string): string {
+  const name = receivingBranch(into);
+  return name ? `Merge branch '${branch}' into ${name}` : `Merge branch '${branch}'`;
 }
 
 // One folder per merge, named after its task; the caller holds the merge lock, so none overlap.
@@ -204,15 +223,18 @@ async function runCheck(
 }
 
 function recordOf(spec: CheckSpec, ok: boolean): MergeCheck {
-  return spec.taskId ? { command: spec.command, taskId: spec.taskId, ok } : { command: spec.command, ok };
+  const command = labelOf(spec);
+  return spec.taskId ? { command, taskId: spec.taskId, ok } : { command, ok };
 }
 
-// Runs the checks in order and stops at the first failure.
+// Runs the checks in order, announces each one, and stops at the first failure.
 async function runAll(
   dir: string, rootDir: string, task: MasterPlanTask, specs: CheckSpec[], commit: string,
+  announce: (command: string) => void,
 ): Promise<CombinedRun> {
   const checks: MergeCheck[] = [];
   for (const spec of specs) {
+    announce(labelOf(spec));
     const result = await runCheck(dir, rootDir, spec, task);
     checks.push(recordOf(spec, result.success));
     if (!result.success) return { commit, checks, failed: { spec, result } };
@@ -240,7 +262,8 @@ async function failsAlone(rootDir: string, req: CombinedRequest, spec: CheckSpec
 async function probeFails(rootDir: string, req: CombinedRequest, commit: string, spec: CheckSpec): Promise<boolean> {
   const branch = branchOf(req.task.id);
   try {
-    return await withCombined(rootDir, commit, branch, mergeMessage(rootDir, branch), async (dir) => {
+    const message = mergeMessage(receivingOf(rootDir, req), branch);
+    return await withCombined(rootDir, commit, branch, message, async (dir) => {
       const result = await runCheck(dir, rootDir, spec, req.task);
       return !result.success;
     });
@@ -264,31 +287,36 @@ async function findClash(
     else lo = mid + 1;
   }
   if (lo < merged.length) return merged[lo].taskId;
-  return `other changes on ${receivingBranch(rootDir) ?? 'a detached HEAD'}`;
+  const name = receivingBranch(receivingOf(rootDir, req));
+  return `other changes on ${name ?? 'a detached HEAD'}`;
 }
 
 // Only a merged task's own check blames that task outright; any other failure needs the search.
 async function explain(
   rootDir: string, req: CombinedRequest, merged: MergeRecord[], f: Failed,
 ): Promise<CombinedFailure> {
-  const base = { ok: false as const, command: f.spec.command, checks: f.checks, commit: f.commit, result: f.result };
+  const base = { ok: false as const, command: shownCommand(f), checks: f.checks, commit: f.commit, result: f.result };
   if (isTimeout(f.result.error)) return { ...base, kind: 'timeout' };
-  if (await failsAlone(rootDir, req, f.spec)) return { ...base, kind: 'not_a_clash' };
+  if (await failsAlone(rootDir, req, f.spec)) return { ...base, kind: 'not_a_clash', freshOn: freshSide(f.spec) };
   if (f.spec.kind === 'merged' && f.spec.taskId) return { ...base, kind: 'clash', clash: f.spec.taskId };
   return { ...base, kind: 'clash', clash: await findClash(rootDir, req, merged, f.spec) };
 }
 
 /**
  * Merges the task's branch into the receiving branch in a temporary checkout and runs every check
- * there. Nothing moves: the caller merges the checked commit only when this passes.
+ * there. Nothing moves: the caller merges the checked commit only when this passes. `progress` is
+ * told before each check.
  */
-export async function checkCombined(rootDir: string, req: CombinedRequest): Promise<CombinedOutcome> {
+export async function checkCombined(
+  rootDir: string, req: CombinedRequest, progress?: CheckProgress,
+): Promise<CombinedOutcome> {
   const branch = branchOf(req.task.id);
   const merged = mergedSince(rootDir, req.base, req.target);
   const specs = checkList(rootDir, req.task, merged);
-  const message = mergeMessage(rootDir, branch);
+  const message = mergeMessage(receivingOf(rootDir, req), branch);
+  const announce = (command: string): void => progress?.(command, merged.length);
   const run = await withCombined(rootDir, req.target, branch, message, (dir, commit) =>
-    runAll(dir, rootDir, req.task, specs, commit));
+    runAll(dir, rootDir, req.task, specs, commit, announce));
   if (!run.failed) return { ok: true, commit: run.commit, checks: run.checks };
   return explain(rootDir, req, merged, { ...run.failed, commit: run.commit, checks: run.checks });
 }
