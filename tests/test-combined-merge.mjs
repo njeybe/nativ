@@ -11,6 +11,9 @@ import {
   makeProject, makeTask, merge, setPlan, start, taskOf, withFullDisk, write, writeConfig,
 } from './helpers/merge-fixture.mjs';
 
+// On Windows git may check a file out with CRLF line endings; compare it with LF only.
+const readText = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
 console.log('--- Combined check when a worktree merges ---');
 
 {
@@ -47,7 +50,7 @@ console.log('--- Combined check when a worktree merges ---');
   assertClean(root, head);
   assert.equal(taskOf(root, 'task-2').status, 'pending');
   assert.match(taskOf(root, 'task-2').notes, /It clashes with task-1/);
-  assert.match(fs.readFileSync(path.join(dir2, 'price.js'), 'utf8'), /getPrice/);
+  assert.match(readText(path.join(dir2, 'price.js')), /getPrice/);
 
   await start(root, 'task-2');
   write(dir2, 'total.js', "import { getPrice } from './price.js';\n"
@@ -232,7 +235,7 @@ async function clashingPair(name) {
   assert.ok(outcome.message.endsWith(said), outcome.message);
   assert.equal(taskOf(root, 'task-2').status, 'in_progress');
   assert.equal(taskOf(root, 'task-2').notes, '');
-  assert.equal(fs.readFileSync(path.join(dir, 'one.txt'), 'utf8'), '1\n');
+  assert.equal(readText(path.join(dir, 'one.txt')), '1\n');
   console.log('  ok a clash on a task still in progress is reported, and the plan does not change');
 }
 
