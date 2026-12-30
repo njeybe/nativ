@@ -84,11 +84,26 @@ export function loadPlan(planPath: string, options: { silent?: boolean; retries?
   return null;
 }
 
+/** A plan change that was not written; the message says so, in plain words. */
+export class PlanSaveError extends Error {
+  /** The cause's message, so a caller can name the cause in a message of its own. */
+  readonly reason: string;
+
+  constructor(cause: unknown, message?: string) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    const text = `The plan could not be saved, so this change was not made: ${reason}. Fix the cause and try again.`;
+    super(message ?? text, { cause });
+    this.name = 'PlanSaveError';
+    this.reason = reason;
+  }
+}
+
 /**
  * Atomically writes the plan file using a temp file rename with Windows EPERM/EBUSY resilience.
  * Creates a unique temp file to prevent rename collisions across threads/processes.
+ * Throws PlanSaveError when the plan is not written; the temp file is removed.
  */
-export function savePlan(planPath: string, plan: MasterPlan): boolean {
+function writePlanFile(planPath: string, plan: MasterPlan): void {
   const tmpPath = `${planPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
     plan.lastUpdated = new Date().toISOString();
@@ -120,10 +135,19 @@ export function savePlan(planPath: string, plan: MasterPlan): boolean {
       }
     }
 
+  } catch (err) {
+    fs.rmSync(tmpPath, { force: true });
+    throw new PlanSaveError(err);
+  }
+}
+
+/** Writes the plan file; prints the reason and returns false when it cannot be saved. */
+export function savePlan(planPath: string, plan: MasterPlan): boolean {
+  try {
+    writePlanFile(planPath, plan);
     return true;
   } catch (err: any) {
-    fs.rmSync(tmpPath, { force: true });
-    console.error(pc.red(`\n✖ Failed to save the plan: ${err.message}\n`));
+    console.error(pc.red(`\n✖ Failed to save the plan: ${err.cause.message}\n`));
     return false;
   }
 }
@@ -163,7 +187,7 @@ export async function withPlanLock<T>(
       const result = await mutator(plan, ctx);
 
       if (!aborted) {
-        savePlan(planPath, plan);
+        writePlanFile(planPath, plan);
       }
 
       return result;
@@ -292,7 +316,7 @@ export function withPlanLockSync<T>(
 
     const result = mutator(plan, ctx);
     if (!aborted) {
-      savePlan(planPath, plan);
+      writePlanFile(planPath, plan);
     }
     return result;
   } finally {
