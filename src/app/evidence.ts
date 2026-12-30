@@ -15,7 +15,8 @@ import { escalationStore } from '../modules/governance/index.js';
 import { checkContractDrift, loadContractDriftSettings, type DriftIssue } from '../modules/guards/index.js';
 import { findArchivedMilestoneId } from '../modules/plan/index.js';
 import {
-  artifactKey, currentProof, gapsFirst, loadProof, type ArtifactRecord, type ProofCriterion,
+  artifactKey, currentProof, gapsFirst, loadMerges, loadProof, type ArtifactRecord, type MergeCheck,
+  type MergeRecord, type ProofCriterion,
 } from '../modules/gate/index.js';
 import { describeOverrides, refused, withoutBookkeeping, type OverrideView, type Refused } from './task-shared.js';
 import { loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskSummary } from './risk.js';
@@ -73,6 +74,19 @@ export interface EvidenceCriterion extends Omit<ProofCriterion, 'artifacts'> {
   artifacts?: EvidenceArtifact[];
 }
 
+/** The combined check of the task's newest merge that ran one: the commit it ran on and what it found. */
+export interface EvidenceCombined {
+  commit: string;
+  /** The receiving branch's commit before the merge. */
+  target: string;
+  /** When the merge record was written. */
+  at: string;
+  outcome: 'merged' | 'clash';
+  checks: MergeCheck[];
+  /** What the work clashed with; set for a clash. */
+  clash?: string;
+}
+
 export interface EvidenceTask {
   id: string;
   title: string;
@@ -87,6 +101,8 @@ export interface EvidenceTask {
   verificationCommand: string;
   gate: EvidenceGate;
   overrides: OverrideView[];
+  /** The newest combined check of the task's merges; absent when no merge ran one. */
+  combined?: EvidenceCombined;
   scope: EvidenceScope;
   /** Writes the hooks denied or warned about, counted by rule and mode. */
   guardEvents: Array<{ rule: string; mode: string; count: number; paths?: string[] }>;
@@ -287,6 +303,26 @@ function costOf(telemetry: ReturnType<typeof loadTelemetry>, taskId: string): Ev
   return { actualUsd: actual, estimatedUsd: estimated, tokens, tokensEstimated: !reported, models: [...models].sort() };
 }
 
+// A merge record file that cannot be read stops the pack, so a missing record never reads as none.
+function mergesOf(root: string): MergeRecord[] | Refused {
+  try {
+    return loadMerges(root);
+  } catch (err) {
+    return refused('bad_merges', (err as Error).message);
+  }
+}
+
+// The task's newest merge that ran a combined check; merges without checks do not count.
+function combinedOf(merges: MergeRecord[], taskId: string): EvidenceCombined | undefined {
+  const newest = merges.filter((r) => r.taskId === taskId && r.checks !== undefined).at(-1);
+  if (!newest?.checks) return undefined;
+  return {
+    commit: newest.commit, target: newest.target, at: newest.at,
+    outcome: newest.outcome, checks: newest.checks,
+    ...(newest.clash ? { clash: newest.clash } : {}),
+  };
+}
+
 function driftOf(root: string, files: string[]): EvidenceTask['drift'] {
   const settings = loadContractDriftSettings(root);
   if (!settings.api && !settings.ui) return { checked: false, reason: 'The contracts and design parts are off.', issues: [] };
@@ -332,6 +368,8 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
   }
   const telemetry = loadTelemetry(statePath(state, 'telemetry'));
   const escalations = escalationStore.loadEscalationFile(root, plan.projectName).escalations;
+  const merges = mergesOf(root);
+  if (!Array.isArray(merges)) return merges;
 
   let branch: EvidencePack['branch'];
   if (input.base) {
@@ -345,6 +383,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
   for (const { task, milestoneId } of picked) {
     const mine = byTask.get(task.id) ?? [];
     const scope = await scopeOf(root, task, mine);
+    const combined = combinedOf(merges, task.id);
     const driftFiles = branch
       ? branch.changed.filter((f) => inTargets(f, task.targetFiles))
       : scope.changed;
@@ -361,6 +400,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
       verificationCommand: task.verificationCommand,
       gate: gateOf(mine),
       overrides: describeOverrides(task.overrides ?? [], verifyRunsOf(mine)),
+      ...(combined ? { combined } : {}),
       scope,
       guardEvents: guardEventsOf(telemetry, task.id),
       escalations: escalations.filter((e) => e.taskId === task.id).map((e) => ({
@@ -441,6 +481,24 @@ function costCell(c: EvidenceCost | null): string {
   return '-';
 }
 
+function combinedPassLine(c: EvidenceCombined): string {
+  const n = c.checks.length;
+  return `**Combined check**: passed on ${code(c.commit.slice(0, 12))} with the work merged before it: `
+    + `${n} check${n === 1 ? '' : 's'}.`;
+}
+
+// A clash stops at the check that failed, and the record names the work it clashed with.
+function combinedClashLine(c: EvidenceCombined): string {
+  const failed = c.checks.find((check) => !check.ok)?.command ?? 'an unnamed check';
+  const clashed = c.clash ?? 'an unnamed change';
+  return `**Combined check**: failed on ${code(c.commit.slice(0, 12))}: ${code(failed)}. `
+    + `It clashes with ${cell(clashed)}.`;
+}
+
+function combinedLine(c: EvidenceCombined): string {
+  return c.outcome === 'merged' ? combinedPassLine(c) : combinedClashLine(c);
+}
+
 const MAX_SHOWN_CASES = 5;
 
 function casesText(cases: string[]): string {
@@ -496,6 +554,7 @@ function taskSection(t: EvidenceTask): string[] {
     const by = o.by ? ` by ${o.by}` : '';
     out.push(`- ⚠️ Override: ${code(o.action)} at ${o.at}${by}. Lifted: ${o.lifted}. Gate after: ${o.gateAfter}.`);
   }
+  if (t.combined) out.push(combinedLine(t.combined));
   out.push('');
 
   const s = t.scope;
