@@ -12,6 +12,7 @@ import {
   startJob,
 } from './jobs.ts'
 import { checkedId, display, isRecord, projectData, text as textValue } from './project.ts'
+import { slowRequest, type SlowRequest } from './slow-request.ts'
 
 export type ActionInput = {
   core: Core
@@ -77,17 +78,36 @@ const unknownWrite = () => new HostError(504, 'Core did not answer in time.', 'c
 
 const isWriteRoute = (route: Route) => !route.startsWith('GET ')
 
+// fetch stops waiting for Core's headers after 300 seconds, so a longer limit goes over node:http.
+const FETCH_HEADER_LIMIT_MS = 300000
+
+// Reads the answer as slowRequest does: its status, and its body as JSON or null.
+async function fetchRequest(input: SlowRequest): Promise<Reply> {
+  const response = await fetch(input.url, {
+    method: input.method,
+    headers: input.headers,
+    body: input.body,
+    redirect: 'error',
+    signal: input.signal,
+  })
+  const parsed = await response.json().then((raw: unknown) => ({ raw }), () => null)
+  return { ok: response.ok, status: response.status, raw: parsed?.raw ?? null }
+}
+
 async function send(core: Core, route: Route, cookie: string, options: CallOptions): Promise<Reply> {
   const [method, full] = route.split(' ')
   const isWrite = isWriteRoute(route)
   const path = full.replace('/api/pipeline/', '') + (options.query ? '?' + options.query : '')
-  const response = await fetch(core.origin + '/api/pipeline/' + path, {
+  const limit = options.limit ?? 10000
+  const request: SlowRequest = {
+    url: core.origin + '/api/pipeline/' + path,
     method,
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    redirect: 'error',
-    signal: AbortSignal.timeout(options.limit ?? 10000),
-  }).catch((err: unknown) => {
+    signal: AbortSignal.timeout(limit),
+  }
+  const transport = limit > FETCH_HEADER_LIMIT_MS ? slowRequest : fetchRequest
+  const reply = await transport(request).catch((err: unknown) => {
     if (isWrite && !neverReached(err)) {
       reportWriteFault(route, err)
       throw unknownWrite()
@@ -95,9 +115,8 @@ async function send(core: Core, route: Route, cookie: string, options: CallOptio
     if (err instanceof Error && err.name === 'TimeoutError') throw unknownWrite()
     throw new HostError(503, 'Core is unavailable.', 'core-unavailable')
   })
-  const parsed = await response.json().then((raw: unknown) => ({ raw }), () => null)
-  if (!parsed && isWrite && response.ok) throw unknownWrite()
-  return { ok: response.ok, status: response.status, raw: parsed?.raw ?? null }
+  if (reply.raw === null && isWrite && reply.ok) throw unknownWrite()
+  return reply
 }
 
 // Core's own 5xx codes, each with its fixed text; only a 5xx without a known code is unavailable.

@@ -266,6 +266,14 @@ test('a remove refusal shows Core reason on the reply itself', async (t) => {
   assert.equal(reply.body.error, 'Uncommitted work is in the worktree.')
 })
 
+test('a merge that Core answers late is done, not failed, on the long-limit path', async (t) => {
+  const { f, request } = await signedHost(t)
+  f.state.slow['worktrees/action'] = 200
+  await request('POST', 'worktrees/action', { action: 'merge', taskId: 'task-86' })
+  const job = await settle(request, 'merge', 'task-86')
+  assert.deepEqual(job, { state: 'done', result: { message: 'merge task-86 done.' } })
+})
+
 test('a job poll without a job is unknown, and bad job queries are 400', async (t) => {
   const { request } = await signedHost(t)
   const none = await request('GET', 'jobs?kind=merge&subject=task-99')
@@ -415,6 +423,26 @@ test('a job with Core refusing the connection is failed', async (t) => {
   await brokenCore(t, f, 'providers/refresh', 'refused')
   await request('POST', 'providers/refresh', {})
   const job = await settle(request, 'refresh', 'all')
+  assert.deepEqual(job, { state: 'failed', message: 'Core is unavailable.' })
+})
+
+// The merge runs on the long-limit path, so its broken answers must be read the same way as fetch reads them.
+for (const fault of ['reset', 'half', 'text', 'redirect']) {
+  test(`a merge whose answer breaks (${fault}) is unknown, never failed`, async (t) => {
+    const { f, request } = await signedHost(t)
+    captureStderr(t)
+    await brokenCore(t, f, 'worktrees/action', fault)
+    await request('POST', 'worktrees/action', { action: 'merge', taskId: 'task-86' })
+    const job = await settle(request, 'merge', 'task-86')
+    assert.deepEqual(job, { state: 'unknown' })
+  })
+}
+
+test('a merge with Core refusing the connection is failed', async (t) => {
+  const { f, request } = await signedHost(t)
+  await brokenCore(t, f, 'worktrees/action', 'refused')
+  await request('POST', 'worktrees/action', { action: 'merge', taskId: 'task-86' })
+  const job = await settle(request, 'merge', 'task-86')
   assert.deepEqual(job, { state: 'failed', message: 'Core is unavailable.' })
 })
 
