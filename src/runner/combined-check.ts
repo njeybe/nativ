@@ -129,7 +129,9 @@ async function withTree<T>(
   await clearLeftover(rootDir, dir);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   try {
-    execText('git', ['worktree', 'add', '--detach', dir, commitish], { cwd: rootDir });
+    // LF whatever core.autocrlf says, as the clean copy is: the checks read exact bytes.
+    const args = ['-c', 'core.autocrlf=false', 'worktree', 'add', '--detach', dir, commitish];
+    execText('git', args, { cwd: rootDir });
     return await fn(dir);
   } finally {
     // The .ai link goes first, so the removal can never reach the project's real folder.
@@ -139,7 +141,9 @@ async function withTree<T>(
 }
 
 function mergeBranch(dir: string, branch: string, message: string): void {
-  const merge = gitRun(dir, ['merge', branch, '--no-edit', '-m', message]);
+  // The merged files get LF too, or the checks that read their bytes fail on Windows.
+  const args = ['-c', 'core.autocrlf=false', 'merge', branch, '--no-edit', '-m', message];
+  const merge = gitRun(dir, args);
   if (merge.status === 0) return;
   const out = `${merge.stdout ?? ''}${merge.stderr ?? ''}`.trim();
   if (gitRun(dir, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).status === 0) {
