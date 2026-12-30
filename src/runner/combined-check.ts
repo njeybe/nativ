@@ -12,6 +12,7 @@ import {
 } from '../modules/gate/index.js';
 import { planStore } from '../modules/plan/index.js';
 import { WorktreeMergeError } from '../core/worktree-merge.js';
+import { findClash } from './find-clash.js';
 
 /** The task being merged, and the two commits the merge goes between. */
 export interface CombinedRequest {
@@ -273,24 +274,6 @@ async function probeFails(rootDir: string, req: CombinedRequest, commit: string,
   }
 }
 
-// Binary search over the merged commits, oldest first: the first one whose merge fails names its task.
-async function findClash(
-  rootDir: string, req: CombinedRequest, merged: MergeRecord[], spec: CheckSpec,
-): Promise<string> {
-  if (merged.length === 1 && merged[0].commit === req.target) return merged[0].taskId;
-  let lo = 0;
-  // merged.length stands for the receiving branch itself, which already failed.
-  let hi = merged.length;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (await probeFails(rootDir, req, merged[mid].commit, spec)) hi = mid;
-    else lo = mid + 1;
-  }
-  if (lo < merged.length) return merged[lo].taskId;
-  const name = receivingBranch(receivingOf(rootDir, req));
-  return `other changes on ${name ?? 'a detached HEAD'}`;
-}
-
 // Only a merged task's own check blames that task outright; any other failure needs the search.
 async function explain(
   rootDir: string, req: CombinedRequest, merged: MergeRecord[], f: Failed,
@@ -299,7 +282,12 @@ async function explain(
   if (isTimeout(f.result.error)) return { ...base, kind: 'timeout' };
   if (await failsAlone(rootDir, req, f.spec)) return { ...base, kind: 'not_a_clash', freshOn: freshSide(f.spec) };
   if (f.spec.kind === 'merged' && f.spec.taskId) return { ...base, kind: 'clash', clash: f.spec.taskId };
-  return { ...base, kind: 'clash', clash: await findClash(rootDir, req, merged, f.spec) };
+  const probe = (commit: string): Promise<boolean> => probeFails(rootDir, req, commit, f.spec);
+  const branch = receivingBranch(receivingOf(rootDir, req));
+  const clash = await findClash({
+    root: rootDir, base: req.base, target: req.target, merged, probe, branch,
+  });
+  return { ...base, kind: 'clash', clash };
 }
 
 /**

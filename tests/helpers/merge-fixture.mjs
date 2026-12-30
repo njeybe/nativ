@@ -73,6 +73,19 @@ export async function createWorktree(root, taskId) {
   return created.worktreeDir;
 }
 
+// A milestone checkout: a branch in its own folder, started from HEAD as a milestone worktree is.
+export function openMilestone(root, name) {
+  const dir = path.join(testHome, name);
+  git(root, 'worktree', 'add', '-q', '-b', name, dir, 'HEAD');
+  return dir;
+}
+
+// A hand merge of a branch into the checked-out branch, as a person does it: no check runs.
+export function handMerge(root, branch) {
+  git(root, 'merge', '-q', '--no-edit', branch);
+  return git(root, 'rev-parse', 'HEAD');
+}
+
 // Commits the task's files on its own worktree branch.
 export async function work(root, taskId, files) {
   const dir = await createWorktree(root, taskId);

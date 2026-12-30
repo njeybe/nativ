@@ -39,7 +39,7 @@ const NODE_SUITES = [
   'rules-architecture',
   'rules-modules',
   'rules-baseline',
-  'baseline-shrink', 'baseline-shrink-worktree', 'merge-records', 'combined-check', 'combined-merge',
+  'baseline-shrink', 'baseline-shrink-worktree', 'merge-records', 'combined-check', 'combined-history', 'combined-merge',
   'combined-merge-blame', 'queue-combined-merge', 'supervisor-baseline-shrink',
   'rules-gate',
   'check-rules',

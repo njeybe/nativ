@@ -2,12 +2,13 @@ import { testHome } from './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mergeChecked } from '../dist/runner/checked-merge.js';
+import { mergeChecked, withMergeLock } from '../dist/runner/checked-merge.js';
+import { WorktreeMergeError } from '../dist/core/worktree-merge.js';
 import { loadMerges } from '../dist/modules/gate/index.js';
 import { worktreeMerge } from '../dist/runner/worktree-merge-action.js';
 import {
-  EXIT_OK, assertClean, commitAll, complete, createWorktree, failsWhen, finishTask, git, headOf, logScript, makeProject,
-  makeTask, merge, setPlan, start, taskOf, withFullDisk, write, writeConfig,
+  EXIT_OK, assertClean, branchOf, commitAll, complete, createWorktree, failsWhen, finishTask, git, headOf, logScript,
+  makeProject, makeTask, merge, setPlan, start, taskOf, withFullDisk, write, writeConfig,
 } from './helpers/merge-fixture.mjs';
 
 console.log('--- Combined check when a worktree merges ---');
@@ -258,6 +259,58 @@ async function clashingPair(name) {
   assert.equal(record.checks, undefined);
   assert.ok(git(root, 'rev-list', 'HEAD').split('\n').includes(record.commit));
   console.log('  ok --force merges without a check and still leaves a record');
+}
+
+{
+  // Every run commits to main, so each combined result is stale by the time it is checked.
+  const root = makeProject('kept-moving');
+  commitAll(root, 'base');
+  const runs = path.join(testHome, 'kept-moving-runs.log');
+  const flag = path.join(testHome, 'kept-moving-on.txt');
+  const mover = [
+    "import fs from 'node:fs';",
+    "import { execFileSync } from 'node:child_process';",
+    `if (fs.existsSync(${JSON.stringify(flag)})) {`,
+    `  fs.appendFileSync(${JSON.stringify(runs)}, 'run\\n');`,
+    "  execFileSync('git', ['commit', '--allow-empty', '-q', '-m', 'person commit during the check'],",
+    `    { cwd: ${JSON.stringify(root)} });`,
+    '}',
+    '',
+  ].join('\n');
+  setPlan(root, [
+    makeTask('task-1', 'node check-1.mjs', { status: 'pending' }),
+    makeTask('task-2', 'node mover.mjs', { status: 'pending' }),
+  ]);
+  await finishTask(root, 'task-1', { 'one.txt': '1\n', 'check-1.mjs': EXIT_OK });
+  const dir = await finishTask(root, 'task-2', { 'two.txt': '2\n', 'mover.mjs': mover });
+  assert.equal((await merge(root, 'task-1')).failed, false);
+  const landed = headOf(root);
+  fs.writeFileSync(flag, 'on\n');
+  const res = await merge(root, 'task-2');
+  assert.equal(res.failed, true);
+  assert.match(res.body.error, /main kept moving while the merge was checked\. Run the merge again\./);
+  assert.equal(fs.readFileSync(runs, 'utf8'), 'run\nrun\nrun\nrun\n', 'one run per attempt, four attempts in all');
+  assert.equal(git(root, 'rev-list', '--count', `${landed}..HEAD`), '4');
+  assert.equal(fs.existsSync(path.join(root, 'two.txt')), false);
+  assert.equal(taskOf(root, 'task-2').status, 'completed');
+  assert.equal(git(root, 'show', `${branchOf('task-2')}:two.txt`), '2');
+  assert.equal(fs.readFileSync(path.join(dir, 'two.txt'), 'utf8'), '2\n');
+  assertClean(root, headOf(root));
+  console.log('  ok a check that keeps moving the branch stops after four attempts and keeps the work');
+}
+
+{
+  // A merge that finds another merge running is refused at once, with the reason, and nothing moves.
+  const root = makeProject('locked');
+  commitAll(root, 'base');
+  const head = headOf(root);
+  const noRetries = { stale: 60_000, retries: 0 };
+  await withMergeLock(root, async () => {
+    await assert.rejects(withMergeLock(root, () => 'ran', noRetries), (err) => err instanceof WorktreeMergeError
+      && /Another merge in this project has been running/.test(err.message));
+  });
+  assertClean(root, head);
+  console.log('  ok a merge that finds the lock held is refused with the reason, and nothing moves');
 }
 
 console.log('Combined merge passed');
