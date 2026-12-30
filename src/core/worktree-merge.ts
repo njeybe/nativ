@@ -7,7 +7,7 @@ import {
   safeUnlinkWorktreeAiDirectory,
   safeUnlinkWorktreeNodeModules,
 } from './root-resolver.js';
-import { resolveState, worktreeDirFor } from '../modules/state/index.js';
+import { execText, resolveState, runSync, worktreeDirFor } from '../modules/state/index.js';
 
 export interface WorktreeMergeOutcome {
   merged: boolean;
@@ -130,4 +130,22 @@ export function mergeAgentWorktree(
       (pendingCommit ? ' (uncommitted agent work was committed first)' : '') +
       (cleanedUp ? '' : '; the worktree or branch could not be removed and was left in place'),
   };
+}
+
+// Git drops a branch's config section along with the branch, so the start commit lives there.
+const startKey = (branch: string): string => `branch.${branch}.nativStart`;
+
+/** Records the commit an agent branch started from; without one, the branch's current commit. */
+export function saveWorktreeStart(rootDir: string, branch: string, commit?: string): void {
+  const ref = `refs/heads/${branch}`;
+  const start = commit ?? execText('git', ['rev-parse', '--verify', ref], { cwd: rootDir }).trim();
+  execText('git', ['config', startKey(branch), start], { cwd: rootDir });
+}
+
+/** The commit a task's worktree started from, or null when none was recorded. */
+export function worktreeStart(rootDir: string, branch: string): string | null {
+  const res = runSync('git', ['config', '--get', startKey(branch)], { cwd: rootDir, encoding: 'utf8' });
+  if (res.status === 1) return null; // git exits 1 when the key is not set
+  if (res.status !== 0) throw new Error(`Could not read the start commit of ${branch}: ${res.stderr.trim()}`);
+  return res.stdout.trim();
 }

@@ -14,6 +14,7 @@ import {
   safeUnlinkWorktreeNodeModules,
 } from '../modules/state/index.js';
 import { planStore } from '../modules/plan/index.js';
+import { saveWorktreeStart } from '../core/worktree-merge.js';
 
 export { worktreeList, type WorktreeInfo } from './worktree-list.js';
 
@@ -192,6 +193,8 @@ export async function worktreeCreate(
       ? `git worktree add "${worktreeDir}" "${branchName}"`
       : `git worktree add "${worktreeDir}" -b "${branchName}"`;
     runGit(o, add, rootDir, options.json);
+    // A reused branch keeps the start commit it was first given.
+    if (!branchExists) saveWorktreeStart(rootDir, branchName);
     if (branchExists && !options.json) {
       o.log(pc.dim(`  Reused existing branch ${branchName} (its earlier commits are kept).`));
     }
