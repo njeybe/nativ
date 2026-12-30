@@ -1,4 +1,4 @@
-// A failed plan save leaves undo, answers and bulk review repeatable, and names what was not saved.
+// A failed plan save leaves undo, answers and bulk review repeatable.
 import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -160,35 +160,27 @@ function bulkFixture() {
   return dir;
 }
 
-// Only the save holding the second note fails: the first change is approved and batched.
-async function bulkKeepsWhatWasApproved() {
+// Only the save holding the second note fails: the approval stops with the reason, and a retry does the rest.
+async function bulkApprovalStopsWithTheReason() {
   const dir = bulkFixture();
   const approve = () => bulkApprove(dir, undefined, { by: 'Ann', now: () => START });
-  const res = await withFullDisk(approve, PLAN_TEMP, 'second note');
-  assert.deepEqual(res.batch.items.map((i) => i.ref), ['pc-01']);
-  assert.equal(res.skipped.length, 1, JSON.stringify(res.skipped));
-  assert.equal(res.skipped[0].ref, 'pc-02');
-  assert.match(res.skipped[0].reason, /could not be saved/);
-  const statuses = readJson(aiFile(dir, 'plan_changes.json')).changes.map((c) => c.status);
-  assert.deepEqual(statuses, ['approved', 'proposed']);
-  assert.equal(taskOf(dir, 't1').notes, 'first note');
+  const statuses = () => readJson(aiFile(dir, 'plan_changes.json')).changes.map((c) => c.status);
+  await assert.rejects(withFullDisk(approve, PLAN_TEMP, 'second note'), PlanSaveError);
+  assert.deepEqual(statuses(), ['approved', 'proposed']);
   assert.equal(taskOf(dir, 't2').notes, 'old');
+  assert.deepEqual(approve().batch.items.map((i) => i.ref), ['pc-02']);
+  assert.deepEqual(statuses(), ['approved', 'approved']);
 }
 
-// Every save fails during a bulk undo: each item is reported, and a retry on a working disk finishes.
-async function bulkUndoRunsAgainAfterFailedSave() {
+// The Studio shows an error only when the undo throws, so a failed save must not come back as a result.
+async function bulkUndoStopsWithTheReason() {
   const dir = bulkFixture();
   const batch = bulkApprove(dir, undefined, { by: 'Ann', now: () => START }).batch;
-  const undo = (offsetMs) => bulkUndo(dir, batch.id, { by: 'Ann', now: () => START + offsetMs });
-  const failed = await withFullDisk(() => undo(60_000));
-  assert.deepEqual(failed.value.undone, []);
-  assert.deepEqual(failed.value.failed.map((f) => f.ref), ['pc-02', 'pc-01']);
-  assert.match(failed.value.failed[0].reason, /could not be saved/);
-  const res = undo(61_000);
+  const undo = () => bulkUndo(dir, batch.id, { by: 'Ann', now: () => START + 60_000 });
+  await assert.rejects(withFullDisk(undo), PlanSaveError);
+  const res = undo();
   assert.deepEqual(res.value.failed, []);
   assert.deepEqual(res.value.undone, ['pc-02', 'pc-01']);
-  const statuses = readJson(aiFile(dir, 'plan_changes.json')).changes.map((c) => c.status);
-  assert.deepEqual(statuses, ['proposed', 'proposed']);
 }
 
 const RULE = { approved: false, blastRadius: 'high', ruleId: 'R-TEST', message: 'm', violations: [] };
@@ -236,8 +228,8 @@ async function test(name, fn) {
 
 await test('an undo runs again after a failed plan save', undoRunsAgainAfterFailedSave);
 await test('an answer runs again after a failed plan save', answerRunsAgainAfterFailedSave);
-await test('a bulk approval keeps what it approved and names what was not saved', bulkKeepsWhatWasApproved);
-await test('a bulk undo reports what it could not undo and finishes on a retry', bulkUndoRunsAgainAfterFailedSave);
+await test('a bulk approval stops with the reason and a retry does the rest', bulkApprovalStopsWithTheReason);
+await test('a bulk undo stops with the reason and finishes on a retry', bulkUndoStopsWithTheReason);
 await test('the breaker says the escalation was filed', breakerSaysTheEscalationWasFiled);
 await test('the breaker names the escalation to file when nothing was stored',
   breakerNamesEscalationWhenNothingIsStored);
