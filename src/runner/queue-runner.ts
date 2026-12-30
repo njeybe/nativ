@@ -67,7 +67,8 @@ export interface QueueDeps {
   reclaim: (taskId: string) => Promise<void>;
   block: (taskId: string, reason: string) => Promise<void>;
   refreshClaim: (taskId: string) => Promise<void>;
-  merge: (taskId: string, intoDir: string) => { merged: boolean };
+  /** A clash sends the task back in the plan; `sentBack` tells the queue it is not an unmerged task. */
+  merge: (taskId: string, intoDir: string) => Promise<{ merged: boolean; sentBack?: boolean }>;
   branchGone: (taskId: string) => boolean;
   ensureBranch: (state: QueueState, milestoneId: string) => MilestoneBranchRef;
   check: (m: QueueMilestone, ref: MilestoneBranchRef, fixRounds: number) => Promise<CheckOutcome>;
@@ -328,15 +329,27 @@ export class QueueRunner {
     await this.dispatch(task, state, false, resumePrompt(task.id));
   }
 
-  private mergeTask(taskId: string, state: QueueState): void {
+  private async mergeTask(taskId: string, state: QueueState): Promise<void> {
     const dir = this.deps.ensureBranch(state, requireMilestoneId(state)).worktreeDir;
-    const res = this.deps.merge(taskId, dir);
+    const res = await this.deps.merge(taskId, dir);
     if (res.merged) {
       this.deps.event({ action: 'merge', taskId, milestoneId: state.milestoneId });
       return;
     }
+    if (res.sentBack) {
+      this.clashed(taskId, state);
+      return;
+    }
     this.save({ unmerged: [...(state.unmerged ?? []), taskId] });
     this.deps.event({ action: 'merge_conflict', taskId, milestoneId: state.milestoneId });
+  }
+
+  /** A clash sent the task back in the plan; its stop count starts again. */
+  private clashed(taskId: string, state: QueueState): void {
+    const resumed = { ...state.resumed };
+    delete resumed[taskId];
+    this.save({ resumed });
+    this.deps.event({ action: 'merge_clash', taskId, milestoneId: state.milestoneId });
   }
 
   /** The owner merges a conflicted branch by hand; once it is gone the task counts as merged. */

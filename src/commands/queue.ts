@@ -10,7 +10,6 @@ import { resolveRole, resolveWorkerModel } from '../core/model-routing.js';
 import { notifyHuman, type NotifyEvent } from '../core/notify.js';
 import { resolveMainRoot } from '../core/root-resolver.js';
 import { loadSettings } from '../core/settings/load.js';
-import { mergeAgentWorktree } from '../core/worktree-merge.js';
 import { completeWithChain } from '../providers/registry.js';
 import { AgentSupervisor } from '../runner/agent-supervisor.js';
 import { readCooldownMs } from '../runner/limit.js';
@@ -27,7 +26,7 @@ import {
   QueueRunner, rootStopFlag, setOwnerPause, type QueueDeps, type QueueMilestone,
 } from '../runner/queue-runner.js';
 import {
-  notRunningLines, pauseMessage, queueStatusLines, queueStopLines,
+  mergeChecked, notRunningLines, pauseMessage, queueStatusLines, queueStopLines, withMergeLock,
   type QueueStatusOptions, type QueueStopOptions,
 } from '../modules/execution/index.js';
 import { runTaskBlock, runTaskStart } from './task/task-lifecycle.js';
@@ -171,6 +170,22 @@ function reportConfigHold(outcome: CheckOutcome, print: (s: string) => void): Ch
   return outcome;
 }
 
+/** The queue's merge: the checked merge of `nativ worktree merge`; a clash sends the task back. */
+async function mergeQueued(
+  root: string, taskId: string, intoDir: string, print: (s: string) => void,
+): ReturnType<QueueDeps['merge']> {
+  try {
+    const merge = () => mergeChecked(root, taskId, { intoDir, progress: print });
+    const outcome = await withMergeLock(root, merge);
+    if (outcome.merged) return { merged: true };
+    print(pc.yellow(outcome.message));
+    return { merged: false, sentBack: true };
+  } catch (err: any) {
+    print(pc.yellow(`Merge of ${taskId} failed: ${err?.message ?? err}`));
+    return { merged: false };
+  }
+}
+
 /** The real side effects behind QueueRunner; tests pass a fake supervisor and no printing. */
 export function defaultQueueDeps(
   root: string, config: QueueConfig, supervisor: QueueDeps['supervisor'], print: (s: string) => void = () => {},
@@ -205,14 +220,7 @@ export function defaultQueueDeps(
       const agent = readPlan(root)?.milestones.flatMap((m) => m.tasks).find((t) => t.id === taskId)?.claimedBy;
       if (agent) await claimTask(root, taskId, agent);
     },
-    merge: (taskId, intoDir) => {
-      try {
-        return { merged: mergeAgentWorktree(root, taskId, { intoDir }).merged };
-      } catch (err: any) {
-        print(pc.yellow(`Merge of ${taskId} failed: ${err?.message ?? err}`));
-        return { merged: false };
-      }
-    },
+    merge: (taskId, intoDir) => mergeQueued(root, taskId, intoDir, print),
     branchGone: (taskId) => !git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/agent/task-${taskId}`]).ok,
     ensureBranch: (s, milestoneId) => ensureMilestoneBranch(root, s, milestoneId),
     check: async (m, ref, fixRounds) => reportConfigHold(await checkMilestone({

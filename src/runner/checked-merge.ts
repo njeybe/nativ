@@ -66,6 +66,7 @@ const MERGE_LOCK = { stale: 60_000, retries: { retries: 7200, factor: 1, minTime
 const MAX_RESTARTS = 3;
 const CLASH_LIMIT = 3;
 const OUTPUT_LINES = 20;
+const PENDING_NOTE = ' (uncommitted agent work was committed first)';
 const VERIFIED = 'verified: ';
 const NOTHING_TO_SEND = 'The task is not completed, so nothing was sent back.';
 const branchOf = (taskId: string): string => `agent/task-${taskId}`;
@@ -172,14 +173,22 @@ function mergeRecord(
   };
 }
 
-function withPending(outcome: WorktreeMergeOutcome, pending: string | null): WorktreeMergeOutcome {
-  return { ...outcome, committedPendingWork: pending !== null, pendingCommit: pending };
+// Pending work is committed before the core merge runs, so its message would miss the note.
+function withPending(
+  taskId: string, outcome: WorktreeMergeOutcome, pending: string | null,
+): WorktreeMergeOutcome {
+  const committed = { committedPendingWork: pending !== null, pendingCommit: pending };
+  if (pending === null || outcome.message.includes(PENDING_NOTE)) return { ...outcome, ...committed };
+  const opening = `Merged ${branchOf(taskId)}`;
+  const message = outcome.message.replace(opening, `${opening}${PENDING_NOTE}`);
+  return { ...outcome, ...committed, message };
 }
 
 // A merge with no check: nothing merged since the start, the branch already in, or --force.
 function mergeUnchecked(ctx: Ctx, pending: string | null, base: string, target: string): MergedOutcome {
   saveRecord(ctx.rootDir, mergeRecord(ctx, base, target, tipOf(ctx.rootDir, ctx.taskId)));
-  return withPending(mergeAgentWorktree(ctx.rootDir, ctx.taskId, { intoDir: ctx.intoDir }), pending);
+  const merged = mergeAgentWorktree(ctx.rootDir, ctx.taskId, { intoDir: ctx.intoDir });
+  return withPending(ctx.taskId, merged, pending);
 }
 
 // The last lines of a failing check's output, from the digest the failure report keeps.
@@ -338,7 +347,8 @@ async function checkAndMerge(
   saveRecord(ctx.rootDir, mergeRecord(ctx, base, target, outcome.commit, { checks: outcome.checks }));
   try {
     const merged = mergeAgentWorktree(ctx.rootDir, ctx.taskId, { intoDir: ctx.intoDir, prepared: outcome.commit });
-    return { ...withPending(merged, pending), combined: { commit: outcome.commit, checks: outcome.checks } };
+    const combined = { commit: outcome.commit, checks: outcome.checks };
+    return { ...withPending(ctx.taskId, merged, pending), combined };
   } catch (err) {
     if (headOf(ctx.intoDir) === target) throw err;
     if (restarts >= MAX_RESTARTS) {

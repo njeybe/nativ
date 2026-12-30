@@ -3,7 +3,7 @@ import {
   loadMasterPlan, runTaskVerification, staticCheckText, type VerificationResult,
 } from '../core/verifier.js';
 import { displayError, resultAcceptanceText } from '../modules/gate/index.js';
-import { mergeAgentWorktree } from '../core/worktree-merge.js';
+import { mergeChecked, withMergeLock } from './checked-merge.js';
 import { shrinkBaseline, type BaselineEntry } from '../modules/guards/index.js';
 import { formatDuration, isTimeout, resolveVerifyTimeout } from '../core/verify-timeout.js';
 import { appendEvent } from '../core/activity/event-log.js';
@@ -146,16 +146,20 @@ async function emitRunnerVerifyEvent(
   }
 }
 
-/** Quiet counterpart to `nativ worktree merge`: same safe merge, no stdout noise inside a server. */
+/** Quiet counterpart to `nativ worktree merge`: same checked merge, no stdout noise inside a server. */
 export async function mergeWorktreeStep(
   rootDir: string,
   run: ActiveRun,
   task: MasterPlanTask,
   appendLog: (run: ActiveRun, stream: 'stdout' | 'stderr', chunk: string) => void
 ): Promise<void> {
-  const outcome = mergeAgentWorktree(rootDir, run.record.taskId);
+  const progress = (text: string) => appendLog(run, 'stdout', `\n[supervisor] ${text}\n`);
+  const merge = () => mergeChecked(rootDir, run.record.taskId, { progress });
+  const outcome = await withMergeLock(rootDir, merge);
+  // A clash ends the run as failed; the message names the task it clashes with.
+  if (!outcome.merged) throw new Error(outcome.message);
   appendLog(run, 'stdout', `\n[supervisor] ${outcome.message}\n`);
-  if (outcome.merged) await shrinkMergedBaseline(rootDir, run, task, appendLog);
+  await shrinkMergedBaseline(rootDir, run, task, appendLog);
 }
 
 /** A fix that the automatic merge brought in leaves the baseline. A failure is logged, never thrown. */

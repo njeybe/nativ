@@ -40,7 +40,7 @@ const NODE_SUITES = [
   'rules-modules',
   'rules-baseline',
   'baseline-shrink', 'baseline-shrink-worktree', 'merge-records', 'combined-check', 'combined-merge',
-  'combined-merge-blame', 'supervisor-baseline-shrink',
+  'combined-merge-blame', 'queue-combined-merge', 'supervisor-baseline-shrink',
   'rules-gate',
   'check-rules',
   'telemetry-engine', 'read-output-size', 'benchmark-suite', 'identity', 'activity-spawn-event',
