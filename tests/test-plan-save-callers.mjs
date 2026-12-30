@@ -131,7 +131,7 @@ async function triageSaysPatchAppliedButTaskBlocked() {
   assert.equal(evaluation.autoPatchApplied, true);
   await assert.rejects(withFullDisk(() => finalizeTriage(dir, evaluation)), (err) => {
     assertSaveError(err);
-    assert.match(err.message, /The contract patch was applied, but the task is still blocked/);
+    assert.match(err.message, /The proposed fix was applied, but task task-profile is still blocked/);
     return true;
   });
   assert.equal(readPlan(dir).milestones[0].tasks[0].status, 'blocked');

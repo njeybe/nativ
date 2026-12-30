@@ -164,6 +164,14 @@ function notifyTrip(targetDir: string, taskId: string, escalationId: string | un
   }).catch(() => {});
 }
 
+/** A trip that escalated the task but could not block it: the message says what is stored and how to finish. */
+function unblockedTripError(err: PlanSaveError, taskId: string): PlanSaveError {
+  const text = `Task ${taskId} reached ${MAX_FAILURE_THRESHOLD} failures and was escalated, `
+    + `but it is not marked blocked because the plan could not be saved: ${err.reason}. `
+    + `Block it with: nativ task block ${taskId} --reason "<why>"`;
+  return new PlanSaveError(err.cause, text);
+}
+
 export class CircuitBreaker {
   static getStatus(targetDir: string, taskId: string): CircuitBreakerState {
     const ledger = loadLedger(targetDir);
@@ -423,7 +431,7 @@ export class CircuitBreaker {
       });
     } catch (err) {
       // A block the plan could not hold must be reported; any other failure leaves the verdict standing.
-      if (err instanceof PlanSaveError) throw err;
+      if (err instanceof PlanSaveError) throw unblockedTripError(err, taskId);
     }
   }
 }

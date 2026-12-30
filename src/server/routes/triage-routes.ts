@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeJsonAtomicSync } from '../../modules/state/index.js';
+import { PlanSaveError, writeJsonAtomicSync } from '../../modules/state/index.js';
 import { escalationStore } from '../../modules/governance/index.js';
 import { planStore } from '../../modules/plan/index.js';
 import {
@@ -10,7 +10,9 @@ import {
   type ProposalApplication,
   type SelfHealingEscalationRecord,
 } from '../../governor/index.js';
-import { finalizeTriage, triageBlocker, type TriagedEscalationRecord } from '../../commands/triage.js';
+import {
+  finalizeTriage, patchAppliedError, triageBlocker, type TriagedEscalationRecord,
+} from '../../commands/triage.js';
 import { Tier1Liaison, type TriageEvaluation } from '../../core/tier1-liaison.js';
 import type { EscalationFile } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
@@ -84,6 +86,18 @@ export async function unblockTask(root: string, taskId: string, note: string): P
     return null;
   });
   return result.ok;
+}
+
+/** The approved patch is already stored, so a plan that cannot hold the unblock must say so. */
+async function unblockApprovedTask(
+  root: string, taskId: string, note: string, patchApplied: boolean,
+): Promise<boolean> {
+  try {
+    return await unblockTask(root, taskId, note);
+  } catch (err) {
+    if (err instanceof PlanSaveError && patchApplied) throw patchAppliedError(err, taskId);
+    throw err;
+  }
 }
 
 /** Test restorations run where the task's files live: its agent worktree if one exists, else the project. */
@@ -175,7 +189,8 @@ export async function handleEscalationResolve(root: string, body: Record<string,
       } else {
         CircuitBreaker.recordSuccess(root, record.taskId);
       }
-      const unblocked = await unblockTask(root, record.taskId, `Unblocked by escalation ${escalationId}${notes ? `: ${notes}` : ''}`);
+      const note = `Unblocked by escalation ${escalationId}${notes ? `: ${notes}` : ''}`;
+      const unblocked = await unblockApprovedTask(root, record.taskId, note, Boolean(applied?.applied));
       unblockedTaskId = unblocked ? record.taskId : null;
       record.status = 'resolved';
       record.resolutionNotes = notes || applied?.message || 'Approved by operator';

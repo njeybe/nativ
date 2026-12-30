@@ -86,11 +86,15 @@ export function loadPlan(planPath: string, options: { silent?: boolean; retries?
 
 /** A plan change that was not written; the message says so, in plain words. */
 export class PlanSaveError extends Error {
+  /** The cause's message, so a caller can name the cause in a message of its own. */
+  readonly reason: string;
+
   constructor(cause: unknown, message?: string) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     const text = `The plan could not be saved, so this change was not made: ${reason}. Fix the cause and try again.`;
     super(message ?? text, { cause });
     this.name = 'PlanSaveError';
+    this.reason = reason;
   }
 }
 

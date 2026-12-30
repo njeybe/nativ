@@ -86,6 +86,14 @@ export function triageBlocker(root: string, escalationId: string): string | null
   return `Escalation "${escalationId}" is stage ${record.stage}: the PM settles it first (settle step), not triage`;
 }
 
+/** The patch is stored but the task is still blocked: the message says what is stored and how to finish. */
+export function patchAppliedError(err: PlanSaveError, taskId: string): PlanSaveError {
+  const text = `The proposed fix was applied, but task ${taskId} is still blocked `
+    + `because the plan could not be saved: ${err.reason}. Do not approve it again. `
+    + `Release the task with nativ task start ${taskId} --force in a terminal, then reject the escalation.`;
+  return new PlanSaveError(err.cause, text);
+}
+
 /**
  * After an evaluation: unblocks the task and closes the escalation when a patch was auto-applied,
  * then stores the verdict on the escalation. Throws PlanSaveError when the applied patch leaves the
@@ -145,11 +153,8 @@ export async function finalizeTriage(root: string, evaluation: TriageEvaluation)
       }
     });
   } catch (err) {
-    if (err instanceof PlanSaveError) {
-      const cause = err.cause instanceof Error ? err.cause.message : String(err.cause);
-      throw new PlanSaveError(err.cause, 'The contract patch was applied, but the task is still blocked because '
-        + `the plan could not be saved: ${cause}. Fix the cause and try again.`);
-    }
+    if (err instanceof PlanSaveError && taskId) throw patchAppliedError(err, taskId);
+    if (err instanceof PlanSaveError) throw err;
     // Reported through `persisted: false`.
   }
   return { taskId, unblockedTaskId, persisted };
