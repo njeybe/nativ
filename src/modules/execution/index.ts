@@ -4,6 +4,7 @@ export * from '../../runner/agent-env.js';
 export * from '../../runner/agent-supervisor.js';
 export * from '../../runner/auth-pause.js';
 export * from '../../runner/cli-config.js';
+export * from '../../runner/combined-check.js';
 export * from '../../runner/inbox-bridge.js';
 export * from '../../runner/launchers/antigravity-cli.js';
 export * from '../../runner/launchers/claude-api.js';
