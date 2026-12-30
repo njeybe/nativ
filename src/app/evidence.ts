@@ -85,6 +85,8 @@ export interface EvidenceCombined {
   checks: MergeCheck[];
   /** What the work clashed with; set for a clash. */
   clash?: string;
+  /** True when a newer merge of the task ran without checks, such as a merge with --force. */
+  laterUnchecked?: boolean;
 }
 
 export interface EvidenceTask {
@@ -312,14 +314,18 @@ function mergesOf(root: string): MergeRecord[] | Refused {
   }
 }
 
-// The task's newest merge that ran a combined check; merges without checks do not count.
+// The task's newest merge that ran a combined check. A merge after it without checks sets
+// laterUnchecked, so a forced merge is not hidden.
 function combinedOf(merges: MergeRecord[], taskId: string): EvidenceCombined | undefined {
-  const newest = merges.filter((r) => r.taskId === taskId && r.checks !== undefined).at(-1);
+  const mine = merges.filter((r) => r.taskId === taskId);
+  const newest = mine.filter((r) => r.checks !== undefined).at(-1);
   if (!newest?.checks) return undefined;
+  const laterUnchecked = mine.at(-1) !== newest;
   return {
     commit: newest.commit, target: newest.target, at: newest.at,
     outcome: newest.outcome, checks: newest.checks,
     ...(newest.clash ? { clash: newest.clash } : {}),
+    ...(laterUnchecked ? { laterUnchecked: true } : {}),
   };
 }
 
@@ -495,8 +501,12 @@ function combinedClashLine(c: EvidenceCombined): string {
     + `It clashes with ${cell(clashed)}.`;
 }
 
+const LATER_UNCHECKED = 'A later merge ran without this check.';
+
 function combinedLine(c: EvidenceCombined): string {
-  return c.outcome === 'merged' ? combinedPassLine(c) : combinedClashLine(c);
+  const line = c.outcome === 'merged' ? combinedPassLine(c) : combinedClashLine(c);
+  if (!c.laterUnchecked) return line;
+  return `${line} ${LATER_UNCHECKED}`;
 }
 
 const MAX_SHOWN_CASES = 5;

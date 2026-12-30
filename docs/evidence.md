@@ -285,7 +285,7 @@ A policy never lowers a requirement, and human approval rules stay as they are.
 
 `nativ evidence <ids...>` lists each criterion with its id, outcome, the checks and test cases that decided it, when it ran and whether it is stale. Gaps (missing, failed, stale and review) come first. Raw logs are not copied. See [reference](reference.md#nativ-evidence).
 
-For a task whose newest merge ran the [combined check](reference.md#combined-check), the pack has a **Combined check** line. It names the commit the check passed on and how many checks ran, or the command that failed and the task it clashed with. The `--json` pack carries the same data as `combined`.
+For a task whose newest merge ran the [combined check](reference.md#combined-check), the pack has a **Combined check** line. It names the commit the check passed on and how many checks ran, or the command that failed and the task it clashed with. The line comes from the task's newest merge attempt that ran the check. When a later merge ran without it, for example with `--force`, the line says so: "A later merge ran without this check." The `--json` pack carries the same data as `combined`, plus `laterUnchecked: true` in that case.
 
 ## Journeys and artifacts
 

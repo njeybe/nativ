@@ -305,7 +305,7 @@ try {
   {
     const dir = project([{
       id: 'm1', name: 'One', status: 'in_progress',
-      tasks: ['t1', 't2', 't3', 't4', 't5'].map((id) => task(id, { status: 'completed' })),
+      tasks: ['t1', 't2', 't3', 't4', 't5', 't6'].map((id) => task(id, { status: 'completed' })),
     }]);
     const PASSED = sha('1f2e3d4c5b6a');
     const CLASHED = sha('abcdef012345');
@@ -320,9 +320,12 @@ try {
     // t3 was merged without a combined check
     recordMerge(dir, 't3', {});
     // t4 has no merge record at all
-    // t5 ran one check; a later merge ran none, and the checked one still counts
+    // t5 ran one check; a later merge ran none, so the line says so and the checked one still counts
     recordMerge(dir, 't5', { commit: FIVE, checks: [{ command: 'npm test', ok: true }] });
     recordMerge(dir, 't5', {});
+    // t6 clashed, then a forced merge ran without any check
+    recordMerge(dir, 't6', { outcome: 'clash', clash: 't3', commit: CLASHED, checks: clashChecks });
+    recordMerge(dir, 't6', {});
 
     const res = await buildEvidence({ dir, ids: ['m1'] });
     const byId = Object.fromEntries(res.pack.tasks.map((t) => [t.id, t]));
@@ -333,6 +336,13 @@ try {
       commit: CLASHED, target: TARGET, at: AT, outcome: 'clash', checks: clashChecks, clash: 't3',
     });
     assert.equal(byId.t5.combined.commit, FIVE);
+    assert.equal(byId.t5.combined.laterUnchecked, true, 'a later merge without checks is flagged');
+    assert.deepEqual(byId.t6.combined, {
+      commit: CLASHED, target: TARGET, at: AT, outcome: 'clash', checks: clashChecks, clash: 't3',
+      laterUnchecked: true,
+    });
+    assert.equal(Object.hasOwn(byId.t1.combined, 'laterUnchecked'), false, 'nothing merged after the check');
+    assert.equal(Object.hasOwn(byId.t2.combined, 'laterUnchecked'), false, 'nothing merged after the check');
     assert.equal(Object.hasOwn(byId.t3, 'combined'), false, 'a merge without checks has no combined check');
     assert.equal(Object.hasOwn(byId.t4, 'combined'), false, 'a task with no merge has no combined check');
 
@@ -341,12 +351,16 @@ try {
     const passed = '**Combined check**: passed on `1f2e3d4c5b6a` with the work merged before it: 2 checks.';
     const clashed = '**Combined check**: failed on `abcdef012345`: `node tests/y.mjs`. It clashes with t3.';
     const five = '**Combined check**: passed on `5e5e5e5e5e5e` with the work merged before it: 1 check.';
+    const later = 'A later merge ran without this check.';
     assert.ok(sectionOf(md, 't1').includes(`${gate}\n${passed}\n`), 'the combined check follows the gate line');
     assert.ok(sectionOf(md, 't2').includes(`${clashed}\n`));
-    assert.ok(sectionOf(md, 't5').includes(`${five}\n`));
+    assert.ok(sectionOf(md, 't5').includes(`${five} ${later}\n`));
+    assert.ok(sectionOf(md, 't6').includes(`${clashed} ${later}\n`));
+    assert.doesNotMatch(sectionOf(md, 't1'), /later merge/);
+    assert.doesNotMatch(sectionOf(md, 't2'), /later merge/);
     assert.doesNotMatch(sectionOf(md, 't3'), /Combined check/);
     assert.doesNotMatch(sectionOf(md, 't4'), /Combined check/);
-    console.log('  ✔ the combined check names its commit and result, or is left out');
+    console.log('  ✔ the combined check shows its result and flags a later merge without checks');
   }
 
   // An unreadable merge record file stops the pack with an error that names the file
