@@ -7,7 +7,7 @@ import {
   safeUnlinkWorktreeAiDirectory,
   safeUnlinkWorktreeNodeModules,
 } from './root-resolver.js';
-import { resolveState, worktreeDirFor } from '../modules/state/index.js';
+import { execText, resolveState, runSync, worktreeDirFor } from '../modules/state/index.js';
 
 export interface WorktreeMergeOutcome {
   merged: boolean;
@@ -41,6 +41,52 @@ function remount(worktreeDir: string, rootDir: string): void {
   linkWorktreeNodeModules(worktreeDir, rootDir);
 }
 
+function commitWorktreeChanges(worktreeDir: string, taskId: string): string | null {
+  const status = git(worktreeDir, ['status', '--porcelain']);
+  if (!status.ok) throw new WorktreeMergeError(`Could not read the worktree status: ${status.out}`, true);
+  if (!status.out) return null;
+  const add = git(worktreeDir, ['add', '-A']);
+  const commit = add.ok
+    ? git(worktreeDir, [
+      'commit', '-m', `chore(agent): commit uncommitted work from ${taskId}`,
+      '-m', 'Recorded by nativ before merging the verified worktree.',
+    ])
+    : add;
+  if (!commit.ok) {
+    throw new WorktreeMergeError(
+      `Could not commit the agent's uncommitted changes, so nothing was merged or removed: ${commit.out}`,
+      true,
+    );
+  }
+  return git(worktreeDir, ['rev-parse', 'HEAD']).out || null;
+}
+
+/**
+ * Commits the agent's uncommitted work on its branch and returns the new commit, or null when there
+ * is none or the task has no worktree. The .ai and node_modules links are never staged, and they are
+ * put back before this returns or throws.
+ */
+export function commitPendingWork(rootDir: string, taskId: string): string | null {
+  const worktreeDir = worktreeDirFor(resolveState(rootDir), taskId);
+  if (!fs.existsSync(path.join(worktreeDir, '.git'))) return null;
+  safeUnlinkWorktreeNodeModules(worktreeDir);
+  safeUnlinkWorktreeAiDirectory(worktreeDir);
+  try {
+    return commitWorktreeChanges(worktreeDir, taskId);
+  } finally {
+    remount(worktreeDir, rootDir);
+  }
+}
+
+// The checked commit must already contain the branch as it is now, or the check is out of date.
+function refuseIfMoved(rootDir: string, branch: string, prepared: string): void {
+  if (git(rootDir, ['merge-base', '--is-ancestor', branch, prepared]).ok) return;
+  throw new WorktreeMergeError(
+    `${branch} changed while its combined result was checked, so nothing was merged. Run the merge again.`,
+    true,
+  );
+}
+
 /**
  * Merges `agent/task-<id>` back into the current branch without ever losing agent work:
  *
@@ -51,12 +97,15 @@ function remount(worktreeDir: string, rootDir: string): void {
  * 3. Only after a successful merge is the worktree removed and the (now merged) branch
  *    deleted with the safe `-d`.
  *
+ * With `prepared`, the merge fast-forwards to that already checked commit instead, and refuses
+ * when the branch no longer lies inside it.
+ *
  * Git hooks run normally; a failing hook stops the merge with the work preserved.
  */
 export function mergeAgentWorktree(
   rootDir: string,
   taskId: string,
-  options: { intoDir?: string } = {},
+  options: { intoDir?: string; prepared?: string } = {},
 ): WorktreeMergeOutcome {
   const mergeDir = options.intoDir ?? rootDir;
   const loc = resolveState(rootDir);
@@ -68,47 +117,28 @@ export function mergeAgentWorktree(
     throw new WorktreeMergeError(`Branch ${branch} does not exist; nothing to merge.`, false);
   }
 
-  let pendingCommit: string | null = null;
-  if (hasWorktree) {
-    // The .ai and node_modules junctions must never be staged, even in repos that do not ignore them.
-    safeUnlinkWorktreeNodeModules(worktreeDir);
-    safeUnlinkWorktreeAiDirectory(worktreeDir);
+  const pendingCommit = commitPendingWork(rootDir, taskId);
+  if (options.prepared !== undefined) refuseIfMoved(rootDir, branch, options.prepared);
 
-    const status = git(worktreeDir, ['status', '--porcelain']);
-    if (!status.ok) {
-      remount(worktreeDir, rootDir);
-      throw new WorktreeMergeError(`Could not read the worktree status: ${status.out}`, true);
-    }
-    if (status.out) {
-      const add = git(worktreeDir, ['add', '-A']);
-      const commit = add.ok
-        ? git(worktreeDir, ['commit', '-m', `chore(agent): commit uncommitted work from ${taskId}`, '-m', 'Recorded by nativ before merging the verified worktree.'])
-        : add;
-      if (!commit.ok) {
-        remount(worktreeDir, rootDir);
-        throw new WorktreeMergeError(
-          `Could not commit the agent's uncommitted changes, so nothing was merged or removed: ${commit.out}`,
-          true,
-        );
-      }
-      pendingCommit = git(worktreeDir, ['rev-parse', 'HEAD']).out || null;
-    }
-  }
-
-  const merge = git(mergeDir, ['merge', branch, '--no-edit']);
+  const merge = options.prepared !== undefined
+    ? git(mergeDir, ['merge', '--ff-only', options.prepared])
+    : git(mergeDir, ['merge', branch, '--no-edit']);
   if (!merge.ok) {
     // Leave the main checkout as it was rather than half-merged.
     if (git(mergeDir, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).ok) git(mergeDir, ['merge', '--abort']);
-    if (hasWorktree) remount(worktreeDir, rootDir);
     const conflict = /CONFLICT|Automatic merge failed/i.test(merge.out);
+    const kind = conflict ? 'Merge conflict' : 'Merge failed';
     throw new WorktreeMergeError(
-      `${conflict ? 'Merge conflict' : 'Merge failed'}; the worktree and ${branch} were kept with all work committed. ${merge.out}`,
+      `${kind}; the worktree and ${branch} were kept with all work committed. ${merge.out}`,
       true,
     );
   }
 
   let cleanedUp = true;
   if (hasWorktree) {
+    // The links were put back after the commit; unlink them so the removal never follows them.
+    safeUnlinkWorktreeNodeModules(worktreeDir);
+    safeUnlinkWorktreeAiDirectory(worktreeDir);
     // Everything is committed and merged, so a plain remove succeeds; --force only clears ignored build output.
     if (!git(rootDir, ['worktree', 'remove', worktreeDir]).ok) {
       const leftover = git(worktreeDir, ['status', '--porcelain']);
@@ -130,4 +160,22 @@ export function mergeAgentWorktree(
       (pendingCommit ? ' (uncommitted agent work was committed first)' : '') +
       (cleanedUp ? '' : '; the worktree or branch could not be removed and was left in place'),
   };
+}
+
+// Git drops a branch's config section along with the branch, so the start commit lives there.
+const startKey = (branch: string): string => `branch.${branch}.nativStart`;
+
+/** Records the commit an agent branch started from; without one, the branch's current commit. */
+export function saveWorktreeStart(rootDir: string, branch: string, commit?: string): void {
+  const ref = `refs/heads/${branch}`;
+  const start = commit ?? execText('git', ['rev-parse', '--verify', ref], { cwd: rootDir }).trim();
+  execText('git', ['config', startKey(branch), start], { cwd: rootDir });
+}
+
+/** The commit a task's worktree started from, or null when none was recorded. */
+export function worktreeStart(rootDir: string, branch: string): string | null {
+  const res = runSync('git', ['config', '--get', startKey(branch)], { cwd: rootDir, encoding: 'utf8' });
+  if (res.status === 1) return null; // git exits 1 when the key is not set
+  if (res.status !== 0) throw new Error(`Could not read the start commit of ${branch}: ${res.stderr.trim()}`);
+  return res.stdout.trim();
 }

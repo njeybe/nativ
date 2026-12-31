@@ -2972,6 +2972,7 @@
     "lessonCandidates": "state:lesson_candidates.json",
     "localSettings": "settings:*.local.json",
     "logsDir": "settings:logs",
+    "merges": "settings:merges.json",
     "migration": "state:migration.json",
     "modelPrices": "settings:model-prices.json",
     "modelsCache": "settings:models-cache.json",

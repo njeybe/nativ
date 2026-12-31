@@ -15,7 +15,7 @@ export const JOB_LIMITS: Record<JobKind, number> = {
   benchmarks: 180000,
   triage: 60000,
   refresh: 120000,
-  merge: 120000,
+  merge: 1800000,
 }
 
 const jobs = new Map<string, JobView>()

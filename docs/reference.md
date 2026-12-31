@@ -1450,7 +1450,31 @@ Without `--force`, `worktree merge` refuses when:
 - the worktree's commit or any file in it changed after the last passing check. Files the check itself wrote do not count as a change;
 - nativ cannot read the worktree's commit.
 
-The refusal names what to do. `--force` skips these checks. A follow-up change to a completed task needs a new or reopened task, which is checked again.
+The refusal names what to do. `--force` skips these checks and the combined check below. A follow-up change to a completed task needs a new or reopened task, which is checked again.
+
+#### Combined check
+
+Before the branch moves, `worktree merge` checks the combined result. The Studio's Merge action and the queue do the same. It merges the task's branch into the receiving branch in a temporary checkout, then runs these checks there, in order:
+
+1. the verify phases, when the project sets any;
+2. the task's own check;
+3. `checks.project` from the settings;
+4. the checks of completed tasks merged since the worktree was created.
+
+Each command runs once, even when more than one of these names it. `none` and `skip` are not run. Acceptance maps and code style checks do not run again here.
+
+The combined check runs only when the receiving branch moved since the worktree was created. When nothing merged since then, or the task's work is already in the branch, the merge runs without it.
+
+- **Pass.** The branch moves to the combined commit, and the merge record keeps the checks that ran.
+- **Clash.** The checks pass alone but fail combined. Nothing moves. The message names the other task, or `other changes on <branch>` for work merged by hand. A completed task goes back to pending, and its worktree is moved to the combined code so the agent can fix it there.
+- **Timeout.** A check ran out of time on the combined result. Nothing moves; run the merge again.
+- **Fails without combining.** A check also fails in a fresh checkout of its own side, the agent branch or the receiving branch. Nothing moves and no task is blamed. Fix that first, or merge with `--force`.
+
+A third clash against the same base blocks the task. A person releases it with `nativ task start <taskId> --force` in a terminal.
+
+Merges of one project wait for each other, in this process or another. A merge that waits behind one running for two hours is refused.
+
+`--force` skips the combined check and the checks above, and still records the merge. Commits merged by hand with `git merge` are not checked combined. They count as other changes when a later merge clashes with them.
 
 Parallel agents share your Claude usage limit; two or three at a time is a sensible default on a subscription.
 

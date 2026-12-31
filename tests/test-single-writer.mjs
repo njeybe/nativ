@@ -67,6 +67,7 @@ const OWNERS = {
   planAgreement: ['src/core/plan-agreement.ts'],
   answers: ['src/core/questions.ts'],
   prodAudit: ['src/server/routes/db-routes.ts'],
+  merges: ['src/core/jobs/merge-records.ts'],
 };
 const WRITE_CALLS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'renameSync', 'rename',
