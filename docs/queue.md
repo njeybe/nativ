@@ -61,6 +61,10 @@ The queue never changes the branch you have checked out. Each milestone gets its
 - Worktree `.worktrees/milestone-<milestoneId>` holds the branch. Task worktrees start from its tip.
 - Each finished task is merged into the milestone worktree, then its checks run there. A task whose
   merge conflicts is held for you.
+- The merge uses the same [combined check](reference.md#combined-check) as `nativ worktree merge`,
+  with the milestone branch as the receiving branch. A clash gives the task out again, with the clash
+  in its notes. After three clashes the task is blocked, which holds the queue as described under
+  [Holds](#holds).
 
 When a milestone is archived, the queue notifies you that it is ready on its branch. To take it in,
 merge it yourself from your checkout:

@@ -25,8 +25,11 @@ export async function runWorktreeList(...a: Parameters<typeof worktreeList>) {
 }
 
 export async function runWorktreeMerge(...a: Parameters<typeof worktreeMerge>) {
-  const result = show(await worktreeMerge(...a));
-  if (result?.merged) await shrinkMergedTask(resolveProjectRoot(a[1]), a[0]);
+  const [taskId, targetDirArg, options = {}] = a;
+  // The check's steps show as they run in a terminal; a JSON caller gets only the final result.
+  const progress = options.json ? undefined : console.log;
+  const result = show(await worktreeMerge(taskId, targetDirArg, { ...options, progress }));
+  if (result?.merged) await shrinkMergedTask(resolveProjectRoot(targetDirArg), taskId);
   return result;
 }
 

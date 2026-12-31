@@ -116,7 +116,7 @@ Codex, Cursor, Gemini CLI, Antigravity and OpenCode get the same checks through 
 1. The project manager, your main chat session, runs `nativ task next`. It gets one task with only the context that task needs: the parts of the contracts it uses, the style rules, the approved lessons and any earlier escalations.
 2. A worker, a separate agent, makes the change in its own worktree. A worktree is a second checkout of the repository on its own branch, so its edits stay apart until they are merged.
 3. The worker runs `nativ task complete`. This is the gate. It runs the task's check command, which the plan names, in a clean copy of the project: a separate checkout that holds the task's changes and new files, but none of the files that `.gitignore` excludes, such as old build output. It also runs the project's checks and the scope check. A passing task is done. After three failed attempts the task is blocked.
-4. `nativ worktree merge` merges the task's branch into the branch of your main checkout and removes the worktree.
+4. `nativ worktree merge` merges the task's branch into the branch of your main checkout and removes the worktree. Before the branch moves, it checks the combined result in a temporary checkout, so a clash between two tasks that the checks can see stops there.
 5. The verifier, a read-only agent, checks the finished milestone against the contracts.
 6. `nativ milestone archive` runs the full test suite, then moves the milestone's tasks to its archive file and leaves a one-line summary in the plan, so the next session starts small.
 

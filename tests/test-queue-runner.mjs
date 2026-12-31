@@ -49,7 +49,15 @@ function world(milestones, opts = {}) {
     reclaim: async (id) => { w.log.push(`reclaim ${id}`); find(id).status = 'pending'; },
     block: async (id, reason) => { w.log.push(`block ${id} ${reason}`); find(id).status = 'blocked'; },
     refreshClaim: async (id) => { w.log.push(`refresh ${id}`); },
-    merge: (id) => { w.log.push(`merge ${id}`); return { merged: !(opts.conflict ?? []).includes(id) }; },
+    merge: async (id) => {
+      w.log.push(`merge ${id}`);
+      const back = (opts.clash ?? {})[id];
+      if (back) {
+        find(id).status = back;
+        return { merged: false, sentBack: true };
+      }
+      return { merged: !(opts.conflict ?? []).includes(id) };
+    },
     branchGone: () => false,
     ensureBranch: (s, id) => ({ branch: `nativ/${id}`, worktreeDir: `/wt/${id}` }),
     check: opts.check ?? (async (m, ref, rounds) => { w.log.push(`check ${m.id}`); return { status: 'pass', summary: 'ok', fixRounds: rounds }; }),
@@ -105,6 +113,51 @@ const active = (w) => [...w.runs.values()].filter((r) => r.status === 'running')
   assert.ok(!w.log.includes('dispatch t2'), 'dependency waits for its merge');
   assert.equal(w.state().state, 'holding');
   assert.deepEqual(w.state().holding, [{ taskId: 't1', why: 'merge_conflict' }]);
+}
+
+// A clash sends the task back to the agent: it runs again and is not an unmerged task
+{
+  const m = { id: 'm1', name: 'One', tasks: [task('t1', ['a']), task('t2', ['b'], ['t1'])] };
+  const w = world([m], { clash: { t1: 'pending' }, concurrency: 1 });
+  await w.runner.tick();
+  w.finish('t1');
+  await w.runner.tick();
+  assert.equal(w.state().unmerged, undefined, 'a clash is not an unmerged task');
+  assert.ok(w.events.some((e) => e.action === 'merge_clash' && e.taskId === 't1' && e.milestoneId === 'm1'));
+  assert.ok(!w.events.some((e) => e.action === 'merge_conflict'), 'a clash is not a conflict');
+  assert.equal(w.log.filter((l) => l === 'dispatch t1').length, 2, 'the agent gets the task again');
+  assert.ok(!w.log.includes('dispatch t2'), 't2 still waits for t1');
+  assert.equal(w.state().state, 'running');
+}
+
+// A task stopped once before a clash starts with a fresh count of stops
+{
+  const m = { id: 'm1', name: 'One', tasks: [task('t1', ['a'])] };
+  const w = world([m], { clash: { t1: 'pending' } });
+  await w.runner.tick();
+  w.finish('t1', 'in_progress', 'failed');
+  await w.runner.tick();
+  assert.equal(w.state().resumed.t1, 1);
+  w.finish('t1');
+  await w.runner.tick();
+  assert.equal(w.state().resumed.t1, undefined, 'the clash clears the stop count');
+  w.finish('t1', 'in_progress', 'failed');
+  await w.runner.tick();
+  assert.ok(!w.log.some((l) => l.startsWith('block t1')), 'a stop after the clash is resumed, not blocked');
+  assert.equal(w.state().resumed.t1, 1);
+}
+
+// A clash that blocks the task holds the queue on it
+{
+  const m = { id: 'm1', name: 'One', tasks: [task('t1', ['a'])] };
+  const w = world([m], { clash: { t1: 'blocked' } });
+  await w.runner.tick();
+  w.finish('t1');
+  await w.runner.tick();
+  assert.equal(w.state().state, 'holding');
+  assert.deepEqual(w.state().holding, [{ taskId: 't1', why: 'blocked' }]);
+  assert.equal(w.state().unmerged, undefined, 'a blocked clash is not an unmerged task');
+  assert.ok(w.events.some((e) => e.action === 'merge_clash' && e.taskId === 't1'));
 }
 
 // A worker that stops without completing is resumed once, then blocked
@@ -280,7 +333,7 @@ const active = (w) => [...w.runs.values()].filter((r) => r.status === 'running')
   const t = w.milestones[0].tasks[0];
   const bare = { ...w.state(), milestoneId: undefined };
   await assert.rejects(() => w.runner.dispatch(t, bare, false), /milestoneId/);
-  assert.throws(() => w.runner.mergeTask('t1', bare), /milestoneId/);
+  await assert.rejects(() => w.runner.mergeTask('t1', bare), /milestoneId/);
 }
 
 // Notify events and the prompt sentence

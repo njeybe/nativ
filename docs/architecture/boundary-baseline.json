@@ -61,7 +61,6 @@
     "deep: src/commands/queue.ts -> src/core/notify.ts",
     "deep: src/commands/queue.ts -> src/core/root-resolver.ts",
     "deep: src/commands/queue.ts -> src/core/settings/load.ts",
-    "deep: src/commands/queue.ts -> src/core/worktree-merge.ts",
     "deep: src/commands/queue.ts -> src/providers/registry.ts",
     "deep: src/commands/queue.ts -> src/runner/activity-bridge.ts",
     "deep: src/commands/queue.ts -> src/runner/agent-supervisor.ts",

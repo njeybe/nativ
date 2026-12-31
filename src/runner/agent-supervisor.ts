@@ -40,6 +40,7 @@ import { resolveModelEfforts } from '../core/prices.js';
 import { listModels } from '../providers/discovery.js';
 import { secretsToRedact } from '../providers/redact-keys.js';
 import { resolveApiKey } from '../providers/api-key.js';
+import { saveWorktreeStart } from '../core/worktree-merge.js';
 
 import {
   DEFAULT_IDLE_TIMEOUT_SECONDS,
@@ -691,7 +692,9 @@ export class AgentSupervisor extends EventEmitter {
       encoding: 'utf8',
       windowsHide: true,
     });
-    if (res.status !== 0) {
+    if (res.status === 0) {
+      saveWorktreeStart(this.rootDir, branch);
+    } else {
       res = spawnSync('git', ['worktree', 'add', worktreeDir, branch], {
         cwd: this.rootDir,
         encoding: 'utf8',
