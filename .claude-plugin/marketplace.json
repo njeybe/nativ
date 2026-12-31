@@ -14,7 +14,7 @@
         "ref": "plugin-release"
       },
       "description": "Architect, worker, verifier, explorer, researcher and documenter agents, task-scope enforcement hooks, the nativ MCP server and the task-loop skill.",
-      "version": "3.10.0"
+      "version": "3.10.1"
     }
   ]
 }

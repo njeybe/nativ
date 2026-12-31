@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.1 - 2027-01-02
 
 ### Fixes
 
