@@ -495,6 +495,37 @@ assert.equal(holdsWideningSetting('vitest.config.ts', "// include: ['x'],"), fal
 assert.equal(holdsWideningSetting('vitest.config.ts', "coverage: {\n  include: ['src/**'],\n},"), false);
 assert.equal(holdsWideningSetting('notes.txt', "include: ['x'],"), false, 'not a runner config');
 
+// Settings files: -m and -k count only after pytest or py.test on their line, or under addopts.
+// A build command that runs a python -m module is not a marker filter.
+assert.deepEqual(
+  compareRunnerConfig('pyproject.toml', '', lines('[project.scripts]', 'build = "python -m build"')),
+  [],
+  'python -m build in a settings file',
+);
+assert.deepEqual(compareRunnerConfig('tox.ini', '', lines('[testenv]', 'commands = python -m build')), []);
+assert.deepEqual(
+  compareRunnerConfig('tox.ini', '', lines('[testenv]', 'commands = pytest && python -m build')),
+  [],
+  'python -m after another command',
+);
+assert.deepEqual(
+  kinds(compareRunnerConfig('tox.ini', '', lines('[testenv]', 'commands = pytest -m slow'))),
+  ['runs_fewer'],
+);
+assert.deepEqual(
+  kinds(compareRunnerConfig('tox.ini', '', lines('[testenv]', 'commands = py.test -k slow'))),
+  ['runs_fewer'],
+);
+assert.deepEqual(
+  kinds(compareRunnerConfig('pytest.ini', '', lines('[pytest]', 'addopts = -m slow'))),
+  ['runs_fewer'],
+);
+assert.deepEqual(
+  kinds(compareRunnerConfig('pytest.ini', '', lines('[pytest]', 'addopts =', '    -k slow'))),
+  ['runs_fewer'],
+  'a marker on a line under addopts',
+);
+
 // A new settings file is read against an empty text: the narrowing setting it holds is named.
 const pytestIni = lines('[pytest]', 'addopts = --ignore=tests/slow');
 assert.deepEqual(kinds(compareRunnerConfig('pytest.ini', '', pytestIni)), ['runs_fewer']);

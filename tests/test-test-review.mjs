@@ -448,6 +448,42 @@ const VITEST_USUAL = lines(
   cleanup(usual);
 }
 
+// A settings file in a test folder, or a playwright config, is read as a settings file and not as a
+// test: a new one that leaves tests out is named, and a deleted one that selected tests is too.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, {
+    'tests/conftest.py': lines('import pytest', 'collect_ignore = ["tests/e2e"]'),
+    'tests/jest.config.js': lines("module.exports = { testPathIgnorePatterns: ['/e2e/'] };"),
+    'e2e/playwright.config.ts': lines("export default { testIgnore: ['**/slow/**'] };"),
+  });
+  const warnings = review(dir).warnings.map((w) => [w.path, w.kind]).sort();
+  assert.deepEqual(warnings, [
+    ['e2e/playwright.config.ts', 'runs_fewer'],
+    ['tests/conftest.py', 'runs_fewer'],
+    ['tests/jest.config.js', 'runs_fewer'],
+  ]);
+  cleanup(dir);
+}
+{
+  const dir = repoWith({
+    'tests/jest.config.js': lines("module.exports = { testMatch: ['**/*.js'] };"),
+    'tests/conftest.py': lines('import pytest', 'collect_ignore = ["tests/e2e"]'),
+  });
+  edit(dir, { 'tests/jest.config.js': null, 'tests/conftest.py': null });
+  const warnings = review(dir).warnings.map((w) => [w.path, w.kind]);
+  assert.deepEqual(warnings, [['tests/jest.config.js', 'runs_fewer']]);
+  cleanup(dir);
+}
+
+// A new pyproject.toml whose build command runs python -m is not a test setting: nothing is named.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, { 'pyproject.toml': lines('[project.scripts]', 'build = "python -m build"') });
+  emptyLists(review(dir));
+  cleanup(dir);
+}
+
 // A first jest block in package.json is read against no block: the setting that leaves tests out is named.
 {
   const manifest = (extra) => `${JSON.stringify({ scripts: { test: 'jest' }, ...extra }, null, 2)}\n`;
