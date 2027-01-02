@@ -13,8 +13,8 @@ import {
   compareRunnerConfig, isRunnerConfig, isSnapshotFile, type RunnerWeakening,
 } from './test-runner-config.js';
 
-/** What a person reads: a test deleted, a test weakened, or a runner setting that runs less. */
-export type TestReviewKind = 'deleted' | Weakening['kind'] | RunnerWeakening['kind'];
+/** What a person reads: a test deleted, weakened or lost, or a runner setting that runs less. */
+export type TestReviewKind = 'deleted' | Weakening['kind'] | RunnerWeakening['kind'] | 'fewer_run';
 
 export interface TestReviewWarning {
   path: string;

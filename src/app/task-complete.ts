@@ -4,7 +4,8 @@ import path from 'node:path';
 import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
 import { loadSettings, resolveActiveProfileSettings } from '../modules/settings/index.js';
 import {
-  evaluateSkip, reviewTests, saveTestReview, testReviewLines,
+  compareRunCount, evaluateSkip, resolveVerifyTimeout, reviewTests, saveTestReview,
+  testReviewLines,
 } from '../modules/gate/index.js';
 import type { TestReview } from '../modules/gate/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
@@ -150,7 +151,15 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
 
   // Read before the start commit is cleared below; afterwards git cannot say what this task changed.
   const changes = await changesFact(targetDir, taskId);
-  const review = reviewTests(targetDir, workDir, task);
+  const timeoutMs = resolveVerifyTimeout(targetDir, task, input.timeout).ms;
+  const review = await compareRunCount({
+    root: targetDir,
+    workDir,
+    task,
+    gate: gate.vResult,
+    timeoutMs,
+    review: reviewTests(targetDir, workDir, task),
+  });
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;
   if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent, undefined, changes);
