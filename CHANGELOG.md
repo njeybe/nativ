@@ -18,6 +18,7 @@
 - Only the owner can switch the profile, in a terminal. Scripts that switch it without a terminal now stop working unless they set `NATIV_HEADLESS_OVERRIDE=1`, the explicit override (#179). See [Command map](docs/reference.md#nativ-profile)
 - `nativ setup --enforcement warn` on a project that blocks is owner only (#179)
 - The agent guard refuses `nativ profile prototype`, `solo` and `enterprise`, and `nativ setup --enforcement` (#179)
+- An agent shell may not set `NATIV_HEADLESS_OVERRIDE` or `NATIV_CI_OVERRIDE`, and the agent guard also refuses owner-only commands run as `cli.js` or with a version tag (#179)
 - `nativ profile` shows the values in use and marks each one that differs from the profile (#179)
 - `nativ settings set testIntegrity block` or `off` works for the owner (#179)
 - A saved `testIntegrity: block` now works under the prototype profile (#179)

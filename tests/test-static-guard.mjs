@@ -51,6 +51,38 @@ for (const command of denied) {
   assert.equal(decision(await hook(JSON.stringify(bash(command)), { mode: 'off' })), 'deny', `${command} (off)`);
 }
 
+// Owner-only commands run as the package entry file cli.js, or under a name with a version tag.
+const sideDoors = [
+  'NATIV_HEADLESS_OVERRIDE=1 node node_modules/@njeybe/nativ/bin/cli.js profile prototype',
+  'node bin/cli.js settings set testIntegrity off', 'node bin/cli.js setup --enforcement warn',
+  'node bin/cli.js plan agree', 'node ./bin/CLI.JS profile solo',
+  'node bin\\Cli.Js profile enterprise',
+  'node C:\\Users\\me\\node_modules\\@njeybe\\nativ\\bin\\cli.js profile prototype',
+  'npx @njeybe/nativ@3.11.0 profile prototype', 'npx nativ@latest profile solo',
+  'npx -y @njeybe/nativ@3.11.0 profile enterprise --json',
+  'pnpm dlx @njeybe/nativ@3.11.0 profile solo',
+  'npx -p @njeybe/nativ@3.11.0 nativ profile prototype',
+  'npx --package=nativ@3.11.0 nativ plan agree',
+  'npx @njeybe/nativ@3.11.0 profile prototype nativ',
+];
+for (const command of sideDoors) {
+  assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
+  assert.equal(decision(await hook(JSON.stringify(bash(command)))), 'deny', command);
+}
+assert.ok(rawDenyReason('{"command": "node bin/cli.js profile prototype"'));
+assert.ok(rawDenyReason('{"command": "npx nativ@latest plan agree"'));
+assert.equal(rawDenyReason('{"command": "node bin/cli.js build"'), null);
+// The allow side stays narrow: a cli.js can belong to any program, so it never gets an allow.
+const notOwnerOnly = [
+  'node bin/cli.js check docs x.md', 'node bin/cli.js profile', 'node other/cli.js build',
+  'npx nativ@latest task next',
+];
+for (const command of notOwnerOnly) {
+  assert.notEqual(staticGuard(bash(command))?.kind, 'deny', command);
+  assert.equal(staticGuard(bash(command)), null, `${command} gets no allow`);
+  assert.notEqual(decision(await hook(JSON.stringify(bash(command)))), 'deny', command);
+}
+
 // An owner-only verb's deny reason names the help route that no deny rule matches.
 assert.ok(staticGuard(bash('nativ plan agree')).reason.includes('nativ plan help agree'));
 assert.ok(staticGuard(bash('nativ eval rate 1')).reason.includes('nativ eval help rate'));

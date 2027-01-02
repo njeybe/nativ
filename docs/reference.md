@@ -1866,7 +1866,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | :--- | :--- |
 | `NATIV_ROLE` | Session role; `NATIV_ROLE=architect` lets a whole session write `.ai/` |
 | `NATIV_AGENT_ID` | Who claims a task, so parallel agents never take the same task. Each parallel agent and each extra session on one checkout needs its own |
-| `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true` |
+| `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true`. An agent shell may not set it |
 | `NATIV_NOTIFY_WEBHOOK`, `NATIV_NOTIFY_COMMAND` | Override the `notify` webhook or command from `.nativ/config.json` |
 | `NATIV_ANTHROPIC_API_KEY` | The `claude-api` route. Read from the process environment only, not `.env`, before nativ's saved key |
 | `NATIV_OPENAI_API_KEY` | The `openai-api` route. Same rule |

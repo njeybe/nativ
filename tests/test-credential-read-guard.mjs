@@ -234,6 +234,31 @@ assert.match(homeReason, /MCP tools/);
 assert.doesNotMatch(homeReason, /Reading the system credential store/);
 const keyReason = guard.credentialReadReason('echo $NATIV_OPENAI_API_KEY');
 assert.equal(keyReason.split(' Rule matched:')[0], REASON, 'other refusals keep the credentials sentence');
+assert.equal(
+  guard.credentialReadReason('export NATIV_HOME=/tmp/x'),
+  'NATIV_HOME may not be set in an agent shell. If this is only text in a note, write it without '
+    + 'the `=`, or use the nativ MCP tools or a file tool, where no shell is involved.',
+  'the state-folder refusal text stays as it was',
+);
+// The two overrides are guarded like NATIV_HOME, each named in its refusal, in every shell form.
+const overrideSetters = (name) => [
+  `export ${name}=1`, `set ${name}=1`, `env ${name}=1 node x.js`, `declare -x ${name}=1`,
+  `bash -c "${name}=1 nativ status"`, `bash -c 'export ${name}=1'`, `setx ${name} 1`,
+  `$env:${name} = "1"`, `$env:${name}="1"; nativ status`, `powershell -Command "$env:${name}='1'"`,
+  `Set-Item env:${name} 1`, `[Environment]::SetEnvironmentVariable('${name}','1','User')`,
+  `node -e "process.env.${name}='1'"`,
+  `${name}=1 node node_modules/@njeybe/nativ/bin/cli.js profile prototype`,
+];
+for (const name of ['NATIV_HEADLESS_OVERRIDE', 'NATIV_CI_OVERRIDE']) {
+  for (const command of overrideSetters(name)) {
+    const reason = guard.credentialReadReason(command) ?? '';
+    assert.ok(reason.startsWith(`${name} may not be set in an agent shell.`), command);
+  }
+  // Reading the variable with echo, or searching for its name, stays allowed.
+  assert.equal(credentialReadReason(`echo $${name}`), null, `echo reads ${name}`);
+  assert.equal(credentialReadReason(`echo \${${name}}`), null, `echo reads ${name}`);
+  assert.equal(credentialReadReason(`grep -rn ${name} src/core`), null, `grep finds ${name}`);
+}
 const bashRowNote = "cat > a.md <<'EOF'\n| bash | runs code |\nEOF\ncat > b.md <<'EOF'\nhello\nEOF";
 assert.equal(credentialReadReason(bashRowNote), null);
 // The same two notes beside any run outside the plain steps are refused, as in 3.9.0.
