@@ -6,11 +6,23 @@
   "tests": {
     "assertions": [
       "(?<![.\\w])assert(?:\\.[A-Za-z]+)*\\s*\\(",
+      "(?<![.\\w])expect\\s*\\(",
       "(?<![.\\w])self\\.assert[A-Za-z]*\\s*\\(",
+      "(?<![.\\w])t\\.(?:is|ok|not|truthy|falsy|equal|deepEqual|true|false|throws|throwsAsync|notThrows|regex|snapshot|like)\\s*\\(",
       "^\\s*assert\\s+(?!\\()"
     ],
-    "cases": ["^\\s*(?:async\\s+)?def\\s+test_"],
-    "skipped": ["@pytest\\.mark\\.skip"],
-    "focused": []
+    "cases": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)(?:\\.(?:each|concurrent|serial))?\\s*\\(",
+      "^\\s*(?:async\\s+)?def\\s+test_"
+    ],
+    "skipped": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)\\.(?:skip|todo)\\s*\\(",
+      "(?<![.\\w])x(?:it|test|describe)\\s*\\(",
+      "@pytest\\.mark\\.skip"
+    ],
+    "focused": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
+      "(?<![.\\w])f(?:it|describe)\\s*\\("
+    ]
   }
 }

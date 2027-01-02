@@ -74,7 +74,9 @@ fs.rmSync(tmp, { recursive: true, force: true });
 const fromSrc = pathToFileURL(path.join(root, 'src', 'core', 'languages', 'language-loader.ts')).href;
 const fromDist = pathToFileURL(path.join(root, 'dist', 'core', 'languages', 'language-loader.js')).href;
 for (const moduleUrl of [fromSrc, fromDist]) {
-  assert.deepEqual(loadShippedLanguages(moduleUrl).map((l) => l.id).sort(), ['javascript', 'python']);
+  assert.deepEqual(loadShippedLanguages(moduleUrl).map((l) => l.id).sort(), [
+    'csharp', 'go', 'java', 'javascript', 'kotlin', 'php', 'python', 'ruby',
+  ]);
 }
 
 const shipped = loadShippedLanguages(fromDist);
@@ -108,7 +110,7 @@ const jsSample = [
   "  it.only('focus', () => {});",
   '});',
 ].join('\n');
-assert.deepEqual(countsWith(javascript, jsSample), measureTestSuite(jsSample));
+assert.deepEqual(countsWith(javascript, jsSample), measureTestSuite(jsSample, 'tests/sample.js'));
 
 const pythonSample = [
   'import pytest',
@@ -125,7 +127,7 @@ const pythonSample = [
   '    pass',
 ].join('\n');
 const python = shipped.find((l) => l.id === 'python');
-assert.deepEqual(countsWith(python, pythonSample), measureTestSuite(pythonSample));
+assert.deepEqual(countsWith(python, pythonSample), measureTestSuite(pythonSample, 'tests/sample.py'));
 
 // A module with no data folder above it fails loudly instead of returning an empty list.
 const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'languages-none-'));

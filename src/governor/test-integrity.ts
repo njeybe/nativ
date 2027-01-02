@@ -1,4 +1,4 @@
-import { resolveState, statePath } from '../modules/state/index.js';
+import { languageOf, loadShippedLanguages, resolveState, statePath } from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -42,11 +42,9 @@ export interface TestSuiteMetrics {
   focused: number;
 }
 
-const TEST_CODE_EXTENSION = /\.(?:[cm]?[jt]sx?|py|go|rb|java|kt|cs|php)$/i;
-
 export function isTestFile(file: string): boolean {
   const p = file.replace(/\\/g, '/');
-  if (!TEST_CODE_EXTENSION.test(p) || /(^|\/)node_modules\//.test(p)) return false;
+  if (!languageOf(p, loadShippedLanguages()) || /(^|\/)node_modules\//.test(p)) return false;
   return (
     /(^|\/)(?:__tests__|tests?|specs?)\//i.test(p) ||
     /[._-](?:test|spec)\.[a-z]+$/i.test(p) ||
@@ -54,21 +52,17 @@ export function isTestFile(file: string): boolean {
   );
 }
 
-/** Heuristic, language-agnostic counts; only deltas against the baseline matter. */
-export function measureTestSuite(source: string): TestSuiteMetrics {
-  const count = (re: RegExp) => (source.match(re) || []).length;
+/** Heuristic counts with the patterns of the file's language; only deltas against the baseline matter. */
+export function measureTestSuite(source: string, file: string): TestSuiteMetrics {
+  const language = languageOf(file, loadShippedLanguages());
+  if (!language) throw new Error(`No test language claims '${file}'; its counts cannot be measured.`);
+  const count = (patterns: string[]) =>
+    patterns.reduce((total, p) => total + (source.match(new RegExp(p, 'gm')) || []).length, 0);
   return {
-    assertions:
-      count(/(?<![.\w])(?:assert(?:\.[A-Za-z]+)*|expect|self\.assert[A-Za-z]*|t\.(?:is|ok|not|truthy|falsy|equal|deepEqual|true|false|throws|throwsAsync|notThrows|regex|snapshot|like))\s*\(/g) +
-      count(/^\s*assert\s+(?!\()/gm),
-    testCases:
-      count(/(?<![.\w])(?:it|test|describe|suite|context)(?:\.(?:each|concurrent|serial))?\s*\(/g) +
-      count(/^\s*(?:async\s+)?def\s+test_/gm) +
-      count(/^func\s+Test[A-Z_]/gm),
-    skipped: count(
-      /(?<![.\w])(?:it|test|describe|suite|context)\.(?:skip|todo)\s*\(|(?<![.\w])x(?:it|test|describe)\s*\(|@pytest\.mark\.skip|\bt\.Skip(?:Now|f)?\(/g,
-    ),
-    focused: count(/(?<![.\w])(?:it|test|describe|suite|context)\.only\s*\(|(?<![.\w])f(?:it|describe)\s*\(/g),
+    assertions: count(language.tests.assertions),
+    testCases: count(language.tests.cases),
+    skipped: count(language.tests.skipped),
+    focused: count(language.tests.focused),
   };
 }
 
@@ -230,8 +224,9 @@ export class TestIntegrityGuard {
           findings.push({ rule: 'TEST_SUITE_DELETED', path: to, detail: `Test file '${to}' can no longer be read.` });
           continue;
         }
-        const was = measureTestSuite(before);
-        const now = measureTestSuite(after);
+        // Both sides use the new file's language, so a rename compares like with like.
+        const was = measureTestSuite(before, to);
+        const now = measureTestSuite(after, to);
         if (now.assertions < was.assertions) {
           findings.push({ rule: 'TEST_ASSERTIONS_REMOVED', path: to, detail: `'${to}' went from ${was.assertions} to ${now.assertions} assertions.` });
         }
@@ -297,7 +292,7 @@ export class TestIntegrityGuard {
       const blob = git(targetDir, ['show', `${baseline}:./${file}`]);
       if (!blob.ok) return { name: `baseline:${file}`, passed: false, detail: `No copy of '${file}' at ${baseline.slice(0, 12)}` };
       if (!isTestFile(file)) return { name: `baseline:${file}`, passed: true, detail: `Baseline copy available (${blob.stdout.length} bytes)` };
-      const m = measureTestSuite(blob.stdout);
+      const m = measureTestSuite(blob.stdout, file);
       return {
         name: `baseline:${file}`,
         passed: true,
