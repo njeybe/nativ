@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Each language the test integrity check reads is now one JSON file in `data/languages/`, instead of code. Removed or skipped tests are still refused as before. One difference: text of another language quoted inside a JavaScript test file no longer counts as a test (#146). See [Language files](docs/languages.md)
+
 ### Fixes
 
 - Two tasks that each pass alone could break the branch when both were merged; the combined result is now checked first (#127). `nativ worktree merge`, the Studio and the queue first merge the task into a temporary checkout of the receiving branch and run the checks there. The branch moves only when they pass. A clash names the other task and sends the merging task back, and its worktree gets the combined code. A third clash blocks the task. Merges run one at a time. When the branch has not moved since the worktree was created, nothing extra runs. Such a merge takes as long as the checks it runs. Additions: a new record file, `merges.json`, and a `combined` field in `nativ evidence`. See [Combined check](docs/reference.md#combined-check)

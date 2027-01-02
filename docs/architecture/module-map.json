@@ -26,6 +26,7 @@
         "src/core/hooks/static-guard.ts",
         "src/core/hooks/file-claims.ts",
         "src/core/hooks/tool-names.ts",
+        "src/core/languages/**",
         "src/scanner/**",
         "src/modules/state/**"
       ],

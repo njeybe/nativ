@@ -1,0 +1,28 @@
+{
+  "id": "javascript",
+  "name": "JavaScript and TypeScript",
+  "formatVersion": 1,
+  "extensions": [
+    ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
+    ".mts", ".cts", ".mjsx", ".cjsx", ".mtsx", ".ctsx"
+  ],
+  "tests": {
+    "assertions": [
+      "(?<![.\\w])assert(?:\\.[A-Za-z]+)*\\s*\\(",
+      "(?<![.\\w])expect\\s*\\(",
+      "(?<![.\\w])self\\.assert[A-Za-z]*\\s*\\(",
+      "(?<![.\\w])t\\.(?:is|ok|not|truthy|falsy|equal|deepEqual|true|false|throws|throwsAsync|notThrows|regex|snapshot|like)\\s*\\("
+    ],
+    "cases": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)(?:\\.(?:each|concurrent|serial))?\\s*\\("
+    ],
+    "skipped": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)\\.(?:skip|todo)\\s*\\(",
+      "(?<![.\\w])x(?:it|test|describe)\\s*\\("
+    ],
+    "focused": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
+      "(?<![.\\w])f(?:it|describe)\\s*\\("
+    ]
+  }
+}

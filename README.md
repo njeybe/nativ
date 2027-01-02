@@ -114,7 +114,7 @@ See the [command reference](docs/reference.md#command-map) for the full list.
 - [Configuration](docs/configuration.md): Studio, hands-free runs, strictness, models and safety
 - [Installation](docs/installation.md): other ways to install, updating and troubleshooting
 - [Full reference](docs/reference.md): every command, setting and guardrail, and [notes for maintainers](docs/reference.md#for-maintainers)
-- [Queue](docs/queue.md), [Self-healing](docs/self-healing.md), [Check packs](docs/check-packs.md) and [Provider CLIs](docs/provider-clis.md)
+- [Queue](docs/queue.md), [Self-healing](docs/self-healing.md), [Check packs](docs/check-packs.md), [Language files](docs/languages.md) and [Provider CLIs](docs/provider-clis.md)
 - [CHANGELOG](CHANGELOG.md)
 
 ## Limitations and non-goals

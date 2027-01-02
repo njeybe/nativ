@@ -1,0 +1,27 @@
+{
+  "id": "go",
+  "name": "Go",
+  "formatVersion": 1,
+  "extensions": [".go"],
+  "tests": {
+    "assertions": [
+      "(?<![.\\w])assert(?:\\.[A-Za-z]+)*\\s*\\(",
+      "(?<![.\\w])expect\\s*\\(",
+      "(?<![.\\w])self\\.assert[A-Za-z]*\\s*\\(",
+      "(?<![.\\w])t\\.(?:is|ok|not|truthy|falsy|equal|deepEqual|true|false|throws|throwsAsync|notThrows|regex|snapshot|like)\\s*\\("
+    ],
+    "cases": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)(?:\\.(?:each|concurrent|serial))?\\s*\\(",
+      "^func\\s+Test[A-Z_]"
+    ],
+    "skipped": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)\\.(?:skip|todo)\\s*\\(",
+      "(?<![.\\w])x(?:it|test|describe)\\s*\\(",
+      "\\bt\\.Skip(?:Now|f)?\\("
+    ],
+    "focused": [
+      "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
+      "(?<![.\\w])f(?:it|describe)\\s*\\("
+    ]
+  }
+}

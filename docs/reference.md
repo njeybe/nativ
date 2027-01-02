@@ -977,6 +977,8 @@ The gatekeeper compares the task's diff with the baseline recorded when the task
 
 To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be under `tests/`. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
 
+The files it can judge are listed in `data/languages/`. See [Language files](languages.md).
+
 [Back to contents](#contents)
 
 ---
