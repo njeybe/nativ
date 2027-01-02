@@ -38,6 +38,9 @@ const bad = [
   ['syntax without strings', (l) => {
     l.syntax = { lineComments: [], blockComments: [] };
   }, ['syntax.strings']],
+  ['regexLiterals that is not a boolean', (l) => {
+    l.syntax = { lineComments: [], blockComments: [], strings: [], regexLiterals: 'yes' };
+  }, ['syntax.regexLiterals']],
   ['block comment that is not a pair', (l) => {
     l.syntax = { lineComments: [], blockComments: [['/*']], strings: [] };
   }, ['syntax.blockComments']],
@@ -71,10 +74,12 @@ const withNewFields = {
     lineComments: ['//'],
     blockComments: [['/*', '*/']],
     strings: [{ open: '"', close: '"', escape: '\\' }, { open: '`', close: '`', multiline: true }],
+    regexLiterals: true,
   },
   warnTests: { ...warnLists(), alwaysTrue: ['\\btrue\\b'] },
 };
 assert.deepEqual(parseLanguage(withNewFields, 'demo.json').syntax.blockComments, [['/*', '*/']]);
+assert.equal(parseLanguage(withNewFields, 'demo.json').syntax.regexLiterals, true);
 
 // Folder loading: a missing folder, bad files, a shared extension, lookup by extension.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'languages-'));
@@ -120,6 +125,10 @@ for (const moduleUrl of [fromSrc, fromDist]) {
 }
 
 const shipped = loadShippedLanguages(fromDist);
+// JavaScript and Ruby read a slash as a pattern wherever an expression can start.
+for (const id of ['javascript', 'ruby']) {
+  assert.equal(shipped.find((l) => l.id === id).syntax.regexLiterals, true, id);
+}
 assert.equal(languageOf('src/app.tsx', shipped)?.id, 'javascript');
 assert.equal(languageOf('tests/test_app.py', shipped)?.id, 'python');
 assert.equal(languageOf('README.md', shipped), null);

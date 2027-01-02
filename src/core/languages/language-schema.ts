@@ -32,6 +32,7 @@ export const languageSchema = z
         lineComments: z.array(marker),
         blockComments: z.array(z.tuple([marker, marker])),
         strings: z.array(stringSyntax),
+        regexLiterals: z.boolean().optional(),
       })
       .strict()
       .optional(),

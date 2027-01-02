@@ -32,7 +32,8 @@
       { "open": "\"", "close": "\"", "escape": "\\" },
       { "open": "'", "close": "'", "escape": "\\" },
       { "open": "`", "close": "`", "multiline": true, "escape": "\\" }
-    ]
+    ],
+    "regexLiterals": true
   },
   "warnTests": {
     "files": ["(?:^|/)__tests__/", "(?:^|/)cypress/", "(?:^|/)e2e/"],

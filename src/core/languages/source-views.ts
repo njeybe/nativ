@@ -25,6 +25,14 @@ interface Range {
   end: number;
   kind: 'comment' | 'string';
 }
+interface Scan {
+  range: Range;
+  resume: number;
+}
+
+// A slash after one of these characters or words, or at a line start, opens a regular expression.
+const EXPRESSION_PUNCTUATION = '(,=:[!&|?{};+>';
+const EXPRESSION_WORDS = ['return', 'typeof', 'case', 'in', 'of', 'when', 'if', 'unless', 'and'];
 
 /** Both views of a source. A language without "syntax" gets the source back in both. */
 export function sourceViews(source: string, language: LanguageDefinition): SourceViews {
@@ -36,18 +44,18 @@ export function sourceViews(source: string, language: LanguageDefinition): Sourc
   };
 }
 
-/** One pass; a comment or string is skipped whole, so the markers inside it start nothing. */
+/** One pass; a comment, string or pattern is skipped whole, so markers inside it start nothing. */
 function findRanges(source: string, syntax: Syntax): Range[] {
   const openers = openersOf(syntax);
   const ranges: Range[] = [];
   let at = 0;
   while (at < source.length) {
     const opener = openers.find((o) => source.startsWith(o.open, at));
-    if (!opener) {
+    const scanned = opener ? scanFrom(source, at, opener) : regexAt(source, at, syntax);
+    if (!scanned) {
       at += 1;
       continue;
     }
-    const scanned = scanFrom(source, at, opener);
     ranges.push(scanned.range);
     at = scanned.resume;
   }
@@ -55,7 +63,7 @@ function findRanges(source: string, syntax: Syntax): Range[] {
 }
 
 /** The comment or string body that opens at `at`, and where the scan goes on after it. */
-function scanFrom(source: string, at: number, opener: Opener): { range: Range; resume: number } {
+function scanFrom(source: string, at: number, opener: Opener): Scan {
   const bodyStart = at + opener.open.length;
   if (opener.kind === 'line') {
     const end = lineBreakFrom(source, bodyStart);
@@ -96,6 +104,49 @@ function scanString(
 function pastEscape(source: string, at: number, multiline: boolean): number {
   const protectsNext = at < source.length && (multiline || !isLineBreak(source[at]));
   return protectsNext ? at + 1 : at;
+}
+
+/** The body of the regular expression that the slash at `at` opens, if an expression starts. */
+function regexAt(source: string, at: number, syntax: Syntax): Scan | null {
+  if (!syntax.regexLiterals || source[at] !== '/' || !startsExpression(source, at)) return null;
+  const close = regexCloseFrom(source, at + 1);
+  if (close < 0) return null;
+  // Blanked like string content, so a quote, backtick or comment marker inside it starts nothing.
+  return { range: { start: at + 1, end: close, kind: 'string' }, resume: close + 1 };
+}
+
+/** Whether the slash at `at` comes where an expression can start, so it cannot be a division. */
+function startsExpression(source: string, at: number): boolean {
+  const before = source.slice(lineStartOf(source, at), at).trimEnd();
+  if (before === '') return true;
+  const last = before[before.length - 1];
+  const word = /[\w$]+$/.exec(before)?.[0] ?? '';
+  return EXPRESSION_PUNCTUATION.includes(last) || EXPRESSION_WORDS.includes(word);
+}
+
+/** The slash closing a regular expression body from `from` on, or -1 if the line ends first. */
+function regexCloseFrom(source: string, from: number): number {
+  let inClass = false;
+  let at = from;
+  while (at < source.length && !isLineBreak(source[at])) {
+    const char = source[at];
+    if (char === '\\') {
+      at = pastEscape(source, at + 1, false);
+      continue;
+    }
+    if (char === '/' && !inClass) return at;
+    if (char === '[') inClass = true;
+    if (char === ']') inClass = false;
+    at += 1;
+  }
+  return -1;
+}
+
+/** The position where the line holding `at` starts. */
+function lineStartOf(source: string, at: number): number {
+  let start = at;
+  while (start > 0 && !isLineBreak(source[start - 1])) start -= 1;
+  return start;
 }
 
 /** Every marker, longest first, so that """ is found before the " it starts with. */

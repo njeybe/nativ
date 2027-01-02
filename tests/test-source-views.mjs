@@ -1,5 +1,6 @@
 // Source views: comments and string contents blanked, with every offset and line break kept.
 import assert from 'node:assert/strict';
+import { loadShippedLanguages } from '../dist/core/languages/language-loader.js';
 import { parseLanguage } from '../dist/core/languages/language-schema.js';
 import { sourceViews } from '../dist/core/languages/source-views.js';
 import * as state from '../dist/modules/state/index.js';
@@ -166,6 +167,81 @@ const plain = parseLanguage({
     views.code,
     `const re = /"${blank('/; const y = 1;')}\nz = "${blank('ok')}";`,
   );
+}
+
+// A JavaScript pattern: a backtick, a quote or a comment marker inside it blanks only the pattern.
+const javascript = loadShippedLanguages().find((l) => l.id === 'javascript');
+{
+  const source = 'const a = s.replace(/`/g, "");\nconst b = `kept`;\nexpect(b).toBe(1);';
+  const views = sourceViews(source, javascript);
+  assert.equal(views.text, source);
+  assert.equal(views.code, [
+    'const a = s.replace(/', blank('`'), '/g, "");\n',
+    'const b = `', blank('kept'), '`;\n',
+    'expect(b).toBe(1);',
+  ].join(''));
+}
+{
+  const source = 'const re = /"/; const y = 1;\nz = "ok";';
+  assert.equal(sourceViews(source, javascript).code, [
+    'const re = /', blank('"'), '/; const y = 1;\nz = "', blank('ok'), '";',
+  ].join(''));
+}
+{
+  const source = 'const star = /[/*]/g; // real\nnext();';
+  const views = sourceViews(source, javascript);
+  assert.equal(views.text, `const star = /[/*]/g; ${blank('// real')}\nnext();`);
+  assert.equal(views.code, `const star = /${blank('[/*]')}/g; ${blank('// real')}\nnext();`);
+}
+
+// A slash inside a character class does not end the pattern; an escaped slash does not either.
+{
+  const source = 'const ok = /[/]+/.test(s);';
+  assert.equal(sourceViews(source, javascript).code, `const ok = /${blank('[/]+')}/.test(s);`);
+}
+{
+  const source = String.raw`const path = /a\/b/; const c = 1;`;
+  const views = sourceViews(source, javascript);
+  assert.equal(views.code, ['const path = /', blank(String.raw`a\/b`), '/; const c = 1;'].join(''));
+  assert.equal(views.text, source);
+}
+
+// A slash after a name, a number or a closing bracket divides; no pattern starts there.
+{
+  const source = 'const d = a / b / c;\nconst e = (a + b) / 2 / c;\nconst f = items[0] / 2 / n;';
+  assert.equal(sourceViews(source, javascript).code, source);
+}
+
+// After return, a comma or an opening bracket a slash starts a pattern, and so does a line start.
+{
+  const source = 'function f(s) { return /`/.test(s); }\nconst list = [/"/, 1];\n/x/.test(s);';
+  assert.equal(sourceViews(source, javascript).code, [
+    'function f(s) { return /', blank('`'), '/.test(s); }\nconst list = [/', blank('"'),
+    '/, 1];\n/', blank('x'), '/.test(s);',
+  ].join(''));
+}
+
+// A slash with no closing slash on its line is a plain character; the next line is read as code.
+{
+  const source = 'const half = /2;\nconst s = "x";';
+  assert.equal(sourceViews(source, javascript).code, `const half = /2;\nconst s = "${blank('x')}";`);
+}
+
+// A comment marker where an expression starts is still a comment, not the start of a pattern.
+{
+  const source = 'const y = /* a / b */ 2;\n  // c / d\nz = 1;';
+  const text = `const y = ${blank('/* a / b */')} 2;\n  ${blank('// c / d')}\nz = 1;`;
+  assert.equal(sourceViews(source, javascript).text, text);
+  assert.equal(sourceViews(source, javascript).code, text);
+}
+
+// Ruby: a hash sign inside a pattern is not a comment, and a hash sign after one still is.
+{
+  const ruby = loadShippedLanguages().find((l) => l.id === 'ruby');
+  const source = "name.gsub(/#/, '') # strip\nnext";
+  const views = sourceViews(source, ruby);
+  assert.equal(views.text, `name.gsub(/#/, '') ${blank('# strip')}\nnext`);
+  assert.equal(views.code, `name.gsub(/${blank('#')}/, '') ${blank('# strip')}\nnext`);
 }
 
 // Whatever the language, each view keeps the length and every line break of the source.

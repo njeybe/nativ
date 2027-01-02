@@ -30,7 +30,8 @@
     "strings": [
       { "open": "\"", "close": "\"", "escape": "\\" },
       { "open": "'", "close": "'", "escape": "\\" }
-    ]
+    ],
+    "regexLiterals": true
   },
   "warnTests": {
     "files": ["(?:^|/)(?:spec|test)/"],
