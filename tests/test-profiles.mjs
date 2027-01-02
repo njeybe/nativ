@@ -125,6 +125,25 @@ const offVerdict = deletedSuiteVerdict({ profile: 'enterprise', testIntegrity: '
 assert.equal(offVerdict.approved, true, 'enterprise with testIntegrity off lets a deleted suite through');
 assert.match(offVerdict.message, /Test integrity check disabled/);
 
+// Test 9: solo shows test integrity as block, and a saved warn shows as block too
+function shownIntegrity(config) {
+  const projectDir = createTempProject();
+  try {
+    fs.writeFileSync(path.join(projectDir, '.nativ', 'config.json'), JSON.stringify(config));
+    return resolveActiveProfileSettings(projectDir).testIntegrity;
+  } finally {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  }
+}
+assert.equal(shownIntegrity({ profile: 'solo' }), 'block', 'solo shows test integrity as block');
+const savedWarn = shownIntegrity({ profile: 'solo', testIntegrity: 'warn' });
+assert.equal(savedWarn, 'block', 'a saved warn shows as block');
+
+// Test 10: solo still refuses a deleted suite, now that it shows block
+const soloVerdict = deletedSuiteVerdict({ profile: 'solo' });
+assert.equal(soloVerdict.approved, false, 'solo refuses a deleted suite');
+assert.deepEqual(soloVerdict.findings.map((f) => f.rule), ['TEST_SUITE_DELETED']);
+
 console.log('✔ Test 1: Default enterprise profile');
 console.log('✔ Test 2: Prototype profile relaxation');
 console.log('✔ Test 3: Test integrity bypass in prototype');
@@ -133,4 +152,6 @@ console.log('✔ Test 5: Headless execution in CI');
 console.log('✔ Test 6: Saved block runs the integrity check under prototype');
 console.log('✔ Test 7: Prototype alone keeps the integrity check off');
 console.log('✔ Test 8: Enterprise with testIntegrity off keeps the check off');
+console.log('✔ Test 9: Solo shows test integrity as block, and a saved warn shows as block');
+console.log('✔ Test 10: Solo still refuses a deleted suite');
 console.log('--- All Adaptive Profiles Tests Passed ---');

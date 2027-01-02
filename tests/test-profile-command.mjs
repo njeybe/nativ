@@ -66,12 +66,12 @@ async function withoutTerminal(run) {
 try {
   for (const name of GATE_ENV) delete process.env[name];
 
-  // An agent cannot switch, not even to a stricter profile, and the config stays as it was.
+  // An agent cannot switch, not even to a looser profile, and the config stays as it was.
   {
-    const root = createProject({ profile: 'prototype' });
+    const root = createProject({ profile: 'enterprise' });
     const before = readConfig(root);
     process.env.NATIV_ROLE = 'worker';
-    for (const target of ['solo', 'enterprise']) {
+    for (const target of ['prototype', 'solo', 'enterprise']) {
       const result = await runCaptured(() => runProfileCommand(target, root, owner));
       assert.equal(result.exitCode, 1, `an agent cannot switch to ${target}`);
       assert.match(result.err, new RegExp(`nativ profile ${target} is for the owner`));
@@ -137,7 +137,7 @@ try {
     const root = createProject({ profile: 'solo' });
     const result = await runCaptured(() => runProfileCommand(undefined, root));
     assert.equal(result.exitCode, 0);
-    assert.match(result.out, /Test Integrity:\s+warn$/m);
+    assert.match(result.out, /Test Integrity:\s+block$/m);
     assert.doesNotMatch(result.out, /the profile has/);
   }
 
