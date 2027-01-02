@@ -268,6 +268,20 @@ assert.deepEqual(
   ['runs_fewer'],
 );
 
+// A narrowing setting that names another value of the same or a shorter length is reported.
+// The same values in another order, or with other quotes, are not.
+assert.deepEqual(
+  kinds(compareRunnerConfig('vitest.config.ts', "exclude: ['a.test'],", "exclude: ['b.test'],")),
+  ['runs_fewer'],
+);
+assert.deepEqual(kinds(compareRunnerConfig('.rspec', '--tag focus', '--tag slow')), ['runs_fewer']);
+assert.deepEqual(
+  kinds(compareRunnerConfig('vitest.config.ts', "exclude: ['a.test', 'b.test'],", "exclude: ['c.test'],")),
+  ['runs_fewer'],
+);
+assert.deepEqual(compareRunnerConfig('vitest.config.ts', "exclude: ['a', 'b'],", "exclude: ['b', 'a'],"), []);
+assert.deepEqual(compareRunnerConfig('vitest.config.ts', "exclude: ['a.test'],", 'exclude: ["a.test"],'), []);
+
 // A multi-line exclude list that gains an item is reported once.
 {
   const before = lines('export default {', '  exclude: [', "    'e2e/**',", '  ],', '};');
@@ -331,6 +345,64 @@ assert.deepEqual(
   ),
   [],
   'new script',
+);
+
+// Scripts: a list of commands replaced by one runner command is not reported part by part.
+{
+  const list = 'node tests/a.mjs && node tests/b.mjs && node tests/c.mjs';
+  const runner = manifest({ test: 'node tests/run-all.mjs' });
+  assert.deepEqual(compareRunnerConfig('package.json', manifest({ test: list }), runner), [], 'whole list');
+  const withEcho = manifest({ test: `echo start && ${list}` });
+  assert.deepEqual(compareRunnerConfig('package.json', withEcho, runner), [], 'a no-op part is no runner');
+}
+
+// Scripts: when some parts of a list stay, one finding names up to three lost parts and counts the rest.
+{
+  const was = 'node tests/a.mjs && node tests/b.mjs && node tests/c.mjs && node tests/d.mjs && node tests/e.mjs';
+  const now = 'node tests/a.mjs && node tests/run-all.mjs';
+  const findings = compareRunnerConfig('package.json', manifest({ test: was }), manifest({ test: now }));
+  assert.deepEqual(kinds(findings), ['runs_fewer']);
+  assert.match(findings[0].detail, /node tests\/b\.mjs, node tests\/c\.mjs, node tests\/d\.mjs and 1 more/);
+}
+
+// Scripts: python -m pytest runs pytest as a module, so its -m is not a marker filter. A -m after
+// the pytest word still is.
+assert.deepEqual(
+  compareRunnerConfig('package.json', manifest({ test: 'pytest' }), manifest({ test: 'python -m pytest' })),
+  [],
+);
+assert.deepEqual(
+  kinds(compareRunnerConfig('package.json', manifest({ test: 'pytest' }), manifest({ test: 'pytest -m slow' }))),
+  ['runs_fewer'],
+);
+assert.deepEqual(
+  kinds(compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'python -m pytest' }),
+    manifest({ test: 'python -m pytest -m slow' }),
+  )),
+  ['runs_fewer'],
+);
+
+// package.json blocks of the test runners are read with the patterns of their config file.
+const block = (name, settings) => JSON.stringify({ [name]: settings }, null, 2);
+for (const [name, was, now] of [
+  ['jest', { testMatch: ['**/*.test.js'] }, { testMatch: ['**/*.test.js'], testPathIgnorePatterns: ['/e2e/'] }],
+  ['vitest', { include: ['tests/**/*.test.js'] }, { include: ['tests/**/*.test.js'], exclude: ['tests/slow/**'] }],
+  ['mocha', { spec: 'test/**/*.spec.js' }, { spec: 'test/**/*.spec.js', grep: 'smoke' }],
+]) {
+  const findings = compareRunnerConfig('package.json', block(name, was), block(name, now));
+  assert.deepEqual(kinds(findings), ['runs_fewer'], name);
+}
+assert.deepEqual(
+  compareRunnerConfig('package.json', block('jest', { testTimeout: 1000 }), block('jest', { testTimeout: 5000 })),
+  [],
+  'a harmless jest setting',
+);
+// AVA has no config family of its own, so its block is read with the package.json patterns.
+assert.deepEqual(
+  compareRunnerConfig('package.json', block('ava', { timeout: '1m' }), block('ava', { timeout: '2m' })),
+  [],
 );
 
 // Scripts: a package.json that cannot be parsed is compared line by line, and never throws.

@@ -244,6 +244,15 @@ const javascript = loadShippedLanguages().find((l) => l.id === 'javascript');
   assert.equal(views.code, `name.gsub(/${blank('#')}/, '') ${blank('# strip')}\nnext`);
 }
 
+// Ruby: a tilde before a pattern, as in x =~ /#/, starts one too, so its hash sign is not a comment.
+{
+  const ruby = loadShippedLanguages().find((l) => l.id === 'ruby');
+  const source = 'if x =~ /#/ then y # note\nend';
+  const views = sourceViews(source, ruby);
+  assert.equal(views.text, `if x =~ /#/ then y ${blank('# note')}\nend`);
+  assert.equal(views.code, `if x =~ /${blank('#')}/ then y ${blank('# note')}\nend`);
+}
+
 // Whatever the language, each view keeps the length and every line break of the source.
 {
   const source = 'a = "x // y" /* z\n */ `t\n${u}` \'q\r\n\'; // end\r\n';

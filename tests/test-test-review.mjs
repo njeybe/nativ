@@ -23,6 +23,7 @@ const JS_ADD = lines("test('adds', () => {", '  assert.equal(add(1, 2), 3);', '}
 const JS_ADD_CHANGED = lines("test('adds', () => {", '  assert.equal(add(1, 2), 4);', '});');
 const DART_ADD = lines("test('adds', () {", '  expect(add(1, 2), 3);', '});');
 const DART_SUB = lines("test('subs', () {", '  expect(sub(3, 1), 2);', '});');
+const DART_MUL = lines("test('muls', () {", '  expect(mul(2, 2), 4);', '});');
 
 function git(cwd, ...args) {
   const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -131,6 +132,39 @@ const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true });
   const gone = removed.expectations.find((e) => e.after === null);
   assert.equal(gone.before, 'expect(sub(3, 1), 2);');
   assert.equal(gone.review, true);
+  cleanup(dir);
+}
+
+// A gutted test and an unrelated test added elsewhere: nothing moved, so both removals are reported.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD + DART_SUB });
+  edit(dir, { 'test/a_test.dart': DART_ADD, 'test/b_test.dart': DART_MUL });
+  assert.deepEqual(kinds(review(dir).warnings).sort(), ['assertions_removed', 'cases_removed']);
+  cleanup(dir);
+}
+
+// Only the gone lines found in another changed file are moved: here the assertion moved, the case did not.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD + DART_SUB });
+  edit(dir, {
+    'test/a_test.dart': DART_ADD,
+    'test/b_test.dart': lines("test('other', () {", '  expect(sub(3, 1), 2);', '});'),
+  });
+  assert.deepEqual(kinds(review(dir).warnings), ['cases_removed']);
+  cleanup(dir);
+}
+
+// Each line found elsewhere covers one gone line: two gone copies and one copy elsewhere leave one.
+{
+  const twice = lines("test('adds', () {", '  expect(add(1, 2), 3);', '  expect(add(1, 2), 3);', '});');
+  const dir = repoWith({ 'test/a_test.dart': twice });
+  edit(dir, {
+    'test/a_test.dart': lines("test('adds', () {", '});'),
+    'test/b_test.dart': lines("test('other', () {", '  expect(add(1, 2), 3);', '});'),
+  });
+  const result = review(dir);
+  assert.deepEqual(kinds(result.warnings), ['assertions_removed']);
+  assert.match(result.warnings[0].detail, /1 moved to another test file/);
   cleanup(dir);
 }
 
