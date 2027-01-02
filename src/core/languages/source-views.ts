@@ -31,7 +31,8 @@ interface Scan {
 }
 
 // A slash after one of these characters or words, or at a line start, opens a regular expression.
-const EXPRESSION_PUNCTUATION = '(,=:[!&|?{};+>';
+// The tilde is Ruby's match operator, as in x =~ /pattern/.
+const EXPRESSION_PUNCTUATION = '(,=:[!&|?{};+>~';
 const EXPRESSION_WORDS = ['return', 'typeof', 'case', 'in', 'of', 'when', 'if', 'unless', 'and'];
 
 /** Both views of a source. A language without "syntax" gets the source back in both. */

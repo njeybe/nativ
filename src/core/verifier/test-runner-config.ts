@@ -105,8 +105,17 @@ export function compareRunnerConfig(
   const was = testScripts(before);
   const now = testScripts(after);
   if (!was || !now) return compareLines(rel, before, after, config);
-  return compareScripts({ was, now, after, config });
+  return [...compareScripts({ was, now, after, config }), ...compareBlocks(rel, before, after)];
 }
+
+/** The test runners' blocks in package.json, each read with the patterns of this config file. */
+const PACKAGE_BLOCKS: Record<string, string> = {
+  jest: 'jest.config.js',
+  vitest: 'vitest.config.ts',
+  mocha: '.mocharc.js',
+  // AVA has no config family of its own, so its block is read with the package.json patterns.
+  ava: 'package.json',
+};
 
 /** A command that runs nothing: echo, true, a colon, exit 0 or a comment. */
 const NOOP = /^(?:echo\b|true$|:$|exit 0$|#)/;
@@ -165,12 +174,25 @@ function scriptFindings(
   const { narrowing } = scripts.config;
   const flags = narrowing.flatMap((pattern) => flagsAdded(before, after, pattern));
   const parts = commandParts(before, JOINED);
+  const ranBefore = parts.filter((part) => !NOOP.test(part));
   const lost = parts.length < 2 ? [] : parts.filter((part) => isLost(part, after, name, scripts));
   const details = [
     ...flags.map((flag) => `script '${name}' now leaves tests out: ${flag}`),
-    ...lost.map((part) => `script '${name}' no longer runs: ${cut(part)}`),
+    ...lostDetails(name, lost, ranBefore),
   ];
   return details.map((detail) => finding('runs_fewer', detail, line));
+}
+
+const NAMED_PARTS = 3;
+
+/** One finding naming up to three lost parts of a command, and counting the rest. */
+function lostDetails(name: string, lost: string[], ranBefore: string[]): string[] {
+  // Every part went: a list replaced by one runner command is not reported part by part.
+  if (lost.length === 0 || lost.length === ranBefore.length) return [];
+  const named = lost.slice(0, NAMED_PARTS).map(cut);
+  const rest = lost.length - named.length;
+  const more = rest > 0 ? ` and ${rest} more` : '';
+  return [`script '${name}' no longer runs: ${named.join(', ')}${more}`];
 }
 
 function runsNothing(command: string): boolean {
@@ -185,9 +207,19 @@ function commandParts(command: string, operator: RegExp): string[] {
 /** Flags that a narrowing pattern matches in the new command more often than in the old one. */
 function flagsAdded(before: string, after: string, pattern: string): string[] {
   const regex = new RegExp(pattern, 'g');
-  const wasCount = [...before.matchAll(regex)].length;
-  const nowMatches = [...after.matchAll(regex)];
+  const wasCount = countedMatches(before, regex).length;
+  const nowMatches = countedMatches(after, regex);
   return nowMatches.length > wasCount ? [nowMatches[wasCount][0].trim()] : [];
+}
+
+const MARKER_FLAG = /-m$/;
+const PYTEST_WORD = /\b(?:pytest|py\.test)\b/;
+
+/** Matches that count: `python -m` runs a module, so a -m before the pytest word is not a filter. */
+function countedMatches(command: string, regex: RegExp) {
+  const pytestAt = command.search(PYTEST_WORD);
+  return [...command.matchAll(regex)].filter((match) =>
+    !MARKER_FLAG.test(match[0]) || (pytestAt >= 0 && match.index > pytestAt));
 }
 
 /** A joined part the script ran before, which neither it nor another test script runs now. */
@@ -228,6 +260,8 @@ interface Row {
 interface Setting {
   head: string;
   text: string;
+  /** The words after the key: the values it names, quoted or spaced. */
+  words: string[];
   line: number;
 }
 
@@ -261,9 +295,17 @@ function settingsOf(rows: Row[], pattern: string): Setting[] {
 function settingAt(rows: Row[], at: number): Setting {
   let end = at + 1;
   while (end < rows.length && rows[end].indent > rows[at].indent) end += 1;
+  const own = rows.slice(at, end).map((row) => row.text);
   // Whitespace is not a change: a reformatted line is the same setting.
-  const text = rows.slice(at, end).map((row) => row.text).join('').replace(/\s/g, '');
-  return { head: rows[at].text, text, line: rows[at].line };
+  const text = own.join('').replace(/\s/g, '');
+  return { head: rows[at].text, text, words: valuesOf(own.join(' ')), line: rows[at].line };
+}
+
+const WORD_BREAK = /[^\w./*@-]+/;
+
+/** The words of a setting after its key; a changed value shows even when the length does not. */
+function valuesOf(raw: string): string[] {
+  return raw.split(WORD_BREAK).filter((word) => word !== '').slice(1);
 }
 
 /** True for an exclude-like setting that names only usual folders, such as node_modules or dist. */
@@ -279,8 +321,39 @@ function compareLines(
   after: string,
   config: RunnerConfig,
 ): RunnerWeakening[] {
+  return compareRows(file, rowsOf(before), rowsOf(after), config);
+}
+
+/** The test runners' blocks that package.json holds, each compared with its config family. */
+function compareBlocks(file: string, before: string, after: string): RunnerWeakening[] {
   const was = rowsOf(before);
   const now = rowsOf(after);
+  return Object.entries(PACKAGE_BLOCKS).flatMap(([name, configFile]) => {
+    const config = configFor(configFile);
+    if (!config) throw new Error(`No runner config for ${configFile}`);
+    const wasBlock = blockRows(was, name);
+    const nowBlock = blockRows(now, name);
+    if (wasBlock.length === 0 || nowBlock.length === 0) return [];
+    return compareRows(file, wasBlock, nowBlock, config);
+  });
+}
+
+/** The rows of a top-level key's block in package.json: its key line and the lines under it. */
+function blockRows(rows: Row[], name: string): Row[] {
+  const topIndent = rows[1]?.indent;
+  const at = rows.findIndex((row) => row.indent === topIndent && row.text.startsWith(`"${name}"`));
+  if (at < 0) return [];
+  let end = at + 1;
+  while (end < rows.length && rows[end].indent > rows[at].indent) end += 1;
+  return rows.slice(at, end);
+}
+
+function compareRows(
+  file: string,
+  was: Row[],
+  now: Row[],
+  config: RunnerConfig,
+): RunnerWeakening[] {
   const narrowed = config.narrowing.flatMap((pattern) => {
     const wasSettings = settingsOf(was, pattern).filter(isNotUsual);
     return grown(wasSettings, settingsOf(now, pattern).filter(isNotUsual));
@@ -301,11 +374,17 @@ function settingFinding(file: string, verb: string, setting: Setting): RunnerWea
   return finding('runs_fewer', `'${file}' ${verb}: ${cut(setting.head)}`, setting.line);
 }
 
-/** Narrowing settings that are new, or longer than the setting they replaced (paired in order). */
+/** Narrowing settings that are new, or name more than the one they replaced (paired in order). */
 function grown(was: Setting[], now: Setting[]): Setting[] {
   const gone = unmatched(was, now);
   return unmatched(now, was).filter((setting, at) =>
-    at >= gone.length || setting.text.length > gone[at].text.length);
+    at >= gone.length || namesMore(gone[at], setting));
+}
+
+/** Longer than the setting it replaced, or naming a value that the old one did not. */
+function namesMore(old: Setting, setting: Setting): boolean {
+  if (setting.text.length > old.text.length) return true;
+  return setting.words.some((word) => !old.words.includes(word));
 }
 
 /** Selecting settings that are shorter than the setting they replaced (paired in order). */

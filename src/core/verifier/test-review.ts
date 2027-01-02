@@ -54,10 +54,12 @@ export type ReviewTask = Pick<
   | 'acceptanceCriteria' | 'retiresTests'
 >;
 
-interface Counts {
-  cases: number;
-  assertions: number;
-}
+/** The counted kinds that a removal lowers: test cases or assertions. */
+type RemovedField = 'cases' | 'assertions';
+const REMOVED_FIELD: Partial<Record<Weakening['kind'], RemovedField>> = {
+  cases_removed: 'cases',
+  assertions_removed: 'assertions',
+};
 
 /** One recognised test file before and after the task; null where the file did not exist. */
 interface Pair {
@@ -211,17 +213,23 @@ function reviewRunnerSetting(scope: Scope, from: string, to: string): void {
   }
 }
 
-/** Compares each changed test file, then drops the removals that the task moved elsewhere. */
+/** Compares each changed test file; a removal whose lines moved to another file is dropped. */
 function compareAll(scope: Scope): void {
-  const totals = { was: totalsOf(scope.pairs, 'before'), now: totalsOf(scope.pairs, 'after') };
   const afterText = squash(scope.pairs.map((p) => p.after).filter(isText).join('\n'));
   for (const pair of scope.pairs) {
     if (pair.before === null || pair.after === null) continue;
     const result = compareTests(pair.before, pair.after, pair.language);
+    const elsewhere = linesElsewhere(scope.pairs, pair);
     for (const weakening of result.weakened) {
-      if (removalHolds(weakening.kind, pair.language.id, totals)) {
+      const field = REMOVED_FIELD[weakening.kind];
+      if (!field) {
         scope.warnings.push({ path: pair.path, ...weakening });
+        continue;
       }
+      const { rest, moved } = lostLines(pair.before, pair.after, pair.language, field, elsewhere);
+      if (rest === 0) continue;
+      const note = moved > 0 ? ` (${moved} moved to another test file)` : '';
+      scope.warnings.push({ path: pair.path, ...weakening, detail: `${weakening.detail}${note}` });
     }
     for (const change of result.expectations) {
       // A removed assertion whose text is still in a changed test file was moved, not removed.
@@ -241,52 +249,55 @@ function squash(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** Cases or assertions, summed per language over every changed test file, before and after. */
-function totalsOf(pairs: Pair[], side: 'before' | 'after'): Map<string, Counts> {
-  const totals = new Map<string, Counts>();
-  for (const pair of pairs) {
-    const text = pair[side];
-    if (text === null) continue;
-    const counts = countsOf(text, pair.language);
-    const sum = totals.get(pair.language.id) ?? { cases: 0, assertions: 0 };
-    totals.set(pair.language.id, {
-      cases: sum.cases + counts.cases,
-      assertions: sum.assertions + counts.assertions,
-    });
-  }
-  return totals;
+/** Lines of one kind that this file lost: `rest` are those no other changed test file holds. */
+function lostLines(
+  before: string,
+  after: string,
+  language: LanguageDefinition,
+  field: RemovedField,
+  elsewhere: Map<string, number>,
+): { rest: number; moved: number } {
+  const gone = unpaired(linesOf(before, language, field), linesOf(after, language, field));
+  const rest = gone.filter((line) => !takeOne(elsewhere, line)).length;
+  return { rest, moved: gone.length - rest };
 }
 
-function countsOf(text: string, language: LanguageDefinition): Counts {
-  const code = sourceViews(text, language).code;
-  return {
-    cases: matchCount(code, [...(language.tests?.cases ?? []), ...(language.warnTests?.cases ?? [])]),
-    assertions: matchCount(code, [
-      ...(language.tests?.assertions ?? []),
-      ...(language.warnTests?.assertions ?? []),
-    ]),
-  };
+/** The squashed raw lines that a pattern of the kind matches in the code view of the text. */
+function linesOf(text: string, language: LanguageDefinition, field: RemovedField): string[] {
+  const patterns = [...(language.tests?.[field] ?? []), ...(language.warnTests?.[field] ?? [])];
+  const regexes = patterns.map((pattern) => new RegExp(pattern));
+  const code = sourceViews(text, language).code.split('\n');
+  return text.split('\n')
+    .filter((_, at) => regexes.some((regex) => regex.test(code[at])))
+    .map(squash);
 }
 
-/** Matches of the patterns; two patterns that match at one place count once. */
-function matchCount(view: string, patterns: string[]): number {
-  const starts = new Set<number>();
-  for (const pattern of patterns) {
-    for (const match of view.matchAll(new RegExp(pattern, 'gm'))) starts.add(match.index);
-  }
-  return starts.size;
+/** The squashed lines of every other changed test file's new text, each counted. */
+function linesElsewhere(pairs: Pair[], own: Pair): Map<string, number> {
+  return tally(pairs.flatMap((pair) => {
+    if (pair === own || pair.after === null) return [];
+    return pair.after.split('\n').map(squash);
+  }));
 }
 
-/** A count drop is reported only when the language's total over all changed tests fell too. */
-function removalHolds(kind: Weakening['kind'], languageId: string, totals: {
-  was: Map<string, Counts>;
-  now: Map<string, Counts>;
-}): boolean {
-  if (kind !== 'cases_removed' && kind !== 'assertions_removed') return true;
-  const field = kind === 'cases_removed' ? 'cases' : 'assertions';
-  const was = totals.was.get(languageId)?.[field] ?? 0;
-  const now = totals.now.get(languageId)?.[field] ?? 0;
-  return now < was;
+/** Lines of `own` with no equal line left unpaired in `other`; each line of `other` pairs once. */
+function unpaired(own: string[], other: string[]): string[] {
+  const spare = tally(other);
+  return own.filter((line) => !takeOne(spare, line));
+}
+
+function tally(lines: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const line of lines) counts.set(line, (counts.get(line) ?? 0) + 1);
+  return counts;
+}
+
+/** Takes one copy of the line from the tally; false when none is left. */
+function takeOne(counts: Map<string, number>, line: string): boolean {
+  const left = counts.get(line) ?? 0;
+  if (left === 0) return false;
+  counts.set(line, left - 1);
+  return true;
 }
 
 /** A test-looking file that no language reads, and that is not a snapshot, runner setting or data. */
