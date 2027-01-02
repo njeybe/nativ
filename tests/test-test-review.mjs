@@ -1,0 +1,218 @@
+// Review of one task's test changes: retired tests, planned changes, bug fixes, moved tests,
+// files nothing can judge, no git, and the integrity check switched off.
+import './helpers/test-home.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { makeTmpRoot } from './helpers/tmp-root.mjs';
+import { resolveState, statePath } from '../dist/modules/state/index.js';
+import { reviewTests } from '../dist/core/verifier/test-review.js';
+
+const lines = (...rows) => `${rows.join('\n')}\n`;
+const toCrlf = (text) => text.replace(/\n/g, '\r\n');
+const TASK = {
+  id: 'task-1',
+  title: 'Add the sum feature',
+  description: 'Adds a sum function.',
+  targetFiles: ['src/sum.js'],
+  acceptanceCriteria: [],
+};
+
+const JS_ADD = lines("test('adds', () => {", '  assert.equal(add(1, 2), 3);', '});');
+const JS_ADD_CHANGED = lines("test('adds', () => {", '  assert.equal(add(1, 2), 4);', '});');
+const DART_ADD = lines("test('adds', () {", '  expect(add(1, 2), 3);', '});');
+const DART_SUB = lines("test('subs', () {", '  expect(sub(3, 1), 2);', '});');
+
+function git(cwd, ...args) {
+  const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
+}
+
+function writeFiles(dir, files) {
+  for (const [file, content] of Object.entries(files)) {
+    const full = path.join(dir, file);
+    if (content === null) {
+      fs.rmSync(full);
+    } else {
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    }
+  }
+}
+
+// A repository with `files` committed as the task start.
+function repoWith(files) {
+  const dir = makeTmpRoot('nativ-review-');
+  git(dir, 'init', '-q');
+  git(dir, 'config', 'user.email', 't@example.com');
+  git(dir, 'config', 'user.name', 'T');
+  git(dir, 'config', 'core.autocrlf', 'false');
+  writeFiles(dir, files);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'base');
+  return dir;
+}
+
+// Applies edits and stages them, so added and renamed files are part of the diff.
+function edit(dir, files) {
+  writeFiles(dir, files);
+  git(dir, 'add', '-A');
+}
+
+const review = (dir, task = TASK) => reviewTests(dir, dir, task);
+const kinds = (list) => list.map((item) => item.kind);
+const emptyLists = (result) => {
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.expectations, []);
+  assert.deepEqual(result.notChecked, []);
+};
+const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true });
+
+// Retired tests: a listed deletion reports nothing; an unlisted one is still reported.
+{
+  const dir = repoWith({ 'test/old_test.dart': DART_ADD, 'test/keep_test.dart': DART_SUB });
+  edit(dir, { 'test/old_test.dart': null });
+  emptyLists(review(dir, { ...TASK, retiresTests: ['test/old_test.dart'] }));
+  edit(dir, { 'test/keep_test.dart': null });
+  const unlisted = review(dir, { ...TASK, retiresTests: ['test/old_test.dart'] });
+  assert.deepEqual(kinds(unlisted.warnings), ['deleted']);
+  assert.equal(unlisted.warnings[0].path, 'test/keep_test.dart');
+  cleanup(dir);
+}
+
+// Planned change: a changed expected value is for review only when the plan does not mention it.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, { 'tests/test-math.mjs': JS_ADD_CHANGED });
+  const planned = review(dir, { ...TASK, targetFiles: ['tests/test-math.mjs'] });
+  assert.deepEqual(planned.warnings, []);
+  assert.equal(planned.expectations.length, 1);
+  assert.equal(planned.expectations[0].review, false);
+  assert.equal(planned.expectations[0].before, 'assert.equal(add(1, 2), 3);');
+  assert.equal(planned.expectations[0].after, 'assert.equal(add(1, 2), 4);');
+  assert.equal(planned.expectations[0].line, 2);
+  assert.equal(review(dir).expectations[0].review, true, 'not mentioned: review');
+  const titled = review(dir, { ...TASK, title: 'Fix test-math.mjs expectations' });
+  assert.equal(titled.expectations[0].review, false, 'file name in the title counts as mentioned');
+  cleanup(dir);
+}
+
+// Bug fix: a changed expected value is for review even when the plan names the test.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, { 'tests/test-math.mjs': JS_ADD_CHANGED });
+  const targetFiles = ['tests/test-math.mjs'];
+  const byKind = review(dir, { ...TASK, targetFiles, changeKind: 'fix' });
+  assert.equal(byKind.expectations[0].review, true);
+  const byFixes = review(dir, {
+    ...TASK, targetFiles, fixes: [{ taskId: 'task-0', reason: 'wrong sum' }],
+  });
+  assert.equal(byFixes.expectations[0].review, true);
+  cleanup(dir);
+}
+
+// Moved test: a test that moves to another changed file is not a removal.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD + DART_SUB });
+  edit(dir, { 'test/a_test.dart': DART_ADD, 'test/b_test.dart': DART_SUB });
+  const moved = review(dir);
+  assert.deepEqual(kinds(moved.warnings), []);
+  assert.equal(moved.expectations.some((e) => e.after === null), false, 'moved assertion is not listed');
+  cleanup(dir);
+}
+
+// The same removal without a move is reported.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD + DART_SUB });
+  edit(dir, { 'test/a_test.dart': DART_ADD });
+  const removed = review(dir);
+  assert.ok(kinds(removed.warnings).includes('cases_removed'));
+  const gone = removed.expectations.find((e) => e.after === null);
+  assert.equal(gone.before, 'expect(sub(3, 1), 2);');
+  assert.equal(gone.review, true);
+  cleanup(dir);
+}
+
+// Pure rename: the same text under a new name reports nothing.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD });
+  edit(dir, { 'test/a_test.dart': null, 'test/c_test.dart': DART_ADD });
+  emptyLists(review(dir));
+  cleanup(dir);
+}
+
+// A new test file gives nothing: there is no earlier version to weaken.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, { 'test/new_test.dart': DART_ADD });
+  emptyLists(review(dir));
+  cleanup(dir);
+}
+
+// Not checked: a file in a test folder that no language reads is named, never called intact.
+{
+  const dir = repoWith({
+    'tests/helpers/fixture.zig': 'const x = 1;\n',
+    'tests/data/cases.json': '{"a": 1}\n',
+    'tests/__snapshots__/math.test.js.snap': 'exports[`a`] = `1`;\n',
+  });
+  edit(dir, {
+    'tests/helpers/fixture.zig': 'const x = 2;\n',
+    'tests/data/cases.json': '{"a": 2}\n',
+    'tests/__snapshots__/math.test.js.snap': 'exports[`a`] = `2`;\n',
+  });
+  const result = review(dir);
+  assert.deepEqual(result.notChecked.map((item) => item.path), ['tests/helpers/fixture.zig']);
+  assert.ok(result.notChecked[0].reason.length > 0, 'the reason is given');
+  assert.equal(result.expectations.length, 1, 'the snapshot is reviewed; plain data is not');
+  assert.doesNotMatch(JSON.stringify(result), /intact/i);
+  cleanup(dir);
+}
+
+// CRLF line endings read the same as LF.
+{
+  const dir = repoWith({ 'test/a_test.dart': toCrlf(DART_ADD + DART_SUB) });
+  edit(dir, { 'test/a_test.dart': toCrlf(DART_ADD) });
+  const result = review(dir);
+  assert.ok(kinds(result.warnings).includes('cases_removed'), 'CRLF removal is reported');
+  assert.equal(result.expectations.find((e) => e.after === null).before, 'expect(sub(3, 1), 2);');
+  cleanup(dir);
+}
+
+// No git: the review says so and reports nothing, rather than an empty pass.
+{
+  const dir = makeTmpRoot('nativ-review-plain-');
+  writeFiles(dir, { 'tests/test-math.mjs': JS_ADD });
+  const result = review(dir);
+  assert.match(result.skippedReason, /Not a git repository/);
+  assert.equal(result.baselineRef, null);
+  emptyLists(result);
+  cleanup(dir);
+}
+
+// A repository with no commit yet is skipped the same way.
+{
+  const dir = makeTmpRoot('nativ-review-fresh-');
+  git(dir, 'init', '-q');
+  writeFiles(dir, { 'tests/test-math.mjs': JS_ADD });
+  const result = review(dir);
+  assert.match(result.skippedReason, /no commits yet/);
+  emptyLists(result);
+  cleanup(dir);
+}
+
+// testIntegrity off, or the prototype profile: skipped with the reason, nothing reported.
+for (const settings of [{ testIntegrity: 'off' }, { profile: 'prototype' }]) {
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD });
+  edit(dir, { 'test/a_test.dart': null });
+  const config = statePath(resolveState(dir), 'config');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, JSON.stringify(settings));
+  const result = review(dir);
+  assert.match(result.skippedReason, /Test integrity check disabled/, JSON.stringify(settings));
+  emptyLists(result);
+  cleanup(dir);
+}
+
+console.log('test-test-review: ok');
