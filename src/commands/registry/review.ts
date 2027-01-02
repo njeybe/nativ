@@ -26,7 +26,7 @@ const reviewMod = () => import('../review.js');
 export const PROFILE_RECORDS: CommandRecord[] = [
   record({
     id: 'profile', path: ['profile'], usage: 'profile [profile] [targetDir]',
-    description: 'Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)',
+    description: 'Show the adaptive ceremony profile; only the owner can switch it (prototype, solo, enterprise)',
     options: [{ flags: '--json', help: 'Output profile configuration as JSON' }],
     load: async () => (await import('../profile.js')).runProfileCommand as Fn,
   }),
