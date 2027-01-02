@@ -16,6 +16,12 @@
 ### Fixes
 
 - Only the owner can switch the profile, in a terminal. Scripts that switch it without a terminal now stop working unless they set `NATIV_HEADLESS_OVERRIDE=1`, the explicit override (#179). See [Command map](docs/reference.md#nativ-profile)
+- `nativ setup --enforcement warn` on a project that blocks is owner only (#179)
+- The agent guard refuses `nativ profile prototype`, `solo` and `enterprise`, and `nativ setup --enforcement` (#179)
+- `nativ profile` shows the values in use and marks each one that differs from the profile (#179)
+- `nativ settings set testIntegrity block` or `off` works for the owner (#179)
+- A saved `testIntegrity: block` now works under the prototype profile (#179)
+- `solo` is shown as block for test integrity, which is what it does (#179)
 - A weakened test whose file name has non-ASCII letters is now refused like any other (#126).
 - Two tasks that each pass alone could break the branch when both were merged; the combined result is now checked first (#127). `nativ worktree merge`, the Studio and the queue first merge the task into a temporary checkout of the receiving branch and run the checks there. The branch moves only when they pass. A clash names the other task and sends the merging task back, and its worktree gets the combined code. A third clash blocks the task. Merges run one at a time. When the branch has not moved since the worktree was created, nothing extra runs. Such a merge takes as long as the checks it runs. Additions: a new record file, `merges.json`, and a `combined` field in `nativ evidence`. See [Combined check](docs/reference.md#combined-check)
 

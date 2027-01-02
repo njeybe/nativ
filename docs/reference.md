@@ -325,10 +325,10 @@ or toggle features with [`nativ parts`](#nativ-parts). Only the owner can use
 Show or switch the active ceremony profile. A profile sets the defaults for the gatekeeper, governor and enforcement hooks. When the project has no profile set, `enterprise` is used.
 
 - `prototype`: Maximum velocity for hackathons and spikes. Auto-adopts additive contract patches, test integrity off, and warns on style/scope violations.
-- `solo`: Balanced defaults for solo developers and small teams. Enforces task file scope, test integrity as a warning, and lightweight reviews.
+- `solo`: Balanced defaults for solo developers and small teams. Enforces task file scope, test integrity blocking, and lightweight reviews.
 - `enterprise`: Maximum governance for high-stakes production code. Strict blocking enforcement, test integrity blocking, and strict human review. The default when no profile is set.
 
-Only the owner switches the profile, in an interactive terminal. Agents are refused. A script with no terminal is refused too, unless it sets `NATIV_HEADLESS_OVERRIDE=1`, the explicit override for that case.
+Only the owner switches the profile, in an interactive terminal. Agents are refused, even with `NATIV_HEADLESS_OVERRIDE=1`. A script with no terminal is refused too, unless it sets `NATIV_HEADLESS_OVERRIDE=1`, the explicit override for that case.
 
 ```bash
 nativ profile [profile] [targetDir] [options]
@@ -340,7 +340,7 @@ nativ profile solo                    # Switch to the solo profile (owner, in a 
 nativ profile enterprise --json       # Switch and return config as JSON
 ```
 
-Showing the profile lists each setting in use. When an override changed a value, the line says what the profile itself sets, for example `warn (the profile has block)`.
+Showing the profile lists each setting in use. When an override changed a value, the line says what the profile itself sets, for example `off (the profile has block)`.
 
 | Option | Description |
 | :--- | :--- |
@@ -450,7 +450,7 @@ nativ settings set <key> <value> [targetDir]
 | `roles.<role>.provider`, `roles.<role>.model`, `roles.<role>.effort` | As in [Configuration](#configuration) |
 | `checks.project` | A JSON array of command strings, or a comma-separated list |
 | `routing.allowStrongerModel`, `routing.auto` | `true` or `false` |
-| `testIntegrity` | `block` or `off`. `warn` is not accepted here; a profile can still set it |
+| `testIntegrity` | `block` or `off`. Any other value, `warn` included, is refused. A saved value wins over the profile, and a saved `warn` from an older file runs as `block` |
 
 A key the schema does not know, or a value it rejects, is refused with the schema's own message, and nothing is written. Agents are refused. Runs without a terminal are refused too, unless `NATIV_HEADLESS_OVERRIDE=1` is set.
 
@@ -979,6 +979,8 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 #### Test integrity
 
 The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
+
+The check has two levels, `block` and `off`. The profile sets the level: `prototype` is off, `solo` and `enterprise` are block. A saved `testIntegrity` wins over the profile, under `prototype` too. The owner sets it with `nativ settings set testIntegrity block` or `off`, in a terminal.
 
 The check also reads the changed test files for weaker tests. Some findings are only warnings in 3.11.0: they are shown when the task completes and recorded, but they never stop the task. Every finding in the "Refused" row below still refuses as before.
 
