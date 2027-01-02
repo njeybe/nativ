@@ -97,7 +97,7 @@ Use these commands when you want an additional step.
 | [`design check`](#nativ-design-check) | Scan UI files for design-rule violations | You, Agent |
 | [`setup`](#nativ-setup) | Print the plugin step; `--project-files` writes the Claude Code project files | You |
 | [`unsetup`](#nativ-unsetup) | Remove the project files nativ wrote, after a typed `yes` | *You only* |
-| [`profile`](#nativ-profile) | Inspect or switch ceremony profile (`prototype`, `solo`, `enterprise`) | You, Agent |
+| [`profile`](#nativ-profile) | Show the ceremony profile, or switch it (`prototype`, `solo`, `enterprise`) | Show: You, Agent. Switch: You, in a terminal |
 | [`parts`](#nativ-parts) | List, turn on or turn off the optional parts | You, Agent |
 | [`where`](#where-project-state-lives) | Show where the project's state lives, its size and mode | You, Agent |
 | [`migrate`](#where-project-state-lives) | Move state outside the project: `--auto`, `--dry-run`, `--copy`, `--verify`, `--remove-old` | You, Agent (`--auto`); `--remove-old`: *You only* |
@@ -105,7 +105,7 @@ Use these commands when you want an additional step.
 | [`doctor`](#nativ-doctor) | Check the integration and the harness; `--fix` repairs | You, Agent (read-only) |
 | [`models`](#nativ-models) | Provider access, each provider's models and each role's model; `--refresh` asks again; `--disconnect` removes a saved key | You, Agent (read-only); `--disconnect`: *You only* |
 | [`models set`](#nativ-models-set) | Set one role's provider, model or effort, or apply the suggested pick | *You only* |
-| [`settings set`](#nativ-settings-set) | Change a validated project setting: role models, `checks.project`, `routing.*` | *You only* |
+| [`settings set`](#nativ-settings-set) | Change a validated project setting: role models, `checks.project`, `routing.*`, `testIntegrity` | *You only* |
 | [`delegate grant` / `revoke`](#owner-delegation) | Let the PM decide held items for a set time, up to 14 days; ends it early | *You only* |
 | [`delegate status`](#owner-delegation) | Show whether a delegation is active and until when | You, Agent |
 | [`update`](#nativ-update) | Refresh directives, role guides and agents to the latest templates | You |
@@ -299,7 +299,7 @@ nativ setup [targetDir] [options]
 | :--- | :--- |
 | `--project-files` | Write the Claude Code project files the plugin would otherwise deliver |
 | `--command <cli>` | How Claude Code should start nativ, e.g. `"npx -y @njeybe/nativ"` (default: `nativ` when installed globally). Used with `--project-files` |
-| `--enforcement <mode>` | `block` (default) or `warn`; a stored `off` reads as `warn` |
+| `--enforcement <mode>` | `block` (default) or `warn`; a stored `off` reads as `warn`. Lowering a project that is already `block` to `warn` is for the owner, in a terminal; a first setup and `--dry-run` are not limited |
 | `--dry-run` | Show what would change without writing |
 | `-f, --force` | Also replace agent and directive files you edited |
 | `--json` | Output the result as JSON |
@@ -322,25 +322,29 @@ or toggle features with [`nativ parts`](#nativ-parts). Only the owner can use
 
 #### `nativ profile`
 
-Inspect or switch the active ceremony profile. Profiles adapt the rigor of the gatekeeper, governor, and enforcement hooks to the stage of your project:
+Show or switch the active ceremony profile. A profile sets the defaults for the gatekeeper, governor and enforcement hooks. When the project has no profile set, `enterprise` is used.
 
-- `prototype`: Maximum velocity for hackathons and spikes. Auto-adopts additive contract patches, relaxes test-integrity guards, and warns on style/scope violations.
-- `solo`: Balanced defaults for solo developers and small teams (default). Enforces task file scope, requires verification commands, but uses lightweight reviews.
-- `enterprise`: Maximum governance for high-stakes production code. Strict blocking enforcement, mandatory verification phases, required test integrity, and strict human review.
+- `prototype`: Maximum velocity for hackathons and spikes. Auto-adopts additive contract patches, test integrity off, and warns on style/scope violations.
+- `solo`: Balanced defaults for solo developers and small teams. Enforces task file scope, test integrity blocking, and lightweight reviews.
+- `enterprise`: Maximum governance for high-stakes production code. Strict blocking enforcement, test integrity blocking, and strict human review. The default when no profile is set.
+
+Only the owner switches the profile, in an interactive terminal. Agents are refused, even with `NATIV_HEADLESS_OVERRIDE=1`. A script with no terminal is refused too, unless it sets `NATIV_HEADLESS_OVERRIDE=1`, the explicit override for that case.
 
 ```bash
 nativ profile [profile] [targetDir] [options]
 ```
 
 ```bash
-nativ profile                         # Show current profile and resolved settings
-nativ profile solo                    # Switch to the solo profile
+nativ profile                         # Show current profile and the values in use
+nativ profile solo                    # Switch to the solo profile (owner, in a terminal)
 nativ profile enterprise --json       # Switch and return config as JSON
 ```
 
+Showing the profile lists each setting in use. When an override changed a value, the line says what the profile itself sets, for example `off (the profile has block)`.
+
 | Option | Description |
 | :--- | :--- |
-| `--json` | Output current or updated profile configuration as JSON |
+| `--json` | Output the current or updated settings as JSON. Without a switch, the output has an `overrides` list: the settings whose value in use differs from the profile's own |
 
 #### `nativ parts`
 
@@ -446,8 +450,9 @@ nativ settings set <key> <value> [targetDir]
 | `roles.<role>.provider`, `roles.<role>.model`, `roles.<role>.effort` | As in [Configuration](#configuration) |
 | `checks.project` | A JSON array of command strings, or a comma-separated list |
 | `routing.allowStrongerModel`, `routing.auto` | `true` or `false` |
+| `testIntegrity` | `block` or `off`. Any other value, `warn` included, is refused. A saved value wins over the profile, and a saved `warn` from an older file runs as `block` |
 
-A key the schema does not know, or a value it rejects, is refused with the schema's own message, and nothing is written. Agents and runs without a terminal are refused.
+A key the schema does not know, or a value it rejects, is refused with the schema's own message, and nothing is written. Agents are refused. Runs without a terminal are refused too, unless `NATIV_HEADLESS_OVERRIDE=1` is set.
 
 #### `nativ update`
 
@@ -975,6 +980,8 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 
 The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
 
+The check has two levels, `block` and `off`. The profile sets the level: `prototype` is off, `solo` and `enterprise` are block. A saved `testIntegrity` wins over the profile, under `prototype` too. The owner sets it with `nativ settings set testIntegrity block` or `off`, in a terminal.
+
 The check also reads the changed test files for weaker tests. Some findings are only warnings in 3.11.0: they are shown when the task completes and recorded, but they never stop the task. Every finding in the "Refused" row below still refuses as before.
 
 When a person overrides a refusal with `--no-verify`, the record keeps the refused finding as a warning. Its Weakened line ends with "the refusal was overridden with --no-verify." A refusal with no warning kind, such as a weakened test script, is added with the guard's own detail. The terminal does not print "Will be refused from 4.0.0." for an overridden finding.
@@ -990,7 +997,7 @@ Runner settings are compared too. A new settings file is read against an empty t
 
 "Number of tests that ran" compares the passing run of the task's check with the same command at the start of the task. It runs the start copy only when the check printed a readable report and the task changed a test file, a test setting, `package.json` or a file that is not checked. A start run that fails or times out is not compared; the record says why.
 
-A planned removal, `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`, works for any path nativ recognises as a test in any of the twelve languages, and for stored snapshot files. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be recognised test or snapshot files, with no `..` and no absolute path. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
+A planned removal, `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`, works for any path nativ recognises as a test in any of the twelve languages, and for stored snapshot files. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be recognised test or snapshot files, with no `..` and no absolute path.
 
 The files it can judge are listed in `data/languages/`. See [Language files](languages.md).
 
@@ -1824,7 +1831,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 
 | Key | Default | Meaning |
 | :--- | :--- | :--- |
-| `profile` | `solo` | Active ceremony profile: `prototype`, `solo` or `enterprise`. See [`nativ profile`](#nativ-profile) |
+| `profile` | `enterprise` | Active ceremony profile: `prototype`, `solo` or `enterprise`. Used when the key is missing. See [`nativ profile`](#nativ-profile) |
 | `parts` | every part on | The optional parts that are on. A missing key means all are on. See [`nativ parts`](#nativ-parts) |
 | `enforcement` | `block` (`warn` in the `prototype` profile) | Role enforcement mode: `block` or `warn`. A stored `off` reads as `warn`: the check cannot be switched off. See [Guardrails](#guardrails) |
 | `verifyPhases` | none | Checks run before every task's own command. See [Verification](#verification) |
@@ -1859,7 +1866,7 @@ Older `providers` (role to route) and `models` (route to model) keys still feed 
 | :--- | :--- |
 | `NATIV_ROLE` | Session role; `NATIV_ROLE=architect` lets a whole session write `.ai/` |
 | `NATIV_AGENT_ID` | Who claims a task, so parallel agents never take the same task. Each parallel agent and each extra session on one checkout needs its own |
-| `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true` |
+| `NATIV_HEADLESS_OVERRIDE` | Set to `1` or `true` to run human-only commands without an interactive terminal. `NATIV_CI_OVERRIDE` is an alias, also only `1` or `true`. An agent shell may not set it |
 | `NATIV_NOTIFY_WEBHOOK`, `NATIV_NOTIFY_COMMAND` | Override the `notify` webhook or command from `.nativ/config.json` |
 | `NATIV_ANTHROPIC_API_KEY` | The `claude-api` route. Read from the process environment only, not `.env`, before nativ's saved key |
 | `NATIV_OPENAI_API_KEY` | The `openai-api` route. Same rule |

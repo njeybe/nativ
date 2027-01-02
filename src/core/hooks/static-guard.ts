@@ -19,16 +19,24 @@ export const EXTRA_HUMAN_COMMANDS = [
   'settings set',
   'models set',
   'learn retire',
+  'profile prototype',
+  'profile solo',
+  'profile enterprise',
 ];
 const EXTRA_HUMAN_OPTIONS = [
   { command: 'migrate', flag: '--remove-old' },
   { command: 'check rules', flag: '--accept' },
+  { command: 'setup', flag: '--enforcement' },
 ];
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const OPERATORS = /[;&|<>`$(){}\n\r]/;
 const OPERATOR_SPLIT = /[;&|<>`$(){}\n\r]+/;
+// The allow side: kept narrow, because a cli.js can belong to any program.
 const NATIV_BIN = /^(nativ|nativ\.mjs|nativ\.cmd|nativ\.js)$/i;
+// The deny side also takes cli.js from any folder and a version tag, such as nativ@latest.
+const NATIV_NAME = 'nativ(@\\S*|\\.mjs|\\.cmd|\\.js)?|cli\\.js';
+const NATIV_DENY = new RegExp(`^(${NATIV_NAME})$`, 'i');
 
 // Files whose edit changes what later commands do; the owner decides.
 const ASK_PATHS = [/(^|[\\/])\.git[\\/]config$/, /(^|[\\/])\.git[\\/]hooks[\\/]/];
@@ -39,6 +47,8 @@ const denyReason = (what: string): string =>
 // Where an agent can read a blocked verb's help; empty for option hits such as --remove-old.
 function helpPointer(hit: string): string {
   if (hit.includes(' -')) return '';
+  // nativ profile has no help page; the profile itself shows what is set.
+  if (hit.startsWith('nativ profile ')) return ' To see the profile, run nativ profile.';
   const [group, ...rest] = hit.replace(/^nativ /, '').split(' ');
   if (rest.length === 0) return '';
   return ` To read its help, run nativ ${group} help ${rest.join(' ')}.`;
@@ -53,22 +63,28 @@ function words(segment: string): string[] {
 
 const baseName = (w: string): string => w.split(/[\\/]/).pop() ?? w;
 
-// The arguments after the nativ binary in one command segment, or null if it is not nativ.
-function nativArgs(tokens: string[]): string[] | null {
-  const at = tokens.findIndex((t) => NATIV_BIN.test(baseName(t)));
-  return at < 0 ? null : tokens.slice(at + 1);
+const namesNativ = (word: string): boolean => NATIV_DENY.test(baseName(word));
+
+// Each word that names nativ starts a run; the run is the words after it.
+function nativRuns(tokens: string[]): string[][] {
+  return tokens.flatMap((t, i) => (namesNativ(t) ? [tokens.slice(i + 1)] : []));
 }
 
+// The first verb that any run hits, or null.
+const firstHit = (runs: string[][], hitOf: (args: string[]) => string | null): string | null =>
+  runs.map((args) => hitOf(args)).find(Boolean) ?? null;
+
+// Verb words match without case: nativ profile also takes PROTOTYPE.
 function startsWithWords(args: string[], verb: string): boolean {
   const want = verb.split(' ');
-  const plain = args.filter((a) => !a.startsWith('-'));
+  const plain = args.filter((a) => !a.startsWith('-')).map((a) => a.toLowerCase());
   return want.every((w, i) => plain[i] === w);
 }
 
 // Help only prints usage: the verb words plus -h or --help and nothing else.
 function isHelpCall(args: string[], verb: string): boolean {
   const flags = args.filter((a) => a.startsWith('-'));
-  const plain = args.filter((a) => !a.startsWith('-'));
+  const plain = args.filter((a) => !a.startsWith('-')).map((a) => a.toLowerCase());
   const onlyHelp = flags.length > 0 && flags.every((a) => a === '-h' || a === '--help');
   return onlyHelp && plain.join(' ') === verb;
 }
@@ -213,7 +229,7 @@ const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/;
 const exeName = (w: string): string => baseName(w).toLowerCase().replace(/\.exe$/, '');
 
 function runsText(texts: string[]): boolean {
-  return texts.some((t) => EXECUTORS.has(exeName(t)) || NATIV_BIN.test(baseName(t)));
+  return texts.some((t) => EXECUTORS.has(exeName(t)) || namesNativ(t));
 }
 
 // Drops heredoc bodies fed to a program that does not execute them.
@@ -250,12 +266,12 @@ function scanSegment(tokens: Tok[], pm: boolean, depth: number): string | null {
     if (hit) return hit;
   }
   // Quoted words count as arguments only when nativ itself is in the segment.
-  const hasNativ = texts.some((t) => NATIV_BIN.test(baseName(t)));
+  const hasNativ = texts.some(namesNativ);
   const flat = live.flatMap((t) => (t.quoted && hasNativ ? words(t.text) : [t.text]));
-  const args = nativArgs(hasNativ ? flat : []);
-  const humanHit = args && humanOnlyHit(args);
+  const runs = nativRuns(flat);
+  const humanHit = firstHit(runs, humanOnlyHit);
   if (humanHit) return `${denyReason(humanHit)}${helpPointer(humanHit)}`;
-  const pmHit = !pm && args && pmOnlyHit(args);
+  const pmHit = pm ? null : firstHit(runs, pmOnlyHit);
   if (pmHit) return `${pmHit} is reserved for the project manager; ask the PM to run it.`;
   if (gitNativConfig(texts)) return 'Changing nativ settings in git config is reserved for a person.';
   if (gitTagPush(texts)) {
@@ -321,8 +337,8 @@ export function staticGuard(
 
 // Raw payload text that could not be parsed: deny only if it mentions a denied verb.
 const RAW_DENY = new RegExp(
-  `nativ[^\\n]*\\b(${[...HUMAN_ONLY_COMMANDS, ...EXTRA_HUMAN_COMMANDS]
-    .map((v) => v.replace(' ', '\\s+')).join('|')})\\b|--no-verify|--remove-old|--disconnect`,
+  `(${NATIV_NAME})[^\\n]*\\b(${[...HUMAN_ONLY_COMMANDS, ...EXTRA_HUMAN_COMMANDS]
+    .map((v) => v.replace(' ', '\\s+')).join('|')})\\b|--no-verify|--remove-old|--disconnect|--enforcement`,
   'i',
 );
 

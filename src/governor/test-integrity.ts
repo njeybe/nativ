@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { resolveGitHead } from '../core/git-head.js';
 import { RuleEvaluationResult } from '../modules/governance/index.js';
+import { resolveActiveProfileSettings } from '../modules/settings/index.js';
 import {
   CircuitBreaker,
   type ProofCheck,
@@ -100,16 +101,8 @@ function skipMergedInChanges(targetDir: string, baseline: string): string {
 
 /** Why the check is switched off by the project's profile or settings; null when it runs. */
 export function integrityOffReason(targetDir: string): string | null {
-  try {
-    const cfgPath = statePath(resolveState(targetDir), 'config');
-    if (fs.existsSync(cfgPath)) {
-      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-      if (raw.testIntegrity === 'off' || raw.profile === 'prototype') {
-        return 'Test integrity check disabled by profile or testIntegrity: off';
-      }
-    }
-  } catch {
-    // Non-fatal
+  if (resolveActiveProfileSettings(targetDir).testIntegrity === 'off') {
+    return 'Test integrity check disabled by profile or testIntegrity: off';
   }
   return null;
 }

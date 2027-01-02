@@ -217,7 +217,7 @@ export const CORE_FIRST_RECORDS: CommandRecord[] = [
   record({
     id: 'settings.set', path: ['settings', 'set'], usage: 'set <key> <value> [targetDir]',
     description: 'Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, '
-      + 'routing.allowStrongerModel, routing.auto)',
+      + 'routing.allowStrongerModel, routing.auto, testIntegrity)',
     options: [JSON_RESULT],
     load: async () => {
       const { runSettingsSet } = await import('../settings.js');

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { runSettingsSet } from '../src/commands/settings.ts';
 import { runModelsSet, pickSuggestedModel } from '../src/commands/models.ts';
-import { settingsWrite, loadSettings } from '../src/modules/settings/index.ts';
+import { settingsWrite, loadSettings, settingKeys } from '../src/modules/settings/index.ts';
 
 delete process.env.NATIV_ROLE;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-set-'));
@@ -55,6 +55,37 @@ runSettingsSet('routing.auto', 'false', root, owner);
 runModelsSet('pm', root, { ...owner, model: 'cheap' });
 delete process.env.NATIV_ROLE;
 assert.equal(fs.readFileSync(file, 'utf8'), before);
+
+// test integrity: owner sets block or off, the rest of the file stays; warn is refused
+reset();
+assert.ok(settingKeys().includes('testIntegrity'));
+runSettingsSet('testIntegrity', 'off', root, owner);
+assert.match(logs.join('\n'), /testIntegrity: "block" -> "off"/);
+assert.equal(read().testIntegrity, 'off');
+assert.equal(read().custom, 1);
+assert.equal(read().roles.pm.model, 'big-model');
+runSettingsSet('testIntegrity', 'block', root, owner);
+assert.equal(read().testIntegrity, 'block');
+
+reset();
+const beforeRefused = fs.readFileSync(file, 'utf8');
+runSettingsSet('testIntegrity', 'warn', root, owner);
+assert.match(errors.join('\n'), /testIntegrity must be block or off/);
+reset();
+runSettingsSet('testIntegrity', 'maybe', root, owner);
+assert.match(errors.join('\n'), /testIntegrity must be block or off/);
+assert.equal(process.exitCode, 1);
+assert.equal(fs.readFileSync(file, 'utf8'), beforeRefused);
+
+// test integrity is owner only too: agents and headless runs are refused
+reset();
+process.env.NATIV_ROLE = 'worker';
+runSettingsSet('testIntegrity', 'off', root, owner);
+delete process.env.NATIV_ROLE;
+runSettingsSet('testIntegrity', 'off', root);
+assert.match(errors.join('\n'), /is for the owner/);
+assert.match(errors.join('\n'), /needs an interactive terminal/);
+assert.equal(fs.readFileSync(file, 'utf8'), beforeRefused);
 
 // models set shortcut
 reset();

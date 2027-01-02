@@ -1,3 +1,5 @@
+import { mutateProjectConfig } from '../../modules/settings/settings-write.js';
+import { resolveActiveProfileSettings } from '../profiles.js';
 import { loadSettings, writeSettings } from './load.js';
 import { ROLES, type SettingsRole } from './schema.js';
 
@@ -9,6 +11,8 @@ export interface SettingChange {
 
 const ROLE_FIELDS = ['provider', 'model', 'effort'];
 const BOOLEAN_KEYS = ['routing.allowStrongerModel', 'routing.auto'];
+// The check has no warn mode, so only these two values are accepted.
+const INTEGRITY_MODES = ['block', 'off'];
 
 function parseList(value: string): unknown {
   const text = value.trim();
@@ -43,7 +47,7 @@ function roleKey(key: string): { role: SettingsRole; field: string } | null {
 
 export function settingKeys(): string[] {
   const roleKeys = ROLES.flatMap((role) => ROLE_FIELDS.map((f) => `roles.${role}.${f}`));
-  return [...roleKeys, 'checks.project', ...BOOLEAN_KEYS];
+  return [...roleKeys, 'checks.project', ...BOOLEAN_KEYS, 'testIntegrity'];
 }
 
 function patchOf(key: string, value: string): Record<string, unknown> {
@@ -65,8 +69,22 @@ function valueAt(root: string, key: string): unknown {
   return current;
 }
 
+// Kept outside the settings schema: the project config holds it as a top-level key.
+function setTestIntegrity(root: string, value: string): SettingChange {
+  if (!INTEGRITY_MODES.includes(value)) {
+    throw new Error('Setting testIntegrity must be block or off: the check has no warn mode.');
+  }
+  const oldValue = resolveActiveProfileSettings(root).testIntegrity;
+  mutateProjectConfig(root, (config) => {
+    config.testIntegrity = value;
+  });
+  const newValue = resolveActiveProfileSettings(root).testIntegrity;
+  return { key: 'testIntegrity', oldValue, newValue };
+}
+
 // Validates through the schema before anything is written; a rejected value leaves the file alone.
 export function setSetting(root: string, key: string, value: string): SettingChange {
+  if (key === 'testIntegrity') return setTestIntegrity(root, value);
   const patch = patchOf(key, value);
   const oldValue = valueAt(root, key);
   writeSettings(root, patch);

@@ -676,12 +676,12 @@
     "description": "Owner only: change project settings",
     "arguments": [],
     "options": [],
-    "help": "Usage: nativ settings [options] [command]\n\nOwner only: change project settings\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  set [options] <key> <value> [targetDir]  Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, routing.allowStrongerModel, routing.auto)\n  help [command]                           display help for command\n"
+    "help": "Usage: nativ settings [options] [command]\n\nOwner only: change project settings\n\nOptions:\n  -h, --help                               display help for command\n\nCommands:\n  set [options] <key> <value> [targetDir]  Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, routing.allowStrongerModel, routing.auto, testIntegrity)\n  help [command]                           display help for command\n"
   },
   {
     "name": "nativ settings set",
     "aliases": [],
-    "description": "Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, routing.allowStrongerModel, routing.auto)",
+    "description": "Owner only: change a setting (roles.<role>.provider|model|effort, checks.project, routing.allowStrongerModel, routing.auto, testIntegrity)",
     "arguments": [
       {
         "name": "key",
@@ -723,7 +723,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ settings set [options] <key> <value> [targetDir]\n\nOwner only: change a setting (roles.<role>.provider|model|effort,\nchecks.project, routing.allowStrongerModel, routing.auto)\n\nOptions:\n  --json      Output the result as JSON\n  -h, --help  display help for command\n"
+    "help": "Usage: nativ settings set [options] <key> <value> [targetDir]\n\nOwner only: change a setting (roles.<role>.provider|model|effort,\nchecks.project, routing.allowStrongerModel, routing.auto, testIntegrity)\n\nOptions:\n  --json      Output the result as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ delegate",
@@ -1946,7 +1946,7 @@
   {
     "name": "nativ profile",
     "aliases": [],
-    "description": "Inspect or switch adaptive ceremony profiles (prototype, solo, enterprise)",
+    "description": "Show the adaptive ceremony profile; only the owner can switch it (prototype, solo, enterprise)",
     "arguments": [
       {
         "name": "profile",
@@ -1980,7 +1980,7 @@
         "choices": null
       }
     ],
-    "help": "Usage: nativ profile [options] [profile] [targetDir]\n\nInspect or switch adaptive ceremony profiles (prototype, solo, enterprise)\n\nOptions:\n  --json      Output profile configuration as JSON\n  -h, --help  display help for command\n"
+    "help": "Usage: nativ profile [options] [profile] [targetDir]\n\nShow the adaptive ceremony profile; only the owner can switch it (prototype,\nsolo, enterprise)\n\nOptions:\n  --json      Output profile configuration as JSON\n  -h, --help  display help for command\n"
   },
   {
     "name": "nativ task",

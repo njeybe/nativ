@@ -279,21 +279,34 @@ function readsKey(simple: string): boolean {
 }
 
 // Names the variable and the ways out; no credentials sentence, since none applies here.
-const HOME_REASON = 'NATIV_HOME may not be set in an agent shell. If this is only text in a note, '
-  + 'write it without the `=`, or use the nativ MCP tools or a file tool, where no shell is involved.';
+const setReason = (name: string): string => `${name} may not be set in an agent shell. `
+  + 'If this is only text in a note, write it without the `=`, or use the nativ MCP tools '
+  + 'or a file tool, where no shell is involved.';
 
-// An agent shell may not point nativ at another state folder.
-const HOME_ASSIGN = /NATIV_HOME\b["']?\s*[=,]/i;
-const HOME_PARAM_ASSIGN = /\$\{\s*NATIV_HOME\s*:?=/i;
+// An agent shell may not set these: NATIV_HOME moves the state folder, and the two overrides
+// switch off the owner-only checks.
+const GUARDED_VARS = ['NATIV_HOME', 'NATIV_HEADLESS_OVERRIDE', 'NATIV_CI_OVERRIDE'];
 const SETTERS = 'export|setx?|set-item|new-item|setenvironmentvariable|env|declare|typeset';
-const HOME_SETTER = new RegExp(`\\b(${SETTERS})\\b[^;|&]*NATIV_HOME\\b`, 'i');
-const HOME_DRIVE = /\benv:\\?NATIV_HOME\b[^;|&]*=/i;
 
-function setsStateHome(command: string): boolean {
+// The ways a shell sets one named variable: an assignment, a default, a setter word, a drive write.
+function setterPatterns(name: string): RegExp[] {
+  return [
+    new RegExp(`${name}\\b["']?\\s*[=,]`, 'i'),
+    new RegExp(`\\$\\{\\s*${name}\\s*:?=`, 'i'),
+    new RegExp(`\\b(${SETTERS})\\b[^;|&]*${name}\\b`, 'i'),
+    new RegExp(`\\benv:\\\\?${name}\\b[^;|&]*=`, 'i'),
+  ];
+}
+const SETTER_RULES = GUARDED_VARS.map((name) => ({ name, patterns: setterPatterns(name) }));
+
+// The guarded variable that the command sets, or null.
+function setGuardedVar(command: string): string | null {
   const flat = command.replace(/\s+/g, ' ');
   const bare = flat.replace(/[`'"^]/g, '');
-  const tests = [HOME_ASSIGN, HOME_PARAM_ASSIGN, HOME_SETTER, HOME_DRIVE];
-  return [flat, bare].some((t) => tests.some((re) => re.test(t)));
+  const texts = [flat, bare];
+  const matches = (re: RegExp): boolean => texts.some((t) => re.test(t));
+  const rule = SETTER_RULES.find(({ patterns }) => patterns.some(matches));
+  return rule?.name ?? null;
 }
 
 // Local settings and key files are never read or copied by an agent shell.
@@ -311,7 +324,8 @@ function readsStateSecret(simple: string): boolean {
 
 export function credentialReadReason(command: string): string | null {
   const raw = command.replace(/\s+/g, ' ').trim();
-  if (setsStateHome(command)) return HOME_REASON;
+  const guarded = setGuardedVar(command);
+  if (guarded) return setReason(guarded);
   if (raw.split(/[;&|]+/).some(readsStateSecret)) return because('local settings or key file read');
   const full = normalize(command);
   if (STORE_PATTERNS.some((p) => p.test(full) || p.test(raw))) {

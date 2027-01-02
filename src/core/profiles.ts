@@ -10,7 +10,7 @@ export interface ProfileSettings {
   profile: NativProfile;
   enforcement: EnforcementMode;
   governorMode: 'auto_adopt' | 'guard';
-  testIntegrity: 'off' | 'warn' | 'block';
+  testIntegrity: 'off' | 'block';
   allowHeadlessBypass: boolean;
   verifyIsolation: 'none' | 'clean';
   verifyIsolationFailure: 'warn' | 'block';
@@ -34,7 +34,7 @@ export const PROFILE_DEFAULTS: Record<NativProfile, ProfileSettings> = {
     profile: 'solo',
     enforcement: 'block',
     governorMode: 'auto_adopt',
-    testIntegrity: 'warn',
+    testIntegrity: 'block',
     allowHeadlessBypass: true,
     verifyIsolation: 'clean',
     verifyIsolationFailure: 'warn',
@@ -88,9 +88,9 @@ export function resolveActiveProfileSettings(root: string): ProfileSettings {
     if (raw.governorMode === 'auto_adopt' || raw.governorMode === 'guard') {
       base.governorMode = raw.governorMode;
     }
-    if (raw.testIntegrity === 'off' || raw.testIntegrity === 'warn' || raw.testIntegrity === 'block') {
-      base.testIntegrity = raw.testIntegrity;
-    }
+    if (raw.testIntegrity === 'off') base.testIntegrity = 'off';
+    // The check has no warn mode, so a saved warn runs it as block.
+    if (raw.testIntegrity === 'warn' || raw.testIntegrity === 'block') base.testIntegrity = 'block';
     if (raw.verifyIsolation === 'none' || raw.verifyIsolation === 'clean') {
       base.verifyIsolation = raw.verifyIsolation;
     }
