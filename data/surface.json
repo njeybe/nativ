@@ -3003,6 +3003,7 @@
     "subagentsDir": "state:subagents",
     "tasteDir": "state:design/taste",
     "telemetry": "state:telemetry.json",
+    "testReviews": "settings:test-reviews.json",
     "testTimings": "settings:test-timings.json",
     "transcriptsDir": "settings:runs/transcripts",
     "uiSpecs": "state:ui_specs.md",

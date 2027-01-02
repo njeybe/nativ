@@ -1,0 +1,45 @@
+// The lines a finished task prints about its test changes. They warn; they never change the result.
+import type { TestReview, TestReviewExpectation, TestReviewWarning } from './test-review.js';
+
+const MAX_ITEMS = 10;
+const MAX_TEXT = 120;
+const REFUSED_FROM = 'Will be refused from 4.0.0.';
+const PLEASE_CHECK = 'Expected value changed, please check';
+
+// A long value is cut so that one test line cannot flood the terminal.
+function short(text: string): string {
+  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}...` : text;
+}
+
+function placeOf(path: string, line?: number): string {
+  return line === undefined ? path : `${path} line ${line}`;
+}
+
+function valueOf(text: string | null): string {
+  return text === null ? 'nothing' : `'${short(text)}'`;
+}
+
+function warningLine(w: TestReviewWarning): string {
+  return `${placeOf(w.path, w.line)}: ${w.detail}`;
+}
+
+function expectationLine(e: TestReviewExpectation): string {
+  return `${placeOf(e.path, e.line)}: was ${valueOf(e.before)}, now ${valueOf(e.after)}`;
+}
+
+/**
+ * Warnings first, then the changed values a person must check. At most ten findings are shown;
+ * the refusal notice and the check header always print, so the terminal says what they mean.
+ */
+export function testReviewLines(review: TestReview, taskId: string): string[] {
+  const warnings = review.warnings.map(warningLine);
+  const checks = review.expectations.filter((e) => e.review).map(expectationLine);
+  const shownWarnings = warnings.slice(0, MAX_ITEMS);
+  const shownChecks = checks.slice(0, MAX_ITEMS - shownWarnings.length);
+  const rest = warnings.length + checks.length - shownWarnings.length - shownChecks.length;
+  const lines = [...shownWarnings];
+  if (warnings.length > 0) lines.push(REFUSED_FROM);
+  if (shownChecks.length > 0) lines.push(PLEASE_CHECK, ...shownChecks);
+  if (rest > 0) lines.push(`and ${rest} more: nativ evidence ${taskId}`);
+  return lines;
+}
