@@ -513,4 +513,59 @@ const VITEST_USUAL = lines(
   cleanup(dir);
 }
 
+// A snapshot folder holds tests too: a file named as a test is reviewed as one, while a stored value
+// (an image, a .snap, a .verified.cs) stays a changed value.
+{
+  const dir = repoWith({ 'test/goldens/home_test.dart': DART_ADD });
+  edit(dir, { 'test/goldens/home_test.dart': null });
+  const result = review(dir);
+  assert.deepEqual(kinds(result.warnings), ['deleted']);
+  assert.equal(result.warnings[0].path, 'test/goldens/home_test.dart');
+  assert.deepEqual(result.expectations, []);
+  cleanup(dir);
+}
+{
+  const dir = repoWith({ 'test/goldens/home_test.dart': DART_ADD + DART_SUB + DART_MUL });
+  edit(dir, { 'test/goldens/home_test.dart': DART_ADD });
+  const result = review(dir);
+  assert.deepEqual(kinds(result.warnings).sort(), ['assertions_removed', 'cases_removed']);
+  cleanup(dir);
+}
+{
+  const swift = lines('func testLogin() {', '  XCTAssertTrue(login())', '}');
+  const dir = repoWith({ 'Tests/__snapshots__/LoginTests.swift': swift });
+  edit(dir, { 'Tests/__snapshots__/LoginTests.swift': null });
+  const result = review(dir);
+  assert.deepEqual(kinds(result.warnings), ['deleted']);
+  assert.equal(result.warnings[0].path, 'Tests/__snapshots__/LoginTests.swift');
+  assert.deepEqual(result.expectations, []);
+  cleanup(dir);
+}
+{
+  const dir = repoWith({
+    'test/goldens/home.png': 'old\n',
+    'test/goldens/login_test.png': 'old\n',
+    'test/goldens/Foo.verified.cs': 'old\n',
+  });
+  edit(dir, {
+    'test/goldens/home.png': 'new\n',
+    'test/goldens/login_test.png': 'new\n',
+    'test/goldens/Foo.verified.cs': 'new\n',
+  });
+  const result = review(dir);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.notChecked, []);
+  assert.deepEqual(result.expectations.map((item) => item.path), [
+    'test/goldens/Foo.verified.cs', 'test/goldens/home.png', 'test/goldens/login_test.png',
+  ]);
+  cleanup(dir);
+}
+// A test that nothing can read, kept in a snapshot folder, is named as not checked rather than passed.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, { 'test/goldens/foo_test.zig': 'const x = 1;\n' });
+  assert.deepEqual(review(dir).notChecked.map((item) => item.path), ['test/goldens/foo_test.zig']);
+  cleanup(dir);
+}
+
 console.log('test-test-review: ok');

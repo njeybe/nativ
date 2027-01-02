@@ -214,7 +214,7 @@ function reviewChange(scope: Scope, change: ChangedPath): void {
 /** A deleted file, or a test moved out of the tests. Its earlier text still counts in the totals. */
 function reviewRemoved(scope: Scope, file: string): void {
   const retired = retiredPaths(scope.task).has(file);
-  if (!retired && isSnapshotFile(file)) return reviewDeletedSnapshot(scope, file);
+  if (!retired && isSnapshotNotTest(file)) return reviewDeletedSnapshot(scope, file);
   if (!retired && isRunnerConfig(file)) return reviewDeletedRunner(scope, file);
   const language = recognisedTestLanguage(file);
   if (language) {
@@ -261,7 +261,7 @@ function reviewAdded(scope: Scope, file: string): void {
 }
 
 function reviewEdited(scope: Scope, from: string, to: string): void {
-  if (isSnapshotFile(to)) return reviewSnapshot(scope, from, to);
+  if (isSnapshotNotTest(to)) return reviewSnapshot(scope, from, to);
   if (isRunnerConfig(to)) return reviewRunnerSetting(scope, from, to);
   const language = recognisedTestLanguage(to);
   if (language) {
@@ -357,7 +357,21 @@ function lostStatements(
 function notJudged(file: string): boolean {
   if (!inTestFolder(file) && !hasTestName(file)) return false;
   if (languageOf(file, loadShippedLanguages())) return false;
-  return !PLAIN_DATA.test(file) && !isSnapshotFile(file) && !isRunnerConfig(file);
+  return !PLAIN_DATA.test(file) && !isSnapshotNotTest(file) && !isRunnerConfig(file);
+}
+
+/** A snapshot folder holds tests too: a file its own name marks as a test is not a stored value. */
+function isSnapshotNotTest(file: string): boolean {
+  return isSnapshotFile(file) && !namedAsTest(file);
+}
+
+/** A test by its own name or its language's test pattern; a picture or data file is never one. */
+function namedAsTest(file: string): boolean {
+  if (PLAIN_DATA.test(file)) return false;
+  if (hasTestName(file)) return true;
+  const language = languageOf(file, loadShippedLanguages());
+  const name = path.posix.basename(file);
+  return (language?.warnTests?.files ?? []).some((pattern) => new RegExp(pattern).test(name));
 }
 
 /** Changed expected values are for review when the task fixes a bug, or the plan does not name the test. */
