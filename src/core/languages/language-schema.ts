@@ -33,6 +33,10 @@ export const languageSchema = z
         blockComments: z.array(z.tuple([marker, marker])),
         strings: z.array(stringSyntax),
         regexLiterals: z.boolean().optional(),
+        // Markers that open a comment only where a line starts, as Ruby's =begin does.
+        atLineStart: z.array(marker).optional(),
+        // Markers that look like a comment but are code, as PHP's #[ attribute does.
+        notComments: z.array(marker).optional(),
       })
       .strict()
       .optional(),

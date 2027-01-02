@@ -51,7 +51,13 @@ function findRanges(source: string, syntax: Syntax): Range[] {
   const ranges: Range[] = [];
   let at = 0;
   while (at < source.length) {
-    const opener = openers.find((o) => source.startsWith(o.open, at));
+    // A marker that only looks like a comment is code, so it is stepped over whole.
+    const lookalike = syntax.notComments?.find((marker) => source.startsWith(marker, at));
+    if (lookalike) {
+      at += lookalike.length;
+      continue;
+    }
+    const opener = openers.find((o) => markerStartsAt(source, at, o.open, syntax));
     const scanned = opener ? scanFrom(source, at, opener) : regexAt(source, at, syntax);
     if (!scanned) {
       at += 1;
@@ -61,6 +67,13 @@ function findRanges(source: string, syntax: Syntax): Range[] {
     at = scanned.resume;
   }
   return ranges;
+}
+
+/** Whether the marker starts at `at`; a marker listed in "atLineStart" must also begin its line. */
+function markerStartsAt(source: string, at: number, marker: string, syntax: Syntax): boolean {
+  if (!source.startsWith(marker, at)) return false;
+  const needsLineStart = syntax.atLineStart?.includes(marker) === true;
+  return !needsLineStart || at === 0 || isLineBreak(source[at - 1]);
 }
 
 /** The comment or string body that opens at `at`, and where the scan goes on after it. */

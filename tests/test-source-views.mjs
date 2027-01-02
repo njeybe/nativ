@@ -253,6 +253,40 @@ const javascript = loadShippedLanguages().find((l) => l.id === 'javascript');
   assert.equal(views.code, `if x =~ /${blank('#')}/ then y ${blank('# note')}\nend`);
 }
 
+// Ruby: =begin opens a comment only at a line start, so "x =begin" and "x ||= begin" are code.
+{
+  const ruby = loadShippedLanguages().find((l) => l.id === 'ruby');
+  const source = 'a = 1\n=begin\nit "old" do\nend\n=end\nb = 2';
+  const views = sourceViews(source, ruby);
+  assert.equal(views.text, `a = 1\n${blank('=begin\nit "old" do\nend\n=end')}\nb = 2`);
+  assert.equal(views.code, views.text);
+}
+{
+  const ruby = loadShippedLanguages().find((l) => l.id === 'ruby');
+  const source = 'x =begin\nit "kept" do\nend\nx ||= begin\n  1\nend';
+  assert.equal(sourceViews(source, ruby).text, source);
+}
+{
+  const ruby = loadShippedLanguages().find((l) => l.id === 'ruby');
+  const source = '=begin\nx = "a"\n=end\ny = 1';
+  assert.equal(sourceViews(source, ruby).text, `${blank('=begin\nx = "a"\n=end')}\ny = 1`);
+}
+
+// PHP: "#" starts a line comment, but "#[" starts an attribute such as #[Test], which is code.
+{
+  const php = loadShippedLanguages().find((l) => l.id === 'php');
+  const source = '$a = 1; # note\n#[Test]\npublic function adds() {}';
+  const views = sourceViews(source, php);
+  assert.equal(views.text, `$a = 1; ${blank('# note')}\n#[Test]\npublic function adds() {}`);
+  assert.equal(views.code, views.text);
+}
+{
+  const php = loadShippedLanguages().find((l) => l.id === 'php');
+  const source = '#[Test] # real note\n$s = "# kept"; # note';
+  const expected = `#[Test] ${blank('# real note')}\n$s = "# kept"; ${blank('# note')}`;
+  assert.equal(sourceViews(source, php).text, expected);
+}
+
 // Whatever the language, each view keeps the length and every line break of the source.
 {
   const source = 'a = "x // y" /* z\n */ `t\n${u}` \'q\r\n\'; // end\r\n';

@@ -126,6 +126,7 @@ const NODE_SUITES = [
   'scorecard-time-view', 'setup-no-project-files', 'setup-plugin-step', 'setup-user-deny-mirror',
   'suite-registry', 'task-next-by-id', 'task-next-empty',
   'task-show-brief', 'test-integrity-merge', 'language-format', 'language-counts', 'language-warn',
+  'language-comments',
   'timing-events', 'user-deny-mirror',
   'source-views', 'test-compare', 'runner-config', 'test-review', 'weakening-table', 'evidence-tests',
   'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',

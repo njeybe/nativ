@@ -41,6 +41,15 @@ const bad = [
   ['regexLiterals that is not a boolean', (l) => {
     l.syntax = { lineComments: [], blockComments: [], strings: [], regexLiterals: 'yes' };
   }, ['syntax.regexLiterals']],
+  ['atLineStart that is not a list', (l) => {
+    l.syntax = { lineComments: [], blockComments: [], strings: [], atLineStart: '=begin' };
+  }, ['syntax.atLineStart']],
+  ['notComments with an empty marker', (l) => {
+    l.syntax = { lineComments: [], blockComments: [], strings: [], notComments: [''] };
+  }, ['syntax.notComments']],
+  ['misspelled syntax field', (l) => {
+    l.syntax = { lineComments: [], blockComments: [], strings: [], notComment: ['#['] };
+  }, ['notComment']],
   ['block comment that is not a pair', (l) => {
     l.syntax = { lineComments: [], blockComments: [['/*']], strings: [] };
   }, ['syntax.blockComments']],
@@ -75,11 +84,15 @@ const withNewFields = {
     blockComments: [['/*', '*/']],
     strings: [{ open: '"', close: '"', escape: '\\' }, { open: '`', close: '`', multiline: true }],
     regexLiterals: true,
+    atLineStart: ['/*'],
+    notComments: ['#['],
   },
   warnTests: { ...warnLists(), alwaysTrue: ['\\btrue\\b'] },
 };
 assert.deepEqual(parseLanguage(withNewFields, 'demo.json').syntax.blockComments, [['/*', '*/']]);
 assert.equal(parseLanguage(withNewFields, 'demo.json').syntax.regexLiterals, true);
+assert.deepEqual(parseLanguage(withNewFields, 'demo.json').syntax.atLineStart, ['/*']);
+assert.deepEqual(parseLanguage(withNewFields, 'demo.json').syntax.notComments, ['#[']);
 
 // Folder loading: a missing folder, bad files, a shared extension, lookup by extension.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'languages-'));

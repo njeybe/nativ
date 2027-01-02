@@ -22,8 +22,9 @@
     ]
   },
   "syntax": {
-    "lineComments": ["//"],
+    "lineComments": ["//", "#"],
     "blockComments": [["/*", "*/"]],
+    "notComments": ["#["],
     "strings": [
       { "open": "\"", "close": "\"", "escape": "\\" },
       { "open": "'", "close": "'", "escape": "\\" }
