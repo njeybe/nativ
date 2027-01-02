@@ -365,13 +365,13 @@ function isSnapshotNotTest(file: string): boolean {
   return isSnapshotFile(file) && !namedAsTest(file);
 }
 
-/** A test by its own name or its language's test pattern; a picture or data file is never one. */
+/** A test by its own name or its language's test pattern; a file no language reads is never one. */
 function namedAsTest(file: string): boolean {
-  if (PLAIN_DATA.test(file)) return false;
-  if (hasTestName(file)) return true;
   const language = languageOf(file, loadShippedLanguages());
+  if (!language) return false;
+  if (hasTestName(file)) return true;
   const name = path.posix.basename(file);
-  return (language?.warnTests?.files ?? []).some((pattern) => new RegExp(pattern).test(name));
+  return (language.warnTests?.files ?? []).some((pattern) => new RegExp(pattern).test(name));
 }
 
 /** Changed expected values are for review when the task fixes a bug, or the plan does not name the test. */

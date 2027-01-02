@@ -560,11 +560,50 @@ const VITEST_USUAL = lines(
   ]);
   cleanup(dir);
 }
-// A test that nothing can read, kept in a snapshot folder, is named as not checked rather than passed.
+// A stored value named like a test, with no language to read it: an edit or a deletion gives
+// its old value, and a new file gives nothing.
+const STORED_VALUES = [
+  ['tests/__snapshots__/test_login.ambr', 'login ok', 'login failed'],
+  ['tests/snapshots/test_login.snap', 'login ok', 'login failed'],
+  ['tests/__snapshots__/test-utils.js.snap', 'utils ok', 'utils failed'],
+  ['testdata/login_test.golden', 'login ok', 'login failed'],
+  ['goldens/home_test.webp', 'home ok', 'home failed'],
+];
+// A stored value is never a warning or a file left not checked: only its expectation counts.
+const expectationsOnly = (result) => {
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.notChecked, []);
+  return result.expectations;
+};
+for (const [file, was, now] of STORED_VALUES) {
+  const base = { 'tests/test-math.mjs': JS_ADD, [file]: lines(was) };
+
+  const edited = repoWith(base);
+  edit(edited, { [file]: lines(now) });
+  assert.deepEqual(expectationsOnly(review(edited)), [
+    { path: file, before: was, after: now, line: 1, review: true },
+  ], `${file}: an edit`);
+  cleanup(edited);
+
+  const deleted = repoWith(base);
+  edit(deleted, { [file]: null });
+  assert.deepEqual(expectationsOnly(review(deleted)), [
+    { path: file, before: was, after: null, review: true },
+  ], `${file}: a deletion`);
+  cleanup(deleted);
+
+  const added = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(added, { [file]: lines(now) });
+  emptyLists(review(added));
+  cleanup(added);
+}
+
+// In a snapshot folder, a file no language reads is a stored value, not a test, whatever its name.
+// A new one gives nothing.
 {
   const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
   edit(dir, { 'test/goldens/foo_test.zig': 'const x = 1;\n' });
-  assert.deepEqual(review(dir).notChecked.map((item) => item.path), ['test/goldens/foo_test.zig']);
+  emptyLists(review(dir));
   cleanup(dir);
 }
 
