@@ -39,9 +39,11 @@ The file in the repository has the full patterns. Open it to see the exact text.
 2. Rename it to `<id>.json` and set `id` to the same value.
 3. Set `name` and `extensions`. Make sure no other language already claims the extension. Two files that claim the same extension stop nativ from loading the folder.
 4. Fill in the four `tests` lists. Use an empty list for a kind of test the language does not have.
-5. Run the language tests:
+5. Add the new id to the expected list in `tests/test-language-format.mjs`.
+6. Run the build, then the language tests. The tests read the built code, so the build must run first:
 
 ```bash
+npm run build
 node tests/test-language-format.mjs
 ```
 

@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Each language the test integrity check reads is now one JSON file in `data/languages/`, instead of code. Results do not change (#146). See [Language files](docs/languages.md)
+- Each language the test integrity check reads is now one JSON file in `data/languages/`, instead of code. Removed or skipped tests are still refused as before. One difference: Python text quoted inside a JavaScript test file no longer counts as a test (#146). See [Language files](docs/languages.md)
 
 ### Fixes
 
