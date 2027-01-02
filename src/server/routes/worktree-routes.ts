@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { CircuitBreaker } from '../../governor/index.js';
-import { runWorktreeMerge, runWorktreeRemove, type WorktreeInfo } from '../../commands/worktree.js';
+import { runWorktreeRemove, type WorktreeInfo } from '../../commands/worktree.js';
 import type { MasterPlanTask } from '../../scanner/types.js';
 import { HttpError } from '../http-utils.js';
 import { parseTaskId, planMilestones, readPlan } from '../plan-utils.js';
 import { loadSettings } from '../../core/settings/load.js';
+import { shrinkMergedTask } from '../../modules/app/index.js';
+import { worktreeMerge } from '../../modules/execution/index.js';
 import { diffWithoutFiles } from '../../modules/insights/index.js';
 import { withoutBookkeeping } from '../../modules/state/index.js';
 import type { ActivityFeed } from '../activity-feed.js';
@@ -181,13 +183,28 @@ export async function handleWorktreeAction(root: string, body: Record<string, un
     throw new HttpError(400, 'REMOVE_REJECTED', worktree.removeBlockedReason);
   }
 
+  if (action === 'merge') return mergeWorktree(root, taskId);
+
   const { result, failed, output } = await runCaptured<{ message: string } | null>(() =>
-    action === 'merge' ? runWorktreeMerge(taskId, root, { json: true }) : runWorktreeRemove(taskId, root, { json: true }),
+    runWorktreeRemove(taskId, root, { json: true }),
   );
-  if (failed || !result) {
-    throw new HttpError(400, 'WORKTREE_ACTION_FAILED', jsonErrorMessage(output) ?? truncateOutput(output || `Worktree ${action} failed`));
-  }
+  if (failed || !result) throw actionFailure(output, 'Worktree remove failed');
   return { ok: true, message: result.message };
+}
+
+// A merge can take minutes, so it skips the queue that other captured runs share. Only its
+// shrink prints, so only that part is captured.
+async function mergeWorktree(root: string, taskId: string) {
+  const { result, failed, lines } = await worktreeMerge(taskId, root, { json: true });
+  const output = lines.map((line) => line.text).join('\n').trim();
+  if (failed || !result) throw actionFailure(output, 'Worktree merge failed');
+  if (result.merged) await runCaptured(() => shrinkMergedTask(root, taskId));
+  return { ok: true, message: result.message };
+}
+
+// Core's own words from a failed command's JSON error, or the fallback when it printed none.
+function actionFailure(output: string, fallback: string) {
+  return new HttpError(400, 'WORKTREE_ACTION_FAILED', jsonErrorMessage(output) ?? truncateOutput(output || fallback));
 }
 
 /** GET /api/pipeline/worktrees/diff: uncommitted changes and unified diff for an agent worktree. */

@@ -36,6 +36,7 @@ export * from '../../core/jobs/job-lock.js';
 export * from '../../core/jobs/job-submit.js';
 export * from '../../core/jobs/job-worker.js';
 export * from '../../core/jobs/job-detach.js';
+export * from '../../core/jobs/merge-records.js';
 export * from '../../core/verify-timeout.js';
 export * from '../../core/test-timings.js';
 export * from '../../governor/circuit-breaker.js';

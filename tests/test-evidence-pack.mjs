@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { addVerdict, buildEvidence, renderEvidenceMarkdown } from '../dist/modules/app/index.js';
 import { runTaskStart, runTaskComplete } from '../dist/commands/task.js';
+import { addMerge, mergesPath } from '../dist/modules/gate/index.js';
 import { appendEvent, readEvents } from '../dist/modules/insights/index.js';
 import { resolveState, statePath } from '../dist/modules/state/index.js';
 
@@ -57,6 +58,29 @@ function event(dir, taskId, kind, data) {
     v: 1, at: new Date().toISOString(), src: 'cli', lane: { id: 'cli:test' },
     task: { id: taskId, via: 'command' }, kind, data,
   });
+}
+
+const AT = '2026-12-01T10:00:00.000Z';
+const TARGET = sha('7a17');
+
+// A full-length commit id that starts with the given hex digits.
+function sha(prefix) {
+  return prefix.padEnd(40, '0');
+}
+
+// A merge record as the merge writes it; the fields given replace these defaults.
+function recordMerge(dir, taskId, fields) {
+  addMerge(dir, {
+    at: AT, taskId, branch: `agent/task-${taskId}`, base: sha('ba5e'), target: TARGET, commit: sha('c0ffee'),
+    outcome: 'merged', command: 'node -e 0', ...fields,
+  });
+}
+
+// One task's part of the Markdown: from its heading to the next task's heading, or to the end of the details.
+function sectionOf(md, id) {
+  const start = md.indexOf(`### ${id}:`);
+  const next = md.indexOf('\n### ', start + 1);
+  return md.slice(start, next === -1 ? md.indexOf('</details>') : next);
 }
 
 const savedAgent = process.env.NATIV_AGENT_ID;
@@ -275,6 +299,81 @@ try {
     assert.match(md, /\*\*Contract drift\*\*: API not checked for Python\./);
     assert.doesNotMatch(md, /none in the changed files/);
     console.log('  ✔ a FastAPI backend shows drift as not checked, never none');
+  }
+
+  // The combined check: the newest merge that ran one names its commit and result, in JSON and Markdown
+  {
+    const dir = project([{
+      id: 'm1', name: 'One', status: 'in_progress',
+      tasks: ['t1', 't2', 't3', 't4', 't5', 't6'].map((id) => task(id, { status: 'completed' })),
+    }]);
+    const PASSED = sha('1f2e3d4c5b6a');
+    const CLASHED = sha('abcdef012345');
+    const FIVE = sha('5e5e5e5e5e5e');
+    const passChecks = [{ command: 'npm test', ok: true }, { command: 'node tests/x.mjs', taskId: 't2', ok: true }];
+    const clashChecks = [{ command: 'npm test', ok: true }, { command: 'node tests/y.mjs', taskId: 't2', ok: false }];
+    // t1 clashed first, then merged with a passing combined check: the newer record is shown
+    recordMerge(dir, 't1', { outcome: 'clash', clash: 't3', commit: CLASHED, checks: clashChecks });
+    recordMerge(dir, 't1', { commit: PASSED, checks: passChecks });
+    // t2 clashed with t3 on one of its checks
+    recordMerge(dir, 't2', { outcome: 'clash', clash: 't3', commit: CLASHED, checks: clashChecks });
+    // t3 was merged without a combined check
+    recordMerge(dir, 't3', {});
+    // t4 has no merge record at all
+    // t5 ran one check; a later merge ran none, so the line says so and the checked one still counts
+    recordMerge(dir, 't5', { commit: FIVE, checks: [{ command: 'npm test', ok: true }] });
+    recordMerge(dir, 't5', {});
+    // t6 clashed, then a forced merge ran without any check
+    recordMerge(dir, 't6', { outcome: 'clash', clash: 't3', commit: CLASHED, checks: clashChecks });
+    recordMerge(dir, 't6', {});
+
+    const res = await buildEvidence({ dir, ids: ['m1'] });
+    const byId = Object.fromEntries(res.pack.tasks.map((t) => [t.id, t]));
+    assert.deepEqual(byId.t1.combined, {
+      commit: PASSED, target: TARGET, at: AT, outcome: 'merged', checks: passChecks,
+    });
+    assert.deepEqual(byId.t2.combined, {
+      commit: CLASHED, target: TARGET, at: AT, outcome: 'clash', checks: clashChecks, clash: 't3',
+    });
+    assert.equal(byId.t5.combined.commit, FIVE);
+    assert.equal(byId.t5.combined.laterUnchecked, true, 'a later merge without checks is flagged');
+    assert.deepEqual(byId.t6.combined, {
+      commit: CLASHED, target: TARGET, at: AT, outcome: 'clash', checks: clashChecks, clash: 't3',
+      laterUnchecked: true,
+    });
+    assert.equal(Object.hasOwn(byId.t1.combined, 'laterUnchecked'), false, 'nothing merged after the check');
+    assert.equal(Object.hasOwn(byId.t2.combined, 'laterUnchecked'), false, 'nothing merged after the check');
+    assert.equal(Object.hasOwn(byId.t3, 'combined'), false, 'a merge without checks has no combined check');
+    assert.equal(Object.hasOwn(byId.t4, 'combined'), false, 'a task with no merge has no combined check');
+
+    const md = renderEvidenceMarkdown(res.pack);
+    const gate = '**Gate**: `node -e 0`. No gate run recorded.';
+    const passed = '**Combined check**: passed on `1f2e3d4c5b6a` with the work merged before it: 2 checks.';
+    const clashed = '**Combined check**: failed on `abcdef012345`: `node tests/y.mjs`. It clashes with t3.';
+    const five = '**Combined check**: passed on `5e5e5e5e5e5e` with the work merged before it: 1 check.';
+    const later = 'A later merge ran without this check.';
+    assert.ok(sectionOf(md, 't1').includes(`${gate}\n${passed}\n`), 'the combined check follows the gate line');
+    assert.ok(sectionOf(md, 't2').includes(`${clashed}\n`));
+    assert.ok(sectionOf(md, 't5').includes(`${five} ${later}\n`));
+    assert.ok(sectionOf(md, 't6').includes(`${clashed} ${later}\n`));
+    assert.doesNotMatch(sectionOf(md, 't1'), /later merge/);
+    assert.doesNotMatch(sectionOf(md, 't2'), /later merge/);
+    assert.doesNotMatch(sectionOf(md, 't3'), /Combined check/);
+    assert.doesNotMatch(sectionOf(md, 't4'), /Combined check/);
+    console.log('  ✔ the combined check shows its result and flags a later merge without checks');
+  }
+
+  // An unreadable merge record file stops the pack with an error that names the file
+  {
+    const dir = project([{ id: 'm1', name: 'One', status: 'in_progress', tasks: [task('t1')] }]);
+    const file = mergesPath(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"v": 1, "merges": [');
+    const res = await buildEvidence({ dir, ids: ['t1'] });
+    assert.equal(res.ok, false);
+    assert.equal(res.code, 'bad_merges');
+    assert.ok(res.reason.startsWith(file), res.reason);
+    console.log('  ✔ an unreadable merge record file stops the pack and names the file');
   }
 
   // Redaction: secrets in plan text never reach the Markdown
