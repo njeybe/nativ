@@ -3,9 +3,11 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { applySetup, type SetupOptions, type SetupResult } from '../core/setup-assets.js';
 import { setupResultLines } from '../tools/init.js';
-import type { EnforcementMode } from '../core/enforcement.js';
+import { loadEnforcementMode, type EnforcementMode } from '../core/enforcement.js';
+import { settingsWrite } from '../modules/settings/index.js';
 import { adoptStraySettings, resolveState, LEGACY_DIRS } from '../modules/state/index.js';
 import { offerUserDenyMirror, type InitCommandOptions } from './init.js';
+import { refuseNonOwner } from './settings.js';
 
 export interface SetupCommandOptions
   extends Pick<InitCommandOptions, 'interactive' | 'askYesNo' | 'home' | 'detectBinary'> {
@@ -58,6 +60,13 @@ export function printSetupResult(result: SetupResult): void {
   for (const line of setupResultLines(result)) console.log(line);
 }
 
+// Lowering a project from block to warn is owner-only; a first setup and a dry run stay free.
+function lowersBlock(targetDir: string, options: SetupCommandOptions): boolean {
+  if (options.enforcement !== 'warn' || options.dryRun) return false;
+  if (!fs.existsSync(settingsWrite.projectConfigPath(targetDir))) return false;
+  return loadEnforcementMode(targetDir) === 'block';
+}
+
 /**
  * `nativ setup`: writes the Claude Code configuration (.mcp.json, .claude/settings.json, .claude/agents/,
  * AGENTS.md, .nativ/config.json), merging into what exists and never overwriting user-authored content.
@@ -71,6 +80,13 @@ export async function runSetup(targetDirArg?: string, options: SetupCommandOptio
     if (options.json) console.log(JSON.stringify({ ok: false, error: message }, null, 2));
     else console.error(pc.red(`\n✖ ${message}\n`));
     process.exitCode = 1;
+    return null;
+  }
+
+  const lowering = lowersBlock(targetDir, options);
+  if (lowering && refuseNonOwner('nativ setup --enforcement warn', options.interactive)) {
+    const message = 'Only the owner can lower enforcement from block to warn, in a terminal.';
+    if (options.json) console.log(JSON.stringify({ ok: false, error: message }, null, 2));
     return null;
   }
 

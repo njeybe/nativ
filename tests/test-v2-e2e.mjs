@@ -46,7 +46,10 @@ const env = {
 };
 delete env.NATIV_ROLE;
 
-const nativ = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8', env, timeout: 120_000 });
+const runNativ = (runEnv, ...args) => spawnSync(process.execPath, [CLI, ...args], {
+  cwd: root, encoding: 'utf8', env: runEnv, timeout: 120_000,
+});
+const nativ = (...args) => runNativ(env, ...args);
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(root, ...rel.split('/')), 'utf8'));
 const exists = (rel) => fs.existsSync(path.join(root, ...rel.split('/')));
 const at = (...parts) => path.join(root, ...parts);
@@ -120,7 +123,9 @@ try {
   console.log('✔ 4. a started task defines the scope and the session starts oriented on it');
 
   // 5. warn mode (set on purpose): an out-of-scope edit is allowed, the agent is told, and it is logged
-  assert.equal(nativ('setup', root, '--enforcement', 'warn').status, 0);
+  // The owner lowers this in a terminal; the override stands in for that terminal in this run only.
+  const ownerEnv = { ...env, NATIV_HEADLESS_OVERRIDE: '1' };
+  assert.equal(runNativ(ownerEnv, 'setup', root, '--enforcement', 'warn').status, 0);
   assert.equal(runHook(hookCommand('PreToolUse'), write(at('src', 'widget.ts'))), null, 'an in-scope edit is silent');
   const warned = runHook(hookCommand('PreToolUse'), write(at('src', 'other.ts'), { agent_id: 'w1', agent_type: 'worker' }));
   assert.match(warned.hookSpecificOutput.additionalContext, /outside the target files of task/);
