@@ -46,6 +46,8 @@ export interface TestReview {
   warnings: TestReviewWarning[];
   expectations: TestReviewExpectation[];
   notChecked: TestReviewNotChecked[];
+  /** Why the test count was not compared. It is a reason, not a file, so it stays out of notChecked. */
+  runCountNote?: string;
   skippedReason?: string;
 }
 
@@ -75,7 +77,6 @@ interface Scope {
   workDir: string;
   baseline: string | null;
   task: ReviewTask;
-  retired: Set<string>;
   warnings: TestReviewWarning[];
   expectations: TestReviewExpectation[];
   notChecked: TestReviewNotChecked[];
@@ -96,7 +97,8 @@ const REFUSED_KIND: Partial<Record<TestIntegrityRule, TestReviewKind>> = {
 
 /**
  * Reads what the task changed to its tests. Nothing is refused here: the integrity guard does
- * that. A warning the guard already refuses is not repeated.
+ * that. A warning the guard already refuses is not repeated. An error keeps what was found before
+ * it, and is the reason the review stopped.
  */
 export function reviewTests(targetDir: string, workDir: string, task: ReviewTask): TestReview {
   const off = integrityOffReason(targetDir);
@@ -108,17 +110,26 @@ export function reviewTests(targetDir: string, workDir: string, task: ReviewTask
     workDir,
     baseline: changes.baseline,
     task,
-    retired: new Set((task.retiresTests ?? []).map(normalizeEntry)),
     warnings: [],
     expectations: [],
     notChecked: [],
     pairs: [],
   };
-  for (const change of changes.files) reviewChange(scope, change);
-  compareAll(scope);
-  const refused = refusedKeys(workDir, task.id);
+  try {
+    for (const change of changes.files) reviewChange(scope, change);
+    compareAll(scope);
+    return reviewOf(scope, refusedKeys(workDir, task.id));
+  } catch (err) {
+    // Not filtered: the error may have come from the integrity guard that does the filtering.
+    const why = err instanceof Error ? err.message : String(err);
+    return { ...reviewOf(scope, new Set()), skippedReason: why };
+  }
+}
+
+/** The review the scope holds, without the warnings the integrity guard refuses. */
+function reviewOf(scope: Scope, refused: Set<string>): TestReview {
   return {
-    baselineRef: changes.baseline,
+    baselineRef: scope.baseline,
     warnings: scope.warnings.filter((w) => !refused.has(`${w.path}|${w.kind}`)),
     expectations: scope.expectations,
     notChecked: scope.notChecked,
@@ -131,6 +142,11 @@ function skippedReview(baselineRef: string | null, skippedReason: string): TestR
 
 function normalizeEntry(entry: string): string {
   return normalizeSlashes(entry).replace(/^\.\//, '');
+}
+
+/** The test files the task retires, written the way the changed paths are. */
+function retiredPaths(task: ReviewTask): Set<string> {
+  return new Set((task.retiresTests ?? []).map(normalizeEntry));
 }
 
 /** The warning kinds the guard refuses today, as `path|kind` keys. */
@@ -152,7 +168,7 @@ function reviewChange(scope: Scope, change: ChangedPath): void {
 
 /** A deleted file, or a test moved out of the tests. Its earlier text still counts in the totals. */
 function reviewRemoved(scope: Scope, file: string): void {
-  const retired = scope.retired.has(file);
+  const retired = retiredPaths(scope.task).has(file);
   const language = recognisedTestLanguage(file);
   if (language) {
     scope.pairs.push({ path: file, language, before: readBefore(scope, file), after: null });

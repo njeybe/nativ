@@ -75,25 +75,34 @@ function fewerRun(command: string, before: TestCase[], now: TestCase[]): TestRev
   return { path: command, kind: 'fewer_run', detail };
 }
 
-/** Records why the count was not compared; every other entry of the review stays as it was. */
-function notCompared(o: RunCountOptions, why: string): TestReview {
-  const reason = `The number of tests that ran is not compared, because ${why}.`;
-  return { ...o.review, notChecked: [...o.review.notChecked, { path: o.gate.command, reason }] };
+/** Records why the count was not compared on the review; every other entry stays as it was. */
+function notCompared(review: TestReview, why: string): TestReview {
+  return { ...review, runCountNote: why };
 }
 
 /**
  * Adds a fewer-tests warning, or the reason the count was not compared, to the task's test review.
  * The start commit runs only when the report is readable and the task changed what decides the tests.
+ * An error keeps the review as it was, and is the reason the count was not compared.
  */
 export async function compareRunCount(o: RunCountOptions): Promise<TestReview> {
+  try {
+    return await compareCount(o);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    return { ...o.review, runCountNote: why };
+  }
+}
+
+async function compareCount(o: RunCountOptions): Promise<TestReview> {
   const { review, task, gate } = o;
   if (review.skippedReason || task.refactor || gate.skipped) return review;
   if (!hasTestChange(o)) return review;
-  if ((task.retiresTests ?? []).length > 0) return notCompared(o, 'the task retires tests on purpose');
+  if ((task.retiresTests ?? []).length > 0) return notCompared(review, 'the task retires tests on purpose');
   const now = readTestCases(gate.stdout);
-  if (!now) return notCompared(o, 'the check printed no readable test report');
+  if (!now) return notCompared(review, 'the check printed no readable test report');
   const start = await casesAtStart(o);
-  if ('why' in start) return notCompared(o, start.why);
+  if ('why' in start) return notCompared(review, start.why);
   const warning = fewerRun(gate.command, start.cases, now);
   return warning ? { ...review, warnings: [...review.warnings, warning] } : review;
 }

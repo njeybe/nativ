@@ -1,7 +1,7 @@
 // Complete use case.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
+import { loadPlan, redactSecrets, resolveMainRoot } from '../modules/state/index.js';
 import { loadSettings, resolveActiveProfileSettings } from '../modules/settings/index.js';
 import {
   compareRunCount, evaluateSkip, resolveVerifyTimeout, reviewTests, saveTestReview,
@@ -210,7 +210,7 @@ function keepTestReview(root: string, taskId: string, review: TestReview, info: 
   } catch (err) {
     const why = (err as Error).message;
     const note = `Could not save the record of this task's test changes (${why}).`;
-    lines.push(`${note} The task is still completed.`);
+    lines.push(redactSecrets(`${note} The task is still completed.`));
   }
   if (lines.length > 0) info.testReview = lines;
 }
