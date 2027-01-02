@@ -387,6 +387,10 @@ async function main() {
       name: s.name, ...suiteCommand({ name: s.name, runner: 'tsx', args: s.args }),
     })),
   ].filter((s) => !filter || s.name.includes(filter));
+  if (filter && !named.length) {
+    console.error(`No suite name contains "${filter}"; nothing was run.`);
+    process.exit(1);
+  }
   const suites = pickShard(named, shard);
   if (shard) console.log(`Shard ${shard.index}/${shard.count}: ${suites.length} suites`);
   if (shard && !suites.length) {
