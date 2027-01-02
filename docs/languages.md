@@ -22,7 +22,7 @@ The format is defined in `src/core/languages/language-schema.ts`. It is strict: 
   - `blockComments`: pairs of `[open, close]` markers.
   - `strings`: objects with `open`, `close`, and optionally `multiline` (the string may cross lines) and `escape` (a marker that keeps the next character inside the string).
   - `regexLiterals`: optional boolean. When true, a slash that starts a regular expression is read as one, so a quote or a comment marker inside it hides nothing after it. JavaScript and Ruby set it.
-  - `atLineStart`: optional markers that open a comment only at the start of a line, such as Ruby's `=begin`. Elsewhere, `x =begin` is code.
+  - `atLineStart`: optional markers that only count at the start of a line, such as Ruby's `=begin` and `=end`. This limits both the opening and the closing marker of a block comment. Elsewhere, `x =begin` is code.
   - `notComments`: optional markers that look like a comment but are code, such as PHP's `#[` attribute.
 - `warnTests`: optional. Patterns for tests nativ can see but does not refuse yet. Its seven lists are `files`, `assertions`, `cases`, `skipped`, `focused`, `alwaysTrue` and `earlyReturn`. `files` are patterns on the path from the repository root, with forward slashes. `alwaysTrue` matches a check that can never fail, such as `assert.equal(1, 1)`. `earlyReturn` matches a bare `return` that ends a test.
 
