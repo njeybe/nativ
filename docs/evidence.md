@@ -292,7 +292,7 @@ For a task whose newest merge ran the [combined check](reference.md#combined-che
 Each completed task has a **Tests** block in the evidence pack, after the combined check. It says what the test check found when the task completed. See [Test integrity](reference.md#test-integrity).
 
 - **Weakened** lines name a file and line, and what was weakened. These are warnings in 3.11.0.
-- **Please check** is a table of changed expected values, with the file, the value before and the value after. It lists the values that are not named in the plan, and it is marked "Expected value changed, please check".
+- **Please check** is a table of changed expected values, with the file, the value before and the value after. For a bug fix, or a task that fixes another, it lists every changed value. Otherwise it lists the values in tests the plan does not name. Each row is marked "Expected value changed, please check".
 - One line counts the other changed expected values, which the plan names.
 - **Number of tests** says why the test count was not compared, when it was not.
 - **Test integrity not checked** names the files nativ could not judge, grouped by extension, or the reason the check could not run.

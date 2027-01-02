@@ -975,7 +975,11 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 
 The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
 
-The check also reads the changed test files for weaker tests. Some findings are only warnings in 3.11.0: they are shown when the task completes and recorded, but they never stop the task. Every finding listed under "Refused" above still refuses as before.
+The check also reads the changed test files for weaker tests. Some findings are only warnings in 3.11.0: they are shown when the task completes and recorded, but they never stop the task. Every finding in the "Refused" row below still refuses as before.
+
+When a person overrides a refusal with `--no-verify`, the record keeps the refused finding as a warning. Its Weakened line ends with "the refusal was overridden with --no-verify." A refusal with no warning kind, such as a weakened test script, is added with the guard's own detail. The terminal does not print "Will be refused from 4.0.0." for an overridden finding.
+
+Runner settings are compared too. A new settings file is read against an empty text, so only what it narrows is named. A first `jest`, `vitest` or `mocha` block in `package.json` is compared the same way. A new `package.json` as a whole is not compared. Folders every project leaves out (`node_modules`, `dist`, `build`, `coverage`) are not reported.
 
 | Result | What it covers |
 | :--- | :--- |
