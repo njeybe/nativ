@@ -81,6 +81,7 @@ const goSample = [
   '',
   'func TestAdds(t *testing.T) {',
   '\tassert.Equal(t, 2, 1+1)',
+  '\tself.assertReady(x)',
   '\tt.Skip("later")',
   '}',
 ].join('\n');
@@ -106,6 +107,7 @@ const javaSample = [
   '  void checksAdds() {',
   '    assert 1 + 1 == 2;',
   '    assert (2 == 2);',
+  '    self.assertReady(x);',
   '  }',
   '}',
 ].join('\n');
@@ -114,6 +116,7 @@ const kotlinSample = [
   '  test("adds") {',
   '    assert(1 + 1 == 2)',
   '    expect(2) { 1 + 1 }',
+  '    self.assertReady(x)',
   '  }',
   '  xtest("later") { }',
   '})',
@@ -127,6 +130,7 @@ const csharpSample = [
   '    public void AddsNumbers()',
   '    {',
   '        Assert.Equal(2, 1 + 1);',
+  '        self.assertReady(x);',
   '    }',
   '}',
 ].join('\n');
@@ -162,6 +166,91 @@ for (const sample of SAMPLES) {
   const now = measureTestSuite(sample.source, sample.file);
   assert.deepEqual(now, oldMeasure(sample.source), sample.id);
   for (const kind of sample.kinds) assert.ok(now[kind] > 0, `${sample.id} has no ${kind}`);
+}
+
+// One line for each pattern the old single list counted. Every language counts it the same,
+// unless MISSING_PATTERNS names the language and the pattern.
+const OLD_PATTERN_LINES = [
+  { pattern: 'assert(', kind: 'assertions', code: 'assert(1 + 1 === 2);' },
+  { pattern: 'assert.equal(', kind: 'assertions', code: 'assert.equal(2, 2);' },
+  { pattern: 'expect(', kind: 'assertions', code: 'expect(2).toBe(2);' },
+  { pattern: 'self.assertX(', kind: 'assertions', code: 'self.assertReady(x);' },
+  { pattern: 't.is(', kind: 'assertions', code: 't.is(1, 1);' },
+  { pattern: 'bare assert', kind: 'assertions', code: 'assert 2 == 2' },
+  { pattern: 'it(', kind: 'testCases', code: "it('adds', () => {});" },
+  { pattern: 'test.each(', kind: 'testCases', code: "test.each([1])('n', () => {});" },
+  { pattern: 'def test_', kind: 'testCases', code: 'def test_adds():' },
+  { pattern: 'func Test', kind: 'testCases', code: 'func TestAdds(t *testing.T) {}' },
+  { pattern: 'it.skip(', kind: 'skipped', code: "it.skip('later', () => {});" },
+  { pattern: 'xit(', kind: 'skipped', code: "xit('old', () => {});" },
+  { pattern: '@pytest.mark.skip', kind: 'skipped', code: '@pytest.mark.skip(reason="later")' },
+  { pattern: 't.Skip(', kind: 'skipped', code: 't.Skip("later")' },
+  { pattern: 'it.only(', kind: 'focused', code: "it.only('focus', () => {});" },
+  { pattern: 'fit(', kind: 'focused', code: "fit('focus too', () => {});" },
+];
+// The patterns each language does not have, with why that text is not its code.
+const MISSING_PATTERNS = {
+  javascript: {
+    'bare assert': 'Python assert statement',
+    'def test_': 'Python test function',
+    'func Test': 'Go test function',
+    '@pytest.mark.skip': 'Python skip marker',
+    't.Skip(': 'Go skip call',
+  },
+  python: {
+    'func Test': 'Go test function',
+    't.Skip(': 'Go skip call',
+  },
+  go: {
+    'bare assert': 'Python assert statement',
+    'def test_': 'Python test function',
+    '@pytest.mark.skip': 'Python skip marker',
+  },
+  ruby: {
+    'func Test': 'Go test function',
+    '@pytest.mark.skip': 'Python skip marker',
+    't.Skip(': 'Go skip call',
+  },
+  java: {
+    'def test_': 'Python test function',
+    'func Test': 'Go test function',
+    '@pytest.mark.skip': 'Python skip marker',
+    't.Skip(': 'Go skip call',
+  },
+  kotlin: {
+    'bare assert': 'Python assert statement',
+    'def test_': 'Python test function',
+    'func Test': 'Go test function',
+    '@pytest.mark.skip': 'Python skip marker',
+    't.Skip(': 'Go skip call',
+  },
+  csharp: {
+    'bare assert': 'Python assert statement',
+    'def test_': 'Python test function',
+    'func Test': 'Go test function',
+    '@pytest.mark.skip': 'Python skip marker',
+    't.Skip(': 'Go skip call',
+  },
+  php: {
+    'self.assertX(': 'PHP uses $this->assert',
+    'bare assert': 'Python assert statement',
+    'def test_': 'Python test function',
+    'func Test': 'Go test function',
+    '@pytest.mark.skip': 'Python skip marker',
+    't.Skip(': 'Go skip call',
+  },
+};
+
+for (const sample of SAMPLES) {
+  for (const line of OLD_PATTERN_LINES) {
+    const was = oldMeasure(line.code)[line.kind];
+    const now = measureTestSuite(line.code, sample.file)[line.kind];
+    if (MISSING_PATTERNS[sample.id]?.[line.pattern]) {
+      assert.equal(now, 0, `${sample.id} counts ${line.pattern}, which the table says it lacks`);
+    } else {
+      assert.equal(now, was, `${sample.id} does not count ${line.pattern} as the old list did`);
+    }
+  }
 }
 
 // The same file names count as test files as before, for every language's extensions.

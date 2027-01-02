@@ -7,6 +7,7 @@
     "assertions": [
       "(?<![.\\w])assert(?:\\.[A-Za-z]+)*\\s*\\(",
       "(?<![.\\w])expect\\s*\\(",
+      "(?<![.\\w])self\\.assert[A-Za-z]*\\s*\\(",
       "(?<![.\\w])t\\.(?:is|ok|not|truthy|falsy|equal|deepEqual|true|false|throws|throwsAsync|notThrows|regex|snapshot|like)\\s*\\("
     ],
     "cases": [
