@@ -34,7 +34,7 @@
   "warnTests": {
     "files": ["(?:Test|Tests|IT)\\.kt$", "(?:^|/)src/(?:test|androidTest)/"],
     "assertions": ["\\bassert[A-Z]\\w*\\s*(?:<[^>\\n]*>\\s*)?[({]", "\\bshouldBe\\b"],
-    "cases": ["@Test\\b"],
+    "cases": ["@Test\\b", "@ParameterizedTest\\b", "@RepeatedTest\\b", "@TestFactory\\b"],
     "skipped": ["@Disabled\\b", "@Ignore\\b"],
     "focused": [],
     "alwaysTrue": [

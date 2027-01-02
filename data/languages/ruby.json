@@ -27,7 +27,7 @@
   "syntax": {
     "lineComments": ["#"],
     "blockComments": [["=begin", "=end"]],
-    "atLineStart": ["=begin"],
+    "atLineStart": ["=begin", "=end"],
     "strings": [
       { "open": "\"", "close": "\"", "escape": "\\" },
       { "open": "'", "close": "'", "escape": "\\" }

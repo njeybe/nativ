@@ -272,6 +272,15 @@ const javascript = loadShippedLanguages().find((l) => l.id === 'javascript');
   assert.equal(sourceViews(source, ruby).text, `${blank('=begin\nx = "a"\n=end')}\ny = 1`);
 }
 
+// Ruby: "=end" closes a block comment only at a line start; one in the middle of a line does not.
+{
+  const ruby = loadShippedLanguages().find((l) => l.id === 'ruby');
+  const source = '=begin\nx = 1 =end\nit "kept" do\nend\n=end\nb = 2';
+  const comment = blank('=begin\nx = 1 =end\nit "kept" do\nend\n=end');
+  assert.equal(sourceViews(source, ruby).text, `${comment}\nb = 2`);
+  assert.equal(sourceViews(source, ruby).code, `${comment}\nb = 2`);
+}
+
 // PHP: "#" starts a line comment, but "#[" starts an attribute such as #[Test], which is code.
 {
   const php = loadShippedLanguages().find((l) => l.id === 'php');

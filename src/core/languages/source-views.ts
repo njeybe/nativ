@@ -58,7 +58,7 @@ function findRanges(source: string, syntax: Syntax): Range[] {
       continue;
     }
     const opener = openers.find((o) => markerStartsAt(source, at, o.open, syntax));
-    const scanned = opener ? scanFrom(source, at, opener) : regexAt(source, at, syntax);
+    const scanned = opener ? scanFrom(source, at, opener, syntax) : regexAt(source, at, syntax);
     if (!scanned) {
       at += 1;
       continue;
@@ -76,15 +76,22 @@ function markerStartsAt(source: string, at: number, marker: string, syntax: Synt
   return !needsLineStart || at === 0 || isLineBreak(source[at - 1]);
 }
 
+/** Where a block comment's close marker starts, from `from` on; -1 when no close marker does. */
+function closeFrom(source: string, from: number, close: string, syntax: Syntax): number {
+  let at = source.indexOf(close, from);
+  while (at >= 0 && !markerStartsAt(source, at, close, syntax)) at = source.indexOf(close, at + 1);
+  return at;
+}
+
 /** The comment or string body that opens at `at`, and where the scan goes on after it. */
-function scanFrom(source: string, at: number, opener: Opener): Scan {
+function scanFrom(source: string, at: number, opener: Opener, syntax: Syntax): Scan {
   const bodyStart = at + opener.open.length;
   if (opener.kind === 'line') {
     const end = lineBreakFrom(source, bodyStart);
     return { range: { start: at, end, kind: 'comment' }, resume: end };
   }
   if (opener.kind === 'block') {
-    const closeAt = source.indexOf(opener.close, bodyStart);
+    const closeAt = closeFrom(source, bodyStart, opener.close, syntax);
     const end = closeAt < 0 ? source.length : closeAt + opener.close.length;
     return { range: { start: at, end, kind: 'comment' }, resume: end };
   }

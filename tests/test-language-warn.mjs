@@ -132,7 +132,16 @@ const SPECS = {
       ],
       miss: ['        val total = add(1, 1)'],
     },
-    cases: { match: ['    @Test', '    @Test fun adds() {'], miss: ['    @Before fun setUp() {'] },
+    cases: {
+      match: [
+        '    @Test',
+        '    @Test fun adds() {',
+        '    @ParameterizedTest',
+        '    @RepeatedTest(3)',
+        '    @TestFactory',
+      ],
+      miss: ['    @Before fun setUp() {', '    @TestFactoryHelper fun helper() {'],
+    },
     skipped: { match: ['    @Disabled("later")', '    @Ignore'], miss: ['    @Before fun setUp() {'] },
     alwaysTrue: {
       match: ['        assertEquals(1, 1)', '        assertTrue(true)'],
@@ -151,7 +160,16 @@ const SPECS = {
       ],
       miss: ['    int total = add(1, 1);'],
     },
-    cases: { match: ['    @Test', '    @Test void adds() {'], miss: ['    @Before void setUp() {'] },
+    cases: {
+      match: [
+        '    @Test',
+        '    @Test void adds() {',
+        '    @ParameterizedTest',
+        '    @RepeatedTest(3)',
+        '    @TestFactory',
+      ],
+      miss: ['    @Before void setUp() {', '    @TestFactoryHelper void helper() {'],
+    },
     skipped: { match: ['    @Disabled("later")', '    @Ignore'], miss: ['    @Before void setUp() {'] },
     alwaysTrue: {
       match: ['    assertEquals(1, 1);', '    assertTrue(true);'],

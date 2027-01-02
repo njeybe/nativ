@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { loadShippedLanguages } from '../dist/core/languages/language-loader.js';
 import { parseLanguage } from '../dist/core/languages/language-schema.js';
-import { compareTests } from '../dist/core/verifier/test-compare.js';
+import { compareTests, statementsWith } from '../dist/core/verifier/test-compare.js';
 
 const languages = loadShippedLanguages();
 const lines = (...rows) => rows.join('\n');
@@ -395,6 +395,22 @@ assert.deepEqual(kinds(compare('java', JAVA,
   assert.equal(compare('java', before, after).weakened[0].line, 4);
 }
 
+// JUnit 5: a parameterized, repeated or factory test is a case too, so removing one is a weakening.
+for (const marker of ['@ParameterizedTest', '@RepeatedTest(3)', '@TestFactory']) {
+  const before = lines(
+    'class AddTest {',
+    `  ${marker}`,
+    '  void adds() {',
+    '  }',
+    '  @Test',
+    '  void subs() {',
+    '  }',
+    '}',
+  );
+  const after = lines('class AddTest {', '  @Test', '  void subs() {', '  }', '}');
+  assert.deepEqual(kinds(compare('java', before, after)), ['cases_removed'], marker);
+}
+
 // Go: test functions, t.Skip and assert calls.
 const GO = lines(
   'func TestAdds(t *testing.T) {',
@@ -511,6 +527,39 @@ assert.deepEqual(kinds(compare('ruby', RUBY,
   );
   assert.equal(compare('ruby', before, after).weakened[0].line, 3);
 }
+
+// A case is read with the signature under its annotations, so tests that share an annotation line
+// stay apart: two annotations on one line, a C# attribute with brackets in it, and a Dart test(
+// whose name is on the next line.
+const caseStatements = (id, text) => statementsWith(
+  text, languages.find((l) => l.id === id), 'cases',
+);
+assert.deepEqual(caseStatements('java', lines(
+  'class AddTest {',
+  '  @Test @Transactional',
+  '  void adds() {',
+  '  }',
+  '  @Test @Transactional',
+  '  void subs() {',
+  '  }',
+  '}',
+)), ['@Test @Transactional void adds() {', '@Test @Transactional void subs() {']);
+assert.deepEqual(caseStatements('csharp', lines(
+  'public class AddTests {',
+  '    [Theory]',
+  '    [InlineData(new[] { 1 })]',
+  '    public void Adds(int n) {',
+  '    }',
+  '}',
+)), ['[Theory] public void Adds(int n) {']);
+assert.deepEqual(caseStatements('dart', lines(
+  'void main() {',
+  '  test(',
+  "    'adds', () {",
+  '    expect(add(1, 2), 3);',
+  '  });',
+  '}',
+)), ["test( 'adds', () {"]);
 
 // A plain language has no patterns, so nothing can be weakened.
 quiet(compareTests(

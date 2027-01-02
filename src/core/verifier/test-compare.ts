@@ -229,8 +229,10 @@ export function statementsWith(text: string, language: LanguageDefinition, field
     .map((unit) => cut(textOfStatement(side, unit)));
 }
 
-/** A bare marker such as @Test or [Fact] names no test; the signature under it does. */
-const MARKER = /^(?:@[\w.]+(?:\([^)]*\))?|#?\[[^\]]*\])$/;
+/** One annotation: @Test, @Test(args), [Fact], [InlineData(new[] { 1 })] or #[Test]. */
+const ANNOTATION = String.raw`(?:@[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?|#?\[(?:[^\[\]]|\[[^\[\]]*\])*\])`;
+/** A bare marker (annotations, or a lone `test(`) names no test; the signature under it does. */
+const MARKER = new RegExp(String.raw`^(?:${ANNOTATION}(?:\s+${ANNOTATION})*|[\w.$]+\()$`);
 
 /** A statement's text; a bare marker line is read together with the signature after it. */
 function textOfStatement(side: Side, unit: Unit): string {

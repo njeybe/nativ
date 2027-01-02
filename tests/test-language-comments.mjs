@@ -51,6 +51,21 @@ const RUBY = lines(
   quiet(compare('ruby', RUBY, after));
 }
 
+// Ruby: an "=end" mid-line does not close the comment, so the assertion below it is gone too.
+{
+  const after = lines(
+    'class MathTest < Minitest::Test',
+    '=begin',
+    '  def test_adds',
+    '    x = 1 =end',
+    '    assert_equal 2, add(1, 1)',
+    '  end',
+    '=end',
+    'end',
+  );
+  assert.deepEqual(kinds(compare('ruby', RUBY, after)), ['cases_removed', 'assertions_removed']);
+}
+
 // PHP: a test commented out with "#" is gone from the code, so its case and assertion are removed.
 const PHP = lines(
   '<?php',
