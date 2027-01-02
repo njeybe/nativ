@@ -68,6 +68,7 @@ const OWNERS = {
   answers: ['src/core/questions.ts'],
   prodAudit: ['src/server/routes/db-routes.ts'],
   merges: ['src/core/jobs/merge-records.ts'],
+  testReviews: ['src/core/verifier/test-review-store.ts'],
 };
 const WRITE_CALLS = [
   'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'renameSync', 'rename',

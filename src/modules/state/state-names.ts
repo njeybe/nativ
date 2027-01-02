@@ -64,6 +64,7 @@ export const STATE_NAMES = {
   runsDir: settings('record', 'runs', true),
   jobsDir: settings('record', 'jobs', true),
   merges: settings('record', 'merges.json'),
+  testReviews: settings('record', 'test-reviews.json'),
   logsDir: settings('record', 'logs', true),
   proofs: settings('record', 'proofs', true),
   proofArtifacts: settings('record', 'proof-artifacts', true),

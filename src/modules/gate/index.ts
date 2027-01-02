@@ -14,6 +14,8 @@ export * from '../../core/verifier/task-verifier.js';
 export * from '../../core/verifier/test-compare.js';
 export * from '../../core/verifier/test-runner-config.js';
 export * from '../../core/verifier/test-review.js';
+export * from '../../core/verifier/test-review-store.js';
+export * from '../../core/verifier/test-review-text.js';
 export * from '../../core/verifier/types.js';
 export * from '../../core/verifier/verify-env.js';
 export * from '../../core/checks/docs-check.js';
