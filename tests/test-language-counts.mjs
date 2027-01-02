@@ -291,6 +291,7 @@ assert.throws(() => measureTestSuite('it("adds", () => {});', 'docs/notes.md'), 
 const CHANGED_ON_PURPOSE = new Map([
   ['src/core/test-generator.ts', ['skipped']], // quotes a Go skip call
   ['tests/test-language-format.mjs', ['skipped']], // quotes a pytest skip marker
+  ['tests/test-test-compare.mjs', ['skipped']], // quotes a pytest skip marker
 ]);
 // Holds the other languages' samples as text; the samples above check it instead.
 const SAMPLE_HOLDER = 'tests/test-language-counts.mjs';
