@@ -44,7 +44,7 @@ export interface TestSuiteMetrics {
 
 export function isTestFile(file: string): boolean {
   const p = file.replace(/\\/g, '/');
-  if (!languageOf(p, loadShippedLanguages()) || /(^|\/)node_modules\//.test(p)) return false;
+  if (!languageOf(p, loadShippedLanguages())?.tests || /(^|\/)node_modules\//.test(p)) return false;
   return (
     /(^|\/)(?:__tests__|tests?|specs?)\//i.test(p) ||
     /[._-](?:test|spec)\.[a-z]+$/i.test(p) ||
@@ -55,7 +55,9 @@ export function isTestFile(file: string): boolean {
 /** Heuristic counts with the patterns of the file's language; only deltas against the baseline matter. */
 export function measureTestSuite(source: string, file: string): TestSuiteMetrics {
   const language = languageOf(file, loadShippedLanguages());
-  if (!language) throw new Error(`No test language claims '${file}'; its counts cannot be measured.`);
+  if (!language?.tests) {
+    throw new Error(`No test language claims '${file}'; its counts cannot be measured.`);
+  }
   const count = (patterns: string[]) =>
     patterns.reduce((total, p) => total + (source.match(new RegExp(p, 'gm')) || []).length, 0);
   return {

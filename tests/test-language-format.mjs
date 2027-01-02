@@ -16,6 +16,9 @@ const valid = () => ({
   extensions: ['.demo'],
   tests: { assertions: ['\\bexpect\\('], cases: ['\\btest\\('], skipped: [], focused: [] },
 });
+const warnLists = () => ({
+  files: [], assertions: [], cases: [], skipped: [], focused: [], alwaysTrue: [], earlyReturn: [],
+});
 
 assert.equal(parseLanguage(valid(), 'demo.json').id, 'demo');
 
@@ -29,6 +32,26 @@ const bad = [
   ['missing focused list', (l) => { delete l.tests.focused; }, ['tests.focused']],
   ['unknown test list', (l) => { l.tests.commands = []; }, ['commands']],
   ['pattern that does not compile', (l) => { l.tests.cases = ['(']; }, ['tests.cases', '"("']],
+  ['syntax with an empty marker', (l) => {
+    l.syntax = { lineComments: [''], blockComments: [], strings: [] };
+  }, ['syntax.lineComments']],
+  ['syntax without strings', (l) => {
+    l.syntax = { lineComments: [], blockComments: [] };
+  }, ['syntax.strings']],
+  ['block comment that is not a pair', (l) => {
+    l.syntax = { lineComments: [], blockComments: [['/*']], strings: [] };
+  }, ['syntax.blockComments']],
+  ['string with an unknown field', (l) => {
+    l.syntax = { lineComments: [], blockComments: [], strings: [{ open: '"', close: '"', color: 'red' }] };
+  }, ['color']],
+  ['warnTests without files', (l) => {
+    l.warnTests = warnLists();
+    delete l.warnTests.files;
+  }, ['warnTests.files']],
+  ['warn pattern that does not compile', (l) => {
+    l.warnTests = { ...warnLists(), alwaysTrue: ['('] };
+  }, ['warnTests.alwaysTrue', '"("']],
+  ['unknown warn list', (l) => { l.warnTests = { ...warnLists(), commands: [] }; }, ['commands']],
 ];
 for (const [name, mutate, mentions] of bad) {
   const language = valid();
@@ -36,6 +59,22 @@ for (const [name, mutate, mentions] of bad) {
   assert.throws(() => parseLanguage(language, 'demo.json'), (e) =>
     e.message.includes('demo.json') && mentions.every((text) => e.message.includes(text)), name);
 }
+
+// "tests", "syntax" and "warnTests" are optional; a language may have any of them, or none.
+const withoutTests = valid();
+delete withoutTests.tests;
+assert.equal(parseLanguage(withoutTests, 'demo.json').tests, undefined);
+
+const withNewFields = {
+  ...withoutTests,
+  syntax: {
+    lineComments: ['//'],
+    blockComments: [['/*', '*/']],
+    strings: [{ open: '"', close: '"', escape: '\\' }, { open: '`', close: '`', multiline: true }],
+  },
+  warnTests: { ...warnLists(), alwaysTrue: ['\\btrue\\b'] },
+};
+assert.deepEqual(parseLanguage(withNewFields, 'demo.json').syntax.blockComments, [['/*', '*/']]);
 
 // Folder loading: a missing folder, bad files, a shared extension, lookup by extension.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'languages-'));
@@ -134,5 +173,25 @@ const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'languages-none-'));
 const lonelyModule = path.join(lonely, 'a', 'b', 'c', 'd', 'language-loader.js');
 assert.throws(() => loadShippedLanguages(pathToFileURL(lonelyModule).href), /data/);
 fs.rmSync(lonely, { recursive: true, force: true });
+
+// A language without "tests" refuses nothing: its files are no test files and its counts cannot
+// be measured. A copy of the build with one such shipped language shows it.
+const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'languages-copy-'));
+try {
+  fs.cpSync(path.join(root, 'dist'), path.join(copy, 'dist'), { recursive: true });
+  fs.cpSync(path.join(root, 'data'), path.join(copy, 'data'), { recursive: true });
+  fs.copyFileSync(path.join(root, 'package.json'), path.join(copy, 'package.json'));
+  const plainLanguage = { id: 'plain', name: 'Plain', formatVersion: 1, extensions: ['.plain'] };
+  const plainFile = path.join(copy, 'data', 'languages', 'plain.json');
+  fs.writeFileSync(plainFile, JSON.stringify(plainLanguage));
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(copy, 'node_modules'), 'junction');
+  const builtFile = path.join(copy, 'dist', 'governor', 'test-integrity.js');
+  const built = await import(pathToFileURL(builtFile).href);
+  assert.equal(built.isTestFile('tests/sample.js'), true);
+  assert.equal(built.isTestFile('tests/sample.plain'), false);
+  assert.throws(() => built.measureTestSuite('x', 'tests/sample.plain'), /cannot be measured/);
+} finally {
+  fs.rmSync(copy, { recursive: true, force: true });
+}
 
 console.log('language-format ok');
