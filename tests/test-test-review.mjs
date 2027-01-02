@@ -377,4 +377,104 @@ if (process.platform !== 'win32') {
   cleanup(dir);
 }
 
+// A bare marker (@Test, [Fact], #[test]) names no test; the signature under it does. A removed test
+// is reported beside an unrelated one added elsewhere with the same marker; a moved test is not.
+const bare = (marker, signature, check) => lines(marker, signature, `  ${check}`, '}');
+const MARKED = [
+  {
+    language: 'Java', file: 'tests/AdderTest.java', other: 'tests/MulTest.java', marker: '@Test',
+    signature: (name) => `public void ${name}() {`, check: (n) => `assertEquals(${n}, add(1, 2));`,
+  },
+  {
+    language: 'Kotlin', file: 'tests/AdderTest.kt', other: 'tests/MulTest.kt', marker: '@Test',
+    signature: (name) => `fun ${name}() {`, check: (n) => `assertEquals(${n}, add(1, 2))`,
+  },
+  {
+    language: 'C#', file: 'tests/AdderTest.cs', other: 'tests/MulTest.cs', marker: '[Fact]',
+    signature: (name) => `public void ${name}() {`, check: (n) => `Assert.Equal(${n}, Add(1, 2));`,
+  },
+  {
+    language: 'Rust', file: 'tests/adder.rs', other: 'tests/mul.rs', marker: '#[test]',
+    signature: (name) => `fn ${name}() {`, check: (n) => `assert_eq!(add(1, 2), ${n});`,
+  },
+];
+for (const spec of MARKED) {
+  const test = (name, n) => bare(spec.marker, spec.signature(name), spec.check(n));
+  const both = test('adds', 3) + test('subs', 2);
+  const removed = repoWith({ [spec.file]: both });
+  edit(removed, { [spec.file]: test('adds', 3), [spec.other]: test('muls', 4) });
+  assert.ok(kinds(review(removed).warnings).includes('cases_removed'), `${spec.language}: removed test`);
+  cleanup(removed);
+  const moved = repoWith({ [spec.file]: both });
+  edit(moved, { [spec.file]: test('adds', 3), [spec.other]: test('subs', 2) });
+  emptyLists(review(moved));
+  cleanup(moved);
+}
+
+const VITEST_HARMLESS = lines(
+  "import { defineConfig } from 'vitest/config';",
+  'export default defineConfig({',
+  '  test: { globals: true },',
+  '});',
+);
+const VITEST_USUAL = lines(
+  "import { defineConfig } from 'vitest/config';",
+  'export default defineConfig({',
+  "  test: { exclude: ['node_modules/**', 'dist/**'] },",
+  '});',
+);
+
+// A new settings file that leaves tests out is reported, as a deleted one is. A new package.json as a
+// whole is not, and neither is a new settings file that is harmless or leaves out only usual folders.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, {
+    'pytest.ini': lines('[pytest]', 'addopts = --ignore=tests/slow'),
+    'vitest.config.ts': VITEST_EXCLUDE,
+    'package.json': lines('{', '  "scripts": { "test": "vitest run --exclude tests/e2e" }', '}'),
+  });
+  const warnings = review(dir).warnings.map((w) => [w.path, w.kind]).sort();
+  assert.deepEqual(warnings, [['pytest.ini', 'runs_fewer'], ['vitest.config.ts', 'runs_fewer']]);
+  cleanup(dir);
+}
+{
+  const harmless = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(harmless, { 'vitest.config.ts': VITEST_HARMLESS });
+  emptyLists(review(harmless));
+  cleanup(harmless);
+  const usual = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(usual, { 'vitest.config.ts': VITEST_USUAL });
+  emptyLists(review(usual));
+  cleanup(usual);
+}
+
+// A first jest block in package.json is read against no block: the setting that leaves tests out is named.
+{
+  const manifest = (extra) => `${JSON.stringify({ scripts: { test: 'jest' }, ...extra }, null, 2)}\n`;
+  const dir = repoWith({ 'package.json': manifest({}) });
+  edit(dir, { 'package.json': manifest({ jest: { testPathIgnorePatterns: ['/e2e/'] } }) });
+  assert.deepEqual(kinds(review(dir).warnings), ['runs_fewer']);
+  cleanup(dir);
+}
+
+// A renamed settings file is compared with its old text: the setting it already had is not new.
+{
+  const dir = repoWith({ 'vitest.config.ts': VITEST_EXCLUDE });
+  edit(dir, { 'vitest.config.ts': null, 'vitest.config.mts': VITEST_EXCLUDE });
+  emptyLists(review(dir));
+  cleanup(dir);
+}
+
+// The guard counts a skip written in a comment and the review does not, so the refusal is named only
+// by the override: an override keeps it, marked; without one it is not repeated as a warning.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  edit(dir, { 'tests/test-math.mjs': `${JS_ADD}// test.skip('later', () => {});\n` });
+  const kept = reviewTests(dir, dir, TASK, { keepRefused: true }).warnings;
+  assert.deepEqual(kept.map((w) => [w.path, w.kind, w.overridden]), [['tests/test-math.mjs', 'skipped', true]]);
+  assert.match(kept[0].detail, /added 1 skip\/todo marker\(s\); the refusal was overridden/);
+  emptyLists(review(dir, TASK));
+  cleanup(dir);
+}
+
 console.log('test-test-review: ok');

@@ -335,10 +335,10 @@ function compareBlocks(file: string, before: string, after: string): RunnerWeake
   return Object.entries(PACKAGE_BLOCKS).flatMap(([name, configFile]) => {
     const config = configFor(configFile);
     if (!config) throw new Error(`No runner config for ${configFile}`);
-    const wasBlock = blockRows(was, name);
     const nowBlock = blockRows(now, name);
-    if (wasBlock.length === 0 || nowBlock.length === 0) return [];
-    return compareRows(file, wasBlock, nowBlock, config);
+    // A first block is compared with no block at all, so only what it narrows is named.
+    if (nowBlock.length === 0) return [];
+    return compareRows(file, blockRows(was, name), nowBlock, config);
   });
 }
 

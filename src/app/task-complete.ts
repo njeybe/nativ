@@ -152,13 +152,14 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
   // Read before the start commit is cleared below; afterwards git cannot say what this task changed.
   const changes = await changesFact(targetDir, taskId);
   const timeoutMs = resolveVerifyTimeout(targetDir, task, input.timeout).ms;
+  const keepRefused = info.integrityOverride !== undefined;
   const review = await compareRunCount({
     root: targetDir,
     workDir,
     task,
     gate: gate.vResult,
     timeoutMs,
-    review: reviewTests(targetDir, workDir, task),
+    review: reviewTests(targetDir, workDir, task, { keepRefused }),
   });
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;

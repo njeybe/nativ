@@ -13,6 +13,7 @@ import {
   loadTestReviews, saveTestReview, testReviewsPath,
 } from '../dist/core/verifier/test-review-store.js';
 import { testReviewLines } from '../dist/core/verifier/test-review-text.js';
+import { testsLines } from '../dist/app/evidence-tests.js';
 
 const lines = (...rows) => `${rows.join('\n')}\n`;
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -23,6 +24,7 @@ const JS_ADD = lines("test('adds', () => {", '  assert.equal(add(1, 2), 3);', '}
 const JS_ADD_CHANGED_CRLF = lines("test('adds', () => {", '  assert.equal(add(1, 2), 4);', '});')
   .replace(/\n/g, '\r\n');
 const JS_ALWAYS_TRUE = lines("test('adds', () => {", '  assert.equal(1,1);', '});');
+const JS_SKIPPED = lines("test.skip('adds', () => {", '  assert.equal(add(1, 2), 3);', '});');
 const TASK = {
   id: 'task-1', title: 'Add the sum feature', description: 'Adds a sum function.',
   assignedSubagent: 'backend', dependencies: [], status: 'in_progress', targetFiles: [],
@@ -223,9 +225,54 @@ function terminalLinesMasked() {
   assert.ok(shown.includes('second'), shown);
 }
 
+// A task completed with --no-verify keeps the refusals the guard overrode: a deleted test file and an
+// added skip are named in the record and the evidence, and the terminal says the refusal was overridden.
+async function overriddenRefusals() {
+  const dir = project(
+    { targetFiles: ['tests/math.test.js', 'tests/other.test.js'] },
+    { 'tests/other.test.js': JS_ADD },
+  );
+  fs.rmSync(path.join(dir, 'tests/other.test.js'));
+  edit(dir, { 'tests/math.test.js': JS_SKIPPED });
+  const result = await completeTask({ taskId: 'task-1', root: dir, skipVerify: true, humanTerminal: true });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.ok(result.info.integrityOverride, 'the guard was overridden');
+  const [record] = loadTestReviews(dir);
+  // A skip is not counted as a test case, so the case count falls with the skip.
+  const kept = record.warnings.map((w) => [w.path, w.kind, w.overridden]).sort();
+  assert.deepEqual(kept, [
+    ['tests/math.test.js', 'cases_removed', true],
+    ['tests/math.test.js', 'skipped', true],
+    ['tests/other.test.js', 'deleted', true],
+  ]);
+  const terminal = textOf(result);
+  assert.ok(terminal.includes('the refusal was overridden with --no-verify'), terminal);
+  assert.ok(!terminal.includes('Will be refused from 4.0.0.'), terminal);
+  const evidence = testsLines(record).join('\n');
+  assert.ok(evidence.includes('tests/other.test.js') && evidence.includes('tests/math.test.js'), evidence);
+  assert.ok(!evidence.includes('No test was weakened'), evidence);
+}
+
+// A dropped test script has no warning kind of its own: the override keeps the guard's own detail as
+// fewer tests run, marked as overridden.
+async function overriddenScript() {
+  const manifest = (scripts) => `${JSON.stringify({ scripts }, null, 2)}\n`;
+  const dir = project(
+    { targetFiles: ['package.json'] },
+    { 'package.json': manifest({ test: 'node tests/math.test.js' }) },
+  );
+  edit(dir, { 'package.json': manifest({ build: 'tsc' }) });
+  const result = await completeTask({ taskId: 'task-1', root: dir, skipVerify: true, humanTerminal: true });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const [record] = loadTestReviews(dir);
+  const kept = record.warnings.map((w) => [w.path, w.kind, w.overridden]);
+  assert.deepEqual(kept, [['package.json', 'runs_fewer', true]]);
+  assert.match(record.warnings[0].detail, /dropped script 'test'/);
+}
+
 const cases = [
   weakenedWarning, changedValue, cleanTask, unsavedRecord, storedRecords, skippedCheck, manyFindings,
-  reviewErrorKept, reviewErrorRecorded, terminalLinesMasked,
+  reviewErrorKept, reviewErrorRecorded, terminalLinesMasked, overriddenRefusals, overriddenScript,
 ];
 try {
   for (const run of cases) await run();

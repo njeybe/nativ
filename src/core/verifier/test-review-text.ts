@@ -32,7 +32,7 @@ function expectationLine(e: TestReviewExpectation): string {
 
 /**
  * Warnings first, then the changed values a person must check. At most ten findings are shown;
- * the refusal notice and the check header always print, so the terminal says what they mean.
+ * the refusal notice, for warnings no guard refused, and the check header always print.
  */
 export function testReviewLines(review: TestReview, taskId: string): string[] {
   const warnings = review.warnings.map(warningLine);
@@ -41,7 +41,7 @@ export function testReviewLines(review: TestReview, taskId: string): string[] {
   const shownChecks = checks.slice(0, MAX_ITEMS - shownWarnings.length);
   const rest = warnings.length + checks.length - shownWarnings.length - shownChecks.length;
   const lines = [...shownWarnings];
-  if (warnings.length > 0) lines.push(REFUSED_FROM);
+  if (review.warnings.some((w) => !w.overridden)) lines.push(REFUSED_FROM);
   if (shownChecks.length > 0) lines.push(PLEASE_CHECK, ...shownChecks);
   if (rest > 0) lines.push(`and ${rest} more: nativ evidence ${taskId}`);
   return lines.map((line) => redactSecrets(line));

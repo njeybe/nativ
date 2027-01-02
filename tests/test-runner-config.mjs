@@ -495,4 +495,21 @@ assert.equal(holdsWideningSetting('vitest.config.ts', "// include: ['x'],"), fal
 assert.equal(holdsWideningSetting('vitest.config.ts', "coverage: {\n  include: ['src/**'],\n},"), false);
 assert.equal(holdsWideningSetting('notes.txt', "include: ['x'],"), false, 'not a runner config');
 
+// A new settings file is read against an empty text: the narrowing setting it holds is named.
+const pytestIni = lines('[pytest]', 'addopts = --ignore=tests/slow');
+assert.deepEqual(kinds(compareRunnerConfig('pytest.ini', '', pytestIni)), ['runs_fewer']);
+
+// A first jest block is read against no block: a setting that leaves tests out is named, while a
+// harmless setting and the usual folders are not.
+{
+  const manifest = (extra) => JSON.stringify({ scripts: { test: 'jest' }, ...extra }, null, 2);
+  const bare = manifest({});
+  const leaves = manifest({ jest: { testPathIgnorePatterns: ['/e2e/'] } });
+  assert.deepEqual(kinds(compareRunnerConfig('package.json', bare, leaves)), ['runs_fewer']);
+  const timeout = manifest({ jest: { testTimeout: 5000 } });
+  assert.deepEqual(compareRunnerConfig('package.json', bare, timeout), []);
+  const usual = manifest({ jest: { testPathIgnorePatterns: ['/node_modules/', '/dist/'] } });
+  assert.deepEqual(compareRunnerConfig('package.json', bare, usual), []);
+}
+
 console.log(`PASS: runner config (${shipped.configs.length} shipped configs, ${FAMILIES.length} samples)`);

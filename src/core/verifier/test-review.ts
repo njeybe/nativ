@@ -6,7 +6,7 @@ import {
 } from '../../modules/state/index.js';
 import {
   integrityOffReason, taskChanges, textAtBaseline, TestIntegrityGuard, type ChangedPath,
-  type TestIntegrityRule,
+  type TestIntegrityFinding, type TestIntegrityRule,
 } from '../../governor/test-integrity.js';
 import {
   compareTests, statementsWith, takeOne, tally, unpaired, type Weakening,
@@ -23,6 +23,13 @@ export interface TestReviewWarning {
   kind: TestReviewKind;
   detail: string;
   line?: number;
+  /** The guard refused this change and a person overrode it with --no-verify. */
+  overridden?: boolean;
+}
+
+/** What the caller asks of one review; set `keepRefused` when a person overrode the guard. */
+export interface ReviewOptions {
+  keepRefused?: boolean;
 }
 
 /** An expected value that changed. `review` is true when a person must check it. */
@@ -97,10 +104,15 @@ const REFUSED_KIND: Partial<Record<TestIntegrityRule, TestReviewKind>> = {
 
 /**
  * Reads what the task changed to its tests. Nothing is refused here: the integrity guard does
- * that. A warning the guard already refuses is not repeated. An error keeps what was found before
- * it, and is the reason the review stopped.
+ * that. A warning the guard already refuses is not repeated, unless a person overrode the guard.
+ * An error keeps what was found before it, and is the reason the review stopped.
  */
-export function reviewTests(targetDir: string, workDir: string, task: ReviewTask): TestReview {
+export function reviewTests(
+  targetDir: string,
+  workDir: string,
+  task: ReviewTask,
+  { keepRefused = false }: ReviewOptions = {},
+): TestReview {
   const off = integrityOffReason(targetDir);
   if (off) return skippedReview(null, off);
   const changes = taskChanges(workDir, task.id);
@@ -118,22 +130,63 @@ export function reviewTests(targetDir: string, workDir: string, task: ReviewTask
   try {
     for (const change of changes.files) reviewChange(scope, change);
     compareAll(scope);
-    return reviewOf(scope, refusedKeys(workDir, task.id));
+    const { findings } = TestIntegrityGuard.evaluate(workDir, task.id);
+    return reviewOf(scope, findings, keepRefused);
   } catch (err) {
     // Not filtered: the error may have come from the integrity guard that does the filtering.
     const why = err instanceof Error ? err.message : String(err);
-    return { ...reviewOf(scope, new Set()), skippedReason: why };
+    return { ...reviewOf(scope, [], false), skippedReason: why };
   }
 }
 
-/** The review the scope holds, without the warnings the integrity guard refuses. */
-function reviewOf(scope: Scope, refused: Set<string>): TestReview {
+/** The `path|kind` key that a warning and a refusal share. */
+function keyOf(path: string, kind: TestReviewKind): string {
+  return `${path}|${kind}`;
+}
+
+/**
+ * The review as a person reads it. A refused warning is left out, since the guard stops the task;
+ * when a person overrode the guard, it stays, marked, and each refusal no warning names is added.
+ */
+function reviewOf(scope: Scope, refusals: TestIntegrityFinding[], keepRefused: boolean): TestReview {
+  const refused = refusedKeys(refusals);
+  const warnings = keepRefused
+    ? [
+      ...scope.warnings.map((w) => overriddenWarning(w, refused)),
+      ...unnamedRefusals(refusals, scope.warnings),
+    ]
+    : scope.warnings.filter((w) => !refused.has(keyOf(w.path, w.kind)));
   return {
     baselineRef: scope.baseline,
-    warnings: scope.warnings.filter((w) => !refused.has(`${w.path}|${w.kind}`)),
+    warnings,
     expectations: scope.expectations,
     notChecked: scope.notChecked,
   };
+}
+
+/** A warning the guard refused, kept and marked; any other warning is returned as it is. */
+function overriddenWarning(w: TestReviewWarning, refused: Set<string>): TestReviewWarning {
+  if (!refused.has(keyOf(w.path, w.kind))) return w;
+  return { ...w, detail: overriddenDetail(w.detail), overridden: true };
+}
+
+/** A refusal that no warning names is kept with the guard's detail; one with no kind runs fewer. */
+function unnamedRefusals(
+  refusals: TestIntegrityFinding[],
+  warnings: TestReviewWarning[],
+): TestReviewWarning[] {
+  const named = new Set(warnings.map((w) => keyOf(w.path, w.kind)));
+  return refusals.flatMap((f): TestReviewWarning[] => {
+    const kind = REFUSED_KIND[f.rule];
+    if (kind && named.has(keyOf(f.path, kind))) return [];
+    const detail = overriddenDetail(f.detail);
+    return [{ path: f.path, kind: kind ?? 'runs_fewer', detail, overridden: true }];
+  });
+}
+
+/** The detail with the override said after it, as one sentence. */
+function overriddenDetail(detail: string): string {
+  return `${detail.replace(/\.$/, '')}; the refusal was overridden with --no-verify.`;
 }
 
 function skippedReview(baselineRef: string | null, skippedReason: string): TestReview {
@@ -149,12 +202,11 @@ function retiredPaths(task: ReviewTask): Set<string> {
   return new Set((task.retiresTests ?? []).map(normalizeEntry));
 }
 
-/** The warning kinds the guard refuses today, as `path|kind` keys. */
-function refusedKeys(workDir: string, taskId: string): Set<string> {
-  const { findings } = TestIntegrityGuard.evaluate(workDir, taskId);
-  return new Set(findings.flatMap((f) => {
+/** The `path|kind` keys of the refusals that have a warning kind. */
+function refusedKeys(refusals: TestIntegrityFinding[]): Set<string> {
+  return new Set(refusals.flatMap((f) => {
     const kind = REFUSED_KIND[f.rule];
-    return kind ? [`${f.path}|${kind}`] : [];
+    return kind ? [keyOf(f.path, kind)] : [];
   }));
 }
 
@@ -204,11 +256,13 @@ function reviewDeletedRunner(scope: Scope, file: string): void {
   });
 }
 
-/** A new file gives nothing to weaken; only a new test that nothing can read is named. */
+/** A new file gives nothing to weaken; a new test nothing can read, or a settings file, is named. */
 function reviewAdded(scope: Scope, file: string): void {
   const language = recognisedTestLanguage(file);
   if (language) {
     scope.pairs.push({ path: file, language, before: null, after: readNow(scope, file) });
+  } else if (isRunnerConfig(file)) {
+    reviewNewRunner(scope, file);
   } else if (notJudged(file)) {
     scope.notChecked.push({ path: file, reason: NOT_CHECKED });
   }
@@ -238,8 +292,19 @@ function reviewRunnerSetting(scope: Scope, from: string, to: string): void {
   const before = readBefore(scope, from);
   const after = readNow(scope, to);
   if (before === null || after === null) return;
-  for (const finding of compareRunnerConfig(to, before, after)) {
-    scope.warnings.push({ path: to, ...finding });
+  addRunnerFindings(scope, to, before, after);
+}
+
+/** A new settings file is read against an empty text; a new package.json is not compared. */
+function reviewNewRunner(scope: Scope, file: string): void {
+  if (path.posix.basename(file) === 'package.json') return;
+  const after = readNow(scope, file);
+  if (after !== null) addRunnerFindings(scope, file, '', after);
+}
+
+function addRunnerFindings(scope: Scope, file: string, before: string, after: string): void {
+  for (const finding of compareRunnerConfig(file, before, after)) {
+    scope.warnings.push({ path: file, ...finding });
   }
 }
 

@@ -226,7 +226,23 @@ export function statementsWith(text: string, language: LanguageDefinition, field
   const matches = matcherOf(countedPatterns(language, field));
   return unitsOf(side, countedPatterns(language, 'assertions'))
     .filter((unit) => matches(side.code[unit.line - 1]))
-    .map((unit) => cut(unit.text));
+    .map((unit) => cut(textOfStatement(side, unit)));
+}
+
+/** A bare marker such as @Test or [Fact] names no test; the signature under it does. */
+const MARKER = /^(?:@[\w.]+(?:\([^)]*\))?|#?\[[^\]]*\])$/;
+
+/** A statement's text; a bare marker line is read together with the signature after it. */
+function textOfStatement(side: Side, unit: Unit): string {
+  if (unit.assertion || !MARKER.test(side.code[unit.line - 1].trim())) return unit.text;
+  const at = side.code.findIndex((line, index) => index >= unit.line && isSignature(line));
+  return at < 0 ? unit.text : `${unit.text} ${side.lines[at].trim()}`;
+}
+
+/** A code line that is neither blank nor another marker. */
+function isSignature(line: string): boolean {
+  const text = line.trim();
+  return text !== '' && !MARKER.test(text);
 }
 
 /** The last line of the statement at `start`; a statement whose brackets never close stays one line. */
