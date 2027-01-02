@@ -1,6 +1,6 @@
 # Language files
 
-A language file tells nativ how one programming language looks: which file extensions it uses and which code patterns mean a test, a skipped test or a focused test. A language file is one JSON file in `data/languages/`. Shipped today: JavaScript, Python, Go, Ruby, Java, Kotlin, C# and PHP.
+A language file tells nativ how one programming language looks: which file extensions it uses, which code patterns mean a test, a skipped test or a focused test, and how its comments and strings are written. A language file is one JSON file in `data/languages/`. Twelve ship today: JavaScript, Python, Dart, Kotlin, Java, Swift, Objective-C, C#, Go, Rust, Ruby and PHP.
 
 ## Fields
 
@@ -10,13 +10,23 @@ The format is defined in `src/core/languages/language-schema.ts`. It is strict: 
 - `name`: a readable name.
 - `formatVersion`: must be the number `1`.
 - `extensions`: a list of at least one extension, each starting with a dot and written in lowercase letters or digits, such as py for Python files.
-- `tests`: an object with four lists of patterns, all required:
+- `tests`: optional. An object with four lists of patterns, all required when it is present:
   - `assertions`: patterns for a line that checks a result.
   - `cases`: patterns for a line that starts a test.
   - `skipped`: patterns for a test that is turned off.
   - `focused`: patterns for a test that runs alone.
 
+  A language without `tests` refuses nothing yet. Its test files are only reviewed with `warnTests`.
+- `syntax`: optional. Plain text markers, not patterns, so that comments and quoted text are not read as code:
+  - `lineComments`: markers that start a comment to the end of the line.
+  - `blockComments`: pairs of `[open, close]` markers.
+  - `strings`: objects with `open`, `close`, and optionally `multiline` (the string may cross lines) and `escape` (a marker that keeps the next character inside the string).
+  - `regexLiterals`: optional boolean. When true, a slash that starts a regular expression is read as one, so a quote or a comment marker inside it hides nothing after it. JavaScript and Ruby set it.
+- `warnTests`: optional. Patterns for tests nativ can see but does not refuse yet. Its seven lists are `files`, `assertions`, `cases`, `skipped`, `focused`, `alwaysTrue` and `earlyReturn`. `files` are patterns on the path from the repository root, with forward slashes. `alwaysTrue` matches a check that can never fail, such as `assert.equal(1, 1)`. `earlyReturn` matches a bare `return` that ends a test.
+
 Each pattern is a regular expression, written as a string. nativ compiles it with the `g` and `m` flags, so `^` matches the start of each line. A pattern that does not compile is an error, and the error names the file and the pattern.
+
+The patterns under `tests` decide what is refused. Do not change them to make a new finding; add a new pattern under `warnTests` instead.
 
 ## Worked example: the Python file
 
@@ -38,16 +48,17 @@ The file in the repository has the full patterns. Open it to see the exact text.
 1. Copy the closest file in `data/languages/`.
 2. Rename it to `<id>.json` and set `id` to the same value.
 3. Set `name` and `extensions`. Make sure no other language already claims the extension. Two files that claim the same extension stop nativ from loading the folder.
-4. Fill in the four `tests` lists. Use an empty list for a kind of test the language does not have.
+4. Fill in the `syntax` markers and the `warnTests` lists, so that new findings start as warnings. Add `tests` only when the refusals should apply to the language, and then use an empty list for a kind of test the language does not have.
 5. Add the new id to the expected list in `tests/test-language-format.mjs`.
 6. Run the build, then the language tests. The tests read the built code, so the build must run first:
 
 ```bash
 npm run build
 node tests/test-language-format.mjs
+node tests/test-language-warn.mjs
 ```
 
-This test checks the format, the file names, the shared extensions and the shipped files. Also run `node tests/test-language-counts.mjs` when you change the patterns.
+`test-language-format` checks the format, the file names, the shared extensions and the shipped files. `test-language-warn` checks that each list has a sample that matches and one that does not. Also run `node tests/test-language-counts.mjs` when you change the patterns.
 
 ## What reads the files today
 

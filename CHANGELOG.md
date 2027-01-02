@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- The test check reads weakened tests in twelve languages: Dart, Swift, Objective-C and Rust are new. It warns about a removed or commented-out test, a skip or focus marker, an always-true check and an early return, and about a test setting or command that runs fewer tests. Nothing new is refused yet; these are warnings until 4.0.0 (#126). See [Test integrity](docs/reference.md#test-integrity)
+- A changed expected value is listed for review with its old and new value when the task is a bug fix or the plan does not name that test (#126). The number of tests that ran is compared with the start of the task when it can be read (#126).
+- A task that completes shows its test warnings in the terminal and keeps a record. `nativ evidence` has a **Tests** block for each task (#126). See [Acceptance evidence](docs/evidence.md#the-tests-block)
+- A planned test removal, `--retires-tests`, works for any test path nativ recognises and for stored snapshot files (#126).
+
 ### Changed
 
 - Each language the test integrity check reads is now one JSON file in `data/languages/`, instead of code. Removed or skipped tests are still refused as before. One difference: text of another language quoted inside a JavaScript test file no longer counts as a test (#146). See [Language files](docs/languages.md)

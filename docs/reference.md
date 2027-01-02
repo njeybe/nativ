@@ -975,7 +975,18 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 
 The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
 
-To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be test files nativ recognises (anything under `tests/` counts), with no `..` and no absolute path. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
+The check also reads the changed test files for weaker tests. Some findings are only warnings in 3.11.0: they are shown when the task completes and recorded, but they never stop the task. Every finding listed under "Refused" above still refuses as before.
+
+| Result | What it covers |
+| :--- | :--- |
+| Refused (unchanged) | Deleted or moved test files, removed assertions or cases, an added `skip` or `only` marker, a test script dropped from `package.json` |
+| Warning, refused from 4.0.0 | A weakened test that the refusal above does not cover: for example an always-true check, an early return, a commented-out test, a skip or focus marker in a language the refusal does not read, a test setting that now runs fewer tests, or a drop in the number of tests that ran |
+| Review | A changed expected value, shown with its old and new value. It is marked for review when the task is a bug fix, or when the plan does not name that test. A changed value in a test the plan names is only counted |
+| Not checked | A changed test file nativ cannot judge (no language reads it), and a file that could not be read. Evidence says "Test integrity not checked", never "intact" |
+
+"Number of tests that ran" compares the passing run of the task's check with the same command at the start of the task. It runs the start copy only when the check printed a readable report and the task changed a test file, a test setting, `package.json` or a file that is not checked. A start run that fails or times out is not compared; the record says why.
+
+A planned removal, `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`, works for any path nativ recognises as a test in any of the twelve languages, and for stored snapshot files. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be recognised test or snapshot files, with no `..` and no absolute path. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
 
 The files it can judge are listed in `data/languages/`. See [Language files](languages.md).
 
