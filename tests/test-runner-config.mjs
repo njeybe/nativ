@@ -384,6 +384,33 @@ assert.deepEqual(
   ['runs_fewer'],
 );
 
+// Scripts: ava takes -m as a name filter, as pytest does. A python -m module never counts, not
+// even in a script that also runs ava.
+assert.deepEqual(
+  kinds(compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'ava' }),
+    manifest({ test: 'ava -m "login"' }),
+  )),
+  ['runs_fewer'],
+);
+assert.deepEqual(
+  compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'node run.js' }),
+    manifest({ test: 'python -m tool' }),
+  ),
+  [],
+);
+assert.deepEqual(
+  compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'ava -m "login"' }),
+    manifest({ test: 'ava -m "login" && python -m tool' }),
+  ),
+  [],
+);
+
 // package.json blocks of the test runners are read with the patterns of their config file.
 const block = (name, settings) => JSON.stringify({ [name]: settings }, null, 2);
 for (const [name, was, now] of [

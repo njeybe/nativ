@@ -213,13 +213,18 @@ function flagsAdded(before: string, after: string, pattern: string): string[] {
 }
 
 const MARKER_FLAG = /-m$/;
-const PYTEST_WORD = /\b(?:pytest|py\.test)\b/;
+const FILTER_RUNNER = /\b(?:pytest|py\.test|ava)\b/;
 
-/** Matches that count: `python -m` runs a module, so a -m before the pytest word is not a filter. */
+/** Matches that count: a -m is a filter only when its own command runs pytest or ava. */
 function countedMatches(command: string, regex: RegExp) {
-  const pytestAt = command.search(PYTEST_WORD);
   return [...command.matchAll(regex)].filter((match) =>
-    !MARKER_FLAG.test(match[0]) || (pytestAt >= 0 && match.index > pytestAt));
+    !MARKER_FLAG.test(match[0]) || runsFilterRunner(command.slice(0, match.index)));
+}
+
+/** Whether the command text before a -m runs pytest or ava; a python -m module does not count. */
+function runsFilterRunner(before: string): boolean {
+  const segments = before.split(ANY_OPERATOR);
+  return FILTER_RUNNER.test(segments[segments.length - 1]);
 }
 
 /** A joined part the script ran before, which neither it nor another test script runs now. */
