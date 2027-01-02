@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { matchesTarget } from '../dist/core/path-match.js';
 import {
-  compareRunnerConfig, isRunnerConfig, isSnapshotFile, parseRunnerSettings,
+  compareRunnerConfig, holdsWideningSetting, isRunnerConfig, isSnapshotFile, parseRunnerSettings,
 } from '../dist/core/verifier/test-runner-config.js';
 
 const shipped = parseRunnerSettings(
@@ -474,5 +474,15 @@ assert.throws(
   }, 'bad.json'),
   /does not compile/,
 );
+
+// A setting that selects which tests run is widening; a narrowing one, a comment or a coverage
+// setting is not, and neither is a file that is no runner config.
+assert.equal(holdsWideningSetting('vitest.config.ts', "include: ['tests/**/*.test.ts'],"), true);
+assert.equal(holdsWideningSetting('vitest.config.ts', "exclude: ['tests/slow/**'],"), false);
+assert.equal(holdsWideningSetting('pytest.ini', '[pytest]\ntestpaths = tests\n'), true);
+assert.equal(holdsWideningSetting('pytest.ini', '[pytest]\naddopts = -q\n'), false);
+assert.equal(holdsWideningSetting('vitest.config.ts', "// include: ['x'],"), false, 'a comment');
+assert.equal(holdsWideningSetting('vitest.config.ts', "coverage: {\n  include: ['src/**'],\n},"), false);
+assert.equal(holdsWideningSetting('notes.txt', "include: ['x'],"), false, 'not a runner config');
 
 console.log(`PASS: runner config (${shipped.configs.length} shipped configs, ${FAMILIES.length} samples)`);

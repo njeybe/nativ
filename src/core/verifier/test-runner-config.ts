@@ -84,6 +84,14 @@ export function isSnapshotFile(file: string): boolean {
   return shippedSettings().snapshots.some((pattern) => matchesTarget(rel, pattern));
 }
 
+/** Whether a settings file, as text, holds a widening setting: one that selects which tests run. */
+export function holdsWideningSetting(file: string, text: string): boolean {
+  const config = configFor(normalizeSlashes(file));
+  if (!config) return false;
+  const rows = rowsOf(text);
+  return config.widening.some((pattern) => settingsOf(rows, pattern).length > 0);
+}
+
 function configFor(rel: string): RunnerConfig | undefined {
   return shippedSettings().configs.find((config) =>
     config.files.some((pattern) => matchesTarget(rel, pattern)));

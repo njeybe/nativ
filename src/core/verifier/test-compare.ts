@@ -22,7 +22,8 @@ export interface TestComparison {
   expectations: ChangedExpectation[];
 }
 
-type Field = 'assertions' | 'cases' | 'skipped' | 'focused';
+/** A kind of line the patterns of a language count: an assertion, a test case, or a marker. */
+export type Field = 'assertions' | 'cases' | 'skipped' | 'focused';
 type WarnKey = 'alwaysTrue' | 'earlyReturn';
 type Pair = [number, number];
 
@@ -38,11 +39,11 @@ const COUNTS: Array<{ field: Field; kind: Weakening['kind']; label: string; grow
   { field: 'focused', kind: 'focused', label: 'focus marker(s)', grows: true },
 ];
 
-/** One version of a test file: as written, and as code (comments and string contents blanked). */
+/** One version of a test file, as lines of its text view (comments blanked) and of its code view. */
 interface Side {
   source: string;
   views: SourceViews;
-  raw: string[];
+  lines: string[];
   code: string[];
 }
 
@@ -88,7 +89,7 @@ export function compareTests(
 
 function sideOf(source: string, language: LanguageDefinition): Side {
   const views = sourceViews(source, language);
-  return { source, views, raw: source.split('\n'), code: views.code.split('\n') };
+  return { source, views, lines: views.text.split('\n'), code: views.code.split('\n') };
 }
 
 /** The "tests" and "warnTests" patterns of one kind, together. */
@@ -152,7 +153,7 @@ function alwaysTrueHits(side: Side, language: LanguageDefinition): Hit[] {
   }
   return [...starts].sort((a, b) => a - b).map((at) => {
     const line = text.slice(0, at).split('\n').length;
-    return { line, text: cut(side.raw[line - 1]) };
+    return { line, text: cut(side.lines[line - 1]) };
   });
 }
 
@@ -173,7 +174,7 @@ function earlyReturnLines(side: Side, language: LanguageDefinition): number[] {
   side.code.forEach((line, at) => {
     if (!isReturn(line) || guarded(side.code, at)) return;
     const check = nextCheck(side.code, at, isCheck, isCase);
-    if (check < 0 || indentOf(side.raw[at]) > indentOf(side.raw[check])) return;
+    if (check < 0 || indentOf(side.lines[at]) > indentOf(side.lines[check])) return;
     lines.push(at + 1);
   });
   return lines;
@@ -209,11 +210,23 @@ function unitsOf(side: Side, assertionPatterns: string[]): Unit[] {
   while (at < side.code.length) {
     const assertion = isAssertion(side.code[at]);
     const end = assertion ? statementEnd(side.code, at) : at;
-    const text = side.raw.slice(at, end + 1).map((line) => line.trim()).join(' ');
+    const text = side.lines.slice(at, end + 1).map((line) => line.trim()).join(' ');
     units.push({ text, line: at + 1, endLine: end + 1, assertion });
     at = end + 1;
   }
   return units;
+}
+
+/**
+ * The statements of one text whose first line a pattern of the field matches, as text. Comments
+ * are not read, so a commented-out line is no statement.
+ */
+export function statementsWith(text: string, language: LanguageDefinition, field: Field): string[] {
+  const side = sideOf(text, language);
+  const matches = matcherOf(countedPatterns(language, field));
+  return unitsOf(side, countedPatterns(language, 'assertions'))
+    .filter((unit) => matches(side.code[unit.line - 1]))
+    .map((unit) => cut(unit.text));
 }
 
 /** The last line of the statement at `start`; a statement whose brackets never close stays one line. */
@@ -291,6 +304,27 @@ function unmatchedAssertions(own: Unit[], other: Unit[]): number[] {
     spare.set(unit.text, left - 1);
     return [];
   });
+}
+
+/** Lines of `own` with no equal line left unpaired in `other`; each line of `other` pairs once. */
+export function unpaired(own: string[], other: string[]): string[] {
+  const spare = tally(other);
+  return own.filter((line) => !takeOne(spare, line));
+}
+
+/** How many times each line occurs. */
+export function tally(lines: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const line of lines) counts.set(line, (counts.get(line) ?? 0) + 1);
+  return counts;
+}
+
+/** Takes one copy of the line from the tally; false when none is left. */
+export function takeOne(counts: Map<string, number>, line: string): boolean {
+  const left = counts.get(line) ?? 0;
+  if (left === 0) return false;
+  counts.set(line, left - 1);
+  return true;
 }
 
 /** Gone assertions paired in order with added ones of the same hunk. */

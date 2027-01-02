@@ -121,7 +121,7 @@ export function textAtBaseline(targetDir: string, baseline: string | null, file:
   return res.ok ? res.stdout : null;
 }
 
-/** One path from `git diff --name-status`: the status letter, the path before and the path after. */
+/** One changed path: the status letter, the path before and the path after. A new file is `A`. */
 export interface ChangedPath {
   kind: string;
   from: string;
@@ -136,7 +136,7 @@ export interface TaskChanges {
   skippedReason?: string;
 }
 
-/** The commit the task started from, and every path changed since then in the working tree. */
+/** The commit the task started from, and every path changed or added since then, new files included. */
 export function taskChanges(targetDir: string, taskId: string): TaskChanges {
   const none = (skippedReason: string, baseline: string | null = null, recorded = false): TaskChanges => ({
     baseline,
@@ -153,17 +153,35 @@ export function taskChanges(targetDir: string, taskId: string): TaskChanges {
   const baseline = startRef ? skipMergedInChanges(targetDir, startRef) : null;
   if (!baseline) return none('Repository has no commits yet; nothing to protect.');
 
-  const diff = git(targetDir, ['diff', '--name-status', '-M', '--relative', baseline, '--']);
+  // -z: git would quote a name with non-ASCII letters, and then no rule could read it.
+  const diff = git(targetDir, ['diff', '--name-status', '-z', '-M', '--relative', baseline, '--']);
   if (!diff.ok) return none(`Could not diff against ${baseline}.`, baseline, recordedValid);
-  return { baseline, baselineRecorded: recordedValid, files: parseNameStatus(diff.stdout) };
+  // A file nothing has staged is new to the task too; git diff does not list it.
+  const added = git(targetDir, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (!added.ok) return none('Could not list the new files.', baseline, recordedValid);
+  const files = [...parseNameStatus(diff.stdout), ...newFiles(added.stdout)];
+  return { baseline, baselineRecorded: recordedValid, files };
 }
 
+/** Fields of `git diff --name-status -z`: a status, then its path, or two paths after a rename. */
 function parseNameStatus(text: string): ChangedPath[] {
-  return text.split('\n').flatMap((line) => {
-    const [status, ...paths] = line.trim().split('\t');
-    if (!status || !paths.length) return [];
-    return [{ kind: status[0], from: paths[0], to: paths[paths.length - 1] }];
-  });
+  const fields = text.split('\0');
+  const changes: ChangedPath[] = [];
+  let at = 0;
+  while (at < fields.length - 1) {
+    const width = /^[RC]/.test(fields[at]) ? 2 : 1;
+    const paths = fields.slice(at + 1, at + 1 + width);
+    changes.push({ kind: fields[at][0], from: paths[0], to: paths[paths.length - 1] });
+    at += 1 + width;
+  }
+  return changes;
+}
+
+/** Paths of `git ls-files --others -z`: files git does not track yet, each one added. */
+function newFiles(text: string): ChangedPath[] {
+  return text.split('\0')
+    .filter((file) => file !== '')
+    .map((file) => ({ kind: 'A', from: file, to: file }));
 }
 
 /** Test files and test-named scripts referenced by `package.json` test scripts. */
