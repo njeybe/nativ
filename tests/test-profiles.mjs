@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -82,9 +83,54 @@ try {
   assert.deepEqual(v.verifyEnv, ['FOO']);
   assert.deepEqual(v.verifyLinks, ['node_modules', '.venv', 'venv']);
 }
+
+const SUITE = "import assert from 'node:assert';\ntest('a', () => { assert(1); });\n";
+
+function git(cwd, ...args) {
+  const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
+}
+
+// A deleted suite is what the guard refuses; the saved config decides whether it runs.
+function deletedSuiteVerdict(config) {
+  const projectDir = createTempProject();
+  try {
+    fs.writeFileSync(path.join(projectDir, '.nativ', 'config.json'), JSON.stringify(config));
+    fs.mkdirSync(path.join(projectDir, 'tests'));
+    fs.writeFileSync(path.join(projectDir, 'tests', 'test-old.mjs'), SUITE);
+    git(projectDir, 'init', '-q');
+    git(projectDir, 'config', 'user.email', 't@example.com');
+    git(projectDir, 'config', 'user.name', 'T');
+    git(projectDir, 'add', '-A');
+    git(projectDir, 'commit', '-q', '-m', 'base');
+    fs.rmSync(path.join(projectDir, 'tests', 'test-old.mjs'));
+    return TestIntegrityGuard.evaluate(projectDir, 'task-01');
+  } finally {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  }
+}
+
+// Test 6: a saved testIntegrity block runs the check under the prototype profile
+const blockVerdict = deletedSuiteVerdict({ profile: 'prototype', testIntegrity: 'block' });
+assert.equal(blockVerdict.approved, false, 'prototype with testIntegrity block refuses a deleted suite');
+assert.deepEqual(blockVerdict.findings.map((f) => f.rule), ['TEST_SUITE_DELETED']);
+
+// Test 7: the prototype profile alone, with nothing saved, keeps the check off
+const protoVerdict = deletedSuiteVerdict({ profile: 'prototype' });
+assert.equal(protoVerdict.approved, true, 'prototype alone lets a deleted suite through');
+assert.match(protoVerdict.message, /Test integrity check disabled/);
+
+// Test 8: testIntegrity off switches the check off under enterprise too
+const offVerdict = deletedSuiteVerdict({ profile: 'enterprise', testIntegrity: 'off' });
+assert.equal(offVerdict.approved, true, 'enterprise with testIntegrity off lets a deleted suite through');
+assert.match(offVerdict.message, /Test integrity check disabled/);
+
 console.log('✔ Test 1: Default enterprise profile');
 console.log('✔ Test 2: Prototype profile relaxation');
 console.log('✔ Test 3: Test integrity bypass in prototype');
 console.log('✔ Test 4: Solo profile configuration');
 console.log('✔ Test 5: Headless execution in CI');
+console.log('✔ Test 6: Saved block runs the integrity check under prototype');
+console.log('✔ Test 7: Prototype alone keeps the integrity check off');
+console.log('✔ Test 8: Enterprise with testIntegrity off keeps the check off');
 console.log('--- All Adaptive Profiles Tests Passed ---');
