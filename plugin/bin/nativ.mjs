@@ -1741,7 +1741,7 @@ function loadPlan(planPath2, options = {}) {
   }
   return null;
 }
-function savePlan(planPath2, plan) {
+function writePlanFile(planPath2, plan) {
   const tmpPath = `${planPath2}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
     plan.lastUpdated = (/* @__PURE__ */ new Date()).toISOString();
@@ -1767,11 +1767,18 @@ function savePlan(planPath2, plan) {
       } catch {
       }
     }
-    return true;
   } catch (err2) {
     fs.rmSync(tmpPath, { force: true });
+    throw new PlanSaveError(err2);
+  }
+}
+function savePlan(planPath2, plan) {
+  try {
+    writePlanFile(planPath2, plan);
+    return true;
+  } catch (err2) {
     console.error(import_picocolors.default.red(`
-\u2716 Failed to save the plan: ${err2.message}
+\u2716 Failed to save the plan: ${err2.cause.message}
 `));
     return false;
   }
@@ -1800,7 +1807,7 @@ async function withPlanLock(planPath2, mutator, options = {}) {
     };
     const result2 = await mutator(plan, ctx);
     if (!aborted2) {
-      savePlan(planPath2, plan);
+      writePlanFile(planPath2, plan);
     }
     return result2;
   }, options);
@@ -1892,7 +1899,7 @@ function withPlanLockSync(planPath2, mutator, options = {}) {
     };
     const result2 = mutator(plan, ctx);
     if (!aborted2) {
-      savePlan(planPath2, plan);
+      writePlanFile(planPath2, plan);
     }
     return result2;
   } finally {
@@ -1902,7 +1909,7 @@ function withPlanLockSync(planPath2, mutator, options = {}) {
     }
   }
 }
-var import_proper_lockfile, import_picocolors, DEFAULT_LOCK_OPTIONS, SYNC_LOCK_ATTEMPTS;
+var import_proper_lockfile, import_picocolors, DEFAULT_LOCK_OPTIONS, PlanSaveError, SYNC_LOCK_ATTEMPTS;
 var init_lock_manager = __esm({
   "dist/core/lock-manager.js"() {
     "use strict";
@@ -1919,6 +1926,17 @@ var init_lock_manager = __esm({
       },
       realpath: false
       // Prevents symlink/junction resolution mismatch in git worktrees
+    };
+    PlanSaveError = class extends Error {
+      /** The cause's message, so a caller can name the cause in a message of its own. */
+      reason;
+      constructor(cause, message) {
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        const text7 = `The plan could not be saved, so this change was not made: ${reason}. Fix the cause and try again.`;
+        super(message ?? text7, { cause });
+        this.name = "PlanSaveError";
+        this.reason = reason;
+      }
     };
     SYNC_LOCK_ATTEMPTS = 200;
   }
@@ -5804,6 +5822,7 @@ __export(state_exports, {
   PALETTE_COMMANDS: () => PALETTE_COMMANDS,
   PM_ONLY_VERBS: () => PM_ONLY_VERBS,
   PROPERTY_RUNS_MAX: () => PROPERTY_RUNS_MAX,
+  PlanSaveError: () => PlanSaveError,
   ROLE_TABLE: () => ROLE_TABLE,
   SET_CHECK_HINT: () => SET_CHECK_HINT,
   STATE_NAMES: () => STATE_NAMES,
@@ -6628,10 +6647,10 @@ function readAnswers(root3, taskId) {
   const all = JSON.parse(fs19.readFileSync(file2, "utf8"));
   return all.filter((a) => a.taskId === taskId);
 }
-function appendAnswer(root3, record6) {
+function storeAnswer(root3, record6) {
   const file2 = answersFile(root3);
   const all = fs19.existsSync(file2) ? JSON.parse(fs19.readFileSync(file2, "utf8")) : [];
-  writeJsonAtomicSync(file2, [...all, record6]);
+  writeJsonAtomicSync(file2, [...all.filter((a) => a.id !== record6.id), record6]);
 }
 function questionRefusal(question) {
   if (!question.trim())
@@ -6676,7 +6695,7 @@ async function answerQuestion(root3, taskId, answer, source, answeredBy) {
       answeredAt: (/* @__PURE__ */ new Date()).toISOString(),
       answeredBy
     };
-    appendAnswer(root3, record6);
+    storeAnswer(root3, record6);
     delete task.pendingQuestion;
     return { ok: true, value: record6 };
   });
@@ -27942,13 +27961,16 @@ function escalation(root3, entry3, before) {
     const busy = taskBusy(root3, rec.taskId);
     if (busy)
       return busy;
+    const blocked = blockTask(root3, rec.taskId);
+    if (blocked)
+      return blocked;
     const refusal2 = plain3 ? null : registry.contract(root3, before);
     if (refusal2)
       return refusal2;
     rec.status = "pending_review";
     for (const k of ["resolutionNotes", "resolvedAt"])
       delete rec[k];
-    return blockTask(root3, rec.taskId);
+    return null;
   });
 }
 function taskAdd(root3, entry3) {
@@ -33806,6 +33828,15 @@ function notifyTrip(targetDir, taskId, escalationId, ruleId) {
   }).catch(() => {
   });
 }
+function unblockedTripMessage(taskId, reason, escalated) {
+  if (escalated) {
+    return `Task ${taskId} reached ${MAX_FAILURE_THRESHOLD} failures and was escalated, but it is not marked blocked because the plan could not be saved: ${reason}. Block it with: nativ task block ${taskId} --reason "<why>"`;
+  }
+  return `Task ${taskId} reached ${MAX_FAILURE_THRESHOLD} failures, but it is not marked blocked and the escalation was not recorded, because the files could not be saved: ${reason}. Escalate it with: nativ task escalate ${taskId} --details "<why>"`;
+}
+function unblockedTripError(err2, taskId, escalated) {
+  return new PlanSaveError(err2.cause, unblockedTripMessage(taskId, err2.reason, escalated));
+}
 var MAX_FAILURE_THRESHOLD, newEntry, CircuitBreaker;
 var init_circuit_breaker = __esm({
   "dist/governor/circuit-breaker.js"() {
@@ -33942,7 +33973,7 @@ var init_circuit_breaker = __esm({
           status: "pending_review",
           ...proposal ? { proposedPatch: proposal } : {}
         }));
-        this.blockTask(targetDir, taskId, `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId ?? "escalation not recorded"})`);
+        this.blockTask(targetDir, taskId, `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId ?? "escalation not recorded"})`, escalationId !== null);
         recordCircuitBreakerTrip(targetDir, taskId).catch(() => {
         });
         notifyTrip(targetDir, taskId, escalationId ?? void 0, ruleResult.ruleId);
@@ -33995,7 +34026,7 @@ var init_circuit_breaker = __esm({
           status: "pending_review",
           ...proposal ? { proposedPatch: proposal } : {}
         })) ?? "unrecorded";
-        this.blockTask(targetDir, taskId, `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId})`);
+        this.blockTask(targetDir, taskId, `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId})`, escalationId !== "unrecorded");
         recordCircuitBreakerTrip(targetDir, taskId).catch(() => {
         });
         notifyTrip(targetDir, taskId, escalationId === "unrecorded" ? void 0 : escalationId, ruleResult.ruleId);
@@ -34017,7 +34048,7 @@ var init_circuit_breaker = __esm({
           selfHealingProposal: proposal
         };
       }
-      static blockTask(targetDir, taskId, note) {
+      static blockTask(targetDir, taskId, note, escalated) {
         const planPath2 = statePath(resolveState(targetDir), "plan");
         try {
           withPlanLockSync(planPath2, (plan) => {
@@ -34032,7 +34063,9 @@ var init_circuit_breaker = __esm({
               }
             }
           });
-        } catch {
+        } catch (err2) {
+          if (err2 instanceof PlanSaveError)
+            throw unblockedTripError(err2, taskId, escalated);
         }
       }
     };
@@ -61255,6 +61288,11 @@ async function escalateTask(input2, deps) {
     task.notes = earlierNotes ? `${escalationLine}
 ${earlierNotes}` : escalationLine;
     result2 = { ok: true, taskId, escalationId, type: escType, reportedBy, affected, summary: summary4 };
+  }).catch((err2) => {
+    if (!(err2 instanceof PlanSaveError) || !result2?.ok)
+      throw err2;
+    const text7 = `Escalation ${result2.escalationId} was filed, but task ${taskId} is not marked blocked because the plan could not be saved: ${err2.reason}. Do not escalate again. Block the task with: nativ task block ${taskId} --reason "<why>"`;
+    throw new PlanSaveError(err2.cause, text7);
   });
   if (!result2)
     return refused("no_plan", "The plan could not be edited.");
@@ -64597,7 +64635,8 @@ function refuseActivate(message) {
 async function runMilestoneActivate(id2, targetDirArg) {
   const wanted = id2.trim();
   const { targetDir } = getPlanPath(targetDirArg);
-  await plan_store_exports.edit(targetDir, (plan) => {
+  const picked = {};
+  const result2 = await plan_store_exports.edit(targetDir, (plan) => {
     const target = plan.milestones.find((m) => m.id === wanted);
     if (!target)
       return refuseActivate(`Milestone "${wanted}" was not found.`);
@@ -64606,11 +64645,14 @@ async function runMilestoneActivate(id2, targetDirArg) {
       return refuseActivate(problem);
     plan.activeMilestoneId = target.id;
     plan.overallStatus = "in_progress";
-    console.log(import_picocolors8.default.green(`
-\u2714 Active milestone is now [${target.id}] ${target.name}
-`));
+    picked.milestone = target;
     return null;
   });
+  if (result2.ok && picked.milestone) {
+    console.log(import_picocolors8.default.green(`
+\u2714 Active milestone is now [${picked.milestone.id}] ${picked.milestone.name}
+`));
+  }
 }
 function milestoneRecord(id2, usage, description2, options, handler) {
   return {
@@ -98939,6 +98981,10 @@ function triageBlocker(root3, escalationId) {
     return null;
   return `Escalation "${escalationId}" is stage ${record6.stage}: the PM settles it first (settle step), not triage`;
 }
+function patchAppliedError(err2, taskId) {
+  const text7 = `The proposed fix was applied, but task ${taskId} is still blocked because the plan could not be saved: ${err2.reason}. Do not approve it again. Release the task with nativ task start ${taskId} --force in a terminal, then reject the escalation.`;
+  return new PlanSaveError(err2.cause, text7);
+}
 async function finalizeTriage(root3, evaluation) {
   let taskId = null;
   let unblockedTaskId = null;
@@ -98990,7 +99036,11 @@ async function finalizeTriage(root3, evaluation) {
         };
       }
     });
-  } catch {
+  } catch (err2) {
+    if (err2 instanceof PlanSaveError && taskId)
+      throw patchAppliedError(err2, taskId);
+    if (err2 instanceof PlanSaveError)
+      throw err2;
   }
   return { taskId, unblockedTaskId, persisted };
 }
@@ -99005,6 +99055,7 @@ var init_triage_store = __esm({
     "use strict";
     init_governance();
     init_plan();
+    init_state();
     ESCALATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
   }
 });
@@ -99927,6 +99978,7 @@ __export(execution_exports, {
   parseRunnerAllowList: () => parseRunnerAllowList,
   parseTrustedProjects: () => parseTrustedProjects,
   parseVerdict: () => parseVerdict2,
+  patchAppliedError: () => patchAppliedError,
   pauseMessage: () => pauseMessage,
   pauseNotice: () => pauseNotice,
   pickAvailable: () => pickAvailable,
@@ -104020,6 +104072,7 @@ __export(triage_exports, {
   parseRunnerAllowList: () => parseRunnerAllowList,
   parseTrustedProjects: () => parseTrustedProjects,
   parseVerdict: () => parseVerdict2,
+  patchAppliedError: () => patchAppliedError,
   pauseMessage: () => pauseMessage,
   pauseNotice: () => pauseNotice,
   pickAvailable: () => pickAvailable,
@@ -104195,6 +104248,15 @@ async function unblockTask2(root3, taskId, note) {
   });
   return result2.ok;
 }
+async function unblockApprovedTask(root3, taskId, note, patchApplied) {
+  try {
+    return await unblockTask2(root3, taskId, note);
+  } catch (err2) {
+    if (err2 instanceof PlanSaveError && patchApplied)
+      throw patchAppliedError(err2, taskId);
+    throw err2;
+  }
+}
 function taskWorkspace(root3, taskId) {
   const worktree = path189.join(root3, ".worktrees", `task-${taskId}`);
   return fs198.existsSync(path189.join(worktree, ".git")) ? worktree : root3;
@@ -104262,7 +104324,8 @@ async function handleEscalationResolve(root3, body) {
       } else {
         CircuitBreaker.recordSuccess(root3, record6.taskId);
       }
-      const unblocked = await unblockTask2(root3, record6.taskId, `Unblocked by escalation ${escalationId}${notes ? `: ${notes}` : ""}`);
+      const note = `Unblocked by escalation ${escalationId}${notes ? `: ${notes}` : ""}`;
+      const unblocked = await unblockApprovedTask(root3, record6.taskId, note, Boolean(applied?.applied));
       unblockedTaskId = unblocked ? record6.taskId : null;
       record6.status = "resolved";
       record6.resolutionNotes = notes || applied?.message || "Approved by operator";
@@ -105332,6 +105395,8 @@ function createStudioServer(options = {}) {
       const send3 = pathname.startsWith("/api/pipeline/") ? sendPipelineError : sendError;
       if (err2 instanceof HttpError3)
         return send3(res, err2.status, err2.code, err2.message);
+      if (err2 instanceof PlanSaveError)
+        return send3(res, 500, "PLAN_NOT_SAVED", err2.message);
       session.invalidate();
       return send3(res, 500, "INTERNAL_ERROR", "Unexpected studio server error");
     }
@@ -145268,17 +145333,29 @@ async function run5(argv = process.argv) {
   }
   registerContractUndo();
   const program2 = createProgram();
-  await program2.parseAsync(argv);
+  try {
+    await program2.parseAsync(argv);
+  } catch (err2) {
+    if (!(err2 instanceof PlanSaveError))
+      throw err2;
+    console.error(import_picocolors64.default.red(`
+\u2716 ${err2.message}
+`));
+    process.exitCode = 1;
+  }
 }
+var import_picocolors64;
 var init_dist = __esm({
   "dist/index.js"() {
     "use strict";
     init_esm();
+    import_picocolors64 = __toESM(require_picocolors(), 1);
     init_build_cli();
     init_help();
     init_registry3();
     init_version2();
     init_contracts();
+    init_state();
   }
 });
 

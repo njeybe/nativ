@@ -8,7 +8,7 @@ import {
   RuleEvaluationResult,
 } from '../modules/governance/index.js';
 import { EscalationRecord, EscalationType, isSubagentType, SubagentType } from '../scanner/types.js';
-import { withPlanLockSync } from '../core/lock-manager.js';
+import { PlanSaveError, withPlanLockSync } from '../core/lock-manager.js';
 import { recordCircuitBreakerTrip } from '../core/telemetry.js';
 import { isSettled } from '../core/plan-status.js';
 import { notifyHuman } from '../core/notify.js';
@@ -164,6 +164,23 @@ function notifyTrip(targetDir: string, taskId: string, escalationId: string | un
   }).catch(() => {});
 }
 
+/** The text for a trip whose block could not be saved: it says what is stored and how to finish. */
+function unblockedTripMessage(taskId: string, reason: string, escalated: boolean): string {
+  if (escalated) {
+    return `Task ${taskId} reached ${MAX_FAILURE_THRESHOLD} failures and was escalated, `
+      + `but it is not marked blocked because the plan could not be saved: ${reason}. `
+      + `Block it with: nativ task block ${taskId} --reason "<why>"`;
+  }
+  return `Task ${taskId} reached ${MAX_FAILURE_THRESHOLD} failures, `
+    + 'but it is not marked blocked and the escalation was not recorded, '
+    + `because the files could not be saved: ${reason}. `
+    + `Escalate it with: nativ task escalate ${taskId} --details "<why>"`;
+}
+
+function unblockedTripError(err: PlanSaveError, taskId: string, escalated: boolean): PlanSaveError {
+  return new PlanSaveError(err.cause, unblockedTripMessage(taskId, err.reason, escalated));
+}
+
 export class CircuitBreaker {
   static getStatus(targetDir: string, taskId: string): CircuitBreakerState {
     const ledger = loadLedger(targetDir);
@@ -314,7 +331,12 @@ export class CircuitBreaker {
       status: 'pending_review',
       ...(proposal ? { proposedPatch: proposal } : {}),
     }));
-    this.blockTask(targetDir, taskId, `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId ?? 'escalation not recorded'})`);
+    this.blockTask(
+      targetDir,
+      taskId,
+      `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId ?? 'escalation not recorded'})`,
+      escalationId !== null,
+    );
     recordCircuitBreakerTrip(targetDir, taskId).catch(() => {});
     notifyTrip(targetDir, taskId, escalationId ?? undefined, ruleResult.ruleId);
 
@@ -383,7 +405,12 @@ export class CircuitBreaker {
       })) ?? 'unrecorded';
 
     // 2. Mark task as blocked in .ai/master_plan.json
-    this.blockTask(targetDir, taskId, `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId})`);
+    this.blockTask(
+      targetDir,
+      taskId,
+      `Circuit breaker tripped by Governor: ${ruleResult.ruleId} (${escalationId})`,
+      escalationId !== 'unrecorded',
+    );
 
     recordCircuitBreakerTrip(targetDir, taskId).catch(() => {});
     notifyTrip(targetDir, taskId, escalationId === 'unrecorded' ? undefined : escalationId, ruleResult.ruleId);
@@ -407,7 +434,7 @@ export class CircuitBreaker {
     };
   }
 
-  private static blockTask(targetDir: string, taskId: string, note: string): void {
+  private static blockTask(targetDir: string, taskId: string, note: string, escalated: boolean): void {
     const planPath = statePath(resolveState(targetDir), 'plan');
     try {
       withPlanLockSync(planPath, (plan) => {
@@ -421,8 +448,9 @@ export class CircuitBreaker {
           }
         }
       });
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      // A block the plan could not hold must be reported; any other failure leaves the verdict standing.
+      if (err instanceof PlanSaveError) throw unblockedTripError(err, taskId, escalated);
     }
   }
 }

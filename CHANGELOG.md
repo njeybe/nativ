@@ -1,6 +1,12 @@
 # Changelog
 
-## 3.10.0 - 2027-01-02
+## 3.10.1 - 2027-01-02
+
+### Fixes
+
+- A plan change that could not be saved, for example on a full disk, is no longer reported as done. The command exits with an error and the reason, and writes no event. When part of the work was already stored, the message says what was stored and how to finish (#166)
+
+## 3.10.0 - 2026-12-27
 
 ### Added
 

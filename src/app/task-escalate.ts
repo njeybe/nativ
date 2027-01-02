@@ -1,6 +1,6 @@
 // Escalate use case: records the blocker for the architect and blocks the task.
 import path from 'node:path';
-import { ESCALATION_TYPES, resolveState, statePath, withPlanLock } from '../modules/state/index.js';
+import { ESCALATION_TYPES, PlanSaveError, resolveState, statePath, withPlanLock } from '../modules/state/index.js';
 import type { EscalationRecord, EscalationType, StateName } from '../modules/state/index.js';
 import { droppedRefusal } from '../modules/plan/index.js';
 import { appendEscalation } from '../modules/governance/index.js';
@@ -91,6 +91,12 @@ export async function escalateTask(
     const earlierNotes = task.notes?.trim();
     task.notes = earlierNotes ? `${escalationLine}\n${earlierNotes}` : escalationLine;
     result = { ok: true, taskId, escalationId, type: escType, reportedBy, affected, summary };
+  }).catch((err: unknown) => {
+    if (!(err instanceof PlanSaveError) || !result?.ok) throw err;
+    const text = `Escalation ${result.escalationId} was filed, but task ${taskId} is not marked blocked `
+      + `because the plan could not be saved: ${err.reason}. Do not escalate again. `
+      + `Block the task with: nativ task block ${taskId} --reason "<why>"`;
+    throw new PlanSaveError(err.cause, text);
   });
   if (!result) return refused('no_plan', 'The plan could not be edited.');
   if (result.ok) emitTaskEvent(targetDir, taskId, 'escalate', undefined, result.type);

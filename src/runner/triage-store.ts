@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escalationNeedsOwner, escalationStore } from '../modules/governance/index.js';
 import { planStore } from '../modules/plan/index.js';
+import { PlanSaveError } from '../modules/state/index.js';
 import type { CandidatePatch, SelfHealingEscalationRecord } from '../modules/contracts/index.js';
 import type {
   HumanDecisionCard,
@@ -85,10 +86,19 @@ export function triageBlocker(root: string, escalationId: string): string | null
   return `Escalation "${escalationId}" is stage ${record.stage}: the PM settles it first (settle step), not triage`;
 }
 
+/** The patch is stored but the task is still blocked: the message says what is stored and how to finish. */
+export function patchAppliedError(err: PlanSaveError, taskId: string): PlanSaveError {
+  const text = `The proposed fix was applied, but task ${taskId} is still blocked `
+    + `because the plan could not be saved: ${err.reason}. Do not approve it again. `
+    + `Release the task with nativ task start ${taskId} --force in a terminal, then reject the escalation.`;
+  return new PlanSaveError(err.cause, text);
+}
+
 /**
  * After an evaluation: unblocks the task and closes the escalation when a patch was auto-applied,
- * then stores the verdict on the escalation. Never throws; a bookkeeping failure must not hide an
- * applied patch.
+ * then stores the verdict on the escalation. Throws PlanSaveError when the applied patch leaves the
+ * task blocked because the plan could not be saved; any other bookkeeping failure is reported through
+ * `persisted: false`, so it never hides an applied patch.
  */
 export async function finalizeTriage(root: string, evaluation: TriageEvaluation): Promise<TriageFinalization> {
   let taskId: string | null = null;
@@ -142,7 +152,9 @@ export async function finalizeTriage(root: string, evaluation: TriageEvaluation)
         };
       }
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof PlanSaveError && taskId) throw patchAppliedError(err, taskId);
+    if (err instanceof PlanSaveError) throw err;
     // Reported through `persisted: false`.
   }
   return { taskId, unblockedTaskId, persisted };

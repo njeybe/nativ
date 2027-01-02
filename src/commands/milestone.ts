@@ -99,16 +99,20 @@ function refuseActivate(message: string): string {
 export async function runMilestoneActivate(id: string, targetDirArg?: string): Promise<void> {
   const wanted = id.trim();
   const { targetDir } = getPlanPath(targetDirArg);
-  await planStore.edit(targetDir, (plan) => {
+  const picked: { milestone?: MasterPlanMilestone } = {};
+  const result = await planStore.edit(targetDir, (plan) => {
     const target = plan.milestones.find((m) => m.id === wanted);
     if (!target) return refuseActivate(`Milestone "${wanted}" was not found.`);
     const problem = closedReason(target);
     if (problem) return refuseActivate(problem);
     plan.activeMilestoneId = target.id;
     plan.overallStatus = 'in_progress';
-    console.log(pc.green(`\n✔ Active milestone is now [${target.id}] ${target.name}\n`));
+    picked.milestone = target;
     return null;
   });
+  if (result.ok && picked.milestone) {
+    console.log(pc.green(`\n✔ Active milestone is now [${picked.milestone.id}] ${picked.milestone.name}\n`));
+  }
 }
 
 export const MILESTONE_GROUPS: GroupSpec[] = [

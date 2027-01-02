@@ -34,10 +34,11 @@ export function readAnswers(root: string, taskId: string): AnswerRecord[] {
   return all.filter((a) => a.taskId === taskId);
 }
 
-function appendAnswer(root: string, record: AnswerRecord): void {
+/** Stores the answer once: a retry after a failed plan save replaces the record with the same id. */
+function storeAnswer(root: string, record: AnswerRecord): void {
   const file = answersFile(root);
   const all = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as AnswerRecord[]) : [];
-  writeJsonAtomicSync(file, [...all, record]);
+  writeJsonAtomicSync(file, [...all.filter((a) => a.id !== record.id), record]);
 }
 
 function questionRefusal(question: string): string | null {
@@ -79,7 +80,7 @@ export async function answerQuestion(
       id: pending.id, taskId, question: pending.question, answer, source,
       answeredAt: new Date().toISOString(), answeredBy,
     };
-    appendAnswer(root, record);
+    storeAnswer(root, record);
     delete task.pendingQuestion;
     return { ok: true, value: record } as const;
   });
