@@ -1,0 +1,16 @@
+{
+  "id": "python",
+  "name": "Python",
+  "formatVersion": 1,
+  "extensions": [".py"],
+  "tests": {
+    "assertions": [
+      "(?<![.\\w])assert(?:\\.[A-Za-z]+)*\\s*\\(",
+      "(?<![.\\w])self\\.assert[A-Za-z]*\\s*\\(",
+      "^\\s*assert\\s+(?!\\()"
+    ],
+    "cases": ["^\\s*(?:async\\s+)?def\\s+test_"],
+    "skipped": ["@pytest\\.mark\\.skip"],
+    "focused": []
+  }
+}
