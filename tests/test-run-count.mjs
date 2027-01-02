@@ -27,7 +27,6 @@ process.on('exit', () => {
 const lines = (...rows) => `${rows.join('\n')}\n`;
 const toCrlf = (text) => text.replace(/\n/g, '\r\n');
 const testFile = (names) => lines(...names.map((name) => `test('${name}', () => {});`));
-const notCompared = (why) => `The number of tests that ran is not compared, because ${why}.`;
 const taskOf = (extra = {}) => ({
   id: TASK_ID, title: 'Tidy the sum tests', description: '', targetFiles: ['tests/sum.test.mjs'],
   verificationCommand: COMMAND, acceptanceCriteria: [], ...extra,
@@ -186,10 +185,9 @@ console.log('--- when the count cannot be compared ---');
   edit(dir, { 'tests/sum.test.mjs': testFile(TWO) });
   const review = await gateAndCompare(dir, taskOf({ verificationCommand: PLAIN_COMMAND }));
   assert.deepEqual(review.warnings, []);
-  assert.deepEqual(review.notChecked, [{
-    path: PLAIN_COMMAND,
-    reason: notCompared('the check printed no readable test report'),
-  }]);
+  assert.deepEqual(review.notChecked, [], 'the reason is not a file the review could not judge');
+  assert.equal(review.runCountNote, 'the check printed no readable test report');
+  assert.deepEqual(testReviewLines(review, TASK_ID), [], 'the terminal prints nothing for the count');
   assert.equal(runsOf(marker), 1, 'no start commit run when the check has no report');
   console.log('  ok no readable report is recorded, and the start commit is not run');
 }
@@ -202,10 +200,8 @@ console.log('--- when the count cannot be compared ---');
   edit(dir, { 'tests/sum.test.mjs': testFile(TWO) });
   const review = await gateAndCompare(dir, taskOf());
   assert.deepEqual(review.warnings, []);
-  assert.deepEqual(review.notChecked, [{
-    path: COMMAND,
-    reason: notCompared('the check fails at the start commit'),
-  }]);
+  assert.deepEqual(review.notChecked, []);
+  assert.equal(review.runCountNote, 'the check fails at the start commit');
   assert.equal(runsOf(marker), 2);
   console.log('  ok a start commit whose check fails is recorded, not warned');
 }
@@ -218,10 +214,8 @@ console.log('--- when the count cannot be compared ---');
   edit(dir, { 'tests/sum.test.mjs': testFile(TWO) });
   const review = await gateAndCompare(dir, taskOf(), { timeoutMs: 2000 });
   assert.deepEqual(review.warnings, []);
-  assert.deepEqual(review.notChecked, [{
-    path: COMMAND,
-    reason: notCompared('the check timed out at the start commit'),
-  }]);
+  assert.deepEqual(review.notChecked, []);
+  assert.equal(review.runCountNote, 'the check timed out at the start commit');
   assert.equal(runsOf(marker), 2);
   console.log('  ok a start commit that runs past the check limit is recorded, not warned');
 }
@@ -233,10 +227,8 @@ console.log('--- when the count is not compared on purpose ---');
   edit(dir, { 'tests/sum.test.mjs': testFile(TWO) });
   const review = await gateAndCompare(dir, taskOf({ retiresTests: ['tests/sum.test.mjs'] }));
   assert.deepEqual(review.warnings, []);
-  assert.deepEqual(review.notChecked, [{
-    path: COMMAND,
-    reason: notCompared('the task retires tests on purpose'),
-  }]);
+  assert.deepEqual(review.notChecked, []);
+  assert.equal(review.runCountNote, 'the task retires tests on purpose');
   assert.equal(runsOf(marker), 1, 'a retiring task runs no start commit');
   console.log('  ok a task that retires tests records why, and runs no start commit');
 }
@@ -278,4 +270,22 @@ console.log('--- the second run, only when it can change the answer ---');
   assert.deepEqual(review.notChecked, unjudged);
   assert.equal(runsOf(marker), 2, 'a file nothing can judge is a reason to run the start commit');
   console.log('  ok a changed file nothing can judge is a reason to compare');
+}
+
+console.log('--- an error while counting ---');
+{
+  const marker = markerFile();
+  const dir = startRepo({ 'check.mjs': checkScript(marker), 'tests/sum.test.mjs': testFile(THREE) });
+  edit(dir, { 'tests/sum.test.mjs': testFile(TWO) });
+  const found = {
+    ...NO_REVIEW,
+    warnings: [{ path: 'tests/other.test.mjs', kind: 'always_true', detail: 'kept' }],
+  };
+  // The refactor flag cannot be read, so the count throws where it reads it.
+  const task = { ...taskOf(), get refactor() { throw new Error('the task could not be read'); } };
+  const review = await gateAndCompare(dir, task, { review: found });
+  assert.deepEqual(review.warnings, found.warnings, 'what the review found before the error stays');
+  assert.equal(review.runCountNote, 'the task could not be read');
+  assert.deepEqual(review.notChecked, []);
+  console.log('  ok an error while counting keeps what was found and is recorded as the reason');
 }

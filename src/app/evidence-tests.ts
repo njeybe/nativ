@@ -109,6 +109,11 @@ function otherLines(r: TestReviewRecord): string[] {
   return lines;
 }
 
+/** Why the test count was not compared; the evidence shows it, the terminal does not. */
+function runCountLines(r: TestReviewRecord): string[] {
+  return r.runCountNote ? [`- Number of tests: not compared, because ${r.runCountNote}.`] : [];
+}
+
 function notCheckedLines(r: TestReviewRecord): string[] {
   const lines: string[] = [];
   if (r.skippedReason) lines.push(`- Test integrity not checked: ${r.skippedReason}`);
@@ -131,7 +136,7 @@ function joinBlocks(blocks: string[][]): string[] {
 /** The Tests block of a completed task: one line when everything was judged and nothing was found. */
 export function testsLines(record: TestReviewRecord | undefined): string[] {
   if (!record) return [NO_RECORD];
-  const others = otherLines(record);
+  const others = [...otherLines(record), ...runCountLines(record)];
   if (isClean(record)) return others.length ? [CLEAN, '', ...others] : [CLEAN];
   const review = record.expectations.filter((e) => e.review);
   const checks = review.length ? checkLines(review) : [];

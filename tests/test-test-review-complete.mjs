@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { makeTmpRoot } from './helpers/tmp-root.mjs';
 import { completeTask } from '../dist/app/index.js';
 import { renderComplete } from '../dist/app/task-text.js';
+import { reviewTests } from '../dist/core/verifier/test-review.js';
 import {
   loadTestReviews, saveTestReview, testReviewsPath,
 } from '../dist/core/verifier/test-review-store.js';
@@ -43,7 +44,7 @@ function edit(dir, files) {
 }
 
 // A repository with one in-progress task, committed as the start of the task.
-function project(task) {
+function project(task, startFiles = {}) {
   const dir = makeTmpRoot('nativ-test-review-');
   dirs.push(dir);
   const plan = {
@@ -55,6 +56,7 @@ function project(task) {
     '.ai/master_plan.json': JSON.stringify(plan, null, 2),
     'src/math.js': SRC,
     'tests/math.test.js': JS_ADD,
+    ...startFiles,
   });
   git(dir, 'init', '-q');
   git(dir, 'config', 'user.email', 't@example.com');
@@ -181,8 +183,49 @@ async function manyFindings() {
   assert.equal(shown.at(-1), 'and 2 more: nativ evidence task-1');
 }
 
+// The review fails part way: the weakened test found before the error stays, and the error is the reason.
+function reviewErrorKept() {
+  const dir = project({ targetFiles: ['src/math.js'] }, { 'tests/other.test.js': JS_ADD });
+  edit(dir, { 'tests/math.test.js': JS_ALWAYS_TRUE, 'tests/other.test.js': JS_ADD_CHANGED_CRLF });
+  const task = {
+    ...TASK, targetFiles: ['src/math.js'], get notes() { throw new Error('the notes could not be read'); },
+  };
+  const found = reviewTests(dir, dir, task);
+  assert.deepEqual(found.warnings.map((w) => w.path), ['tests/math.test.js'], JSON.stringify(found));
+  assert.equal(found.skippedReason, 'the notes could not be read');
+}
+
+// A task that deletes a file while the plan's retire list is damaged: the review cannot read that
+// list, the error is recorded and the finished task still completes.
+async function reviewErrorRecorded() {
+  const dir = project(
+    { targetFiles: ['src/old.js'], verificationCommand: PASS, retiresTests: 'tests/math.test.js' },
+    { 'src/old.js': 'export const old = 1;\n' },
+  );
+  fs.rmSync(path.join(dir, 'src/old.js'));
+  git(dir, 'add', '-A');
+  const result = await completeTask({ taskId: 'task-1', root: dir });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(readTask(dir).status, 'completed');
+  const [record] = loadTestReviews(dir);
+  assert.ok(record.skippedReason?.length > 0, JSON.stringify(record));
+}
+
+// Terminal lines are masked like the stored record, also for a value that the line cuts in the middle.
+function terminalLinesMasked() {
+  const long = `${'a'.repeat(100)} postgres://user:hunter2@db.example/x`;
+  const expectation = { path: 'tests/a.test.js', before: long, after: 'x', review: true };
+  const withValue = { ...review([warning('token=abcdef123456 second')]), expectations: [expectation] };
+  const shown = testReviewLines(withValue, 'task-1').join('\n');
+  assert.ok(!shown.includes('abcdef123456'), shown);
+  // The cut would leave 'hun' of the password in view unless the value is masked before it.
+  assert.ok(!shown.includes('hun'), shown);
+  assert.ok(shown.includes('second'), shown);
+}
+
 const cases = [
   weakenedWarning, changedValue, cleanTask, unsavedRecord, storedRecords, skippedCheck, manyFindings,
+  reviewErrorKept, reviewErrorRecorded, terminalLinesMasked,
 ];
 try {
   for (const run of cases) await run();

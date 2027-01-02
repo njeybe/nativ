@@ -117,6 +117,22 @@ function skippedAndMore() {
   console.log('  ✔ skipped checks and unlisted items are said, never called intact');
 }
 
+// Unit: a count that was not compared is its own line; the block still says nothing was weakened.
+function runCountLine() {
+  const note = 'the check printed no readable test report';
+  const counted = recordOf({ runCountNote: note });
+  assert.deepEqual(testsLines(counted), [
+    '**Tests**: No test was weakened.', '', `- Number of tests: not compared, because ${note}.`,
+  ]);
+  const withFile = recordOf({
+    runCountNote: note, notChecked: [{ path: 'spec/a_spec.rb', reason: 'no language reads this kind of file' }],
+  });
+  const shown = testsLines(withFile).join('\n');
+  assert.ok(shown.includes(`- Number of tests: not compared, because ${note}.`), shown);
+  assert.ok(shown.includes('- Test integrity not checked for 1 file: `.rb` (1): `spec/a_spec.rb`.'), shown);
+  console.log('  ✔ a count that was not compared is its own line, apart from the files not checked');
+}
+
 // Unit: a blank line and a removed line read as words, and a long value is cut so a cell stays short.
 function valueCells() {
   const long = 'x'.repeat(130);
@@ -195,7 +211,10 @@ async function inThePack() {
     task('t4'),
   ]);
   saveTestReview(dir, 't1', endToEndReview(), AT);
-  saveTestReview(dir, 't4', { baselineRef: null, warnings: [], expectations: [], notChecked: [] }, AT);
+  const noCount = 'the check printed no readable test report';
+  saveTestReview(dir, 't4', {
+    baselineRef: null, warnings: [], expectations: [], notChecked: [], runCountNote: noCount,
+  }, AT);
   const res = await buildEvidence({ dir, ids: ['m1'] });
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(res.pack.version, 2, 'the format version stays 2');
@@ -214,6 +233,7 @@ async function inThePack() {
     'the block comes after the combined check and before the scope');
   assert.ok(sectionOf(md, 't2').includes('**Tests**: No record of test changes.'), 'a task without a record says so');
   assert.ok(sectionOf(md, 't4').includes('**Tests**: No test was weakened.'));
+  assert.ok(sectionOf(md, 't4').includes(`- Number of tests: not compared, because ${noCount}.`));
   assert.ok(!sectionOf(md, 't3').includes('**Tests**'), 'an unfinished task has no block');
 
   assert.ok(md.includes('**Review these first** (1 high, 1 medium, 0 low risk):'), md);
@@ -241,6 +261,7 @@ try {
   blockLines();
   valueCells();
   skippedAndMore();
+  runCountLine();
   reviewFirstRows();
   await inThePack();
   await damagedRecords();

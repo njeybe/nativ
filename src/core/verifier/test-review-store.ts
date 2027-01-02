@@ -15,6 +15,7 @@ export interface TestReviewRecord {
   warnings: TestReviewWarning[];
   expectations: TestReviewExpectation[];
   notChecked: TestReviewNotChecked[];
+  runCountNote?: string;
   skippedReason?: string;
   more: { warnings: number; expectations: number; notChecked: number };
 }
@@ -84,6 +85,7 @@ function recordOf(taskId: string, at: string, review: TestReview): TestReviewRec
     notChecked: notChecked.kept.map(notCheckedOf),
     more: { warnings: warnings.more, expectations: expectations.more, notChecked: notChecked.more },
   };
+  if (review.runCountNote) record.runCountNote = redactSecrets(review.runCountNote);
   if (review.skippedReason) record.skippedReason = redactSecrets(review.skippedReason);
   return record;
 }

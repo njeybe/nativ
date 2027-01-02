@@ -1,4 +1,5 @@
 // The lines a finished task prints about its test changes. They warn; they never change the result.
+import { redactSecrets } from '../../modules/state/index.js';
 import type { TestReview, TestReviewExpectation, TestReviewWarning } from './test-review.js';
 
 const MAX_ITEMS = 10;
@@ -6,9 +7,11 @@ const MAX_TEXT = 120;
 const REFUSED_FROM = 'Will be refused from 4.0.0.';
 const PLEASE_CHECK = 'Expected value changed, please check';
 
-// A long value is cut so that one test line cannot flood the terminal.
+// A long value is cut so that one test line cannot flood the terminal. It is masked before the cut,
+// so the cut cannot leave half of a secret on the screen.
 function short(text: string): string {
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}...` : text;
+  const masked = redactSecrets(text);
+  return masked.length > MAX_TEXT ? `${masked.slice(0, MAX_TEXT)}...` : masked;
 }
 
 function placeOf(path: string, line?: number): string {
@@ -41,5 +44,5 @@ export function testReviewLines(review: TestReview, taskId: string): string[] {
   if (warnings.length > 0) lines.push(REFUSED_FROM);
   if (shownChecks.length > 0) lines.push(PLEASE_CHECK, ...shownChecks);
   if (rest > 0) lines.push(`and ${rest} more: nativ evidence ${taskId}`);
-  return lines;
+  return lines.map((line) => redactSecrets(line));
 }
