@@ -16,10 +16,15 @@ import { checkContractDrift, loadContractDriftSettings, type DriftIssue } from '
 import { findArchivedMilestoneId } from '../modules/plan/index.js';
 import {
   artifactKey, currentProof, gapsFirst, loadMerges, loadProof, type ArtifactRecord, type MergeCheck,
-  type MergeRecord, type ProofCriterion,
+  type MergeRecord, type ProofCriterion, type TestReviewRecord,
 } from '../modules/gate/index.js';
 import { describeOverrides, refused, withoutBookkeeping, type OverrideView, type Refused } from './task-shared.js';
-import { loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskSummary } from './risk.js';
+import {
+  loadLineStats, rankRisk, summarizeRisk, type RiskFile, type RiskLevel, type RiskSummary,
+} from './risk.js';
+import {
+  cell, code, fileList, MAX_LISTED_FILES, testRecordsOf, testRiskRowsOf, testsLines,
+} from './evidence-tests.js';
 
 export { describeOverrides };
 
@@ -105,6 +110,8 @@ export interface EvidenceTask {
   overrides: OverrideView[];
   /** The newest combined check of the task's merges; absent when no merge ran one. */
   combined?: EvidenceCombined;
+  /** The test changes recorded when the task completed; absent when none was recorded. */
+  tests?: TestReviewRecord;
   scope: EvidenceScope;
   /** Writes the hooks denied or warned about, counted by rule and mode. */
   guardEvents: Array<{ rule: string; mode: string; count: number; paths?: string[] }>;
@@ -376,6 +383,8 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
   const escalations = escalationStore.loadEscalationFile(root, plan.projectName).escalations;
   const merges = mergesOf(root);
   if (!Array.isArray(merges)) return merges;
+  const records = testRecordsOf(root);
+  if (!Array.isArray(records)) return records;
 
   let branch: EvidencePack['branch'];
   if (input.base) {
@@ -390,6 +399,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
     const mine = byTask.get(task.id) ?? [];
     const scope = await scopeOf(root, task, mine);
     const combined = combinedOf(merges, task.id);
+    const tests = records.find((r) => r.taskId === task.id);
     const driftFiles = branch
       ? branch.changed.filter((f) => inTargets(f, task.targetFiles))
       : scope.changed;
@@ -407,6 +417,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
       gate: gateOf(mine),
       overrides: describeOverrides(task.overrides ?? [], verifyRunsOf(mine)),
       ...(combined ? { combined } : {}),
+      ...(tests ? { tests } : {}),
       scope,
       guardEvents: guardEventsOf(telemetry, task.id),
       escalations: escalations.filter((e) => e.taskId === task.id).map((e) => ({
@@ -434,15 +445,7 @@ export async function buildEvidence(input: EvidenceInput): Promise<EvidenceResul
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
 
-const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const usd = (n: number) => `$${n < 0.01 && n > 0 ? n.toFixed(4) : n.toFixed(2)}`;
-const MAX_LISTED_FILES = 15;
-
-function fileList(files: string[]): string {
-  const shown = files.slice(0, MAX_LISTED_FILES).map(code).join(', ');
-  return files.length > MAX_LISTED_FILES ? `${shown} and ${files.length - MAX_LISTED_FILES} more` : shown;
-}
 
 function gateCell(t: EvidenceTask): string {
   if (t.overrides.some((o) => o.action === 'complete --no-verify')) return '⚠️ skipped (--no-verify)';
@@ -566,6 +569,7 @@ function taskSection(t: EvidenceTask): string[] {
   }
   if (t.combined) out.push(combinedLine(t.combined));
   out.push('');
+  if (t.status === 'completed') out.push(...testsLines(t.tests), '');
 
   const s = t.scope;
   if (s.source === 'none') out.push(`**Scope**: unknown. ${s.note ?? ''}`.trim());
@@ -630,25 +634,34 @@ function taskSection(t: EvidenceTask): string[] {
   return out;
 }
 
-/** Files listed under "Review these first"; the rest are counted. */
+/** Files and test changes listed under "Review these first"; the rest are counted. */
 export const MAX_RISK_ROWS = 10;
 const RISK_ICON = { high: '🔴 high', medium: '🟠 medium', low: '⚪ low' } as const;
 
 function riskSection(pack: EvidencePack): string[] {
   const { summary, files } = pack.risk;
-  if (!files.length) return [];
+  const tests = testRiskRowsOf(pack.tasks);
+  if (!files.length && !tests.length) return [];
   const flagged = files.filter((f) => f.level !== 'low');
-  if (!flagged.length) return [`**Risk**: all ${files.length} changed file${files.length === 1 ? ' is' : 's are'} low risk.`, ''];
+  if (!flagged.length && !tests.length) {
+    return [`**Risk**: all ${files.length} changed file${files.length === 1 ? ' is' : 's are'} low risk.`, ''];
+  }
+  const count = (level: RiskLevel) => summary[level] + tests.filter((r) => r.level === level).length;
+  const shownTests = tests.slice(0, MAX_RISK_ROWS);
   const shown = flagged.slice(0, MAX_RISK_ROWS);
   const out = [
-    `**Review these first** (${summary.high} high, ${summary.medium} medium, ${summary.low} low risk):`,
+    `**Review these first** (${count('high')} high, ${count('medium')} medium, ${count('low')} low risk):`,
     '',
     '| Risk | File | Why |',
     '| :--- | :--- | :--- |',
+    ...shownTests.map((r) => `| ${RISK_ICON[r.level]} | ${cell(r.place)} | ${cell(r.why)} |`),
     ...shown.map((f) => `| ${RISK_ICON[f.level]} (${f.score}) | ${code(f.path)} | ${cell(f.reasons.slice(0, 3).map((r) => r.text).join(' · '))}`
       + `${f.reasons.length > 3 ? ` · +${f.reasons.length - 3} more` : ''} |`),
   ];
   if (flagged.length > shown.length) out.push('', `${flagged.length - shown.length} more flagged file(s) are in \`nativ risk\`.`);
+  if (tests.length > shownTests.length) {
+    out.push('', `${tests.length - shownTests.length} more test change(s) are in the Tests block of each task.`);
+  }
   out.push('');
   return out;
 }
