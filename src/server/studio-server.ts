@@ -23,7 +23,7 @@ import {
   sendPipelineError,
 } from './http-utils.js';
 import { AI_DIR } from './plan-utils.js';
-import { STATE_NAMES } from '../modules/state/index.js';
+import { PlanSaveError, STATE_NAMES } from '../modules/state/index.js';
 import { STUDIO_API_VERSION } from '../modules/studio-api/index.js';
 import { packageVersion } from '../modules/release/index.js';
 import { DEFAULT_HEARTBEAT_MS, PipelineEventHub, type PipelineEventName } from './event-hub.js';
@@ -561,6 +561,8 @@ export function createStudioServer(options: StudioServerOptions = {}): http.Serv
     } catch (err) {
       const send = pathname.startsWith('/api/pipeline/') ? sendPipelineError : sendError;
       if (err instanceof HttpError) return send(res, err.status, err.code, err.message);
+      // The owner needs the reason; a plan that could not be saved does not end the session.
+      if (err instanceof PlanSaveError) return send(res, 500, 'PLAN_NOT_SAVED', err.message);
       // Unexpected failures: generic message only, to avoid echoing anything credential-bearing.
       session.invalidate();
       return send(res, 500, 'INTERNAL_ERROR', 'Unexpected studio server error');
