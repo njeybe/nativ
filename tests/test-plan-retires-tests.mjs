@@ -56,6 +56,7 @@ try {
   for (const id of ['c', 'd']) assert.match(edit(id, ['tests/x.mjs']).message, /no longer change/);
   const refused = [
     ['src/x.ts', /not a test file nativ recognises/], ['tests/', /not a test file nativ recognises/],
+    ['src/snapshot-helper.ts', /not a test file nativ recognises/],
     ['../tests/x.mjs', /inside the project/], ['tests/../src/x.ts', /inside the project/],
     ['/tests/x.mjs', /inside the project/], ['C:/tests/x.mjs', /inside the project/],
   ];
@@ -71,6 +72,11 @@ try {
     'pkg/test_f.py',
   ];
   assert.deepEqual(checkPlanChange(plan, 'n', { retiresTests: layouts }), { rewired: [] });
+  // A stored snapshot, golden or approved file can be named in a planned removal, and is kept.
+  const stored = ['src/__snapshots__/app.ts.snap', 'src/x.golden', 'src/login.approved.txt'];
+  assert.deepEqual(checkPlanChange(plan, 'n', { retiresTests: stored }), { rewired: [] });
+  assert.equal(isRefusal(edit('n', stored)), false);
+  assert.deepEqual(byId('n').retiresTests, stored);
   assert.match(edit('zz', ['tests/x.mjs']).message, /No task|claimed|plan/);
   const mixed = checkPlanChange(plan, 'w', { retiresTests: ['tests/w.mjs'], verifyTimeoutMs: 5000 });
   assert.match(mixed, /in progress/);

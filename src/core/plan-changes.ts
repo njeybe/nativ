@@ -1,5 +1,7 @@
 import fs from 'node:fs';
-import { isRecognisedTest, resolveState, statePath } from '../modules/state/index.js';
+import {
+  isRecognisedTest, isSnapshotFile, resolveState, statePath,
+} from '../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { planStore } from '../modules/plan/index.js';
@@ -31,10 +33,10 @@ const TESTS_PATH = /^tests\/[^/]/;
 const leavesProject = (p: string): boolean =>
   p.split(/[\\/]/).includes('..') || path.posix.isAbsolute(p) || path.win32.isAbsolute(p);
 
-/** Null when a path may be retired: anything under tests/, or a test file the check recognises. */
+/** Null when a path may be retired: under tests/, a test file, or a stored snapshot. */
 function retireRefusal(p: string): string | null {
   if (leavesProject(p)) return `${p} cannot be retired: it must be a relative path inside the project.`;
-  if (TESTS_PATH.test(p) || isRecognisedTest(p)) return null;
+  if (TESTS_PATH.test(p) || isRecognisedTest(p) || isSnapshotFile(p)) return null;
   return `${p} cannot be retired: it is not a test file nativ recognises.`;
 }
 

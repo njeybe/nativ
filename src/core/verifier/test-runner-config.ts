@@ -1,7 +1,8 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { matchesTarget, normalizeSlashes, resolveAssetDir } from '../../modules/state/index.js';
+import {
+  isSnapshotFile, matchesTarget, normalizeSlashes, readShippedRunnerFile, snapshotPatterns,
+} from '../../modules/state/index.js';
 
 /** One way a test setting or script now runs fewer tests; `line` is a line of the new text. */
 export interface RunnerWeakening {
@@ -25,7 +26,7 @@ const runnerConfigSchema = z
 const runnerSettingsSchema = z
   .object({
     configs: z.array(runnerConfigSchema).min(1),
-    snapshots: pathPatterns,
+    snapshots: snapshotPatterns,
   })
   .strict();
 
@@ -61,14 +62,7 @@ let shipped: RunnerSettings | undefined;
 /** The settings shipped in data/test-runners.json, read once. A missing or invalid file throws. */
 function shippedSettings(): RunnerSettings {
   if (shipped) return shipped;
-  const file = path.join(resolveAssetDir(import.meta.url, 'data'), 'test-runners.json');
-  if (!fs.existsSync(file)) throw new Error(`Runner settings file not found: ${file}`);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (err) {
-    throw new Error(`Invalid runner settings ${file}: not valid JSON (${(err as Error).message})`);
-  }
+  const { file, raw } = readShippedRunnerFile();
   shipped = parseRunnerSettings(raw, file);
   return shipped;
 }
@@ -78,11 +72,8 @@ export function isRunnerConfig(file: string): boolean {
   return configFor(normalizeSlashes(file)) !== undefined;
 }
 
-/** Whether a file holds stored expected values, such as snapshots and golden files. */
-export function isSnapshotFile(file: string): boolean {
-  const rel = normalizeSlashes(file);
-  return shippedSettings().snapshots.some((pattern) => matchesTarget(rel, pattern));
-}
+/** The snapshot rule is in the state module, where the plan check reads it too. */
+export { isSnapshotFile };
 
 /** Whether a settings file, as text, holds a widening setting: one that selects which tests run. */
 export function holdsWideningSetting(file: string, text: string): boolean {

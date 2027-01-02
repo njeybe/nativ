@@ -103,6 +103,18 @@ const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true });
   cleanup(dir);
 }
 
+// A stored snapshot named in the plan: its deletion shows no review item; unlisted, it is reviewed.
+{
+  const snapshot = 'src/__snapshots__/sum.ts.snap';
+  const dir = repoWith({ [snapshot]: lines('exports[`adds`] = `3`;') });
+  edit(dir, { [snapshot]: null });
+  emptyLists(review(dir, { ...TASK, retiresTests: [snapshot] }));
+  const unlisted = review(dir);
+  assert.deepEqual(unlisted.expectations.map((item) => item.path), [snapshot]);
+  assert.equal(unlisted.expectations[0].review, true);
+  cleanup(dir);
+}
+
 // Planned change: a changed expected value is for review only when the plan does not mention it.
 {
   const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });

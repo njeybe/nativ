@@ -7,6 +7,7 @@ import { matchesTarget } from '../dist/core/path-match.js';
 import {
   compareRunnerConfig, holdsWideningSetting, isRunnerConfig, isSnapshotFile, parseRunnerSettings,
 } from '../dist/core/verifier/test-runner-config.js';
+import { isSnapshotFile as stateSnapshotFile } from '../dist/modules/state/index.js';
 
 const shipped = parseRunnerSettings(
   JSON.parse(readFileSync(new URL('../data/test-runners.json', import.meta.url), 'utf8')),
@@ -458,6 +459,8 @@ for (const file of [
 for (const file of ['src/app.ts', 'tests/snapshot-helper.ts']) {
   assert.equal(isSnapshotFile(file), false, file);
 }
+// The rule lives in the state module, where the plan check reads it too; the gate re-exports it.
+assert.equal(isSnapshotFile, stateSnapshotFile);
 assert.equal(isRunnerConfig('src/app.ts'), false);
 assert.equal(isRunnerConfig('packages\\api\\pytest.ini'), true);
 
@@ -467,6 +470,13 @@ assert.throws(
   /bad\.json/,
 );
 assert.throws(() => parseRunnerSettings({ configs: [], snapshots: ['**/*.snap'] }, 'bad.json'), /configs/);
+assert.throws(
+  () => parseRunnerSettings({
+    configs: [{ files: ['**/a.ini'], narrowing: [], widening: [] }],
+    snapshots: [],
+  }, 'bad.json'),
+  /snapshots/,
+);
 assert.throws(
   () => parseRunnerSettings({
     configs: [{ files: ['**/a.ini'], narrowing: ['('], widening: [] }],

@@ -15,6 +15,7 @@ export * from '../../core/critical-list.js';
 export * from '../../core/languages/language-schema.js';
 export * from '../../core/languages/language-loader.js';
 export * from '../../core/languages/source-views.js';
+export * from '../../core/languages/snapshot-files.js';
 export * from '../../core/languages/test-paths.js';
 export * from '../../scanner/context-builder.js';
 export * from '../../scanner/detector.js';
