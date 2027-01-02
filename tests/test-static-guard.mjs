@@ -40,6 +40,10 @@ const denied = [
   'nativ release publish', 'nativ eval rate 1', 'echo hi && nativ task unlock t',
   'nativ models --disconnect claude-api', 'nativ models --json --disconnect=openai-api',
   'node /p/bin/nativ.mjs db sync', 'git config nativ.projectId x', 'sh -c "nativ forget"',
+  'nativ profile prototype', 'nativ profile solo', 'nativ profile enterprise', 'nativ profile PROTOTYPE',
+  'nativ profile --json solo', 'nativ profile enterprise --json', 'NATIV_ROLE=pm nativ profile solo',
+  'NATIV_HEADLESS_OVERRIDE=1 nativ profile prototype', 'node C:\\tools\\nativ.mjs profile solo',
+  'nativ status && nativ profile solo', 'nativ setup --enforcement=warn', 'nativ setup --enforcement warn',
 ];
 for (const command of denied) {
   assert.equal(staticGuard(bash(command))?.kind, 'deny', command);
@@ -51,6 +55,13 @@ for (const command of denied) {
 assert.ok(staticGuard(bash('nativ plan agree')).reason.includes('nativ plan help agree'));
 assert.ok(staticGuard(bash('nativ eval rate 1')).reason.includes('nativ eval help rate'));
 assert.notEqual(staticGuard(bash('nativ plan help agree'))?.kind, 'deny');
+
+// nativ profile has no help page; its deny reason points to nativ profile, which shows the profile.
+for (const verb of ['prototype', 'solo', 'enterprise']) {
+  const reason = staticGuard(bash(`nativ profile ${verb.toUpperCase()}`)).reason;
+  assert.equal(reason, `nativ profile ${verb} is reserved for a person; an agent may not run it. `
+    + 'To see the profile, run nativ profile.');
+}
 
 // A release tag push publishes to npm; only nativ release publish may do that.
 const tagPushes = [
@@ -87,6 +98,8 @@ const notDenied = [
   'echo "nativ plan agree"',
   'echo \'nativ forget; nativ db sync\'',
   'nativ task block t --reason "do not nativ learn approve"',
+  'nativ task add --title "t" --description "switch later with nativ profile solo"',
+  'echo "nativ profile PROTOTYPE"', 'nativ task add --accept "nativ setup --enforcement=warn" | cat',
   'nativ task note t --notes "nativ eval rate" --details \'nativ forget\'',
   'nativ task add --accept "nativ settings set x" -d "nativ models set y" | cat',
   'nativ task add --accept="nativ settings set x" | cat',
@@ -142,6 +155,7 @@ const harmless = [
   { tool_name: 'Glob', tool_input: { pattern: 'src/**/*.ts' } },
   bash('cat .env.example'), bash('cat README.md'), bash('git commit -m "update .env docs"'),
   bash('echo "see server.key and cert.pem"'), bash('grep -rn TODO src'),
+  bash('nativ profile'), bash('nativ profile --help'), bash('nativ profile --json'), bash('nativ setup'),
 ];
 for (const payload of harmless) {
   assert.notEqual(staticGuard(payload)?.kind, 'deny', JSON.stringify(payload));
@@ -171,6 +185,9 @@ process.exitCode = 0;
 
 // Fail closed: unparseable text that matches a deny pattern.
 assert.ok(rawDenyReason('{"command": "nativ task unlock x"'));
+assert.ok(rawDenyReason('{"command": "nativ profile PROTOTYPE"'));
+assert.ok(rawDenyReason('{"command": "nativ setup --enforcement=warn"'));
+assert.equal(rawDenyReason('{"command": "nativ profile"'), null);
 assert.equal(rawDenyReason('{"command": "ls"'), null);
 const rawOut = await hook('{"tool_input": {"command": "nativ db sync"');
 assert.equal(decision(rawOut), 'deny');

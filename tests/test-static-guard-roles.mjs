@@ -62,3 +62,22 @@ for (const verb of ['settings set', 'models set', 'learn retire']) {
   assert.notEqual(kind(call(`nativ ${verb} --help`, 'worker')), 'deny', `worker ${verb} --help`);
 }
 console.log('owner-only set verbs ok');
+
+// profile switches and setup --enforcement lower protection: refused for workers and the PM alike
+for (const verb of ['prototype', 'solo', 'enterprise']) {
+  assert.equal(kind(call(`nativ profile ${verb}`, 'worker')), 'deny', `worker profile ${verb}`);
+  assert.equal(kind(call(`nativ profile ${verb}`)), 'deny', `pm profile ${verb}`);
+}
+process.env.NATIV_ROLE = 'worker';
+assert.equal(kind(call('nativ profile solo')), 'deny', 'env worker profile solo');
+process.env.NATIV_ROLE = 'pm';
+assert.equal(kind(call('nativ profile solo')), 'deny', 'env pm profile solo');
+delete process.env.NATIV_ROLE;
+assert.equal(kind(call('nativ setup --enforcement=warn', 'worker')), 'deny', 'worker enforcement');
+assert.equal(kind(call('nativ setup --enforcement=warn')), 'deny', 'pm enforcement');
+
+// the bare profile, its help, its JSON and plain setup stay allowed
+for (const command of ['nativ profile', 'nativ profile --help', 'nativ profile --json', 'nativ setup']) {
+  assert.notEqual(kind(call(command, 'worker')), 'deny', `worker ${command}`);
+}
+console.log('profile and setup enforcement ok');

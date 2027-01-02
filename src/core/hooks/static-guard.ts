@@ -19,10 +19,14 @@ export const EXTRA_HUMAN_COMMANDS = [
   'settings set',
   'models set',
   'learn retire',
+  'profile prototype',
+  'profile solo',
+  'profile enterprise',
 ];
 const EXTRA_HUMAN_OPTIONS = [
   { command: 'migrate', flag: '--remove-old' },
   { command: 'check rules', flag: '--accept' },
+  { command: 'setup', flag: '--enforcement' },
 ];
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -39,6 +43,8 @@ const denyReason = (what: string): string =>
 // Where an agent can read a blocked verb's help; empty for option hits such as --remove-old.
 function helpPointer(hit: string): string {
   if (hit.includes(' -')) return '';
+  // nativ profile has no help page; the profile itself shows what is set.
+  if (hit.startsWith('nativ profile ')) return ' To see the profile, run nativ profile.';
   const [group, ...rest] = hit.replace(/^nativ /, '').split(' ');
   if (rest.length === 0) return '';
   return ` To read its help, run nativ ${group} help ${rest.join(' ')}.`;
@@ -59,16 +65,17 @@ function nativArgs(tokens: string[]): string[] | null {
   return at < 0 ? null : tokens.slice(at + 1);
 }
 
+// Verb words match without case: nativ profile also takes PROTOTYPE.
 function startsWithWords(args: string[], verb: string): boolean {
   const want = verb.split(' ');
-  const plain = args.filter((a) => !a.startsWith('-'));
+  const plain = args.filter((a) => !a.startsWith('-')).map((a) => a.toLowerCase());
   return want.every((w, i) => plain[i] === w);
 }
 
 // Help only prints usage: the verb words plus -h or --help and nothing else.
 function isHelpCall(args: string[], verb: string): boolean {
   const flags = args.filter((a) => a.startsWith('-'));
-  const plain = args.filter((a) => !a.startsWith('-'));
+  const plain = args.filter((a) => !a.startsWith('-')).map((a) => a.toLowerCase());
   const onlyHelp = flags.length > 0 && flags.every((a) => a === '-h' || a === '--help');
   return onlyHelp && plain.join(' ') === verb;
 }
@@ -322,7 +329,7 @@ export function staticGuard(
 // Raw payload text that could not be parsed: deny only if it mentions a denied verb.
 const RAW_DENY = new RegExp(
   `nativ[^\\n]*\\b(${[...HUMAN_ONLY_COMMANDS, ...EXTRA_HUMAN_COMMANDS]
-    .map((v) => v.replace(' ', '\\s+')).join('|')})\\b|--no-verify|--remove-old|--disconnect`,
+    .map((v) => v.replace(' ', '\\s+')).join('|')})\\b|--no-verify|--remove-old|--disconnect|--enforcement`,
   'i',
 );
 
