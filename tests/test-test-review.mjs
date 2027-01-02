@@ -24,6 +24,27 @@ const JS_ADD_CHANGED = lines("test('adds', () => {", '  assert.equal(add(1, 2), 
 const DART_ADD = lines("test('adds', () {", '  expect(add(1, 2), 3);', '});');
 const DART_SUB = lines("test('subs', () {", '  expect(sub(3, 1), 2);', '});');
 const DART_MUL = lines("test('muls', () {", '  expect(mul(2, 2), 4);', '});');
+const JS_TWO_CASES = lines(
+  "test('adds', () => {", '  assert.equal(add(1, 2), 3);', '});',
+  "test('subs', () => {", '  assert.equal(sub(3, 1), 2);', '});',
+);
+const JS_ADD_COMMENTED_MUL = lines(
+  "test('adds', () => {", '  // assert.equal(add(1, 2), 3);', '});',
+  "test('subs', () => {", '  assert.equal(sub(3, 1), 2);', '});',
+  "test('muls', () => {", '  assert.equal(mul(2, 2), 4);', '});',
+);
+const VITEST_INCLUDE = lines(
+  "import { defineConfig } from 'vitest/config';",
+  'export default defineConfig({',
+  "  test: { include: ['tests/**/*.test.js'] },",
+  '});',
+);
+const VITEST_EXCLUDE = lines(
+  "import { defineConfig } from 'vitest/config';",
+  'export default defineConfig({',
+  "  test: { exclude: ['tests/slow/**'] },",
+  '});',
+);
 
 function git(cwd, ...args) {
   const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -246,6 +267,101 @@ for (const settings of [{ testIntegrity: 'off' }, { profile: 'prototype' }]) {
   const result = review(dir);
   assert.match(result.skippedReason, /Test integrity check disabled/, JSON.stringify(settings));
   emptyLists(result);
+  cleanup(dir);
+}
+
+// A name git would quote (non-ASCII) is read as it is: the Dart cases and assertions are warnings.
+{
+  const dir = repoWith({ 'test/café_test.dart': DART_ADD + DART_SUB });
+  edit(dir, { 'test/café_test.dart': DART_ADD });
+  const result = review(dir);
+  assert.deepEqual(kinds(result.warnings).sort(), ['assertions_removed', 'cases_removed']);
+  assert.deepEqual(result.warnings.map((w) => w.path), ['test/café_test.dart', 'test/café_test.dart']);
+  cleanup(dir);
+}
+
+// A test moved into a new file that nothing has staged is a move, not a removal.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD + DART_SUB });
+  writeFiles(dir, { 'test/a_test.dart': DART_ADD, 'test/b_test.dart': DART_SUB });
+  emptyLists(review(dir));
+  cleanup(dir);
+}
+
+// A new unstaged file in a test folder that no language reads is named, as a staged one is.
+{
+  const dir = repoWith({ 'tests/test-math.mjs': JS_ADD });
+  writeFiles(dir, { 'tests/helpers/fixture.zig': 'const x = 1;\n' });
+  assert.deepEqual(review(dir).notChecked.map((item) => item.path), ['tests/helpers/fixture.zig']);
+  cleanup(dir);
+}
+
+// A commented-out assertion is reported even when the task adds another one elsewhere.
+{
+  const dir = repoWith({ 'tests/math.test.js': JS_TWO_CASES });
+  edit(dir, { 'tests/math.test.js': JS_ADD_COMMENTED_MUL });
+  const expectations = review(dir).expectations.map((e) => [e.path, e.before, e.after]);
+  assert.deepEqual(expectations, [['tests/math.test.js', 'assert.equal(add(1, 2), 3);', null]]);
+  cleanup(dir);
+}
+
+// A retired test removed in the same task as a real move is not a false alarm.
+{
+  const dir = repoWith({ 'test/old_test.dart': DART_SUB, 'test/a_test.dart': DART_ADD + DART_MUL });
+  edit(dir, {
+    'test/old_test.dart': null,
+    'test/a_test.dart': DART_ADD,
+    'test/b_test.dart': DART_MUL,
+  });
+  emptyLists(review(dir, { ...TASK, retiresTests: ['test/old_test.dart'] }));
+  cleanup(dir);
+}
+
+// A changed test that cannot be read is named as not checked, with the reason. A link to a folder
+// is the way to get one: git reports a plain folder as a deletion (Windows cannot make the link).
+if (process.platform !== 'win32') {
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD });
+  fs.rmSync(path.join(dir, 'test/a_test.dart'));
+  fs.mkdirSync(path.join(dir, 'other'));
+  fs.symlinkSync(path.join(dir, 'other'), path.join(dir, 'test/a_test.dart'));
+  git(dir, 'add', '-A');
+  const result = review(dir);
+  assert.deepEqual(result.notChecked.map((item) => item.path), ['test/a_test.dart']);
+  assert.match(result.notChecked[0].reason, /EISDIR/);
+  cleanup(dir);
+}
+
+// A HEAD that names no commit (here a blob) makes the diff fail: the review says so, and passes nothing.
+{
+  const dir = repoWith({ 'test/a_test.dart': DART_ADD + DART_SUB });
+  const blob = spawnSync('git', ['rev-parse', 'HEAD:test/a_test.dart'], { cwd: dir, encoding: 'utf8' });
+  fs.writeFileSync(path.join(dir, '.git', 'HEAD'), `${blob.stdout.trim()}\n`);
+  const result = review(dir);
+  assert.match(result.skippedReason, /Could not diff against/);
+  emptyLists(result);
+  cleanup(dir);
+}
+
+// A deleted settings file that selected tests: the review says fewer tests run, and names the file.
+{
+  const dir = repoWith({
+    'vitest.config.ts': VITEST_INCLUDE,
+    'pytest.ini': lines('[pytest]', 'testpaths = tests'),
+  });
+  edit(dir, { 'vitest.config.ts': null, 'pytest.ini': null });
+  const warnings = review(dir).warnings.map((w) => [w.path, w.kind]).sort();
+  assert.deepEqual(warnings, [['pytest.ini', 'runs_fewer'], ['vitest.config.ts', 'runs_fewer']]);
+  cleanup(dir);
+}
+
+// A deleted settings file that only narrows, or selects nothing, adds nothing.
+{
+  const dir = repoWith({
+    'vitest.config.ts': VITEST_EXCLUDE,
+    'pytest.ini': lines('[pytest]', 'addopts = -q'),
+  });
+  edit(dir, { 'vitest.config.ts': null, 'pytest.ini': null });
+  emptyLists(review(dir));
   cleanup(dir);
 }
 

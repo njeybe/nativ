@@ -325,6 +325,28 @@ const ROWS = [
 
 assert.equal(ROWS.length, 22, 'the issue lists 22 ways');
 
+// Three of the ways again, in a file whose name git would quote: the check must read the name as it is.
+const NON_ASCII_ROWS = [
+  {
+    name: 'JavaScript: test file deleted, non-ASCII name (refused today)',
+    expect: 'refused', rule: 'TEST_SUITE_DELETED', kind: 'deleted', path: 'tests/café.test.js',
+    before: { 'tests/café.test.js': JS_ADD },
+    after: { 'tests/café.test.js': null },
+  },
+  {
+    name: 'JavaScript: test.skip, non-ASCII name (refused today)',
+    expect: 'refused', rule: 'TESTS_SKIPPED', kind: 'skipped', path: 'tests/café.test.js',
+    before: { 'tests/café.test.js': JS_ADD },
+    after: { 'tests/café.test.js': JS_ADD.replace("test('adds'", "test.skip('adds'") },
+  },
+  {
+    name: 'JavaScript: assertion replaced by assert.equal(1,1), non-ASCII name',
+    expect: 'warning', kind: 'always_true', path: 'tests/café.test.js',
+    before: { 'tests/café.test.js': JS_ADD },
+    after: { 'tests/café.test.js': lines("test('adds', () => {", '  assert.equal(1,1);', '});') },
+  },
+];
+
 function git(cwd, ...args) {
   const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
   assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
@@ -384,5 +406,6 @@ function check(row) {
 }
 
 for (const row of ROWS) check(row);
+for (const row of NON_ASCII_ROWS) check(row);
 
 console.log('test-weakening-table: ok');

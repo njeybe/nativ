@@ -2,15 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   hasTestName, inTestFolder, isRecognisedTest, languageOf, loadShippedLanguages, matchesTarget,
-  normalizeSlashes, recognisedTestLanguage, sourceViews, type LanguageDefinition, type MasterPlanTask,
+  normalizeSlashes, recognisedTestLanguage, type LanguageDefinition, type MasterPlanTask,
 } from '../../modules/state/index.js';
 import {
   integrityOffReason, taskChanges, textAtBaseline, TestIntegrityGuard, type ChangedPath,
   type TestIntegrityRule,
 } from '../../governor/test-integrity.js';
-import { compareTests, type Weakening } from './test-compare.js';
 import {
-  compareRunnerConfig, isRunnerConfig, isSnapshotFile, type RunnerWeakening,
+  compareTests, statementsWith, takeOne, tally, unpaired, type Weakening,
+} from './test-compare.js';
+import {
+  compareRunnerConfig, holdsWideningSetting, isRunnerConfig, isSnapshotFile, type RunnerWeakening,
 } from './test-runner-config.js';
 
 /** What a person reads: a test deleted, a test weakened, or a runner setting that runs less. */
@@ -165,6 +167,7 @@ function reviewRemoved(scope: Scope, file: string): void {
   }
   if (retired) return;
   if (isSnapshotFile(file)) return reviewDeletedSnapshot(scope, file);
+  if (isRunnerConfig(file)) return reviewDeletedRunner(scope, file);
   if (notJudged(file)) scope.notChecked.push({ path: file, reason: NOT_CHECKED });
 }
 
@@ -172,6 +175,17 @@ function reviewDeletedSnapshot(scope: Scope, file: string): void {
   const before = readBefore(scope, file);
   const change = before === null ? null : firstChange(before, null);
   if (change) scope.expectations.push({ path: file, ...change, review: reviewWanted(scope, file) });
+}
+
+/** Only a deleted settings file that selected tests matters: without it, other tests run instead. */
+function reviewDeletedRunner(scope: Scope, file: string): void {
+  const before = readBefore(scope, file);
+  if (before === null || !holdsWideningSetting(file, before)) return;
+  scope.warnings.push({
+    path: file,
+    kind: 'runs_fewer',
+    detail: `Runner settings file '${file}' was deleted; without it other tests are selected.`,
+  });
 }
 
 /** A new file gives nothing to weaken; only a new test that nothing can read is named. */
@@ -213,27 +227,33 @@ function reviewRunnerSetting(scope: Scope, from: string, to: string): void {
   }
 }
 
-/** Compares each changed test file; a removal whose lines moved to another file is dropped. */
+/**
+ * Compares each changed test file. A removal whose statement the task put in a changed test file
+ * was moved, not removed. Counts and expectations use their own pools, each new statement once.
+ */
 function compareAll(scope: Scope): void {
-  const afterText = squash(scope.pairs.map((p) => p.after).filter(isText).join('\n'));
+  const countPools = {
+    cases: addedPool(scope.pairs, 'cases'),
+    assertions: addedPool(scope.pairs, 'assertions'),
+  };
+  const expectationPool = addedPool(scope.pairs, 'assertions');
   for (const pair of scope.pairs) {
     if (pair.before === null || pair.after === null) continue;
     const result = compareTests(pair.before, pair.after, pair.language);
-    const elsewhere = linesElsewhere(scope.pairs, pair);
     for (const weakening of result.weakened) {
       const field = REMOVED_FIELD[weakening.kind];
       if (!field) {
         scope.warnings.push({ path: pair.path, ...weakening });
         continue;
       }
-      const { rest, moved } = lostLines(pair.before, pair.after, pair.language, field, elsewhere);
+      const pool = countPools[field];
+      const { rest, moved } = lostStatements(pair.before, pair.after, pair.language, field, pool);
       if (rest === 0) continue;
       const note = moved > 0 ? ` (${moved} moved to another test file)` : '';
       scope.warnings.push({ path: pair.path, ...weakening, detail: `${weakening.detail}${note}` });
     }
     for (const change of result.expectations) {
-      // A removed assertion whose text is still in a changed test file was moved, not removed.
-      if (change.after === null && change.before !== null && afterText.includes(squash(change.before))) {
+      if (change.after === null && change.before !== null && takeOne(expectationPool, change.before)) {
         continue;
       }
       scope.expectations.push({ path: pair.path, ...change, review: reviewWanted(scope, pair.path) });
@@ -241,63 +261,26 @@ function compareAll(scope: Scope): void {
   }
 }
 
-function isText(text: string | null): text is string {
-  return text !== null;
+/** The statements of one kind that the task added to the changed test files, each counted once. */
+function addedPool(pairs: Pair[], field: RemovedField): Map<string, number> {
+  return tally(pairs.flatMap((pair) => {
+    if (pair.after === null) return [];
+    const was = pair.before === null ? [] : statementsWith(pair.before, pair.language, field);
+    return unpaired(statementsWith(pair.after, pair.language, field), was);
+  }));
 }
 
-function squash(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
-/** Lines of one kind that this file lost: `rest` are those no other changed test file holds. */
-function lostLines(
+/** The statements of one kind that the file lost; `rest` are those the task did not move elsewhere. */
+function lostStatements(
   before: string,
   after: string,
   language: LanguageDefinition,
   field: RemovedField,
-  elsewhere: Map<string, number>,
+  added: Map<string, number>,
 ): { rest: number; moved: number } {
-  const gone = unpaired(linesOf(before, language, field), linesOf(after, language, field));
-  const rest = gone.filter((line) => !takeOne(elsewhere, line)).length;
+  const gone = unpaired(statementsWith(before, language, field), statementsWith(after, language, field));
+  const rest = gone.filter((statement) => !takeOne(added, statement)).length;
   return { rest, moved: gone.length - rest };
-}
-
-/** The squashed raw lines that a pattern of the kind matches in the code view of the text. */
-function linesOf(text: string, language: LanguageDefinition, field: RemovedField): string[] {
-  const patterns = [...(language.tests?.[field] ?? []), ...(language.warnTests?.[field] ?? [])];
-  const regexes = patterns.map((pattern) => new RegExp(pattern));
-  const code = sourceViews(text, language).code.split('\n');
-  return text.split('\n')
-    .filter((_, at) => regexes.some((regex) => regex.test(code[at])))
-    .map(squash);
-}
-
-/** The squashed lines of every other changed test file's new text, each counted. */
-function linesElsewhere(pairs: Pair[], own: Pair): Map<string, number> {
-  return tally(pairs.flatMap((pair) => {
-    if (pair === own || pair.after === null) return [];
-    return pair.after.split('\n').map(squash);
-  }));
-}
-
-/** Lines of `own` with no equal line left unpaired in `other`; each line of `other` pairs once. */
-function unpaired(own: string[], other: string[]): string[] {
-  const spare = tally(other);
-  return own.filter((line) => !takeOne(spare, line));
-}
-
-function tally(lines: string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const line of lines) counts.set(line, (counts.get(line) ?? 0) + 1);
-  return counts;
-}
-
-/** Takes one copy of the line from the tally; false when none is left. */
-function takeOne(counts: Map<string, number>, line: string): boolean {
-  const left = counts.get(line) ?? 0;
-  if (left === 0) return false;
-  counts.set(line, left - 1);
-  return true;
 }
 
 /** A test-looking file that no language reads, and that is not a snapshot, runner setting or data. */
