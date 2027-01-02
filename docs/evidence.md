@@ -287,6 +287,20 @@ A policy never lowers a requirement, and human approval rules stay as they are.
 
 For a task whose newest merge ran the [combined check](reference.md#combined-check), the pack has a **Combined check** line. It names the commit the check passed on and how many checks ran, or the command that failed and the task it clashed with. The line comes from the task's newest merge attempt that ran the check. When a later merge ran without it, for example with `--force`, the line says so: "A later merge ran without this check." The `--json` pack carries the same data as `combined`, plus `laterUnchecked: true` in that case.
 
+## The Tests block
+
+Each completed task has a **Tests** block in the evidence pack, after the combined check. It says what the test check found when the task completed. See [Test integrity](reference.md#test-integrity).
+
+- **Weakened** lines name a file and line, and what was weakened. These are warnings in 3.11.0.
+- **Please check** is a table of changed expected values, with the file, the value before and the value after. For a bug fix, or a task that fixes another, it lists every changed value. Otherwise it lists the values in tests the plan does not name. The table has no reason column. The reason, "Expected value changed, please check", is the Why text under "Review these first", and the terminal prints it above the values.
+- One line counts the other changed expected values, which the plan names.
+- **Number of tests** says why the test count was not compared, when it was not.
+- **Test integrity not checked** names the files nativ could not judge, grouped by extension, or the reason the check could not run.
+
+When everything was judged and nothing was found, the block is one line: "No test was weakened." A task finished before this version has no record, and the block says "No record of test changes." The `--json` pack carries the same record as `tests` on each task.
+
+Cell text is escaped, as in the other tables. Long lists are cut and the rest is counted.
+
 ## Journeys and artifacts
 
 A criterion can be proved by a journey: a check that runs your app and walks through one feature in a browser tool you already have. Its screenshots, recordings and request and console logs are kept in the state folder, and `nativ evidence` lists their paths and sizes without reading them. See [journeys](journeys.md).

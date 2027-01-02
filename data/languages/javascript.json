@@ -24,5 +24,28 @@
       "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
       "(?<![.\\w])f(?:it|describe)\\s*\\("
     ]
+  },
+  "syntax": {
+    "lineComments": ["//"],
+    "blockComments": [["/*", "*/"]],
+    "strings": [
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" },
+      { "open": "`", "close": "`", "multiline": true, "escape": "\\" }
+    ],
+    "regexLiterals": true
+  },
+  "warnTests": {
+    "files": ["(?:^|/)__tests__/", "(?:^|/)cypress/", "(?:^|/)e2e/"],
+    "assertions": ["\\.should\\b"],
+    "cases": [],
+    "skipped": ["\\{\\s*(?:skip|todo)\\s*:\\s*true\\b", "\\bthis\\.skip\\s*\\("],
+    "focused": [],
+    "alwaysTrue": [
+      "\\bassert\\.(?:equal|strictEqual|deepEqual|deepStrictEqual)\\s*\\(\\s*([\\w.'\"]+)\\s*,\\s*\\1(?![\\w.])",
+      "\\bassert(?:\\.ok)?\\s*\\(\\s*true\\b",
+      "\\bexpect\\s*\\(\\s*([\\w.'\"]+)\\s*\\)\\s*\\.\\s*(?:toBe|toEqual|toStrictEqual)\\s*\\(\\s*\\1(?![\\w.])"
+    ],
+    "earlyReturn": ["^\\s*return;?\\s*$"]
   }
 }

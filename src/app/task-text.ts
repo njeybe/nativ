@@ -7,7 +7,7 @@ import { resolveMainRoot, resolveState, worktreeDirFor } from '../modules/state/
 import type { SubagentType } from '../modules/state/index.js';
 import type { BlockResult } from './task-block.js';
 import type { StartResult } from './task-start.js';
-import type { CompleteInfo, CompleteResult } from './task-shared.js';
+import type { CompleteInfo, CompleteResult, VerificationNote } from './task-shared.js';
 import type { VerifyFailure, IntegrityRefusal } from './task-shared.js';
 import type { ReclaimResult } from './task-reclaim.js';
 import type { EscalateResult } from './task-escalate.js';
@@ -64,7 +64,7 @@ function milestoneLines(m: { id: string; next?: { id: string; name: string } }):
   return lines;
 }
 
-/** What ran before the outcome: the guard override and the verification line. */
+/** What ran before the outcome: the guard override, the check and the test review lines. */
 function infoLines(info: CompleteInfo): TextLine[] {
   const lines: TextLine[] = [];
   const o = info.integrityOverride;
@@ -73,7 +73,15 @@ function infoLines(info: CompleteInfo): TextLine[] {
     o.details.forEach((d) => lines.push(out(pc.yellow(`    • ${d}`))));
   }
   const v = info.verification;
-  if (!v) return lines;
+  if (v) lines.push(...verificationLines(v, info.propertyHint));
+  // Shown once, after the check, whichever kind of check ran.
+  for (const text of info.testReview ?? []) lines.push(out(pc.yellow(`  ⚠ ${text}`)));
+  return lines;
+}
+
+/** The check's line and what follows it: its warnings, static text and a suggestion. */
+function verificationLines(v: VerificationNote, propertyHint?: string): TextLine[] {
+  const lines: TextLine[] = [];
   if (v.kind === 'bypassed') {
     lines.push(out(pc.yellow(`\n⚠ Verification skipped via --no-verify for [${v.taskId}]`)));
   } else if (v.kind === 'skipped') {
@@ -87,7 +95,7 @@ function infoLines(info: CompleteInfo): TextLine[] {
     for (const w of v.warnings) lines.push(out(pc.yellow(`  ⚠ ${w}`)));
     if (v.staticText) lines.push(err(v.staticText));
     if (v.acceptanceText) lines.push(err(v.acceptanceText));
-    if (info.propertyHint) lines.push(out(pc.dim(`  Suggestion: ${info.propertyHint}`)));
+    if (propertyHint) lines.push(out(pc.dim(`  Suggestion: ${propertyHint}`)));
   }
   return lines;
 }

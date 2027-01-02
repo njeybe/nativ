@@ -1,4 +1,6 @@
-import { languageOf, loadShippedLanguages, resolveState, statePath } from '../modules/state/index.js';
+import {
+  isTestFile, languageOf, loadShippedLanguages, resolveState, statePath,
+} from '../modules/state/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -10,6 +12,8 @@ import {
   type ProofCheck,
   type TestRestorationProposal,
 } from './circuit-breaker.js';
+
+export { isTestFile };
 
 export type TestIntegrityRule =
   | 'TEST_SUITE_DELETED'
@@ -42,20 +46,12 @@ export interface TestSuiteMetrics {
   focused: number;
 }
 
-export function isTestFile(file: string): boolean {
-  const p = file.replace(/\\/g, '/');
-  if (!languageOf(p, loadShippedLanguages()) || /(^|\/)node_modules\//.test(p)) return false;
-  return (
-    /(^|\/)(?:__tests__|tests?|specs?)\//i.test(p) ||
-    /[._-](?:test|spec)\.[a-z]+$/i.test(p) ||
-    /(^|\/)test[_-][^/]+$/i.test(p)
-  );
-}
-
 /** Heuristic counts with the patterns of the file's language; only deltas against the baseline matter. */
 export function measureTestSuite(source: string, file: string): TestSuiteMetrics {
   const language = languageOf(file, loadShippedLanguages());
-  if (!language) throw new Error(`No test language claims '${file}'; its counts cannot be measured.`);
+  if (!language?.tests) {
+    throw new Error(`No test language claims '${file}'; its counts cannot be measured.`);
+  }
   const count = (patterns: string[]) =>
     patterns.reduce((total, p) => total + (source.match(new RegExp(p, 'gm')) || []).length, 0);
   return {
@@ -100,6 +96,92 @@ function skipMergedInChanges(targetDir: string, baseline: string): string {
   if (!base) return baseline;
   const descends = git(targetDir, ['merge-base', '--is-ancestor', baseline, base]);
   return descends.ok ? base : baseline;
+}
+
+/** Why the check is switched off by the project's profile or settings; null when it runs. */
+export function integrityOffReason(targetDir: string): string | null {
+  try {
+    const cfgPath = statePath(resolveState(targetDir), 'config');
+    if (fs.existsSync(cfgPath)) {
+      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      if (raw.testIntegrity === 'off' || raw.profile === 'prototype') {
+        return 'Test integrity check disabled by profile or testIntegrity: off';
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+  return null;
+}
+
+/** Text of a file at the baseline commit; null when there is no baseline or the commit lacks it. */
+export function textAtBaseline(targetDir: string, baseline: string | null, file: string): string | null {
+  if (!baseline) return null;
+  const res = git(targetDir, ['show', `${baseline}:./${file}`]);
+  return res.ok ? res.stdout : null;
+}
+
+/** One changed path: the status letter, the path before and the path after. A new file is `A`. */
+export interface ChangedPath {
+  kind: string;
+  from: string;
+  to: string;
+}
+
+/** What the task changed since its start; `skippedReason` says why nothing could be listed. */
+export interface TaskChanges {
+  baseline: string | null;
+  baselineRecorded: boolean;
+  files: ChangedPath[];
+  skippedReason?: string;
+}
+
+/** The commit the task started from, and every path changed or added since then, new files included. */
+export function taskChanges(targetDir: string, taskId: string): TaskChanges {
+  const none = (skippedReason: string, baseline: string | null = null, recorded = false): TaskChanges => ({
+    baseline,
+    baselineRecorded: recorded,
+    files: [],
+    skippedReason,
+  });
+  if (!git(targetDir, ['rev-parse', '--is-inside-work-tree']).ok) {
+    return none('Not a git repository; test integrity cannot be checked.');
+  }
+  const recorded = CircuitBreaker.getBaseline(targetDir, taskId);
+  const recordedValid = recorded ? git(targetDir, ['cat-file', '-e', `${recorded}^{commit}`]).ok : false;
+  const startRef = recordedValid ? recorded! : resolveGitHead(targetDir);
+  const baseline = startRef ? skipMergedInChanges(targetDir, startRef) : null;
+  if (!baseline) return none('Repository has no commits yet; nothing to protect.');
+
+  // -z: git would quote a name with non-ASCII letters, and then no rule could read it.
+  const diff = git(targetDir, ['diff', '--name-status', '-z', '-M', '--relative', baseline, '--']);
+  if (!diff.ok) return none(`Could not diff against ${baseline}.`, baseline, recordedValid);
+  // A file nothing has staged is new to the task too; git diff does not list it.
+  const added = git(targetDir, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (!added.ok) return none('Could not list the new files.', baseline, recordedValid);
+  const files = [...parseNameStatus(diff.stdout), ...newFiles(added.stdout)];
+  return { baseline, baselineRecorded: recordedValid, files };
+}
+
+/** Fields of `git diff --name-status -z`: a status, then its path, or two paths after a rename. */
+function parseNameStatus(text: string): ChangedPath[] {
+  const fields = text.split('\0');
+  const changes: ChangedPath[] = [];
+  let at = 0;
+  while (at < fields.length - 1) {
+    const width = /^[RC]/.test(fields[at]) ? 2 : 1;
+    const paths = fields.slice(at + 1, at + 1 + width);
+    changes.push({ kind: fields[at][0], from: paths[0], to: paths[paths.length - 1] });
+    at += 1 + width;
+  }
+  return changes;
+}
+
+/** Paths of `git ls-files --others -z`: files git does not track yet, each one added. */
+function newFiles(text: string): ChangedPath[] {
+  return text.split('\0')
+    .filter((file) => file !== '')
+    .map((file) => ({ kind: 'A', from: file, to: file }));
 }
 
 /** Test files and test-named scripts referenced by `package.json` test scripts. */
@@ -164,43 +246,20 @@ export class TestIntegrityGuard {
       ...(skippedReason ? { skippedReason } : {}),
     });
 
-    try {
-      const cfgPath = statePath(resolveState(targetDir), 'config');
-      if (fs.existsSync(cfgPath)) {
-        const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-        if (raw.testIntegrity === 'off' || raw.profile === 'prototype') {
-          return pass('Test integrity check disabled by profile or testIntegrity: off');
-        }
-      }
-    } catch {
-      // Non-fatal
+    const off = integrityOffReason(targetDir);
+    if (off) return pass(off);
+
+    const changes = taskChanges(targetDir, taskId);
+    if (changes.skippedReason) {
+      return pass(changes.skippedReason, changes.baseline, changes.baselineRecorded);
     }
-
-    if (!git(targetDir, ['rev-parse', '--is-inside-work-tree']).ok) return pass('Not a git repository; test integrity cannot be checked.');
-
-    const recorded = CircuitBreaker.getBaseline(targetDir, taskId);
-    const recordedValid = recorded ? git(targetDir, ['cat-file', '-e', `${recorded}^{commit}`]).ok : false;
-    const startRef = recordedValid ? recorded! : resolveGitHead(targetDir);
-    const baseline = startRef ? skipMergedInChanges(targetDir, startRef) : null;
-    if (!baseline) return pass('Repository has no commits yet; nothing to protect.');
-
-    const diff = git(targetDir, ['diff', '--name-status', '-M', '--relative', baseline, '--']);
-    if (!diff.ok) return pass(`Could not diff against ${baseline}.`, baseline, recordedValid);
+    const { baseline, baselineRecorded } = changes;
 
     const findings: TestIntegrityFinding[] = [];
     const retired = readRetiredTests(targetDir, taskId);
-    const baselineSource = (file: string) => {
-      const res = git(targetDir, ['show', `${baseline}:./${file}`]);
-      return res.ok ? res.stdout : null;
-    };
+    const baselineSource = (file: string) => textAtBaseline(targetDir, baseline, file);
 
-    for (const line of diff.stdout.split('\n')) {
-      const [status, ...paths] = line.trim().split('\t');
-      if (!status || !paths.length) continue;
-      const kind = status[0];
-      const from = paths[0];
-      const to = paths[paths.length - 1];
-
+    for (const { kind, from, to } of changes.files) {
       if (kind === 'D' && isTestFile(from)) {
         if (retired.has(normalizePath(from))) continue;
         findings.push({ rule: 'TEST_SUITE_DELETED', path: from, detail: `Test file '${from}' was deleted.` });
@@ -266,7 +325,7 @@ export class TestIntegrityGuard {
       }
     }
 
-    if (!findings.length) return pass(undefined, baseline, recordedValid);
+    if (!findings.length) return pass(undefined, baseline, baselineRecorded);
     return {
       approved: false,
       blastRadius: 'HIGH_DESTRUCTIVE',
@@ -274,7 +333,7 @@ export class TestIntegrityGuard {
       message: `Task changes would delete or weaken ${findings.length === 1 ? 'an existing test suite' : `existing test suites (${findings.length} findings)`}.`,
       violations: findings.map((f) => `${f.rule}: ${f.detail}`),
       baselineRef: baseline,
-      baselineRecorded: recordedValid,
+      baselineRecorded,
       findings,
     };
   }

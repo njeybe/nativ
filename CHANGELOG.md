@@ -2,12 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- The test check reads weakened tests in twelve languages: Dart, Swift, Objective-C and Rust are new. It warns about a removed or commented-out test, a skip or focus marker, an always-true check and an early return, and about a test setting or command that runs fewer tests. Nothing new is refused yet; these are warnings until 4.0.0 (#126). See [Test integrity](docs/reference.md#test-integrity)
+- A changed expected value is listed for review with its old and new value when the task is a bug fix or the plan does not name that test (#126). The number of tests that ran is compared with the start of the task when it can be read (#126).
+- A task that completes shows its test warnings in the terminal and keeps a record. `nativ evidence` has a **Tests** block for each task (#126). See [Acceptance evidence](docs/evidence.md#the-tests-block)
+- A planned test removal, `--retires-tests`, works for any test path nativ recognises and for stored snapshot files (#126).
+
 ### Changed
 
 - Each language the test integrity check reads is now one JSON file in `data/languages/`, instead of code. Removed or skipped tests are still refused as before. One difference: text of another language quoted inside a JavaScript test file no longer counts as a test (#146). See [Language files](docs/languages.md)
 
 ### Fixes
 
+- A weakened test whose file name has non-ASCII letters is now refused like any other (#126).
 - Two tasks that each pass alone could break the branch when both were merged; the combined result is now checked first (#127). `nativ worktree merge`, the Studio and the queue first merge the task into a temporary checkout of the receiving branch and run the checks there. The branch moves only when they pass. A clash names the other task and sends the merging task back, and its worktree gets the combined code. A third clash blocks the task. Merges run one at a time. When the branch has not moved since the worktree was created, nothing extra runs. Such a merge takes as long as the checks it runs. Additions: a new record file, `merges.json`, and a `combined` field in `nativ evidence`. See [Combined check](docs/reference.md#combined-check)
 
 ## 3.10.1 - 2027-01-02

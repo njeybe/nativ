@@ -21,5 +21,26 @@
       "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
       "(?<![.\\w])f(?:it|describe)\\s*\\("
     ]
+  },
+  "syntax": {
+    "lineComments": ["//"],
+    "blockComments": [["/*", "*/"]],
+    "strings": [
+      { "open": "\"\"\"", "close": "\"\"\"", "multiline": true },
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" }
+    ]
+  },
+  "warnTests": {
+    "files": ["(?:Test|Tests|IT)\\.kt$", "(?:^|/)src/(?:test|androidTest)/"],
+    "assertions": ["\\bassert[A-Z]\\w*\\s*(?:<[^>\\n]*>\\s*)?[({]", "\\bshouldBe\\b"],
+    "cases": ["@Test\\b", "@ParameterizedTest\\b", "@RepeatedTest\\b", "@TestFactory\\b"],
+    "skipped": ["@Disabled\\b", "@Ignore\\b"],
+    "focused": [],
+    "alwaysTrue": [
+      "\\bassertEquals\\s*\\(\\s*([\\w.'\"]+)\\s*,\\s*\\1(?![\\w.])",
+      "\\bassertTrue\\s*\\(\\s*true\\b"
+    ],
+    "earlyReturn": ["^\\s*return;?\\s*$"]
   }
 }

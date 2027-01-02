@@ -95,7 +95,7 @@ const NODE_SUITES = [
   'hook-credential-guard', 'network-egress', 'no-secret-sinks', 'plan-command-retires',
   'plan-retires-tests-approve', 'plan-retires-tests', 'provider-api-key', 'provider-store-down', 'provider-disconnect',
   'redact-keys', 'release-config', 'review-retires-tests', 'task-start-commit',
-  'test-integrity-retire', 'store-block', 'resolve-keeps-notes', 'skip-plan-check-flag',
+  'test-integrity-retire', 'test-review-complete', 'store-block', 'resolve-keeps-notes', 'skip-plan-check-flag',
   'claude-plugins', 'skill-discover','skill-map', 'task-skills-field', 'task-next-skills', 'task-next-plugin-skills',
   'agent-frontmatter', 'doctor-providers', 'native-model-defaults', 'no-hardcoded-models',
   'queue-resume-claim', 'role-model-callers', 'role-run-env', 'role-run-provider', 'role-system-prompt',
@@ -118,14 +118,17 @@ const NODE_SUITES = [
   'known-failures', 'dev-link', 'command-records', 'command-registry', 'role-consumers',
   'hook-read-matcher', 'public-surface', 'hook-selftest', 'cli-entry', 'task-change-snapshot',
   'release-new-start',
-  'task-complete-scope', 'refactor-gate',
+  'task-complete-scope', 'refactor-gate', 'run-count',
   'command-paths', 'config-safety-hooks', 'config-safety', 'directive-delivery',
   'finding-harness-gap', 'gate-false-pass', 'golden-fixtures', 'grant-e2e', 'hook-unregistered',
   'local-agents-refresh', 'pack-proof', 'pack-schema', 'pack-linters', 'pipeline-tasks-model',
   'plan-verify-command', 'plugin-bundle', 'plugin-init-command', 'plugin-release',
   'scorecard-time-view', 'setup-no-project-files', 'setup-plugin-step', 'setup-user-deny-mirror',
   'suite-registry', 'task-next-by-id', 'task-next-empty',
-  'task-show-brief', 'test-integrity-merge', 'language-format', 'language-counts', 'timing-events', 'user-deny-mirror',
+  'task-show-brief', 'test-integrity-merge', 'language-format', 'language-counts', 'language-warn',
+  'language-comments',
+  'timing-events', 'user-deny-mirror',
+  'source-views', 'test-compare', 'runner-config', 'test-review', 'weakening-table', 'evidence-tests',
   'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',
   'init-stray-settings', 'codex-mcp', 'codex-mcp-setup', 'init-template-values',
   'update-template-values', 'held-proposals-list',
@@ -385,6 +388,10 @@ async function main() {
       name: s.name, ...suiteCommand({ name: s.name, runner: 'tsx', args: s.args }),
     })),
   ].filter((s) => !filter || s.name.includes(filter));
+  if (filter && !named.length) {
+    console.error(`No suite name contains "${filter}"; nothing was run.`);
+    process.exit(1);
+  }
   const suites = pickShard(named, shard);
   if (shard) console.log(`Shard ${shard.index}/${shard.count}: ${suites.length} suites`);
   if (shard && !suites.length) {

@@ -1,0 +1,26 @@
+{
+  "id": "objective-c",
+  "name": "Objective-C",
+  "formatVersion": 1,
+  "extensions": [".m", ".mm"],
+  "syntax": {
+    "lineComments": ["//"],
+    "blockComments": [["/*", "*/"]],
+    "strings": [
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" }
+    ]
+  },
+  "warnTests": {
+    "files": ["(?:^|/)(?:Tests|[^/]*Tests)/", "Tests\\.mm?$"],
+    "assertions": ["\\bXCTAssert\\w*\\s*\\(", "\\bXCTFail\\s*\\("],
+    "cases": ["^\\s*-\\s*\\(\\s*void\\s*\\)\\s*test(?:[A-Z0-9_]\\w*)?\\b"],
+    "skipped": ["\\bXCTSkip\\w*\\s*\\("],
+    "focused": [],
+    "alwaysTrue": [
+      "\\bXCTAssertTrue\\s*\\(\\s*(?:true|YES)\\b",
+      "\\bXCTAssertEqual\\s*\\(\\s*([\\w.'\"@]+)\\s*,\\s*\\1(?![\\w.])"
+    ],
+    "earlyReturn": ["^\\s*return;\\s*$"]
+  }
+}

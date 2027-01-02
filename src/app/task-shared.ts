@@ -165,6 +165,8 @@ export interface CompleteInfo {
   verification?: VerificationNote;
   /** Suggestion for a criterion that states a rule; shown after the acceptance lines. */
   propertyHint?: string;
+  /** Lines about the task's test changes; they warn and never fail the task. */
+  testReview?: string[];
   lateNotFound?: string;
 }
 

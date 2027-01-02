@@ -78,10 +78,17 @@ r = await capture(() => runPlanEdit('task-1', dir, { reason: 'clear', retiresTes
 assert.equal(r.code, 0, r.err);
 assert.equal(planTask(dir, 'task-1').retiresTests, undefined);
 
-// edit: a path outside tests/ is refused
+// edit: a path that is no test file is refused, and the message names it
 r = await capture(() => runPlanEdit('task-1', dir, { reason: 'bad', retiresTests: 'src/x.ts' }));
 assert.equal(r.code, 1);
-assert.match(r.err, /tests\//);
+assert.match(r.err, /src\/x\.ts cannot be retired: it is not a test file/);
+
+// edit: a test in any recognised layout is applied
+r = await capture(() => runPlanEdit('task-1', dir, {
+  reason: 'layout', retiresTests: 'spec/a_spec.rb', json: true,
+}));
+assert.equal(r.code, 0, r.err);
+assert.deepEqual(planTask(dir, 'task-1').retiresTests, ['spec/a_spec.rb']);
 
 // task add --retires-tests: a proposal, never a direct write
 const planOf = (d) => JSON.parse(fs.readFileSync(path.join(d, '.ai', 'master_plan.json'), 'utf8'));
@@ -145,6 +152,14 @@ assert.equal(json.retires.proposalId, undefined);
 assert.equal(allTasks(crowded).find((t) => t.id === json.task.id).retiresTests, undefined);
 assert.equal(listPlanChanges(crowded, { status: 'proposed' }).length, 50);
 
+// task add takes the same layouts, and the proposal names every path
+const layoutDir = makeProject();
+r = await added(layoutDir, 'layouts', { retiresTests: 'test/a.mjs, src/e.test.ts' });
+assert.equal(r.code, 0, r.err);
+assert.deepEqual(listPlanChanges(layoutDir, { status: 'proposed' })[0].change.retiresTests, [
+  'test/a.mjs', 'src/e.test.ts',
+]);
+
 // whole chain in a git repo: blocked before approval, passes after
 const git = (cwd, ...a) => assert.equal(spawnSync('git', a, { cwd, encoding: 'utf8' }).status, 0, a.join(' '));
 const repo = makeProject();
@@ -168,7 +183,7 @@ assert.equal(outcome.result, 'approved', outcome.reason);
 assert.deepEqual(allTasks(repo).find((t) => t.id === newId).retiresTests, ['tests/test-old.mjs']);
 assert.equal(TestIntegrityGuard.evaluate(repo, newId).approved, true, 'passes after approval');
 
-for (const d of [addDir, crowded, repo]) fs.rmSync(d, { recursive: true, force: true });
+for (const d of [addDir, crowded, repo, layoutDir]) fs.rmSync(d, { recursive: true, force: true });
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('--- Plan Command retiresTests Tests Passed ---');

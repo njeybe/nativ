@@ -267,7 +267,7 @@ const NAME_STEMS = [
 const EXTENSIONS = [
   '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts', '.mjsx', '.cjsx', '.mtsx', '.ctsx',
   '.py', '.go', '.rb', '.java', '.kt', '.kts', '.cs', '.csx', '.php', '.dart', '.swift', '.rs',
-  '.txt', '.PY', '.Kt',
+  '.m', '.mm', '.txt', '.PY', '.Kt',
 ];
 for (const stem of NAME_STEMS) {
   for (const extension of EXTENSIONS) {
@@ -275,7 +275,10 @@ for (const stem of NAME_STEMS) {
     assert.equal(isTestFile(file), oldIsTestFile(file), file);
   }
 }
-for (const file of ['tests/sample.dart', 'tests/sample.swift', 'tests/sample.rs']) {
+const NOT_TEST_SAMPLES = [
+  'tests/sample.dart', 'tests/sample.swift', 'tests/sample.rs', 'tests/sample.m', 'tests/sample.mm',
+];
+for (const file of NOT_TEST_SAMPLES) {
   assert.equal(isTestFile(file), false, file);
 }
 // Accepted difference: a file named only by a language ending is no longer a test file.
@@ -288,6 +291,7 @@ assert.throws(() => measureTestSuite('it("adds", () => {});', 'docs/notes.md'), 
 const CHANGED_ON_PURPOSE = new Map([
   ['src/core/test-generator.ts', ['skipped']], // quotes a Go skip call
   ['tests/test-language-format.mjs', ['skipped']], // quotes a pytest skip marker
+  ['tests/test-test-compare.mjs', ['skipped']], // quotes a pytest skip marker
 ]);
 // Holds the other languages' samples as text; the samples above check it instead.
 const SAMPLE_HOLDER = 'tests/test-language-counts.mjs';

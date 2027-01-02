@@ -1,9 +1,13 @@
 // Complete use case.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadPlan, resolveMainRoot } from '../modules/state/index.js';
+import { loadPlan, redactSecrets, resolveMainRoot } from '../modules/state/index.js';
 import { loadSettings, resolveActiveProfileSettings } from '../modules/settings/index.js';
-import { evaluateSkip } from '../modules/gate/index.js';
+import {
+  compareRunCount, evaluateSkip, resolveVerifyTimeout, reviewTests, saveTestReview,
+  testReviewLines,
+} from '../modules/gate/index.js';
+import type { TestReview } from '../modules/gate/index.js';
 import type { MasterPlan, MasterPlanTask } from '../modules/state/index.js';
 import {
   claimConflict, droppedRefusal, resolveAgentId, isSettled, settleMilestone, planStore,
@@ -147,9 +151,20 @@ export async function completeTask(input: CompleteInput): Promise<CompleteResult
 
   // Read before the start commit is cleared below; afterwards git cannot say what this task changed.
   const changes = await changesFact(targetDir, taskId);
+  const timeoutMs = resolveVerifyTimeout(targetDir, task, input.timeout).ms;
+  const keepRefused = info.integrityOverride !== undefined;
+  const review = await compareRunCount({
+    root: targetDir,
+    workDir,
+    task,
+    gate: gate.vResult,
+    timeoutMs,
+    review: reviewTests(targetDir, workDir, task, { keepRefused }),
+  });
   const done = await writeCompletion({ ...input, root: targetDir }, info, seen, agent);
   if (done.outcome) return done.outcome;
   if (done.written) emitTaskEvent(targetDir, taskId, 'complete', agent, undefined, changes);
+  if (done.written) keepTestReview(targetDir, taskId, review, info);
   // A worktree's fix is not in the main checkout yet; its merge shrinks the baseline instead.
   if (done.written && workDir === targetDir) await shrinkTaskBaseline(targetDir, task);
   CircuitBreaker.recordSuccess(targetDir, taskId);
@@ -186,6 +201,19 @@ async function changesFact(root: string, taskId: string): Promise<TaskChangesFac
   } catch {
     return undefined;
   }
+}
+
+/** Saves the task's test record and sets the lines to show; a failed save is said, not thrown. */
+function keepTestReview(root: string, taskId: string, review: TestReview, info: CompleteInfo): void {
+  const lines = testReviewLines(review, taskId);
+  try {
+    saveTestReview(root, taskId, review, new Date().toISOString());
+  } catch (err) {
+    const why = (err as Error).message;
+    const note = `Could not save the record of this task's test changes (${why}).`;
+    lines.push(redactSecrets(`${note} The task is still completed.`));
+  }
+  if (lines.length > 0) info.testReview = lines;
 }
 
 function missingCheckRefusal(task: MasterPlanTask, targetDir: string): CompleteResult | null {

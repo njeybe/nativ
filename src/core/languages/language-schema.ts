@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
 const patternList = z.array(z.string());
+const marker = z.string().min(1);
+
+const stringSyntax = z
+  .object({
+    open: marker,
+    close: marker,
+    multiline: z.boolean().optional(),
+    escape: marker.optional(),
+  })
+  .strict();
 
 export const languageSchema = z
   .object({
@@ -15,7 +25,33 @@ export const languageSchema = z
         skipped: patternList,
         focused: patternList,
       })
-      .strict(),
+      .strict()
+      .optional(),
+    syntax: z
+      .object({
+        lineComments: z.array(marker),
+        blockComments: z.array(z.tuple([marker, marker])),
+        strings: z.array(stringSyntax),
+        regexLiterals: z.boolean().optional(),
+        // Markers that open a comment only where a line starts, as Ruby's =begin does.
+        atLineStart: z.array(marker).optional(),
+        // Markers that look like a comment but are code, as PHP's #[ attribute does.
+        notComments: z.array(marker).optional(),
+      })
+      .strict()
+      .optional(),
+    warnTests: z
+      .object({
+        files: patternList,
+        assertions: patternList,
+        cases: patternList,
+        skipped: patternList,
+        focused: patternList,
+        alwaysTrue: patternList,
+        earlyReturn: patternList,
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -28,10 +64,20 @@ export function parseLanguage(raw: unknown, file: string): LanguageDefinition {
     const issues = result.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`);
     throw new Error(`Invalid language ${file}: ${issues.join('; ')}`);
   }
-  for (const [field, patterns] of Object.entries(result.data.tests)) {
-    for (const pattern of patterns) checkPattern(pattern, `tests.${field}`, file);
-  }
+  checkPatterns(result.data.tests, 'tests', file);
+  checkPatterns(result.data.warnTests, 'warnTests', file);
   return result.data;
+}
+
+function checkPatterns(
+  lists: Record<string, string[]> | undefined,
+  section: string,
+  file: string,
+): void {
+  if (!lists) return;
+  for (const [field, patterns] of Object.entries(lists)) {
+    for (const pattern of patterns) checkPattern(pattern, `${section}.${field}`, file);
+  }
 }
 
 function checkPattern(pattern: string, field: string, file: string): void {

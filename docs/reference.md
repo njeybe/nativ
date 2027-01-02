@@ -650,7 +650,7 @@ nativ task add <title> [targetDir] [options]
 | `--expected <date>` | The date the team gave, as `YYYY-MM-DD`. nativ never computes one |
 | `--milestone-outcome <name>` | Plain-words name for the new milestone. Needs `--new-milestone` |
 | `--verify-timeout <ms>` | Gate time limit for this task, 1000 to 3600000. Overrides `verify.timeoutMs` in config |
-| `--retires-tests <paths>` | Comma-separated `tests/` files this task may retire. The request is filed as a plan change for review, and the files stay protected until it is approved. A path outside `tests/` refuses the add |
+| `--retires-tests <paths>` | Comma-separated test files this task may retire, in any layout nativ recognises. The request is filed as a plan change for review, and the files stay protected until it is approved. A path that is not a test file, or that leaves the project, refuses the add |
 | `--json` | Output the created task as JSON |
 
 ```bash
@@ -824,7 +824,7 @@ To add files a task may change, use `--add-files` (at most three, project-relati
 nativ plan propose <taskId> --add-files src/lib/a.ts,src/lib/b.ts --reason "<why>"
 ```
 
-To let a task delete test files, use `--retires-tests` with paths under `tests/` (no `..`). It works on a task in progress too, where it is the only change besides notes and files:
+To let a task delete test files, use `--retires-tests` with paths to test files (no `..`, no absolute path). It works on a task in progress too, where it is the only change besides notes and files:
 
 ```bash
 nativ plan propose <taskId> --retires-tests tests/legacy/old.test.ts --reason "<why>"
@@ -975,7 +975,22 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 
 The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
 
-To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be under `tests/`. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
+The check also reads the changed test files for weaker tests. Some findings are only warnings in 3.11.0: they are shown when the task completes and recorded, but they never stop the task. Every finding in the "Refused" row below still refuses as before.
+
+When a person overrides a refusal with `--no-verify`, the record keeps the refused finding as a warning. Its Weakened line ends with "the refusal was overridden with --no-verify." A refusal with no warning kind, such as a weakened test script, is added with the guard's own detail. The terminal does not print "Will be refused from 4.0.0." for an overridden finding.
+
+Runner settings are compared too. A new settings file is read against an empty text, so only what it narrows is named. A first `jest`, `vitest` or `mocha` block in `package.json` is compared the same way. A new `package.json` as a whole is not compared. Folders every project leaves out (`node_modules`, `dist`, `build`, `coverage`) are not reported.
+
+| Result | What it covers |
+| :--- | :--- |
+| Refused (unchanged) | Deleted or moved test files, removed assertions or cases, an added `skip` or `only` marker, a test script dropped from `package.json` |
+| Warning, refused from 4.0.0 | A weakened test that the refusal above does not cover: for example an always-true check, an early return, a commented-out test, a skip or focus marker in a language the refusal does not read, a test setting that now runs fewer tests, or a drop in the number of tests that ran |
+| Review | A changed expected value, shown with its old and new value. It is marked for review when the task is a bug fix, or when the plan does not name that test. A changed value in a test the plan names is only counted |
+| Not checked | A changed test file nativ cannot judge (no language reads it), and a file that could not be read. Evidence says "Test integrity not checked", never "intact" |
+
+"Number of tests that ran" compares the passing run of the task's check with the same command at the start of the task. It runs the start copy only when the check printed a readable report and the task changed a test file, a test setting, `package.json` or a file that is not checked. A start run that fails or times out is not compared; the record says why.
+
+A planned removal, `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`, works for any path nativ recognises as a test in any of the twelve languages, and for stored snapshot files. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be recognised test or snapshot files, with no `..` and no absolute path. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
 
 The files it can judge are listed in `data/languages/`. See [Language files](languages.md).
 

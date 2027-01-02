@@ -1,5 +1,7 @@
 import fs from 'node:fs';
-import { resolveState, statePath } from '../modules/state/index.js';
+import {
+  isRecognisedTest, isSnapshotFile, resolveState, statePath,
+} from '../modules/state/index.js';
 import path from 'node:path';
 import { withFileLockSync, writeJsonAtomicSync } from './lock-manager.js';
 import { planStore } from '../modules/plan/index.js';
@@ -27,17 +29,31 @@ import type { DigestEntry } from './review-digest.js';
 
 const TESTS_PATH = /^tests\/[^/]/;
 
+/** A path that climbs with '..' or starts at a root or a drive, so it may point outside the project. */
+const leavesProject = (p: string): boolean =>
+  p.split(/[\\/]/).includes('..') || path.posix.isAbsolute(p) || path.win32.isAbsolute(p);
+
+/** Null when a path may be retired: under tests/, a test file, or a stored snapshot. */
+function retireRefusal(p: string): string | null {
+  if (leavesProject(p)) return `${p} cannot be retired: it must be a relative path inside the project.`;
+  if (TESTS_PATH.test(p) || isRecognisedTest(p) || isSnapshotFile(p)) return null;
+  return `${p} cannot be retired: it is not a test file nativ recognises.`;
+}
+
 function retiresRefusal(plan: MasterPlan, taskId: string, list: string[]): string | null {
   const task = indexPlan(plan).live.get(taskId);
   if (task && isSettled(task)) return `${taskId} is ${task.status}, so its plan can no longer change.`;
-  const bad = list.find((p) => !TESTS_PATH.test(p) || p.split('/').includes('..'));
-  return bad ? `${bad} cannot be retired: retiresTests only takes paths under tests/.` : null;
+  for (const p of list) {
+    const refusal = retireRefusal(p);
+    if (refusal) return refusal;
+  }
+  return null;
 }
 
 /** A task proposed to join the plan: everything it needs except its id, which approval picks. */
 export type TaskDraft = Omit<MasterPlanTask, 'id' | 'status' | 'claimedBy' | 'claimedAt'>;
 
-/** The base checks plus retiresTests: any live task, paths under tests/ only. */
+/** The base checks plus retiresTests: any live task, test paths only. */
 export function checkPlanChange(
   plan: MasterPlan, taskId: string, c: PlanChangeBody,
 ): string | { rewired: Rewire[] } {

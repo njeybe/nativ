@@ -54,9 +54,29 @@ try {
   assert.equal(isRefusal(proposed), false);
 
   for (const id of ['c', 'd']) assert.match(edit(id, ['tests/x.mjs']).message, /no longer change/);
-  const bads = ['src/x.ts', '../tests/x.mjs', 'tests/../src/x.ts', '/tests/x.mjs', 'C:/tests/x.mjs', 'tests/'];
-  for (const bad of bads) assert.match(edit('n', [bad]).message, /under tests\//, bad);
+  const refused = [
+    ['src/x.ts', /not a test file nativ recognises/], ['tests/', /not a test file nativ recognises/],
+    ['src/snapshot-helper.ts', /not a test file nativ recognises/],
+    ['../tests/x.mjs', /inside the project/], ['tests/../src/x.ts', /inside the project/],
+    ['/tests/x.mjs', /inside the project/], ['C:/tests/x.mjs', /inside the project/],
+  ];
+  for (const [bad, reason] of refused) {
+    const { message } = edit('n', [bad]);
+    assert.match(message, reason, bad);
+    assert.ok(message.startsWith(`${bad} cannot be retired`), bad);
+  }
   assert.equal('retiresTests' in byId('n'), false);
+  // Any recognised test layout can be retired, beside its source too.
+  const layouts = [
+    'test/a.mjs', 'spec/b_spec.rb', '__tests__/c.js', 'src/test/java/DTest.java', 'src/e.test.ts',
+    'pkg/test_f.py',
+  ];
+  assert.deepEqual(checkPlanChange(plan, 'n', { retiresTests: layouts }), { rewired: [] });
+  // A stored snapshot, golden or approved file can be named in a planned removal, and is kept.
+  const stored = ['src/__snapshots__/app.ts.snap', 'src/x.golden', 'src/login.approved.txt'];
+  assert.deepEqual(checkPlanChange(plan, 'n', { retiresTests: stored }), { rewired: [] });
+  assert.equal(isRefusal(edit('n', stored)), false);
+  assert.deepEqual(byId('n').retiresTests, stored);
   assert.match(edit('zz', ['tests/x.mjs']).message, /No task|claimed|plan/);
   const mixed = checkPlanChange(plan, 'w', { retiresTests: ['tests/w.mjs'], verifyTimeoutMs: 5000 });
   assert.match(mixed, /in progress/);

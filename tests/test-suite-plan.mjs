@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import {
   SOLO_SUITES, SOLO_WHEN_REGISTERED, parseRunnerArgs, pickShard, poolSize, suiteCommand,
 } from './helpers/suite-plan.mjs';
@@ -48,4 +50,11 @@ assert.equal(parseRunnerArgs([], { NATIV_TEST_JOBS: '2' }).jobs, 2);
 assert.throws(() => parseRunnerArgs(['--jobs', 'x'], {}), /--jobs/);
 assert.throws(() => parseRunnerArgs(['--jobs'], {}), /--jobs/);
 assert.throws(() => parseRunnerArgs(['--jobs', '0'], {}), /--jobs/);
+
+// A typo in a task's check must fail the run, not pass as 0/0 suites.
+const runner = path.join(import.meta.dirname, 'run-all.mjs');
+const noSuite = 'no-such-suite-name';
+const unmatched = spawnSync(process.execPath, [runner, noSuite], { encoding: 'utf8' });
+assert.equal(unmatched.status, 1, 'a name that matches no suite exits 1');
+assert.ok(unmatched.stderr.includes(noSuite), unmatched.stderr);
 console.log('suite-plan tests passed');
