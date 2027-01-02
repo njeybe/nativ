@@ -127,7 +127,7 @@ const NODE_SUITES = [
   'suite-registry', 'task-next-by-id', 'task-next-empty',
   'task-show-brief', 'test-integrity-merge', 'language-format', 'language-counts', 'language-warn',
   'timing-events', 'user-deny-mirror',
-  'source-views', 'test-compare',
+  'source-views', 'test-compare', 'runner-config',
   'verify-event-codes', 'worker-brief', 'suite-registry', 'suite-timing', 'run-all-state-guard',
   'init-stray-settings', 'codex-mcp', 'codex-mcp-setup', 'init-template-values',
   'update-template-values', 'held-proposals-list',

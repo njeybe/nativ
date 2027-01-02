@@ -1,0 +1,111 @@
+{
+  "configs": [
+    {
+      "files": ["**/vitest.config.*", "**/vitest.workspace.*"],
+      "narrowing": ["\\bexclude['\"]?\\s*[:=]", "\\bpassWithNoTests['\"]?\\s*[:=]"],
+      "widening": ["\\binclude(?:Source)?['\"]?\\s*[:=]"]
+    },
+    {
+      "files": ["**/jest.config.*"],
+      "narrowing": ["\\btestPathIgnorePatterns['\"]?\\s*[:=]"],
+      "widening": ["\\btestMatch['\"]?\\s*[:=]", "\\btestRegex['\"]?\\s*[:=]"]
+    },
+    {
+      "files": ["**/.mocharc*"],
+      "narrowing": ["\\b(?:exclude|ignore|grep)['\"]?\\s*[:=]"],
+      "widening": ["\\bspec['\"]?\\s*[:=]"]
+    },
+    {
+      "files": ["**/playwright.config.*"],
+      "narrowing": ["\\b(?:testIgnore|grep|grepInvert)['\"]?\\s*[:=]"],
+      "widening": ["\\btestMatch['\"]?\\s*[:=]"]
+    },
+    {
+      "files": ["**/cypress.config.*", "**/cypress.json"],
+      "narrowing": ["\\bexcludeSpecPattern['\"]?\\s*[:=]"],
+      "widening": ["\\bspecPattern['\"]?\\s*[:=]"]
+    },
+    {
+      "files": ["**/karma.conf.*", "**/karma.config.*"],
+      "narrowing": ["\\bexclude['\"]?\\s*[:=]"],
+      "widening": ["\\bfiles['\"]?\\s*[:=]"]
+    },
+    {
+      "files": ["**/pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml"],
+      "narrowing": [
+        "--(?:ignore|deselect)(?![\\w-])",
+        "(?:^|[\\s\"'])-[km](?![\\w-])",
+        "\\bnorecursedirs\\s*="
+      ],
+      "widening": ["\\btestpaths\\s*=", "\\bpython_files\\s*="]
+    },
+    {
+      "files": ["**/conftest.py"],
+      "narrowing": ["\\bcollect_ignore(?:_glob)?\\s*\\+?="],
+      "widening": []
+    },
+    {
+      "files": ["**/dart_test.yaml"],
+      "narrowing": ["\\b(?:skip|exclude_tags)['\"]?\\s*:"],
+      "widening": ["\\bfilename['\"]?\\s*:"]
+    },
+    {
+      "files": ["**/phpunit.xml", "**/phpunit.xml.dist"],
+      "narrowing": ["<exclude>"],
+      "widening": ["<(?:directory|file)\\b"]
+    },
+    {
+      "files": ["**/build.gradle", "**/build.gradle.kts"],
+      "narrowing": [
+        "\\b(?:in|ex)cludeTestsMatching\\b",
+        "\\b(?:in|ex)cludeCategories\\b",
+        "\\bexclude\\s*\\(?\\s*['\"]",
+        "\\benabled\\s*=\\s*false\\b"
+      ],
+      "widening": ["\\binclude\\s*\\(?\\s*['\"]"]
+    },
+    {
+      "files": ["**/pom.xml"],
+      "narrowing": ["<skipTests>\\s*true", "<excludes?>"],
+      "widening": ["<includes?>"]
+    },
+    {
+      "files": ["**/Cargo.toml"],
+      "narrowing": ["\\b(?:doc)?test\\s*=\\s*false\\b"],
+      "widening": []
+    },
+    {
+      "files": ["**/.rspec"],
+      "narrowing": ["--(?:exclude-pattern|tag|example|only-failures|next-failure)(?![\\w-])"],
+      "widening": ["--pattern(?![\\w-])"]
+    },
+    {
+      "files": ["**/*.runsettings"],
+      "narrowing": ["<TestCaseFilter>"],
+      "widening": []
+    },
+    {
+      "files": ["**/*.xctestplan"],
+      "narrowing": ["\"(?:skippedTests|selectedTests)\"\\s*:", "\"enabled\"\\s*:\\s*false\\b"],
+      "widening": []
+    },
+    {
+      "files": ["**/package.json"],
+      "narrowing": [
+        "--(?:ignore|deselect|exclude|grep|testNamePattern|testPathIgnorePatterns|passWithNoTests)(?![\\w-])",
+        "(?:^|[\\s\"'])-[km](?![\\w-])",
+        "(?:^|\\s)-t(?:\\s|=)"
+      ],
+      "widening": ["--(?:testMatch|pattern)(?![\\w-])"]
+    }
+  ],
+  "snapshots": [
+    "**/*.snap",
+    "**/*.ambr",
+    "**/__snapshots__/**",
+    "**/*.golden",
+    "**/goldens/**",
+    "**/*.approved.*",
+    "**/*.verified.*"
+  ]
+}

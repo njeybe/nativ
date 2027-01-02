@@ -12,6 +12,7 @@ export * from '../../core/verifier/skip-policy.js';
 export * from '../../core/verifier/static-checks.js';
 export * from '../../core/verifier/task-verifier.js';
 export * from '../../core/verifier/test-compare.js';
+export * from '../../core/verifier/test-runner-config.js';
 export * from '../../core/verifier/types.js';
 export * from '../../core/verifier/verify-env.js';
 export * from '../../core/checks/docs-check.js';

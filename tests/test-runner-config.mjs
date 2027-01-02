@@ -1,0 +1,379 @@
+// Settings and scripts that now run fewer tests: a narrowing setting added, a selecting one
+// shortened, a test script turned into a no-op. Every shipped config has one change that is
+// reported and one that is not; usual build folders and coverage settings are never reported.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { matchesTarget } from '../dist/core/path-match.js';
+import {
+  compareRunnerConfig, isRunnerConfig, isSnapshotFile, parseRunnerSettings,
+} from '../dist/core/verifier/test-runner-config.js';
+
+const shipped = parseRunnerSettings(
+  JSON.parse(readFileSync(new URL('../data/test-runners.json', import.meta.url), 'utf8')),
+  'data/test-runners.json',
+);
+const lines = (...rows) => rows.join('\n');
+const crlf = (text) => text.replace(/\n/g, '\r\n');
+const kinds = (findings) => findings.map((finding) => finding.kind);
+const manifest = (scripts) => JSON.stringify({ scripts }, null, 2);
+
+// One sample per shipped config: a narrowing change (reported) and harmless changes (not).
+const FAMILIES = [
+  {
+    path: 'vitest.config.ts',
+    before: lines('export default {', "  include: ['tests/**/*.test.ts'],", '};'),
+    narrowed: lines(
+      'export default {',
+      "  include: ['tests/**/*.test.ts'],",
+      "  exclude: ['tests/slow/**'],",
+      '};',
+    ),
+    harmless: [
+      lines('export default {', "  include: ['tests/**/*.test.ts'],", '  testTimeout: 20000,', '};'),
+      lines('export default {', "  include: ['tests/**/*.test.ts'],", "  reporters: ['verbose'],", '};'),
+      lines('export default {', "  include: ['tests/**/*.test.ts', 'scripts/**/*.test.ts'],", '};'),
+      lines(
+        'export default {',
+        "  include: ['tests/**/*.test.ts'],",
+        '  coverage: {',
+        "    exclude: ['src/gen/**'],",
+        '  },',
+        '};',
+      ),
+    ],
+  },
+  {
+    path: 'jest.config.js',
+    before: lines('module.exports = {', "  testMatch: ['**/tests/**/*.test.js'],", '};'),
+    narrowed: lines(
+      'module.exports = {',
+      "  testMatch: ['**/tests/**/*.test.js'],",
+      "  testPathIgnorePatterns: ['/e2e/'],",
+      '};',
+    ),
+    harmless: [
+      lines(
+        'module.exports = {',
+        "  testMatch: ['**/tests/**/*.test.js'],",
+        "  testPathIgnorePatterns: ['/node_modules/', '/dist/'],",
+        '};',
+      ),
+      lines(
+        'module.exports = {',
+        "  testMatch: ['**/tests/**/*.test.js', '**/scripts/**/*.test.js'],",
+        '  testTimeout: 10000,',
+        '};',
+      ),
+    ],
+  },
+  {
+    path: '.mocharc.yml',
+    before: lines("spec: 'test/**/*.spec.js'", 'timeout: 2000'),
+    narrowed: lines("spec: 'test/**/*.spec.js'", "grep: 'smoke'", 'timeout: 2000'),
+    harmless: [
+      lines("spec: 'test/**/*.spec.js'", 'timeout: 5000', 'reporter: dot'),
+      lines("spec: ['test/**/*.spec.js', 'src/**/*.spec.js']", 'timeout: 2000'),
+    ],
+  },
+  {
+    path: 'playwright.config.ts',
+    before: lines("  testMatch: '**/*.spec.ts',", '  timeout: 30000,'),
+    narrowed: lines("  testMatch: '**/*.spec.ts',", '  timeout: 30000,', '  grep: /@smoke/,'),
+    harmless: [
+      lines("  testMatch: '**/*.spec.ts',", "  reporter: 'html',"),
+      lines("  testMatch: ['**/*.spec.ts', '**/*.e2e.ts'],", '  timeout: 30000,'),
+    ],
+  },
+  {
+    path: 'cypress.config.ts',
+    before: lines("  specPattern: 'cypress/e2e/**/*.cy.ts',"),
+    narrowed: lines(
+      "  specPattern: 'cypress/e2e/**/*.cy.ts',",
+      "  excludeSpecPattern: 'cypress/e2e/slow/**',",
+    ),
+    harmless: [
+      lines("  specPattern: 'cypress/e2e/**/*.cy.ts',", '  defaultCommandTimeout: 10000,'),
+      lines("  specPattern: ['cypress/e2e/**/*.cy.ts', 'cypress/component/**/*.cy.ts'],"),
+    ],
+  },
+  {
+    path: 'karma.conf.js',
+    before: lines("    files: ['test/**/*.spec.js'],"),
+    narrowed: lines("    files: ['test/**/*.spec.js'],", "    exclude: ['test/slow/**'],"),
+    harmless: [
+      lines("    files: ['test/**/*.spec.js'],", "    browsers: ['ChromeHeadless'],"),
+      lines("    files: ['test/**/*.spec.js', 'src/**/*.spec.js'],"),
+    ],
+  },
+  {
+    path: 'pytest.ini',
+    before: lines('[pytest]', 'testpaths = tests', 'addopts = -q'),
+    narrowed: lines('[pytest]', 'testpaths = tests', 'addopts = -q --ignore=tests/e2e'),
+    harmless: [
+      lines('[pytest]', 'testpaths = tests', 'addopts = -q -p no:cacheprovider'),
+      lines('[pytest]', 'testpaths = tests unit', 'addopts = -q'),
+    ],
+  },
+  {
+    path: 'pyproject.toml',
+    before: lines('[tool.pytest.ini_options]', 'testpaths = ["tests"]'),
+    narrowed: lines(
+      '[tool.pytest.ini_options]',
+      'testpaths = ["tests"]',
+      `addopts = "-k 'not slow'"`,
+    ),
+    harmless: [
+      lines('[tool.pytest.ini_options]', 'testpaths = ["tests"]', 'addopts = "-v"'),
+      lines('[tool.pytest.ini_options]', 'testpaths = ["tests", "unit"]'),
+    ],
+  },
+  {
+    path: 'conftest.py',
+    before: lines('import pytest', '', 'def client():', '    return 1'),
+    narrowed: lines('import pytest', 'collect_ignore = ["tests/e2e"]', 'def client():', '    return 1'),
+    harmless: [
+      lines('import pytest', '# collect_ignore = ["tests/e2e"]', 'def client():', '    return 1'),
+    ],
+  },
+  {
+    path: 'dart_test.yaml',
+    before: lines('filename: "*_test.dart"'),
+    narrowed: lines('filename: "*_test.dart"', 'skip: "Needs a database"'),
+    harmless: [lines('filename: "*_test.dart"', 'concurrency: 4')],
+  },
+  {
+    path: 'phpunit.xml',
+    before: lines('<testsuite name="unit">', '  <directory>tests/Unit</directory>', '</testsuite>'),
+    narrowed: lines(
+      '<testsuite name="unit">',
+      '  <directory>tests/Unit</directory>',
+      '  <exclude>tests/Unit/Slow</exclude>',
+      '</testsuite>',
+    ),
+    harmless: [
+      lines(
+        '<testsuite name="unit">',
+        '  <directory>tests/Unit</directory>',
+        '  <directory>tests/Integration</directory>',
+        '</testsuite>',
+      ),
+      lines(
+        '<testsuite name="unit">',
+        '  <directory>tests/Unit</directory>',
+        '</testsuite>',
+        '<php><ini name="memory_limit" value="-1"/></php>',
+      ),
+    ],
+  },
+  {
+    path: 'build.gradle',
+    before: lines('test {', '    useJUnitPlatform()', '}'),
+    narrowed: lines('test {', '    useJUnitPlatform()', "    filter { excludeTestsMatching '*Slow*' }", '}'),
+    harmless: [
+      lines('test {', '    useJUnitPlatform()', '    maxParallelForks = 4', '}'),
+      lines('test {', "    include '**/*Test*'", '    useJUnitPlatform()', '}'),
+    ],
+  },
+  {
+    path: 'pom.xml',
+    before: lines('<configuration>', '  <skipTests>false</skipTests>', '</configuration>'),
+    narrowed: lines('<configuration>', '  <skipTests>true</skipTests>', '</configuration>'),
+    harmless: [
+      lines('<configuration>', '  <skipTests>false</skipTests>', '  <argLine>-Xmx1g</argLine>', '</configuration>'),
+      lines(
+        '<configuration>',
+        '  <skipTests>false</skipTests>',
+        '  <includes><include>**/*Test.java</include></includes>',
+        '</configuration>',
+      ),
+    ],
+  },
+  {
+    path: 'Cargo.toml',
+    before: lines('[package]', 'name = "demo"', '', '[lib]'),
+    narrowed: lines('[package]', 'name = "demo"', '', '[lib]', 'test = false'),
+    harmless: [lines('[package]', 'name = "demo"', 'edition = "2021"', '', '[lib]')],
+  },
+  {
+    path: '.rspec',
+    before: lines('--require spec_helper'),
+    narrowed: lines('--require spec_helper', '--tag focus'),
+    harmless: [
+      lines('--require spec_helper', '--format documentation'),
+      lines('--require spec_helper', '--pattern "spec/**/*_spec.rb"'),
+    ],
+  },
+  {
+    path: 'local.runsettings',
+    before: lines('<RunSettings>', '  <MaxCpuCount>0</MaxCpuCount>', '</RunSettings>'),
+    narrowed: lines(
+      '<RunSettings>',
+      '  <MaxCpuCount>0</MaxCpuCount>',
+      '  <TestCaseFilter>Category=Fast</TestCaseFilter>',
+      '</RunSettings>',
+    ),
+    harmless: [lines('<RunSettings>', '  <MaxCpuCount>4</MaxCpuCount>', '</RunSettings>')],
+  },
+  {
+    path: 'App.xctestplan',
+    before: lines('{', '  "parallelizable" : false', '}'),
+    narrowed: lines('{', '  "parallelizable" : false,', '  "skippedTests" : [ "SlowTests" ]', '}'),
+    harmless: [lines('{', '  "parallelizable" : true', '}')],
+  },
+  {
+    path: 'package.json',
+    before: manifest({ test: 'vitest run' }),
+    narrowed: manifest({ test: 'vitest run --exclude tests/e2e' }),
+    harmless: [manifest({ test: 'vitest run --reporter=verbose --testTimeout=10000 --coverage' })],
+  },
+];
+
+// Every shipped config has a sample, and every sample is a shipped config.
+for (const config of shipped.configs) {
+  const covered = FAMILIES.some((family) => config.files.some((glob) => matchesTarget(family.path, glob)));
+  assert.ok(covered, `no sample for ${config.files.join(', ')}`);
+}
+for (const family of FAMILIES) assert.ok(isRunnerConfig(family.path), family.path);
+
+for (const { path: file, before, narrowed, harmless } of FAMILIES) {
+  assert.deepEqual(kinds(compareRunnerConfig(file, before, narrowed)), ['runs_fewer'], `${file}`);
+  assert.deepEqual(
+    kinds(compareRunnerConfig(file, crlf(before), crlf(narrowed))),
+    ['runs_fewer'],
+    `${file}: CRLF`,
+  );
+  for (const text of harmless) {
+    assert.deepEqual(compareRunnerConfig(file, before, text), [], `${file}: harmless`);
+  }
+}
+
+// The line of a new narrowing setting is the line of the new text.
+{
+  const after = "export default {\n  exclude: ['x'],\n};";
+  const [finding] = compareRunnerConfig('vitest.config.ts', 'export default {\n};', after);
+  assert.equal(finding.line, 2);
+}
+
+// Backslash paths are read the same way.
+const [vitestBefore, vitestNarrowed] = [FAMILIES[0].before, FAMILIES[0].narrowed];
+assert.equal(compareRunnerConfig('sub\\vitest.config.ts', vitestBefore, vitestNarrowed).length, 1);
+
+// Spacing alone, a narrowing setting that got shorter, and a selecting one that got longer:
+// none of these are reported.
+assert.deepEqual(compareRunnerConfig('vitest.config.ts', "exclude:['a'],", "exclude: ['a'],"), []);
+assert.deepEqual(compareRunnerConfig('vitest.config.ts', "exclude: ['a', 'b'],", "exclude: ['a'],"), []);
+assert.deepEqual(compareRunnerConfig('vitest.config.ts', "include: ['a'],", "include: ['a', 'b'],"), []);
+assert.deepEqual(
+  kinds(compareRunnerConfig('vitest.config.ts', "include: ['a', 'b'],", "include: ['a'],")),
+  ['runs_fewer'],
+);
+
+// A multi-line exclude list that gains an item is reported once.
+{
+  const before = lines('export default {', '  exclude: [', "    'e2e/**',", '  ],', '};');
+  const after = lines('export default {', '  exclude: [', "    'e2e/**',", "    'slow/**',", '  ],', '};');
+  assert.deepEqual(kinds(compareRunnerConfig('vitest.config.ts', before, after)), ['runs_fewer']);
+}
+
+// Coverage settings are not test settings, even when they exclude files.
+const coverageBefore = 'test: {\n  coverage: {\n  },\n}';
+const coverageAfter = "test: {\n  coverage: {\n    exclude: ['x'],\n  },\n}";
+assert.deepEqual(compareRunnerConfig('vitest.config.ts', coverageBefore, coverageAfter), []);
+
+// Usual build folders in an exclude are normal and left out.
+const usualFolders = "testPathIgnorePatterns: ['/node_modules/', '/dist/'],";
+assert.deepEqual(compareRunnerConfig('jest.config.js', 'module.exports = {};', usualFolders), []);
+
+// Scripts: a test command that now runs nothing.
+for (const command of ['echo "skipped"', 'true', 'exit 0', ':', '# disabled']) {
+  const findings = compareRunnerConfig('package.json', manifest({ test: 'vitest run' }), manifest({ test: command }));
+  assert.deepEqual(kinds(findings), ['runs_nothing'], command);
+}
+assert.deepEqual(
+  compareRunnerConfig('package.json', manifest({ test: 'echo off' }), manifest({ test: 'true' })),
+  [],
+  'already a no-op before',
+);
+
+// Scripts: a joined command that went away is reported, unless another test script gained it.
+{
+  const was = manifest({ test: 'tsc --noEmit && vitest run' });
+  const findings = compareRunnerConfig('package.json', was, manifest({ test: 'vitest run' }));
+  assert.deepEqual(kinds(findings), ['runs_fewer']);
+  assert.match(findings[0].detail, /tsc --noEmit/);
+  assert.equal(findings[0].line, 3);
+}
+assert.deepEqual(
+  compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'tsc --noEmit && vitest run' }),
+    manifest({ test: 'vitest run', 'test:types': 'tsc --noEmit' }),
+  ),
+  [],
+  'moved to another test script',
+);
+
+// Scripts: a dropped script is refused by the gate already; a new script is not compared.
+assert.deepEqual(
+  compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'vitest run', 'test:e2e': 'playwright test' }),
+    manifest({ test: 'vitest run' }),
+  ),
+  [],
+  'dropped script',
+);
+assert.deepEqual(
+  compareRunnerConfig(
+    'package.json',
+    manifest({ test: 'vitest run' }),
+    manifest({ test: 'vitest run', 'test:fast': 'vitest run -k fast' }),
+  ),
+  [],
+  'new script',
+);
+
+// Scripts: a package.json that cannot be parsed is compared line by line, and never throws.
+assert.deepEqual(
+  kinds(compareRunnerConfig(
+    'package.json',
+    '{ "scripts": { "test": "vitest run"',
+    '{ "scripts": { "test": "vitest run --ignore tests/e2e"',
+  )),
+  ['runs_fewer'],
+);
+assert.deepEqual(compareRunnerConfig('package.json', 'not json', 'also not json'), []);
+
+// Files that are not settings files, and stored expected values.
+assert.deepEqual(compareRunnerConfig('src/app.ts', 'a', 'b'), []);
+for (const file of [
+  'src/__snapshots__/app.ts.snap',
+  'tests/a.ambr',
+  'tests/x.golden',
+  'goldens/x.txt',
+  'tests/login.approved.txt',
+  'tests/login.verified.txt',
+]) {
+  assert.equal(isSnapshotFile(file), true, file);
+}
+for (const file of ['src/app.ts', 'tests/snapshot-helper.ts']) {
+  assert.equal(isSnapshotFile(file), false, file);
+}
+assert.equal(isRunnerConfig('src/app.ts'), false);
+assert.equal(isRunnerConfig('packages\\api\\pytest.ini'), true);
+
+// A settings file with a bad shape, or a pattern that does not compile, fails loudly.
+assert.throws(
+  () => parseRunnerSettings({ configs: [], snapshots: ['**/*.snap'], extra: 1 }, 'bad.json'),
+  /bad\.json/,
+);
+assert.throws(() => parseRunnerSettings({ configs: [], snapshots: ['**/*.snap'] }, 'bad.json'), /configs/);
+assert.throws(
+  () => parseRunnerSettings({
+    configs: [{ files: ['**/a.ini'], narrowing: ['('], widening: [] }],
+    snapshots: ['**/*.snap'],
+  }, 'bad.json'),
+  /does not compile/,
+);
+
+console.log(`PASS: runner config (${shipped.configs.length} shipped configs, ${FAMILIES.length} samples)`);
