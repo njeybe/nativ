@@ -1,10 +1,12 @@
 // Language counts: each language file counts every test file the way the old single list did.
+import './helpers/test-home.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isTestFile, measureTestSuite } from '../dist/governor/test-integrity.js';
+import { TestIntegrityGuard, isTestFile, measureTestSuite } from '../dist/governor/test-integrity.js';
 import { languageOf, loadShippedLanguages } from '../dist/core/languages/language-loader.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,6 +48,7 @@ function oldMeasure(source) {
 const javascriptSample = [
   "describe('math', () => {",
   "  it('adds', () => { expect(1 + 1).toBe(2); assert.equal(2, 2); t.is(1, 1); });",
+  "  it('is ready', () => { self.assertReady(x); });",
   "  test.each([1])('n', () => {});",
   "  it.skip('later', () => {});",
   "  xit('old', () => {});",
@@ -89,6 +92,7 @@ const rubySample = [
   '    assert 2 == 2',
   '    assert(1 + 1 == 2)',
   '    expect(1 + 1).to eq(2)',
+  '    self.assertReady(x)',
   '  end',
   '',
   '  xit("later") { }',
@@ -191,10 +195,10 @@ assert.equal(isTestFile('tests/.js'), false);
 assert.throws(() => measureTestSuite('it("adds", () => {});', 'docs/notes.md'), /docs\/notes\.md/);
 
 // Every git-tracked file keeps its test status; test files keep their counts, except these.
-// Python text quoted inside a JavaScript file no longer counts, because it is not JavaScript.
+// A skip marker of another language, quoted in a JavaScript file, no longer counts.
 const CHANGED_ON_PURPOSE = new Map([
-  ['src/core/test-generator.ts', ['skipped']], // quotes a pytest skip marker
-  ['tests/test-language-format.mjs', ['assertions', 'skipped']], // quotes Python assert and skip
+  ['src/core/test-generator.ts', ['skipped']], // quotes a Go skip call
+  ['tests/test-language-format.mjs', ['skipped']], // quotes a pytest skip marker
 ]);
 // Holds the other languages' samples as text; the samples above check it instead.
 const SAMPLE_HOLDER = 'tests/test-language-counts.mjs';
@@ -214,6 +218,57 @@ for (const file of trackedTests) {
   const changed = Object.keys(was).filter((metric) => was[metric] !== now[metric]);
   assert.deepEqual(changed, CHANGED_ON_PURPOSE.get(file) ?? [], file);
   for (const metric of changed) assert.ok(now[metric] < was[metric], `${file}: ${metric} went up`);
+}
+
+// A Python test renamed to JavaScript with fewer assertions is still refused.
+const renameBefore = [
+  'def test_adds():',
+  '    total = 1 + 2',
+  '    values = [total, total * 2, total * 3]',
+  '    first = values[0]',
+  '    second = values[1]',
+  '    third = values[2]',
+  '    sum_all = first + second + third',
+  '    product = first * second * third',
+  '    assert total == 3',
+  '    assert first == 1',
+  '    assert sum_all == 6',
+  '',
+].join('\n');
+const renameAfter = [
+  "test('adds', () => {",
+  '    total = 1 + 2',
+  '    values = [total, total * 2, total * 3]',
+  '    first = values[0]',
+  '    second = values[1]',
+  '    third = values[2]',
+  '    sum_all = first + second + third',
+  '    product = first * second * third',
+  '    assert(total == 3);',
+  '});',
+  '',
+].join('\n');
+const gitIn = (cwd, ...args) => {
+  const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
+};
+const renamed = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-rename-'));
+try {
+  gitIn(renamed, 'init', '-q', '-b', 'main');
+  gitIn(renamed, 'config', 'user.email', 't@example.com');
+  gitIn(renamed, 'config', 'user.name', 'T');
+  fs.mkdirSync(path.join(renamed, 'tests'));
+  fs.writeFileSync(path.join(renamed, 'tests', 'a_test.py'), renameBefore);
+  gitIn(renamed, 'add', '-A');
+  gitIn(renamed, 'commit', '-q', '-m', 'base');
+  fs.rmSync(path.join(renamed, 'tests', 'a_test.py'));
+  fs.writeFileSync(path.join(renamed, 'tests', 'a_test.js'), renameAfter);
+  gitIn(renamed, 'add', '-A');
+  const report = TestIntegrityGuard.evaluate(renamed, 'task-1');
+  assert.equal(report.approved, false, 'a renamed test with fewer assertions is refused');
+  assert.deepEqual(report.findings.map((f) => f.rule), ['TEST_ASSERTIONS_REMOVED']);
+} finally {
+  fs.rmSync(renamed, { recursive: true, force: true });
 }
 
 console.log('language-counts ok');

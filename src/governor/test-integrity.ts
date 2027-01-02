@@ -224,8 +224,9 @@ export class TestIntegrityGuard {
           findings.push({ rule: 'TEST_SUITE_DELETED', path: to, detail: `Test file '${to}' can no longer be read.` });
           continue;
         }
-        // Both sides use the new file's language, so a rename compares like with like.
-        const was = measureTestSuite(before, to);
+        // Old text counts in its own language when it was a test, so a rename cannot hide removals.
+        const beforeFile = isTestFile(from) ? from : to;
+        const was = measureTestSuite(before, beforeFile);
         const now = measureTestSuite(after, to);
         if (now.assertions < was.assertions) {
           findings.push({ rule: 'TEST_ASSERTIONS_REMOVED', path: to, detail: `'${to}' went from ${was.assertions} to ${now.assertions} assertions.` });
