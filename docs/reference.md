@@ -650,7 +650,7 @@ nativ task add <title> [targetDir] [options]
 | `--expected <date>` | The date the team gave, as `YYYY-MM-DD`. nativ never computes one |
 | `--milestone-outcome <name>` | Plain-words name for the new milestone. Needs `--new-milestone` |
 | `--verify-timeout <ms>` | Gate time limit for this task, 1000 to 3600000. Overrides `verify.timeoutMs` in config |
-| `--retires-tests <paths>` | Comma-separated `tests/` files this task may retire. The request is filed as a plan change for review, and the files stay protected until it is approved. A path outside `tests/` refuses the add |
+| `--retires-tests <paths>` | Comma-separated test files this task may retire, in any layout nativ recognises. The request is filed as a plan change for review, and the files stay protected until it is approved. A path that is not a test file, or that leaves the project, refuses the add |
 | `--json` | Output the created task as JSON |
 
 ```bash
@@ -824,7 +824,7 @@ To add files a task may change, use `--add-files` (at most three, project-relati
 nativ plan propose <taskId> --add-files src/lib/a.ts,src/lib/b.ts --reason "<why>"
 ```
 
-To let a task delete test files, use `--retires-tests` with paths under `tests/` (no `..`). It works on a task in progress too, where it is the only change besides notes and files:
+To let a task delete test files, use `--retires-tests` with paths to test files (no `..`, no absolute path). It works on a task in progress too, where it is the only change besides notes and files:
 
 ```bash
 nativ plan propose <taskId> --retires-tests tests/legacy/old.test.ts --reason "<why>"
@@ -975,7 +975,7 @@ nativ checks try <pack>:<check> [targetDir] [--files <list>]
 
 The gatekeeper compares the task's diff with the baseline recorded when the task started (HEAD when none was recorded). It refuses a change that deletes a test file, moves one out of the suite, removes assertions or cases, adds a `skip` or `only` marker, or drops a test file from the `package.json` test scripts. An approved release of a blocked task does not move this baseline: it stays the commit from the task's first start, so a test deleted before the block is still caught.
 
-To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be under `tests/`. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
+To retire test files on purpose, file a request with `nativ task add --retires-tests <paths>` or `nativ plan propose <taskId> --retires-tests <paths>`. The review decides it, or you do with `nativ plan approve <id>`; `nativ digest undo <id>` reverts an approval the review made. Until it is approved, deleting those files still fails the check. Paths must be test files nativ recognises (anything under `tests/` counts), with no `..` and no absolute path. `"testIntegrity": "off"` in `.nativ/config.json` turns the check off, and the `prototype` profile does too.
 
 The files it can judge are listed in `data/languages/`. See [Language files](languages.md).
 

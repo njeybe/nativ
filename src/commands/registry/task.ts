@@ -144,7 +144,7 @@ export const TASK_RECORDS: CommandRecord[] = [
       },
       {
         flags: '--retires-tests <paths>',
-        help: 'Comma-separated tests/ files to retire; filed as a plan change, '
+        help: 'Comma-separated test files to retire; filed as a plan change, '
           + 'so deleting them stays blocked until approved',
       },
       {

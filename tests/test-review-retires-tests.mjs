@@ -26,6 +26,8 @@ const change = (taskId, c) => ({
 const run = (r) => runHardRules(root, plan, r);
 
 assert.equal(run(change('task-1', { retiresTests: ['tests/old.mjs'] })).result, 'review');
+assert.equal(run(change('task-1', { retiresTests: ['test/old.mjs'] })).result, 'review');
+assert.equal(run(change('task-1', { retiresTests: ['../old.test.mjs'] })).rule, 'H3');
 const bad = run(change('task-1', { retiresTests: ['src/old.mjs'] }));
 assert.equal(bad.rule, 'H3');
 assert.equal(bad.result, 'reject');

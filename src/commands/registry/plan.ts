@@ -51,7 +51,7 @@ const REMOVE_DEPS: OptionSpec = { flags: '--remove-deps <ids>', help: 'Comma-sep
 const ADD_FILES: OptionSpec = { flags: '--add-files <paths>', help: 'Comma-separated target files to add' };
 const RETIRES: OptionSpec = {
   flags: '--retires-tests <paths>',
-  help: 'Comma-separated tests/ files the task may delete ("" clears)',
+  help: 'Comma-separated test files the task may delete ("" clears)',
 };
 const SKILLS: OptionSpec = {
   flags: '--skills <names>', help: 'Replace the comma-separated skill names (empty clears)',

@@ -12,24 +12,24 @@ function git(cwd, ...args) {
   assert.equal(res.status, 0, `git ${args.join(' ')}: ${res.stderr}`);
 }
 
-function makeRepo(retiresTests) {
+function makeRepo(retiresTests, folder = 'tests') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nativ-retire-'));
   git(dir, 'init', '-q');
   git(dir, 'config', 'user.email', 't@example.com');
   git(dir, 'config', 'user.name', 'T');
-  fs.mkdirSync(path.join(dir, 'tests'));
+  fs.mkdirSync(path.join(dir, folder));
   fs.mkdirSync(path.join(dir, '.ai'));
-  for (const name of ['old', 'keep']) fs.writeFileSync(path.join(dir, 'tests', `test-${name}.mjs`), SUITE);
+  for (const name of ['old', 'keep']) fs.writeFileSync(path.join(dir, folder, `test-${name}.mjs`), SUITE);
   const task = { id: 'task-1', ...(retiresTests ? { retiresTests } : {}) };
   const plan = { milestones: [{ id: 'm1', tasks: [task] }] };
   fs.writeFileSync(path.join(dir, '.ai', 'master_plan.json'), JSON.stringify(plan));
-  git(dir, 'add', 'tests');
+  git(dir, 'add', folder);
   git(dir, 'commit', '-q', '-m', 'base');
   return dir;
 }
 
 const run = (dir) => TestIntegrityGuard.evaluate(dir, 'task-1');
-const rm = (dir, name) => fs.rmSync(path.join(dir, 'tests', `test-${name}.mjs`));
+const rm = (dir, name, folder = 'tests') => fs.rmSync(path.join(dir, folder, `test-${name}.mjs`));
 const rules = (report) => report.findings.map((f) => `${f.rule}:${f.path}`);
 
 // A listed deleted suite passes.
@@ -56,6 +56,11 @@ rm(dir, 'keep');
 report = run(dir);
 assert.equal(report.approved, false);
 assert.deepEqual(rules(report), ['TEST_SUITE_DELETED:tests/test-keep.mjs']);
+
+// A listed suite in another folder, such as test/, is accepted the same way.
+dir = makeRepo(['test/test-old.mjs'], 'test');
+rm(dir, 'old', 'test');
+assert.equal(run(dir).approved, true, 'listed deletion passes outside tests/');
 
 // A task without the field behaves as before.
 dir = makeRepo();
