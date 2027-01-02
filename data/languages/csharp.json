@@ -21,5 +21,27 @@
       "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
       "(?<![.\\w])f(?:it|describe)\\s*\\("
     ]
+  },
+  "syntax": {
+    "lineComments": ["//"],
+    "blockComments": [["/*", "*/"]],
+    "strings": [
+      { "open": "\"\"\"", "close": "\"\"\"", "multiline": true },
+      { "open": "@\"", "close": "\"", "multiline": true },
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" }
+    ]
+  },
+  "warnTests": {
+    "files": ["(?:Test|Tests|IT)\\.cs$", "(?:^|/)src/(?:test|androidTest)/"],
+    "assertions": ["\\bAssert\\.[A-Z]\\w*\\s*\\(", "\\.Should\\s*\\("],
+    "cases": ["\\[(?:Fact|Theory|Test|TestMethod)\\b"],
+    "skipped": ["\\bSkip\\s*=", "\\[Ignore\\b"],
+    "focused": [],
+    "alwaysTrue": [
+      "\\bAssert\\.(?:True|That|IsTrue)\\s*\\(\\s*true\\b",
+      "\\bAssert\\.(?:Equal|AreEqual)\\s*\\(\\s*([\\w.'\"]+)\\s*,\\s*\\1(?![\\w.])"
+    ],
+    "earlyReturn": ["^\\s*return;\\s*$"]
   }
 }

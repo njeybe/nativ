@@ -114,7 +114,8 @@ const fromSrc = pathToFileURL(path.join(root, 'src', 'core', 'languages', 'langu
 const fromDist = pathToFileURL(path.join(root, 'dist', 'core', 'languages', 'language-loader.js')).href;
 for (const moduleUrl of [fromSrc, fromDist]) {
   assert.deepEqual(loadShippedLanguages(moduleUrl).map((l) => l.id).sort(), [
-    'csharp', 'go', 'java', 'javascript', 'kotlin', 'php', 'python', 'ruby',
+    'csharp', 'dart', 'go', 'java', 'javascript', 'kotlin', 'objective-c', 'php', 'python', 'ruby',
+    'rust', 'swift',
   ]);
 }
 

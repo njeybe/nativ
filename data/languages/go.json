@@ -23,5 +23,26 @@
       "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
       "(?<![.\\w])f(?:it|describe)\\s*\\("
     ]
+  },
+  "syntax": {
+    "lineComments": ["//"],
+    "blockComments": [["/*", "*/"]],
+    "strings": [
+      { "open": "`", "close": "`", "multiline": true },
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" }
+    ]
+  },
+  "warnTests": {
+    "files": ["_test\\.go$"],
+    "assertions": ["\\bt\\.(?:Error|Errorf|Fatal|Fatalf)\\s*\\(", "\\brequire\\.[A-Z]\\w*\\s*\\("],
+    "cases": [],
+    "skipped": [],
+    "focused": [],
+    "alwaysTrue": [
+      "\\b(?:assert|require)\\.True\\s*\\(\\s*t\\s*,\\s*true\\b",
+      "\\b(?:assert|require)\\.Equal\\s*\\(\\s*t\\s*,\\s*([\\w.'\"]+)\\s*,\\s*\\1(?![\\w.])"
+    ],
+    "earlyReturn": ["^\\s*return\\s*$"]
   }
 }

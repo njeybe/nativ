@@ -23,5 +23,31 @@
       "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
       "(?<![.\\w])f(?:it|describe)\\s*\\("
     ]
+  },
+  "syntax": {
+    "lineComments": ["#"],
+    "blockComments": [],
+    "strings": [
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" }
+    ]
+  },
+  "warnTests": {
+    "files": ["(?:^|/)(?:spec|test)/"],
+    "assertions": [
+      "\\bassert_[a-z]\\w*",
+      "\\brefute(?:_\\w+)?\\b",
+      "(?<![.\\w])expect\\b",
+      "\\.should(?:_not)?\\b"
+    ],
+    "cases": ["(?<![.\\w])(?:it|describe)\\b[^\\n]*\\sdo\\b"],
+    "skipped": ["(?<![.\\w])(?:skip|pending)\\b", "(?<![.\\w])x(?:it|describe)\\b"],
+    "focused": ["(?<![.\\w])f(?:it|describe)\\b", ":focus\\b"],
+    "alwaysTrue": [
+      "\\bassert_(?:equal|same)\\s*\\(?\\s*([\\w.'\"]+)\\s*,\\s*\\1(?![\\w.])",
+      "\\bassert\\s*\\(?\\s*true\\b",
+      "(?<![.\\w])expect\\s*\\(\\s*([\\w.'\"]+)\\s*\\)\\.to\\s+eq\\s*\\(?\\s*\\1(?![\\w.])"
+    ],
+    "earlyReturn": ["^\\s*return\\s*$"]
   }
 }

@@ -20,5 +20,34 @@
       "(?<![.\\w])(?:it|test|describe|suite|context)\\.only\\s*\\(",
       "(?<![.\\w])f(?:it|describe)\\s*\\("
     ]
+  },
+  "syntax": {
+    "lineComments": ["//"],
+    "blockComments": [["/*", "*/"]],
+    "strings": [
+      { "open": "\"", "close": "\"", "escape": "\\" },
+      { "open": "'", "close": "'", "escape": "\\" }
+    ]
+  },
+  "warnTests": {
+    "files": ["Test\\.php$"],
+    "assertions": [
+      "\\$this->assert\\w*\\s*\\(",
+      "self::assert\\w*\\s*\\(",
+      "(?<![.\\w])expect\\s*\\("
+    ],
+    "cases": [
+      "\\bfunction\\s+test(?:[A-Z0-9_]\\w*)?\\s*\\(",
+      "@test\\b",
+      "#\\[Test\\b"
+    ],
+    "skipped": ["\\bmarkTest(?:Skipped|Incomplete)\\s*\\("],
+    "focused": ["->only\\s*\\("],
+    "alwaysTrue": [
+      "(?:\\$this->|self::)assertTrue\\s*\\(\\s*true\\b",
+      "(?:\\$this->|self::)assert(?:Equals|Same)\\s*\\(\\s*([\\w.'\"$]+)\\s*,\\s*\\1(?![\\w.$])",
+      "(?<![.\\w])expect\\s*\\(\\s*true\\s*\\)\\s*->\\s*toBeTrue\\s*\\("
+    ],
+    "earlyReturn": ["^\\s*return;\\s*$"]
   }
 }
