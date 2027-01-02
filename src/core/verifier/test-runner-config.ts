@@ -248,6 +248,9 @@ function lineOfScript(text: string, name: string): number | undefined {
 
 const COMMENT = /^(?:\/\/|#|;|\/\*|\*|<!--)/;
 const COVERAGE = /coverage/i;
+const ADDOPTS = /^addopts\b/;
+/** A -m or -k flag: it filters tests only after a runner on its line, or under addopts. */
+const RUNNER_FLAG = /-[mk]$/;
 /** Folders every project leaves out anyway: an exclude that names only these is normal. */
 const USUAL_FOLDER = /^[*/]*(?:node_modules|dist|build|coverage)[*/]*$/;
 const TEXT_LIMIT = 200;
@@ -258,6 +261,8 @@ interface Row {
   indent: number;
   /** True when the line, or a line it sits under, sets coverage. */
   covered: boolean;
+  /** True when the line, or a line it sits under, is an addopts setting. */
+  addopts: boolean;
 }
 
 /** A setting: its key line, and the text of that line with the lines indented under it. */
@@ -269,7 +274,7 @@ interface Setting {
   line: number;
 }
 
-/** Content lines, each marked when it sits under a coverage line. */
+/** Content lines, each marked when it, or a line it sits under, is coverage or addopts. */
 function rowsOf(text: string): Row[] {
   const rows: Row[] = [];
   const open: Row[] = [];
@@ -280,19 +285,28 @@ function rowsOf(text: string): Row[] {
     while (open.length > 0 && open[open.length - 1].indent >= indent) open.pop();
     const parent: Row | undefined = open[open.length - 1];
     const covered = COVERAGE.test(trimmed) || parent?.covered === true;
-    const row: Row = { line: index + 1, text: trimmed, indent, covered };
+    const addopts = ADDOPTS.test(trimmed) || parent?.addopts === true;
+    const row: Row = { line: index + 1, text: trimmed, indent, covered, addopts };
     open.push(row);
     rows.push(row);
   });
   return rows;
 }
 
-/** The settings whose key line matches the pattern, outside coverage. */
+/** The settings whose key line has a counted match of the pattern, outside coverage. */
 function settingsOf(rows: Row[], pattern: string): Setting[] {
-  const regex = new RegExp(pattern);
+  const regex = new RegExp(pattern, 'g');
   return rows.flatMap((row, at) => {
-    if (row.covered || !regex.test(row.text)) return [];
+    if (row.covered || !hasCountedMatch(row, regex)) return [];
     return [settingAt(rows, at)];
+  });
+}
+
+/** A match counts, except a -m or -k with no runner before it on its line and not under addopts. */
+function hasCountedMatch(row: Row, regex: RegExp): boolean {
+  return [...row.text.matchAll(regex)].some((match) => {
+    if (!RUNNER_FLAG.test(match[0])) return true;
+    return row.addopts || runsFilterRunner(row.text.slice(0, match.index));
   });
 }
 

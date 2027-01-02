@@ -102,11 +102,7 @@ const REFUSED_KIND: Partial<Record<TestIntegrityRule, TestReviewKind>> = {
   TESTS_FOCUSED: 'focused',
 };
 
-/**
- * Reads what the task changed to its tests. Nothing is refused here: the integrity guard does
- * that. A warning the guard already refuses is not repeated, unless a person overrode the guard.
- * An error keeps what was found before it, and is the reason the review stopped.
- */
+/** Reads a task's test changes. The integrity guard refuses; this review only reports. */
 export function reviewTests(
   targetDir: string,
   workDir: string,
@@ -144,10 +140,7 @@ function keyOf(path: string, kind: TestReviewKind): string {
   return `${path}|${kind}`;
 }
 
-/**
- * The review as a person reads it. A refused warning is left out, since the guard stops the task;
- * when a person overrode the guard, it stays, marked, and each refusal no warning names is added.
- */
+/** The warnings a person reads: a refused one is left out, unless an override keeps it, marked. */
 function reviewOf(scope: Scope, refusals: TestIntegrityFinding[], keepRefused: boolean): TestReview {
   const refused = refusedKeys(refusals);
   const warnings = keepRefused
@@ -221,6 +214,8 @@ function reviewChange(scope: Scope, change: ChangedPath): void {
 /** A deleted file, or a test moved out of the tests. Its earlier text still counts in the totals. */
 function reviewRemoved(scope: Scope, file: string): void {
   const retired = retiredPaths(scope.task).has(file);
+  if (!retired && isSnapshotFile(file)) return reviewDeletedSnapshot(scope, file);
+  if (!retired && isRunnerConfig(file)) return reviewDeletedRunner(scope, file);
   const language = recognisedTestLanguage(file);
   if (language) {
     scope.pairs.push({ path: file, language, before: readBefore(scope, file), after: null });
@@ -234,8 +229,6 @@ function reviewRemoved(scope: Scope, file: string): void {
     return;
   }
   if (retired) return;
-  if (isSnapshotFile(file)) return reviewDeletedSnapshot(scope, file);
-  if (isRunnerConfig(file)) return reviewDeletedRunner(scope, file);
   if (notJudged(file)) scope.notChecked.push({ path: file, reason: NOT_CHECKED });
 }
 
@@ -258,11 +251,10 @@ function reviewDeletedRunner(scope: Scope, file: string): void {
 
 /** A new file gives nothing to weaken; a new test nothing can read, or a settings file, is named. */
 function reviewAdded(scope: Scope, file: string): void {
+  if (isRunnerConfig(file)) return reviewNewRunner(scope, file);
   const language = recognisedTestLanguage(file);
   if (language) {
     scope.pairs.push({ path: file, language, before: null, after: readNow(scope, file) });
-  } else if (isRunnerConfig(file)) {
-    reviewNewRunner(scope, file);
   } else if (notJudged(file)) {
     scope.notChecked.push({ path: file, reason: NOT_CHECKED });
   }
@@ -308,10 +300,7 @@ function addRunnerFindings(scope: Scope, file: string, before: string, after: st
   }
 }
 
-/**
- * Compares each changed test file. A removal whose statement the task put in a changed test file
- * was moved, not removed. Counts and expectations use their own pools, each new statement once.
- */
+/** A statement moved to another changed test file is not lost; each new one counts once. */
 function compareAll(scope: Scope): void {
   const countPools = {
     cases: addedPool(scope.pairs, 'cases'),
